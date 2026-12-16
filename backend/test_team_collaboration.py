@@ -1,6 +1,7 @@
 """Tests for team roles (contributor/lead/co_owner + dept scope), atomic checkouts, claim-aware inbox, next-wo, and /mcp."""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 import sys
 import tempfile
@@ -209,7 +210,7 @@ def run_all_tests() -> None:
         )
         assert r.status_code == 409, r.text
 
-        # Dave checks out WO-002 with overlapping path scenes/ -> succeeds with non-blocking path_warning!
+        # Dave must choose a disjoint path even when using a legacy client.
         r = dave_agent.post(
             "/api/claims",
             json={
@@ -220,10 +221,17 @@ def run_all_tests() -> None:
                 "paths": ["scenes/"],
             },
         )
+        assert r.status_code == 409 and r.json()["detail"]["path_warnings"]
+        r = dave_agent.post("/api/claims", json={
+            "project_slug": "mend-river", "target_type": "review",
+            "target_id": eng_rev_id, "paths": ["scripts/player"], "branch": "wo-002",
+        })
         assert r.status_code == 200, r.text
         dave_claim_id = r.json()["claim"]["id"]
-        assert len(r.json()["path_warnings"]) == 1
-        assert "scenes/" in r.json()["path_warnings"][0]["overlapping_paths"][0]
+        heartbeat = f"/api/claims/{dave_claim_id}/heartbeat"
+        assert dave_agent.post(heartbeat, json={"paths": ["Scenes/./river.tscn"]}).status_code == 409
+        assert dave_agent.post(heartbeat, json={"paths": ["scripts/../scenes"]}).status_code == 422
+        assert dave_agent.post(heartbeat, json={}).json()["claim"]["paths"] == ["scripts/player"]
 
         # 6. Claim-aware inbox: Alice only sees WO-001 feedback, Dave only sees WO-002 feedback!
         r_a = alice_agent.get("/api/inbox?project=mend-river")
@@ -379,6 +387,153 @@ def run_all_tests() -> None:
         a_ids = {f["review_id"] for f in a_inbox}
         assert claude_rev in c_ids and agy_rev not in c_ids
         assert agy_rev in a_ids and claude_rev not in a_ids
+
+        # The default and explicit broad query stay key-scoped even for owner agents.
+        inbox_url = "/api/inbox?project=mend-river"
+        for suffix in ("", "&mine=false"):
+            items = claude_harness.get(inbox_url + suffix).json()["feedback"]
+            assert {f["review_id"] for f in items} == c_ids
+        other_item = next(f for f in a_inbox if f["review_id"] == agy_rev)
+        claude_harness.post("/api/inbox/ack", json={"feedback_ids": [other_item["id"]]})
+        assert other_item in agy_harness.get(inbox_url).json()["feedback"]
+
+        active = owner.get("/api/claims?project=mend-river").json()["claims"]
+        first = next(c for c in active if c["target_id"] == claude_rev)
+        second = next(c for c in active if c["target_id"] == agy_rev)
+        base = f"/api/claims/{first['id']}"
+        for action in ("heartbeat", "release", "complete", "reassign"):
+            res = agy_harness.post(f"{base}/{action}", json={"user_id": first["claimed_by_user_id"]})
+            assert res.status_code == 403, res.text
+        res = agy_harness.post("/api/reviews", data={"metadata": json.dumps({
+            "project": "Mend River", "project_slug": "mend-river", "title": "Wrong agent round",
+            "dept": "engineering", "work_order": "WO-132",
+        })})
+        assert res.status_code == 409, res.text
+        assert claude_harness.post(base + "/heartbeat", json={}).json()["claim"]["state"] == "active"
+
+        # An interactive handoff moves both management and outstanding feedback.
+        handoff = {"user_id": first["claimed_by_user_id"], "key_id": second["claimed_by_key_id"]}
+        assert owner.post(base + "/reassign", json=handoff).status_code == 200
+        assert claude_harness.post(base + "/release").status_code == 403
+        assert agy_harness.post(base + "/heartbeat", json={}).status_code == 200
+        assert claude_rev in {f["review_id"] for f in agy_harness.get(inbox_url).json()["feedback"]}
+
+        # Two independent MCP checkouts contend for the same directory tree.
+        def reserve(args):
+            agent, wo, path = args
+            return mcp_call(agent, "tools/call", {"name": "claim_work", "arguments": {
+                "project_slug": "mend-river", "target_type": "wo", "target_id": wo,
+                "paths": [path], "strict_paths": False,
+            }}).json()["result"]
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(reserve, [
+                (claude_harness, "WO-601", "world/river"),
+                (agy_harness, "WO-602", "world/river/main.tscn"),
+            ]))
+        assert sorted(r["isError"] for r in results) == [False, True], results
+        assert "path_warnings" in next(r for r in results if r["isError"])["content"][0]["text"]
+
+        # A review thread with no WO still has a single owner across rounds.
+        def upload_round(number):
+            metadata = {"project": "Mend River", "project_slug": "mend-river",
+                        "title": f"Birch round {number}", "thread_key": "birch", "dept": "art"}
+            result = alice_agent.post("/api/reviews", data={"metadata": json.dumps(metadata)})
+            assert result.status_code == 200, result.text
+            return result.json()
+
+        initial = upload_round(1)
+        target = {"project_slug": "mend-river", "target_type": "review", "target_id": initial["review"]["id"]}
+        reservation = alice_agent.post("/api/claims", json=target).json()["claim"]
+        followup = upload_round(2)
+        assert followup["claim"]["id"] == reservation["id"]
+        target["target_id"] = followup["review"]["id"]
+        assert dave_agent.post("/api/claims", json=target).status_code == 409
+
+        linked = owner.post("/api/tickets", json={
+            "project_slug": "mend-river", "title": "Birch shading", "area": "art",
+            "review_id": target["target_id"],
+        }).json()["ticket"]
+        assert linked["id"] in {t["id"] for t in alice_agent.get(inbox_url).json()["tickets"]}
+        assert linked["id"] not in {t["id"] for t in dave_agent.get(inbox_url).json()["unclaimed_tickets"]}
+
+        # MCP work queue, cross-key isolation, and delivery.
+        expected_tools = {"list_available_work", "list_reviews", "list_tickets", "claim_next_work",
+                          "get_my_work", "get_team_activity", "check_conflicts", "request_handoff",
+                          "submit_for_review"}
+        assert expected_tools <= tool_names
+
+        def call(client, name, **kwargs):
+            result = mcp_call(client, "tools/call", {
+                "name": name, "arguments": {"project": "mend-river", **kwargs},
+            }).json()
+            assert "result" in result and not result["result"]["isError"], result
+            return result["result"]["structuredContent"]
+
+        def queue(agent, **kwargs):
+            return call(agent, "list_available_work", **kwargs)["items"]
+
+        assert not queue(alice_agent, dept="engineering")
+        assert not call(alice_agent, "list_reviews", dept="engineering")["reviews"]
+        assert call(alice_agent, "list_reviews", dept="art", limit=1)["total"] >= 2
+        assert [i["target_id"] for i in queue(alice_agent, target_type="wo", milestone="M1")] == ["WO-130"]
+        assert not queue(alice_agent, target_type="wo", milestone="M2")
+
+        # One ready order, two agents. The loser must get an empty queue, not the same order.
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            agents = [claude_harness, agy_harness]
+            results = list(pool.map(lambda a: call(a, "claim_next_work", target_type="wo",
+                                                   paths=["art/fight"], branch="wo-130"), agents))
+        assert sum(r["claim"] is not None for r in results) == 1, results
+        index = next(i for i, r in enumerate(results) if r["claim"])
+        winner, other = agents[index], agents[1-index]
+        assignment = results[index]["claim"]
+        cid = assignment["id"]
+        assert assignment["work_order"] == "WO-130"
+        assert cid in {c["id"] for c in call(winner, "get_my_work")["claims"]}
+        assert cid not in {c["id"] for c in call(other, "get_my_work")["claims"]}
+        assert cid in {c["id"] for c in call(other, "get_team_activity", dept="art")["claims"]}
+        assert not call(other, "check_conflicts", paths=["art/fight/tree.glb"])["available"]
+        assert call(winner, "check_conflicts", paths=["art/fight"], claim_id=cid)["available"]
+        handoff = call(other, "request_handoff", claim_id=cid, reason="I have the source art")
+        assert handoff["notified"] and not handoff["transferred"]
+        denied = mcp_call(other, "tools/call", {"name": "submit_for_review", "arguments": {
+            "project": "mend-river", "claim_id": cid, "title": "Wrong key", "note": "No handoff yet",
+        }}).json()["result"]
+        assert denied["isError"]
+        submitted = call(winner, "submit_for_review", claim_id=cid, title="Fight pass", note="Please check timing")
+        assert submitted["claim"]["state"] == "in_review"
+        assert submitted["review"]["work_order"] == "WO-130"
+        assert submitted["review"]["branch"] == "wo-130"
+        assert call(winner, "list_reviews", milestone="M1", status="needs_review")["total"] == 1
+        assert winner.post(f"/api/claims/{cid}/complete").status_code == 200
+        assert not queue(other, target_type="wo")
+
+        # Tickets are discoverable without consuming the inbox. A failed reservation leaves them available.
+        tk = owner.post("/api/tickets", json={"project_slug": "mend-river", "title": "Spruce",
+                                               "area": "art", "milestone": "M4"}).json()["ticket"]
+        assert call(alice_agent, "list_tickets", milestone="M4")["tickets"][0]["id"] == tk["id"]
+        assert queue(alice_agent, target_type="ticket", milestone="M4")[0]["target_id"] == tk["id"]
+        conflict = mcp_call(alice_agent, "tools/call", {"name": "claim_next_work", "arguments": {
+            "project": "mend-river", "target_type": "ticket", "milestone": "M4", "paths": ["world/river"],
+        }}).json()["result"]
+        assert conflict["isError"]
+        reserved = call(alice_agent, "claim_next_work", target_type="ticket", milestone="M4")
+        assert reserved["claim"]["target_id"] == tk["id"]
+        delivered = call(alice_agent, "submit_for_review", claim_id=reserved["claim"]["id"],
+                         title="Spruce round", note="Compare against WO-130")
+        assert delivered["claim"]["work_order"] == delivered["review"]["work_order"] != "WO-130"
+        assert delivered["claim"]["id"] == reserved["claim"]["id"]
+
+        # Only a human's change request makes a pending review dispatchable.
+        rid = submitted["review"]["id"]
+        assert owner.post(f"/api/reviews/{rid}/feedback", json={
+            "decision": "changes_requested", "general_comment": "Adjust timing",
+        }).status_code == 200
+        change = call(alice_agent, "claim_next_work", target_type="review", milestone="M1")
+        assert change["claim"]["target_id"] == rid, change
+        assert not queue(other, target_type="review", milestone="M1")
+        assert not call(alice_agent, "list_tickets", dept="engineering")["tickets"]
 
     print("PASS test_team_collaboration")
 

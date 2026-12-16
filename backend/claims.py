@@ -1,4 +1,4 @@
-"""Team work checkouts (renewable leases), path-overlap warnings, and sequential WO minting (v1.15.0)."""
+"""Team work checkouts (renewable leases), exclusive path reservations, and sequential WO minting (v1.15.0)."""
 from __future__ import annotations
 
 import json
@@ -66,20 +66,22 @@ def _extract_wo_int(raw: str) -> int:
     return int(m.group(1)) if m else 0
 
 
-def normalize_paths(paths: list[str] | None) -> list[str]:
-    out: list[str] = []
-    seen: set[str] = set()
-    for p in paths or []:
-        s = str(p or "").strip().replace("\\", "/")
-        while s.startswith("./"):
-            s = s[2:]
-        s = s.strip("/")
-        while "//" in s:
-            s = s.replace("//", "/")
-        if s and s not in seen:
-            seen.add(s)
-            out.append(s[:240])
-    return out[:40]
+def normalize_paths(paths: list[str] | None, *, validate: bool = False) -> list[str]:
+    # Older rows may have noncanonical paths. Keep them readable during upgrades.
+    out = []
+    for raw in paths or []:
+        path = str(raw).strip().replace(chr(92), "/")
+        parts = [part for part in path.split("/") if part and part != "."]
+        normalized = "/".join(parts)
+        if validate and (not normalized or path.startswith("/") or ":" in path
+                         or ".." in parts or len(normalized) > 240
+                         or any(c in path for c in "*?[]")):
+            raise HTTPException(422, "Use literal repository-relative paths of 1–240 characters")
+        if normalized and normalized not in out:
+            out.append(normalized)
+    if validate and len(out) > 40:
+        raise HTTPException(422, "Reserve at most 40 paths or use a parent folder")
+    return out
 
 
 def paths_overlap(a: str, b: str) -> bool:
@@ -87,7 +89,7 @@ def paths_overlap(a: str, b: str) -> bool:
     return al == bl or al.startswith(bl + "/") or bl.startswith(al + "/")
 
 
-def _lease_expiry(hours: int = DEFAULT_LEASE_HOURS) -> str:
+def lease_expiry(hours: int = DEFAULT_LEASE_HOURS) -> str:
     h = max(1, min(168, int(hours or DEFAULT_LEASE_HOURS)))
     return (datetime.now(timezone.utc) + timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -201,33 +203,41 @@ def active_claim_for_review(conn: sqlite3.Connection, review_row: sqlite3.Row | 
     expire_stale_claims(conn, proj)
     rid = review_row["id"]
     wo = normalize_wo(review_row["work_order"] or "")
-    row = conn.execute(
-        """SELECT * FROM claims
-           WHERE project_slug = ? AND target_type = 'review' AND target_id = ?
-             AND state IN ('active', 'in_review')
-           ORDER BY id DESC LIMIT 1""",
-        (proj, rid),
-    ).fetchone()
-    if row or not wo:
-        return row
+    thread = review_row["thread_key"] or ""
     return conn.execute(
-        """SELECT * FROM claims
-           WHERE project_slug = ? AND work_order = ?
-             AND state IN ('active', 'in_review')
-           ORDER BY id DESC LIMIT 1""",
-        (proj, wo),
+        """WITH rounds AS (
+               SELECT id FROM reviews WHERE project_slug = :project
+               AND (id = :rid OR (:thread != '' AND thread_key = :thread))
+           )
+           SELECT * FROM claims WHERE project_slug = :project AND state IN ('active', 'in_review')
+           AND ((:wo != '' AND work_order = :wo)
+                OR (target_type = 'review' AND target_id IN (SELECT id FROM rounds))
+                OR (target_type = 'ticket' AND target_id IN (
+                    SELECT id FROM tickets WHERE project_slug = :project
+                    AND review_id IN (SELECT id FROM rounds))))
+           ORDER BY (target_type = 'review' AND target_id = :rid) DESC, id DESC LIMIT 1""",
+        {"project": proj, "rid": rid, "thread": thread, "wo": wo},
     ).fetchone()
 
 
 def active_claim_for_ticket(conn: sqlite3.Connection, project_slug: str, ticket_id: str) -> sqlite3.Row | None:
     expire_stale_claims(conn, project_slug)
-    return conn.execute(
+    direct = conn.execute(
         """SELECT * FROM claims
            WHERE project_slug = ? AND target_type = 'ticket' AND target_id = ?
              AND state IN ('active', 'in_review')
            ORDER BY id DESC LIMIT 1""",
         (project_slug, ticket_id),
     ).fetchone()
+    if direct:
+        return direct
+    review = conn.execute(
+        """SELECT r.* FROM tickets t JOIN reviews r
+           ON r.id = t.review_id AND r.project_slug = t.project_slug
+           WHERE t.project_slug = ? AND t.id = ?""",
+        (project_slug, ticket_id),
+    ).fetchone()
+    return active_claim_for_review(conn, review) if review else None
 
 
 def active_claims_for_project(conn: sqlite3.Connection, project_slug: str) -> list[dict[str, Any]]:
@@ -241,6 +251,23 @@ def active_claims_for_project(conn: sqlite3.Connection, project_slug: str) -> li
     return [serialize_claim(r) for r in rows]
 
 
+def reserve_branch(conn, project, branch, exclude_id=None):
+    name = branch.strip()
+    if len(name) > 160:
+        raise HTTPException(422, "Branch names must fit in 160 characters")
+    if name and conn.execute(
+        """SELECT 1 FROM claims WHERE project_slug=? AND branch=? COLLATE NOCASE
+           AND state IN ('active','in_review') AND id != ?""", (project, name, exclude_id or -1)
+    ).fetchone():
+        raise HTTPException(409, "Another checkout already holds this branch")
+    return name
+
+
+def ensure_idle(conn, *, claim_id=None, review_id=None):
+    if conn.execute("SELECT 1 FROM merge_locks WHERE claim_id=? OR review_id=?", (claim_id, review_id)).fetchone():
+        raise HTTPException(409, "An integration is in progress. Finish or recover it first.")
+
+
 def on_review_uploaded(
     conn: sqlite3.Connection,
     review_row: sqlite3.Row,
@@ -249,47 +276,21 @@ def on_review_uploaded(
     pr_url: str = "",
 ) -> dict[str, Any] | None:
     """When a contributor/owner uploads a new round matching an active claim, renew its lease and mark it in_review."""
-    proj = review_row["project_slug"]
-    expire_stale_claims(conn, proj)
-    wo = normalize_wo(review_row["work_order"] or "")
-    cand: sqlite3.Row | None = None
-    if wo:
-        cand = conn.execute(
-            """SELECT * FROM claims
-               WHERE project_slug = ? AND work_order = ? AND state IN ('active', 'in_review')
-               ORDER BY id DESC LIMIT 1""",
-            (proj, wo),
-        ).fetchone()
-    if not cand and review_row["thread_key"]:
-        # Check if an earlier round in the same thread was checked out
-        prev_ids = [
-            r["id"]
-            for r in conn.execute(
-                "SELECT id FROM reviews WHERE project_slug = ? AND thread_key = ?",
-                (proj, review_row["thread_key"]),
-            ).fetchall()
-        ]
-        if prev_ids:
-            ph = ",".join("?" for _ in prev_ids)
-            cand = conn.execute(
-                f"""SELECT * FROM claims
-                    WHERE project_slug = ? AND target_type = 'review' AND target_id IN ({ph})
-                      AND state IN ('active', 'in_review')
-                    ORDER BY id DESC LIMIT 1""",
-                (proj, *prev_ids),
-            ).fetchone()
+    cand = active_claim_for_review(conn, review_row)
     if not cand:
         return None
-    if actor.user_id is not None and cand["claimed_by_user_id"] != actor.user_id and not owns_project(actor, proj):
-        return None
+    ensure_idle(conn, claim_id=cand["id"])
+    holder, lead = can_act_on_claim(actor, cand)
+    if not (holder or lead):
+        raise HTTPException(409, "Another checkout holds this review. Request a handoff before uploading.")
     now = utc_now()
-    new_branch = (branch or "").strip() or cand["branch"]
+    new_branch = reserve_branch(conn, cand["project_slug"], branch or cand["branch"], cand["id"])
     new_pr = (pr_url or "").strip() or cand["pr_url"]
     conn.execute(
         """UPDATE claims
-           SET state = 'in_review', heartbeat_at = ?, expires_at = ?, branch = ?, pr_url = ?
+           SET state = 'in_review', submitted_review=?, heartbeat_at = ?, expires_at = ?, branch = ?, pr_url = ?
            WHERE id = ?""",
-        (now, _lease_expiry(DEFAULT_LEASE_HOURS), new_branch, new_pr, cand["id"]),
+        (review_row["id"], now, lease_expiry(DEFAULT_LEASE_HOURS), new_branch, new_pr, cand["id"]),
     )
     updated = conn.execute("SELECT * FROM claims WHERE id = ?", (cand["id"],)).fetchone()
     return serialize_claim(updated) if updated else None
@@ -356,7 +357,7 @@ class ClaimCreateIn(BaseModel):
     paths: list[str] = Field(default_factory=list)
     note: str = ""
     lease_hours: int = DEFAULT_LEASE_HOURS
-    strict_paths: bool = False
+    strict_paths: bool = True  # Legacy input. Reservations are always exclusive.
 
 
 class ClaimHeartbeatIn(BaseModel):
@@ -371,10 +372,11 @@ class ClaimHeartbeatIn(BaseModel):
 
 class ClaimReassignIn(BaseModel):
     user_id: int
+    key_id: int | None = None
     note: str = ""
 
 
-def _can_act_on_claim(
+def can_act_on_claim(
     actor: Actor,
     claim_row: sqlite3.Row,
     *,
@@ -388,6 +390,9 @@ def _can_act_on_claim(
     perm = permission_for_dept(actor, proj, dept) if dept and dept != "unsure" else permission_for_project(actor, proj)
     is_lead = owns_project(actor, proj) or can_decide(perm)
     raw_holder = actor.user_id is not None and claim_row["claimed_by_user_id"] == actor.user_id
+    if actor.kind == "agent":
+        raw_holder = raw_holder and actor.api_key_id is not None and actor.api_key_id == claim_row["claimed_by_key_id"]
+        is_lead = False  # Only an interactive user can override a checkout.
     has_team = is_lead or can_contribute(perm) or has_project_team_access(actor, proj, "contributor")
     is_holder = raw_holder and (has_team or allow_revoked_holder)
     return is_holder, is_lead
@@ -452,6 +457,21 @@ def list_claims(
 
 @router.post("/api/claims")
 def create_claim(body: ClaimCreateIn, request: Request) -> dict[str, Any]:
+    with get_conn(immediate=True) as conn:
+        actor = resolve_actor(request, conn)
+        require_authenticated(actor)
+        claim = insert_claim(conn, actor, body)
+        owner_uid = project_owner_id(conn, claim["project_slug"])
+    publish_claim(claim, owner_uid)
+    return {"claim": claim, "path_warnings": []}
+
+
+def publish_claim(claim: dict, owner_uid: int | None) -> None:
+    _broadcast("claim_created", {"project_slug": claim["project_slug"], "claim": claim}, owner_uid)
+
+
+def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn) -> dict:
+    """Caller holds BEGIN IMMEDIATE through selection and insertion, publishes after commit."""
     ttype = body.target_type.strip().lower()
     if ttype not in TARGET_TYPES:
         raise HTTPException(400, f"target_type must be one of {', '.join(TARGET_TYPES)}")
@@ -463,120 +483,128 @@ def create_claim(body: ClaimCreateIn, request: Request) -> dict[str, Any]:
         raise HTTPException(400, "project_slug is required")
     pr_url = validate_http_url(body.pr_url, max_len=400, field="PR URL")
 
-    with get_conn(immediate=True) as conn:
-        actor = resolve_actor(request, conn)
-        require_authenticated(actor)
-        if actor.kind == "share" or actor.user_id is None:
-            raise HTTPException(403, "Signed-in team member or agent API key required to check out work")
-        if actor.scoped_project_slug and actor.scoped_project_slug != proj:
-            raise HTTPException(403, f"API key is scoped to '{actor.scoped_project_slug}', not '{proj}'")
-        if not conn.execute("SELECT 1 FROM projects WHERE slug = ?", (proj,)).fetchone():
-            raise HTTPException(404, f"Project '{proj}' not found")
+    if actor.kind == "share" or actor.user_id is None:
+        raise HTTPException(403, "Signed-in team member or agent API key required to check out work")
+    if actor.scoped_project_slug and actor.scoped_project_slug != proj:
+        raise HTTPException(403, f"API key is scoped to '{actor.scoped_project_slug}', not '{proj}'")
+    if not conn.execute("SELECT 1 FROM projects WHERE slug = ?", (proj,)).fetchone():
+        raise HTTPException(404, f"Project '{proj}' not found")
 
-        expire_stale_claims(conn, proj)
+    expire_stale_claims(conn, proj)
 
-        req_dept = body.dept.strip().lower()
-        wo = normalize_wo(body.work_order)
+    rev = None
+    req_dept = body.dept.strip().lower()
+    wo = normalize_wo(body.work_order)
 
-        if ttype == "review":
-            rev = conn.execute("SELECT * FROM reviews WHERE id = ? AND project_slug = ?", (tid, proj)).fetchone()
-            if not rev:
-                raise HTTPException(404, f"Review '{tid}' not found in '{proj}'")
-            perm = permission_for_review(actor, rev)
-            if not can_contribute(perm):
-                raise HTTPException(403, "Contributor or higher permission required to check out this review")
-            # Derive dept authoritatively from the review so callers cannot hide claims from dept leads
-            dept = (rev["dept"] or "").strip().lower() or req_dept
-            wo = wo or normalize_wo(rev["work_order"] or "")
-        elif ttype == "ticket":
-            tk = conn.execute("SELECT * FROM tickets WHERE id = ? AND project_slug = ?", (tid, proj)).fetchone()
-            if not tk:
-                raise HTTPException(404, f"Ticket '{tid}' not found in '{proj}'")
-            tk_area = (tk["area"] or "").strip().lower()
-            dept = tk_area if (tk_area and tk_area != "unsure") else (req_dept or tk_area)
-            perm = permission_for_dept(actor, proj, dept) if dept and dept != "unsure" else permission_for_project(actor, proj)
-            if not can_contribute(perm) and not (
-                (not dept or dept == "unsure") and has_project_team_access(actor, proj, "contributor")
-            ):
-                raise HTTPException(403, "Contributor or higher permission required to check out tickets")
-            if tk["review_id"] and not wo:
-                rev = conn.execute("SELECT work_order FROM reviews WHERE id = ?", (tk["review_id"],)).fetchone()
-                if rev:
-                    wo = normalize_wo(rev["work_order"] or "")
-        else:  # 'wo'
-            tid = normalize_wo(tid)
-            wo = tid
-            dept = req_dept
-            perm = permission_for_dept(actor, proj, dept) if dept else permission_for_project(actor, proj)
-            if not can_contribute(perm) and not (not dept and has_project_team_access(actor, proj, "contributor")):
-                raise HTTPException(403, "Contributor or higher permission required to check out work orders")
+    if ttype == "review":
+        rev = conn.execute("SELECT * FROM reviews WHERE id = ? AND project_slug = ?", (tid, proj)).fetchone()
+        if not rev:
+            raise HTTPException(404, f"Review '{tid}' not found in '{proj}'")
+        perm = permission_for_review(actor, rev)
+        if not can_contribute(perm):
+            raise HTTPException(403, "Contributor or higher permission required to check out this review")
+        # Derive dept authoritatively from the review so callers cannot hide claims from dept leads
+        dept = (rev["dept"] or "").strip().lower() or req_dept
+        linked_wo = normalize_wo(rev["work_order"] or "")
+        if linked_wo and wo and wo != linked_wo:
+            raise HTTPException(409, "Work order differs from the linked review")
+        wo = linked_wo or wo
+    elif ttype == "ticket":
+        tk = conn.execute("SELECT * FROM tickets WHERE id = ? AND project_slug = ?", (tid, proj)).fetchone()
+        if not tk:
+            raise HTTPException(404, f"Ticket '{tid}' not found in '{proj}'")
+        tk_area = (tk["area"] or "").strip().lower()
+        dept = tk_area if (tk_area and tk_area != "unsure") else (req_dept or tk_area)
+        perm = permission_for_dept(actor, proj, dept) if dept and dept != "unsure" else permission_for_project(actor, proj)
+        if not can_contribute(perm) and not (
+            (not dept or dept == "unsure") and has_project_team_access(actor, proj, "contributor")
+        ):
+            raise HTTPException(403, "Contributor or higher permission required to check out tickets")
+        if tk["review_id"]:
+            rev = conn.execute("SELECT * FROM reviews WHERE id = ? AND project_slug = ?", (tk["review_id"], proj)).fetchone()
+            if rev:
+                linked_wo = normalize_wo(rev["work_order"] or "")
+                if linked_wo and wo and wo != linked_wo:
+                    raise HTTPException(409, "Work order differs from the linked ticket")
+                wo = linked_wo or wo
+    else:  # 'wo'
+        tid = normalize_wo(tid)
+        wo = tid
+        dept = req_dept
+        perm = permission_for_dept(actor, proj, dept) if dept else permission_for_project(actor, proj)
+        if not can_contribute(perm) and not (not dept and has_project_team_access(actor, proj, "contributor")):
+            raise HTTPException(403, "Contributor or higher permission required to check out work orders")
 
-        paths = normalize_paths(body.paths)
-        warnings = find_path_warnings(conn, proj, paths)
-        if body.strict_paths and warnings:
-            raise HTTPException(
-                409,
-                {
-                    "message": "Path overlap with another active checkout",
-                    "path_warnings": warnings,
-                },
-            )
+    if rev is not None:
+        existing = active_claim_for_review(conn, rev)
+        if existing:
+            raise HTTPException(409, {
+                "message": "This review thread or work order is already checked out",
+                "existing_claim": serialize_claim(existing),
+            })
 
-        now = utc_now()
-        exp = _lease_expiry(body.lease_hours)
-        holder_name = _actor_display_name(conn, actor)
-        agent_name = body.agent_name.strip() or (actor.api_key_name if actor.kind == "agent" else "")
-        try:
-            cur = conn.execute(
-                """INSERT INTO claims
-                   (project_slug, target_type, target_id, work_order, dept, claimed_by_user_id, claimed_by_key_id,
-                    claimed_by_name, agent_name, branch, pr_url, paths_json, note, state, claimed_at, heartbeat_at, expires_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)""",
-                (
-                    proj,
-                    ttype,
-                    tid,
-                    wo,
-                    dept,
-                    actor.user_id,
-                    actor.api_key_id,
-                    holder_name,
-                    agent_name,
-                    body.branch.strip()[:160],
-                    pr_url,
-                    json.dumps(paths),
-                    body.note.strip()[:500],
-                    now,
-                    now,
-                    exp,
-                ),
-            )
-        except sqlite3.IntegrityError:
-            existing = conn.execute(
-                """SELECT * FROM claims
-                   WHERE project_slug = ? AND state IN ('active', 'in_review')
-                     AND ((target_type = ? AND target_id = ?) OR (? != '' AND work_order = ?))
-                   ORDER BY id DESC LIMIT 1""",
-                (proj, ttype, tid, wo, wo),
-            ).fetchone()
-            if not existing:
-                raise
-            holder_info = serialize_claim(existing)
-            who = holder_info["claimed_by_name"] or "another teammate"
-            raise HTTPException(
-                409,
-                {
-                    "message": f"Already checked out by {who}",
-                    "existing_claim": holder_info,
-                },
-            )
+    paths = normalize_paths(body.paths, validate=True)
+    warnings = find_path_warnings(conn, proj, paths)
+    if warnings:
+        raise HTTPException(
+            409,
+            {
+                "message": "Path overlap with another active checkout",
+                "path_warnings": warnings,
+            },
+        )
 
-        row = conn.execute("SELECT * FROM claims WHERE id = ?", (cur.lastrowid,)).fetchone()
-        claim = serialize_claim(row)
-        owner_uid = project_owner_id(conn, proj)
+    now = utc_now()
+    exp = lease_expiry(body.lease_hours)
+    holder_name = _actor_display_name(conn, actor)
+    agent_name = body.agent_name.strip() or (actor.api_key_name if actor.kind == "agent" else "")
+    try:
+        cur = conn.execute(
+            """INSERT INTO claims
+               (project_slug, target_type, target_id, work_order, dept, claimed_by_user_id, claimed_by_key_id,
+                claimed_by_name, agent_name, branch, pr_url, paths_json, note, state, claimed_at, heartbeat_at, expires_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)""",
+            (
+                proj,
+                ttype,
+                tid,
+                wo,
+                dept,
+                actor.user_id,
+                actor.api_key_id,
+                holder_name,
+                agent_name,
+                reserve_branch(conn, proj, body.branch),
+                pr_url,
+                json.dumps(paths),
+                body.note.strip()[:500],
+                now,
+                now,
+                exp,
+            ),
+        )
+    except sqlite3.IntegrityError:
+        existing = conn.execute(
+            """SELECT * FROM claims
+               WHERE project_slug = ? AND state IN ('active', 'in_review')
+                 AND ((target_type = ? AND target_id = ?) OR (? != '' AND work_order = ?))
+               ORDER BY id DESC LIMIT 1""",
+            (proj, ttype, tid, wo, wo),
+        ).fetchone()
+        if not existing:
+            raise
+        holder_info = serialize_claim(existing)
+        who = holder_info["claimed_by_name"] or "another teammate"
+        raise HTTPException(
+            409,
+            {
+                "message": f"Already checked out by {who}",
+                "existing_claim": holder_info,
+            },
+        )
 
-    _broadcast("claim_created", {"project_slug": proj, "claim": claim}, owner_uid)
-    return {"claim": claim, "path_warnings": warnings}
+    row = conn.execute("SELECT * FROM claims WHERE id = ?", (cur.lastrowid,)).fetchone()
+    return serialize_claim(row)
 
 
 @router.post("/api/claims/{claim_id}/heartbeat")
@@ -584,23 +612,25 @@ def heartbeat_claim(claim_id: int, body: ClaimHeartbeatIn, request: Request) -> 
     if body.state is not None and body.state not in ACTIVE_STATES:
         raise HTTPException(400, f"state must be one of: {', '.join(ACTIVE_STATES)}")
     new_pr_val = validate_http_url(body.pr_url, max_len=400, field="PR URL") if body.pr_url is not None else None
-    with get_conn() as conn:
+    with get_conn(immediate=True) as conn:
         actor = resolve_actor(request, conn)
         require_authenticated(actor)
         row = conn.execute("SELECT * FROM claims WHERE id = ?", (claim_id,)).fetchone()
         if not row:
             raise HTTPException(404, "Checkout not found")
+        ensure_idle(conn, claim_id=claim_id)
         expire_stale_claims(conn, row["project_slug"])
         row = conn.execute("SELECT * FROM claims WHERE id = ?", (claim_id,)).fetchone()
         if row["state"] not in ACTIVE_STATES:
             raise HTTPException(409, f"Checkout is already {row['state']}")
-        is_holder, is_lead = _can_act_on_claim(actor, row)
+        is_holder, is_lead = can_act_on_claim(actor, row)
         if not (is_holder or is_lead):
             raise HTTPException(403, "Only the checkout holder or a lead/owner can update this checkout")
 
         now = utc_now()
-        exp = _lease_expiry(body.lease_hours)
-        new_branch = row["branch"] if body.branch is None else body.branch.strip()[:160]
+        exp = lease_expiry(body.lease_hours)
+        new_branch = reserve_branch(conn, row["project_slug"],
+                                    row["branch"] if body.branch is None else body.branch, claim_id)
         new_pr = row["pr_url"] if new_pr_val is None else new_pr_val
         new_note = row["note"] if body.note is None else body.note.strip()[:500]
         new_agent = row["agent_name"] if body.agent_name is None else body.agent_name.strip()[:80]
@@ -611,10 +641,12 @@ def heartbeat_claim(claim_id: int, body: ClaimHeartbeatIn, request: Request) -> 
                 raw_p = []
             new_paths = normalize_paths(raw_p if isinstance(raw_p, list) else [])
         else:
-            new_paths = normalize_paths(body.paths)
+            new_paths = normalize_paths(body.paths, validate=True)
         new_state = body.state if body.state is not None else row["state"]
 
         warnings = find_path_warnings(conn, row["project_slug"], new_paths, exclude_claim_id=claim_id)
+        if warnings and body.paths is not None:
+            raise HTTPException(409, {"message": "Path overlap with another active checkout", "path_warnings": warnings})
         conn.execute(
             """UPDATE claims
                SET branch = ?, pr_url = ?, note = ?, agent_name = ?, paths_json = ?,
@@ -632,17 +664,18 @@ def heartbeat_claim(claim_id: int, body: ClaimHeartbeatIn, request: Request) -> 
 
 @router.post("/api/claims/{claim_id}/release")
 def release_claim(claim_id: int, request: Request) -> dict[str, Any]:
-    with get_conn() as conn:
+    with get_conn(immediate=True) as conn:
         actor = resolve_actor(request, conn)
         require_authenticated(actor)
         row = conn.execute("SELECT * FROM claims WHERE id = ?", (claim_id,)).fetchone()
         if not row:
             raise HTTPException(404, "Checkout not found")
+        ensure_idle(conn, claim_id=claim_id)
         expire_stale_claims(conn, row["project_slug"])
         row = conn.execute("SELECT * FROM claims WHERE id = ?", (claim_id,)).fetchone()
         if row["state"] not in ACTIVE_STATES:
             raise HTTPException(409, f"Checkout is already {row['state']}")
-        is_holder, is_lead = _can_act_on_claim(actor, row, allow_revoked_holder=True)
+        is_holder, is_lead = can_act_on_claim(actor, row, allow_revoked_holder=True)
         if not (is_holder or is_lead):
             raise HTTPException(403, "Only the checkout holder or a lead/owner can release this checkout")
         now = utc_now()
@@ -677,17 +710,18 @@ def release_claim(claim_id: int, request: Request) -> dict[str, Any]:
 
 @router.post("/api/claims/{claim_id}/complete")
 def complete_claim(claim_id: int, request: Request) -> dict[str, Any]:
-    with get_conn() as conn:
+    with get_conn(immediate=True) as conn:
         actor = resolve_actor(request, conn)
         require_authenticated(actor)
         row = conn.execute("SELECT * FROM claims WHERE id = ?", (claim_id,)).fetchone()
         if not row:
             raise HTTPException(404, "Checkout not found")
+        ensure_idle(conn, claim_id=claim_id)
         expire_stale_claims(conn, row["project_slug"])
         row = conn.execute("SELECT * FROM claims WHERE id = ?", (claim_id,)).fetchone()
         if row["state"] not in ACTIVE_STATES:
             raise HTTPException(409, f"Checkout is already {row['state']}")
-        is_holder, is_lead = _can_act_on_claim(actor, row)
+        is_holder, is_lead = can_act_on_claim(actor, row)
         if not (is_holder or is_lead):
             raise HTTPException(403, "Only the checkout holder or a lead/owner can complete this checkout")
         now = utc_now()
@@ -705,19 +739,22 @@ def complete_claim(claim_id: int, request: Request) -> dict[str, Any]:
 
 @router.post("/api/claims/{claim_id}/reassign")
 def reassign_claim(claim_id: int, body: ClaimReassignIn, request: Request) -> dict[str, Any]:
-    with get_conn() as conn:
+    with get_conn(immediate=True) as conn:
         actor = resolve_actor(request, conn)
         require_authenticated(actor)
         row = conn.execute("SELECT * FROM claims WHERE id = ?", (claim_id,)).fetchone()
         if not row:
             raise HTTPException(404, "Checkout not found")
+        ensure_idle(conn, claim_id=claim_id)
         expire_stale_claims(conn, row["project_slug"])
         row = conn.execute("SELECT * FROM claims WHERE id = ?", (claim_id,)).fetchone()
         if row["state"] not in ACTIVE_STATES:
             raise HTTPException(409, f"Checkout is already {row['state']}")
-        is_holder, is_lead = _can_act_on_claim(actor, row)
+        is_holder, is_lead = can_act_on_claim(actor, row)
         if not (is_holder or is_lead):
             raise HTTPException(403, "Only the checkout holder or a lead/owner can reassign this checkout")
+        if actor.kind == "agent":
+            raise HTTPException(403, "A human must confirm checkout handoffs")
         target_user = conn.execute(
             "SELECT id, username, display_name, role, active FROM users WHERE id = ?",
             (body.user_id,),
@@ -730,16 +767,27 @@ def reassign_claim(claim_id: int, body: ClaimReassignIn, request: Request) -> di
             raise HTTPException(400, "Target user needs contributor (or higher) permission on this project/department")
 
         now = utc_now()
-        exp = _lease_expiry(DEFAULT_LEASE_HOURS)
+        exp = lease_expiry(DEFAULT_LEASE_HOURS)
         new_name = target_user["display_name"] or target_user["username"]
         new_note = body.note.strip()[:500] if body.note.strip() else row["note"]
+        agent_name = ""
+        if body.key_id is not None:
+            key = conn.execute(
+                """SELECT name FROM api_keys WHERE id = ? AND created_by = ? AND revoked = 0
+                   AND (COALESCE(project_slug, '') = '' OR project_slug = ?)
+                   AND (COALESCE(expires_at, '') = '' OR expires_at > ?)""",
+                (body.key_id, body.user_id, proj, now),
+            ).fetchone()
+            if not key:
+                raise HTTPException(400, "Choose an active agent key for the selected user and project")
+            agent_name = key["name"]
         prev_uid = row["claimed_by_user_id"]
         conn.execute(
             """UPDATE claims
-               SET claimed_by_user_id = ?, claimed_by_key_id = NULL, claimed_by_name = ?, agent_name = '',
+               SET claimed_by_user_id = ?, claimed_by_key_id = ?, claimed_by_name = ?, agent_name = ?,
                    note = ?, heartbeat_at = ?, expires_at = ?
                WHERE id = ?""",
-            (target_user["id"], new_name, new_note, now, exp, claim_id),
+            (target_user["id"], body.key_id, new_name, agent_name, new_note, now, exp, claim_id),
         )
         updated = conn.execute("SELECT * FROM claims WHERE id = ?", (claim_id,)).fetchone()
         claim = serialize_claim(updated)

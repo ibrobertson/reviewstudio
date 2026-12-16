@@ -25,6 +25,8 @@ import claims
 import community
 from db import init_db, utc_now
 import events
+import work_queue
+import team
 import mcp_http
 import notifications
 import replies
@@ -32,7 +34,7 @@ from routers import auth_admin, projects, reviews, tickets_inbox
 from schemas import InboxAckIn, TicketCreate
 from security import safe_resolve_under
 
-VERSION = os.environ.get("REVIEW_HUB_VERSION", "1.14.0")
+VERSION = os.environ.get("REVIEW_HUB_VERSION", "1.15.0")
 STATIC_DIR = Path(os.environ.get("REVIEW_HUB_STATIC", Path(__file__).resolve().parent.parent / "frontend" / "dist"))
 # The public starter kit (kit/ in the repo), served as /kit.tar.gz.
 KIT_DIR = Path(os.environ.get("REVIEW_HUB_KIT", Path(__file__).resolve().parent.parent / "kit"))
@@ -282,6 +284,7 @@ def _parse_bool_arg(val: Any, default: bool) -> bool:
 
 
 mcp_http.register_handlers({
+    **work_queue.HANDLERS,
     "list_projects": lambda a, req: projects.list_projects(req),
     "list_claims": lambda a, req: claims.list_claims(req, project=str(a.get("project", "all")), state=str(a.get("state", "active"))),
     "claim_work": lambda a, req: claims.create_claim(claims.ClaimCreateIn(**a), req),
@@ -318,6 +321,7 @@ app.include_router(replies.router)
 app.include_router(notifications.router)
 app.include_router(claims.router)
 app.include_router(mcp_http.router)
+app.include_router(team.router)
 
 
 # ---- Serve built React SPA ----

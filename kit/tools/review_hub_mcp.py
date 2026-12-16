@@ -129,6 +129,30 @@ def _detect_branch_and_pr(cwd: Path | None = None) -> tuple[str, str]:
     return branch, pr_url
 
 
+WORKTREE_TOOLS = [
+    {"name": name, "description": description, "inputSchema": {
+        "type": "object", "required": ["project", "claim_id"] + list(extra),
+        "properties": {"project": {"type": "string"}, "claim_id": {"type": "integer", "minimum": 1},
+                       **{k: {"type": "string"} for k in extra}},
+        "additionalProperties": False}}
+    for name, description, extra in (
+        ("prepare_worktree", "Create or resume an isolated Git worktree for your checkout in the configured game clone.", ()),
+        ("submit_worktree", "Verify reserved paths and publish the committed worktree tip for human review.", ("title", "note")),
+    )
+]
+
+
+def local_worktree(name, args):
+    import team_git
+    root = Path(os.environ.get("REVIEW_STUDIO_REPO") or Path.cwd()).resolve()
+    cid = int(args["claim_id"])
+    call = team_git.client()
+    info = team_git.prepare(call, root, args["project"], cid)
+    if name == "prepare_worktree":
+        return info
+    return team_git.submit(call, Path(info["worktree"]), args["project"], cid, args["title"], args["note"])
+
+
 LOCAL_CREATE_REVIEW_TOOL: dict[str, Any] = {
     "name": "create_review",
     "description": "Upload a new review (or new round) to ReviewStudio with local media/attachment file paths, captions, questions, and git branch/PR metadata.",
@@ -147,6 +171,7 @@ LOCAL_CREATE_REVIEW_TOOL: dict[str, Any] = {
             "supersede_previous": {"type": "boolean", "default": False},
             "branch": {"type": "string", "default": ""},
             "pr_url": {"type": "string", "default": ""},
+            "commit_sha": {"type": "string", "description": "Optional full commit ID for a media review on the checked-out branch."},
             "repo_dir": {"type": "string", "default": "", "description": "Optional local git repo path for auto-detecting branch/PR."},
             "files": {
                 "type": "array",
@@ -201,6 +226,7 @@ def _handle_local_create_review(hub: str, api_key: str, args: dict[str, Any]) ->
         "round_label": args.get("round_label", ""),
         "supersede_previous": bool(args.get("supersede_previous", False)),
         "branch": args.get("branch") or auto_branch,
+        "commit_sha": args.get("commit_sha", ""),
         "pr_url": args.get("pr_url") or auto_pr,
         "captions": args.get("captions") or {},
         "subjects": args.get("subjects") or {},
@@ -251,7 +277,7 @@ def main() -> int:
                 "result": {
                     "protocolVersion": MCP_PROTOCOL_VERSION,
                     "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "review-studio-local", "version": "1.14.0"},
+                    "serverInfo": {"name": "review-studio-local", "version": "1.15.0"},
                 },
             })
             continue
@@ -274,13 +300,14 @@ def main() -> int:
                     _write_msg(remote)
                 else:
                     tools = list((remote.get("result") or {}).get("tools") or [])
-                    tools.append(LOCAL_CREATE_REVIEW_TOOL)
+                    tools.extend([LOCAL_CREATE_REVIEW_TOOL, *WORKTREE_TOOLS])
                     _write_msg({"jsonrpc": "2.0", "id": req_id, "result": {"tools": tools}})
             elif method == "tools/call":
                 name = str(params.get("name") or "")
                 args = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
-                if name == "create_review":
-                    res = _handle_local_create_review(hub, hub_key, args)
+                if name in ("create_review", "prepare_worktree", "submit_worktree"):
+                    res = (_handle_local_create_review(hub, hub_key, args) if name == "create_review"
+                           else local_worktree(name, args))
                     _write_msg({
                         "jsonrpc": "2.0",
                         "id": req_id,

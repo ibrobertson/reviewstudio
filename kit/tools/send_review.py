@@ -296,7 +296,7 @@ def collect_hub(a) -> int:
         root = Path.cwd()
     inbox = root / "docs/studio/inbox"
 
-    mine_q = "&mine=1" if getattr(a, "mine", False) else ""
+    mine_q = "&mine=1"
     data = _hub_json(f"{hub}/api/inbox?project={proj}{mine_q}", api_key=api_key)
     fb_ids, rl_ids, dec_ids, tk_ids = [], [], [], []
 
@@ -318,6 +318,8 @@ def collect_hub(a) -> int:
             kind = d["kind"].replace("_", " ")
             lines.append(f"## {kind} {d['ref_id']}: {d['title']}")
             lines.append(f"Answer: {d['answer'] or d['status']}")
+            if d.get("answered_by_name"):
+                lines.append(f"Answered by: {d['answered_by_name']}")
             if d.get("comment"):
                 lines.append(f"Comment: {d['comment']}")
             lines.append("")
@@ -376,7 +378,7 @@ def collect_hub(a) -> int:
         )
     print(f"[send_review] hub collect: {len(fb_ids)} answers, {len(dec_ids)} decisions, {len(rl_ids)} redlines, {len(tk_ids)} tickets")
     unclaimed = data.get("unclaimed_tickets") or []
-    if getattr(a, "mine", False) and unclaimed:
+    if unclaimed:
         print(f"[send_review] {len(unclaimed)} unclaimed ticket(s) in shared pool (claim one with --claim ticket:<id>):")
         for ut in unclaimed[:15]:
             print(f"  - {ut['id']} [{ut.get('area', 'unsure')}/{ut.get('priority', 'soon')}] {ut.get('title', '')}")
@@ -510,10 +512,8 @@ def next_wo_hub(a) -> int:
             print(res["work_order"])
             return 0
         except Exception as exc:
-            if os.environ.get("REVIEW_HUB_NO_LOCAL_FALLBACK") == "1":
-                print(f"[send_review] hub next-wo unavailable ({exc})", file=sys.stderr)
-                return 1
-            print(f"[send_review] hub next-wo unavailable ({exc}); falling back to local board.py --next", file=sys.stderr)
+            print(f"[send_review] hub next-wo unavailable ({exc})", file=sys.stderr)
+            return 1
     env = {**os.environ, "REVIEW_HUB_URL": ""}
     r = subprocess.run([sys.executable, str(Path(__file__).with_name("board.py")), "--next"], env=env)
     return r.returncode
@@ -892,7 +892,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--collect", action="store_true",
                    help="instead of sending: copy redlines into --archive, and new answers/decisions/tickets into docs/studio/inbox/")
     p.add_argument("--mine", action="store_true",
-                   help="with --collect: only pull feedback/redlines/tickets routed to your checkouts/reviews (team mode)")
+                   help="compatibility flag: --collect always requests your own inbox")
     p.add_argument("--watch", action="store_true",
                    help="stream Review Hub events (SSE) and print one line whenever human feedback, redlines, decisions or tickets arrive")
     p.add_argument("--board", action="store_true",
@@ -900,14 +900,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--claims", action="store_true", help="list active team checkouts for --game")
     p.add_argument("--claim", default="", metavar="TARGET",
                    help="atomically check out a review, ticket, or WO (e.g. WO-130, ticket:T-..., review:<id>)")
-    p.add_argument("--paths", nargs="*", default=[], help="repo paths/folders touched by --claim/--heartbeat (for overlap warnings)")
+    p.add_argument("--paths", nargs="*", default=[], help="repo paths/folders touched by --claim/--heartbeat (exclusive reservations)")
+    p.add_argument("--commit-sha", default="", help="full Git commit submitted for approval")
     p.add_argument("--branch", default="", help="git branch name to attach to a review or checkout (auto-detected if omitted)")
     p.add_argument("--pr", dest="pr_url", default="", help="GitHub PR URL to attach to a review or checkout (auto-detected via gh if present)")
     p.add_argument("--create-pr", action="store_true", help="if gh CLI is installed and no PR exists on this branch, create one and link it")
     p.add_argument("--heartbeat", type=int, default=None, metavar="CLAIM_ID", help="extend an active checkout lease by 24h")
     p.add_argument("--release", type=int, default=None, metavar="CLAIM_ID", help="release an active checkout back to the pool")
     p.add_argument("--complete", type=int, default=None, metavar="CLAIM_ID", help="mark a checkout completed/merged")
-    p.add_argument("--next-wo", action="store_true", help="mint the next sequential WO-### from Review Hub (falls back to local board.py --next)")
+    p.add_argument("--next-wo", action="store_true", help="mint the next sequential WO-### from Review Hub")
     return p
 
 
@@ -1021,6 +1022,7 @@ def main(argv: list[str] | None = None) -> int:
         branch_name = getattr(a, "branch", "") or _detect_git_branch()
         pr_url = getattr(a, "pr_url", "") or _detect_gh_pr_url(create_if_missing=getattr(a, "create_pr", False))
         meta = {
+            "commit_sha": a.commit_sha,
             "id": folder,
             "project": a.game,
             "project_slug": proj,

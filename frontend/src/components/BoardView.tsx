@@ -537,8 +537,8 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
                   <td>
                     {t.title}
                     <div className="row-meta" style={{ marginTop: 3 }}>
-                      {t.advisory && t.author_name && (
-                        <span className="pill amber">From {t.author_name}</span>
+                      {t.author_name && (
+                        <span className="pill">Submitted by {t.author_name}</span>
                       )}
                       <span className="muted" style={{ fontSize: 11 }}>{formatRelativeTime(t.created_at)}</span>
                     </div>

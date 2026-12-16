@@ -110,7 +110,7 @@ export interface FeedbackEntry {
   decision: string
   author_name?: string
   author_user_id?: number | null
-  author_role?: 'owner' | 'friend' | 'guest'
+  author_role?: 'owner' | 'lead' | 'co_owner' | 'agent' | 'friend' | 'guest'
   advisory?: boolean
   forwarded_at?: string | null
   collected_at: string | null
@@ -120,6 +120,10 @@ export interface FeedbackEntry {
 }
 
 export interface ReviewSummary {
+  commit_sha?: string
+  answered_by_name?: string
+  answered_by_user_id?: number | null
+  answered_at?: string | null
   id: string
   project_slug: string
   thread_key: string
@@ -202,6 +206,9 @@ export interface RedlineEntry {
 }
 
 export interface DecisionItem {
+  answered_by_name?: string
+  answered_by_user_id?: number | null
+  answered_at?: string | null
   id: number
   project_slug: string
   item_key: string
@@ -238,7 +245,7 @@ export interface TicketItem {
   filed_as: string
   author_name?: string
   author_user_id?: number | null
-  author_role?: 'owner' | 'friend' | 'guest'
+  author_role?: 'owner' | 'lead' | 'co_owner' | 'agent' | 'friend' | 'guest' | 'imported'
   advisory?: boolean
   forwarded_at?: string | null
   collected_at: string | null
@@ -262,6 +269,9 @@ export interface ReviewDetailPayload {
   active_claim?: ClaimItem | null
   path_warnings?: PathWarning[]
   review: {
+    answered_by_name?: string
+    answered_at?: string | null
+    commit_sha?: string
     id: string
     project_slug: string
     thread_key: string

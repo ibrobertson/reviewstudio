@@ -199,6 +199,7 @@ def serialize_feedback(row: sqlite3.Row) -> dict[str, Any]:
         "answers": json.loads(row["answers_json"] or "[]"),
         "general_comment": row["general_comment"],
         "decision": row["decision"],
+        "author_key_id": d.get("author_key_id"),
         "author_name": d.get("author_name") or "",
         "author_user_id": d.get("author_user_id"),
         "author_role": d.get("author_role") or "owner",
@@ -210,10 +211,16 @@ def serialize_feedback(row: sqlite3.Row) -> dict[str, Any]:
     }
 
 
+def answer_fields(row):
+    data = dict(row)
+    return {k: data.get(k) for k in ("answered_by_name", "answered_by_user_id", "answered_by_key_id", "answered_at")}
+
+
 def serialize_decision(row: sqlite3.Row) -> dict[str, Any]:
     return {
         "id": row["id"],
         "project_slug": row["project_slug"],
+        **answer_fields(row),
         "item_key": row["item_key"],
         "kind": row["kind"],
         "ref_id": row["ref_id"],
@@ -362,6 +369,8 @@ def serialize_review_summaries(conn: sqlite3.Connection, rows: list[sqlite3.Row]
             "project_slug": row["project_slug"],
             "thread_key": tk,
             "round_label": row["round_label"],
+            **answer_fields(row),
+            "commit_sha": d_row.get("commit_sha") or "",
             "thread_count": thread_count,
             "title": row["title"],
             "dept": row["dept"],

@@ -396,6 +396,30 @@ def init_db() -> None:
             _ensure_column(conn, tbl, "author_role", "TEXT NOT NULL DEFAULT 'owner'")
             _ensure_column(conn, tbl, "advisory", "INTEGER NOT NULL DEFAULT 0")
             _ensure_column(conn, tbl, "forwarded_at", "TEXT")
+        for table in ("reviews", "decisions"):
+            _ensure_column(conn, table, "answered_by_user_id", "INTEGER")
+            _ensure_column(conn, table, "answered_by_key_id", "INTEGER")
+            _ensure_column(conn, table, "answered_by_name", "TEXT NOT NULL DEFAULT ''")
+            _ensure_column(conn, table, "answered_at", "TEXT")
+        _ensure_column(conn, "feedback_entries", "author_key_id", "INTEGER")
+        _ensure_column(conn, "tickets", "author_key_id", "INTEGER")
+        conn.execute("""UPDATE tickets SET author_name=(SELECT display_name || ' (@' || username || ')' FROM users WHERE id=tickets.author_user_id)
+                        WHERE author_name='' AND author_user_id IN (SELECT id FROM users)""")
+        _ensure_column(conn, "reviews", "commit_sha", "TEXT NOT NULL DEFAULT ''")
+        _ensure_column(conn, "claims", "submitted_review", "TEXT NOT NULL DEFAULT ''")
+        conn.execute("""CREATE TABLE IF NOT EXISTS merge_locks (
+            project_slug TEXT PRIMARY KEY REFERENCES projects(slug) ON DELETE CASCADE,
+            claim_id INTEGER UNIQUE NOT NULL REFERENCES claims(id) ON DELETE CASCADE,
+            review_id TEXT NOT NULL, commit_sha TEXT NOT NULL, started_at TEXT NOT NULL,
+            user_id INTEGER NOT NULL, key_id INTEGER, attempt TEXT NOT NULL)""")
+        # Recover only recorded official authors. Never substitute the current game owner.
+        conn.execute("""UPDATE reviews AS r SET
+            (answered_by_user_id,answered_by_key_id,answered_by_name,answered_at) =
+            (SELECT author_user_id,author_key_id,COALESCE(author_name,''),created_at
+             FROM feedback_entries WHERE review_id=r.id AND advisory=0
+             ORDER BY created_at DESC,id DESC LIMIT 1)
+            WHERE answered_at IS NULL AND status IN ('answered','approved','changes_requested','pow_wow')
+            AND EXISTS (SELECT 1 FROM feedback_entries WHERE review_id=r.id AND advisory=0)""")
         # Backfill legacy owner permissions and unowned projects (never reassign orphaned api_keys)
         conn.execute("UPDATE users SET can_create_projects = 1 WHERE role = 'owner'")
         primary_owner = conn.execute(

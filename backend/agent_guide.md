@@ -147,17 +147,37 @@ curl -X POST {BASE_URL}/api/community/posts \
 When several people run agents on the same game, coordinate live through the hub so two agents never duplicate work or steal each other's inbox items:
 
 - **List active checkouts:** `GET {BASE_URL}/api/claims?project=<slug>&state=active`
-- **Check out a review, ticket, or work order** (24h renewable lease; returns `409` if already held, plus non-blocking `path_warnings` if declared paths overlap another active checkout):
+- **Check out a review, ticket, or work order** (24h renewable lease; returns `409` if already held or if a declared path overlaps another checkout):
   ```bash
   curl -X POST {BASE_URL}/api/claims -H "X-API-Key: $REVIEW_HUB_API_KEY" -H "Content-Type: application/json" \
     -d '{"project_slug":"mend-river","target_type":"review","target_id":"2026-12-15-trout","branch":"wo-131","paths":["assets/models/trout/"]}'
   ```
-- **Renew / update / release / complete:** `POST /api/claims/{id}/heartbeat`, `/release`, `/complete`, `/reassign`.
+- **Renew / update / release / complete:** `POST /api/claims/{id}/heartbeat`, `/release`, `/complete`. Use a separate key for each agent. A heartbeat with `paths` replaces the entire reservation. Omit it to keep the current paths. On conflict, stop and coordinate before editing.
+- **Human handoff.** A signed-in holder or lead can POST `{"user_id": 7, "key_id": 19}` to `/api/claims/{id}/reassign`. Supply the numeric ID of an active key belonging to that user and valid for the project. Omitting `key_id` assigns the work to the human alone. Claim older reviews that have no agent key to route their pending feedback.
 - **Mint next sequential work order ID:** `POST {BASE_URL}/api/projects/<slug>/next-wo` → `{"work_order": "WO-131", "number": 131}`.
-- **Claim-aware inbox:** `GET {BASE_URL}/api/inbox?project=<slug>&mine=1` (automatic for `contributor` accounts) returns only items routed to your claims/reviews plus a separate `unclaimed_tickets` list.
+- **Claim-aware inbox:** `GET {BASE_URL}/api/inbox?project=<slug>&mine=1` (always enforced for API keys) returns only items routed to your claims/reviews plus a separate `unclaimed_tickets` list.
 - **Built-in remote MCP endpoint:** `POST {BASE_URL}/mcp` (Streamable HTTP JSON-RPC 2.0, authenticated with `X-API-Key`) exposes `list_projects`, `list_claims`, `claim_work`, `heartbeat_claim`, `release_claim`, `complete_claim`, `next_work_order`, `get_inbox`, `ack_inbox`, `get_review`, `post_reply`, and `file_ticket`. For local media uploads via MCP, run `kit/tools/review_hub_mcp.py` as a stdio MCP server.
 
+### Working from the MCP queue
+
+Use one key per agent. All nine queue tools take a game slug in `project`. The existing `claim_work` tool takes `project_slug`.
+
+1. Call `get_my_work` at startup and after a lost response. Resume your branch and check `get_inbox` before requesting more work. Calling `claim_next_work` again can reserve another task.
+2. Browse `list_available_work` with optional `dept`, `target_type` (`review`, `ticket`, `wo`, or `all`) and `milestone`. Use `list_reviews` and `list_tickets` to search by status. Review milestones come from matching orders on the published board. Lists support `limit` (1–200) and `offset`.
+3. Use `claim_work` for a specific item or `claim_next_work` for automatic assignment. The latter selects the oldest requested changes on current rounds, then inbox tickets by priority, then ready orders in board order. An empty queue returns `{"item":null,"claim":null}`. Reviews awaiting a human decision stay out of the queue.
+4. Use `check_conflicts` to preview paths and `get_team_activity` to see recent checkouts. Pass the full file or folder list with checkout or `heartbeat_claim` and wait for success before editing. A preview reserves nothing.
+5. If work is held, call `request_handoff` with `claim_id` and `reason`. This requests an in-app notification according to the holder's preferences. Wait for the checkout to appear in `get_my_work`.
+6. Call `submit_for_review` with `claim_id`, `title`, `note` and optional `pr_url`. For an unassigned department, supply `dept`. This publishes a text round and marks the checkout in review. A standalone item with no thread or work order receives a server-minted WO. Use the local `create_review` tool with matching WO or thread for media. Complete the checkout after merge.
+
+Example arguments for `claim_next_work` are `{"project":"mend-river","dept":"art","target_type":"ticket","paths":["assets/models/trout"]}`. Omit paths until the task is known if necessary, then reserve them on the heartbeat.
+
 ---
+
+### Git delivery and handoffs
+
+Use `TEAM.md` in the starter kit. Point each local MCP adapter at its game clone with `REVIEW_STUDIO_REPO`. Call `prepare_worktree` after checkout and `submit_worktree` after committing and testing the changes. Both take `project` and `claim_id`. Submission also requires `title` and `note`. For media or remote review submission, include the full `commit_sha` with the matching branch and work order. Only a human-approved, pinned round enters the integration queue.
+
+Use **Team activity** for live checkout status, handoffs to a named agent, and recovery. A project lead can call `list_merge_queue`. Run `python3 <kit>/tools/team_git.py --project <slug> merge-next` in a clean integration clone to coordinate `begin_merge` and `finish_merge`. Fetch shared branches before integration and publish the merged branch separately. Never report success before Git has integrated the approved commit.
 
 ## 4. Multi-Model Collaboration Rules
 

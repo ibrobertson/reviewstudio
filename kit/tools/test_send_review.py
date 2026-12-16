@@ -811,6 +811,7 @@ class TestEndToEndNoNetwork(unittest.TestCase):
         def fake_urlopen(req, timeout=30):
             url = req if isinstance(req, str) else req.full_url
             if "/api/inbox?" in url:
+                self.assertIn("mine=1", url)
                 return _FakeHubResponse(inbox_payload)
             if "/api/inbox/ack" in url:
                 acked.append(json.loads(req.data.decode("utf-8")))
@@ -876,6 +877,7 @@ class TestEndToEndNoNetwork(unittest.TestCase):
                     "url": "/?project=mend-river&review=2026-12-10-auth",
                 })
             if "/api/inbox?" in url:
+                self.assertIn("mine=1", url)
                 return _FakeHubResponse({
                     "feedback": [],
                     "decisions": [],

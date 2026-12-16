@@ -726,3 +726,9 @@ def serialize_actor(actor: Actor, conn: sqlite3.Connection) -> dict[str, Any]:
             for g in actor.grants
         ],
     }
+
+
+def answer_author(actor: Actor) -> str:
+    """Snapshot the responder's display name even if the account later changes."""
+    name = actor.display_name or actor.username or "Unknown responder"
+    return f"{name} (agent)" if actor.kind == "agent" else name

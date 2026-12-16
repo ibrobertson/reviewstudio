@@ -499,6 +499,7 @@ def project_overview(slug: str, request: Request) -> dict[str, Any]:
                     "dept": "",
                     "work_order": d["ref_id"],
                     "decision": d["answer"] or d["status"],
+                    "author_name": d["answered_by_name"],
                     "collected_at": d["collected_at"],
                     "collected_by": d["collected_by"],
                     "created_at": d["updated_at"],
@@ -653,8 +654,9 @@ def publish_board(slug: str, body: BoardPublishIn, request: Request) -> dict[str
         for rid in map(norm_review_id, clean_board.get("resolved_reviews", [])):
             if not rid or rid in waiting_review_ids:
                 continue
-            rev = conn.execute("SELECT status FROM reviews WHERE id = ? AND project_slug = ?", (rid, slug)).fetchone()
-            if not rev or rev["status"] not in ("needs_review", "pow_wow", "changes_requested"):
+            rev = conn.execute("SELECT status,commit_sha FROM reviews WHERE id = ? AND project_slug = ?", (rid, slug)).fetchone()
+            # Published Git boards never approve a pinned commit on a person's behalf.
+            if not rev or rev["commit_sha"] or rev["status"] not in ("needs_review", "pow_wow", "changes_requested"):
                 continue
             uncollected = conn.execute(
                 """SELECT 1 FROM feedback_entries
@@ -781,8 +783,8 @@ def publish_board(slug: str, body: BoardPublishIn, request: Request) -> dict[str
             else:
                 conn.execute(
                     """INSERT INTO tickets
-                       (id, project_slug, title, type, area, priority, milestone, details, review_id, status, filed_as, collected_at, created_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'filed', ?, ?, ?)""",
+                       (id, project_slug, title, type, area, priority, milestone, details, review_id, status, filed_as, collected_at, created_at, author_name, author_role)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'filed', ?, ?, ?, ?, 'imported')""",
                     (
                         tid,
                         slug,
@@ -796,6 +798,7 @@ def publish_board(slug: str, body: BoardPublishIn, request: Request) -> dict[str
                         filed_as,
                         now,
                         str(ft.get("filed") or now),
+                        str(ft.get("author") or ""),
                     ),
                 )
 

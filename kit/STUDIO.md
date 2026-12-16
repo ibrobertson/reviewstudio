@@ -247,11 +247,13 @@ rules so teammates' agents never collide:
    and avoid overlapping a live checkout that touches the same `.tscn`/`.tres`/`.glb`/`.blend` file.
 2. **Mint work-order numbers from the hub:** Run `send_review.py --game "<Game>" --next-wo`
    (or MCP `next_work_order`) so two branches never create the same `WO-###` filename.
-   Falls back to `board.py --next` when offline.
+   When a hub is configured, wait for connectivity if the number cannot be minted.
 3. **Check out atomically before dispatching:** Claim the review, ticket, or work order with
    `send_review.py --game "<Game>" --claim WO-### --branch wo-### --paths <folders/scenes>`
    (or MCP `claim_work`). Leases last 24h, renew automatically on heartbeat or new review rounds,
-   and pause expiring once in review.
+   and pause expiring once in review. Use a distinct API key per agent. Reserve all files
+   or folders before editing. A heartbeat that includes paths replaces the entire list.
+   If checkout or renewal fails, stop editing and resolve the conflict with the holder.
 4. **Collect only your own inbox:** Use `send_review.py --game "<Game>" --collect --mine`
    (or MCP `get_inbox` with `mine=true`) so you only pick up feedback/redlines routed to your
    checkouts or reviews and never steal a teammate's items. Unclaimed tickets stay in the shared
@@ -264,3 +266,5 @@ rules so teammates' agents never collide:
 6. **Scene & asset hygiene:** Prefer modular sub-scenes (`.tscn` per prop/system) over one
    monolithic scene, keep orders to one session so branches merge promptly, and mark checkouts
    completed (`--complete <id>`) after merge.
+
+For coordinated checkouts, handoffs, branch delivery, and merge recovery, follow [TEAM.md](TEAM.md).

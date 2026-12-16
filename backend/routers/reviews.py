@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import mimetypes
 import shutil
 import sqlite3
@@ -29,6 +30,7 @@ from auth import (
     resolve_actor,
 )
 import claims
+from auth import answer_author
 import db
 from db import ensure_project, get_conn, utc_now
 from deps import check_project_slug_allowed, require_project_or_site_admin
@@ -39,6 +41,7 @@ import replies
 from schemas import FeedbackIn, RedlineIn, RedlineUpdateIn, ReviewUpdate
 from security import safe_resolve_under, validate_http_url, validate_review_id
 from serializers import (
+    answer_fields,
     VALID_REVIEW_STATUSES,
     infer_thread_and_round,
     infer_work_order,
@@ -151,6 +154,13 @@ async def create_review(
     attachments: list[UploadFile] = File(default=[]),
 ) -> dict[str, Any]:
     """Create a review request (multipart: JSON metadata + primary files + extra attachments)."""
+    return await publish_review(request, metadata, files, attachments)
+
+
+async def publish_review(
+    request: Request, metadata: str, files: list[UploadFile], attachments: list[UploadFile],
+    *, expected_claim: int | None = None,
+) -> dict[str, Any]:
     try:
         meta = json.loads(metadata)
     except ValueError as exc:
@@ -168,10 +178,15 @@ async def create_review(
     dept = str(meta.get("dept") or "general").strip().lower()
     agent = str(meta.get("agent") or "").strip()
     note = str(meta.get("note") or "").strip()
-    work_order = str(meta.get("work_order") or "").strip() or infer_work_order(title, note)
+    work_order = str(meta.get("work_order") or "").strip()
+    if not work_order and expected_claim is None:
+        work_order = infer_work_order(title, note)
     thread_key, round_label = infer_thread_and_round(
         title, work_order, str(meta.get("thread_key") or ""), str(meta.get("round_label") or "")
     )
+    commit_sha = str(meta.get("commit_sha") or "").strip().lower()
+    if commit_sha and not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", commit_sha):
+        raise HTTPException(422, "Provide a full Git commit ID")
     status = str(meta.get("status") or "needs_review").strip()
     if status not in VALID_REVIEW_STATUSES:
         raise HTTPException(400, f"Invalid review status '{status}'")
@@ -310,11 +325,32 @@ async def create_review(
         # Phase 3: short atomic SQLite commit
         def _commit() -> tuple[dict[str, Any], dict[str, Any] | None, set[int]]:
             with get_conn(immediate=True) as conn:
-                if supersede_previous and thread_key:
+                commit_wo = work_order
+                commit_thread = thread_key
+                if expected_claim is not None:
+                    claims.expire_stale_claims(conn, proj_slug)
+                    held = conn.execute(
+                        "SELECT * FROM claims WHERE id=? AND project_slug=? AND state IN ('active','in_review')",
+                        (expected_claim, proj_slug),
+                    ).fetchone()
+                    if (not held or not claims.can_act_on_claim(actor, held)[0]
+                            or held["work_order"] != work_order):
+                        raise HTTPException(409, "Checkout changed before submission. Refresh your assignments.")
+                    # Standalone tickets and unthreaded reviews need a durable link to their new round.
+                    if not work_order and not thread_key:
+                        commit_wo, _ = claims.mint_next_wo(conn, proj_slug)
+                        commit_thread = commit_wo
+                        conn.execute("UPDATE claims SET work_order=? WHERE id=?", (commit_wo, expected_claim))
+                        if held["target_type"] == "review":
+                            conn.execute(
+                                "UPDATE reviews SET thread_key=? WHERE project_slug=? AND id=? AND thread_key=''",
+                                (commit_thread, proj_slug, held["target_id"]),
+                            )
+                if supersede_previous and commit_thread:
                     conn.execute(
                         """UPDATE reviews SET status = 'superseded', updated_at = ?
                            WHERE project_slug = ? AND thread_key = ? AND status IN ('needs_review', 'changes_requested')""",
-                        (utc_now(), proj_slug, thread_key),
+                        (utc_now(), proj_slug, commit_thread),
                     )
                 conn.execute(
                     """INSERT INTO reviews
@@ -324,12 +360,12 @@ async def create_review(
                     (
                         review_id,
                         proj_slug,
-                        thread_key,
+                        commit_thread,
                         round_label,
                         title,
                         dept,
                         agent,
-                        work_order,
+                        commit_wo,
                         note,
                         status,
                         json.dumps(questions),
@@ -341,6 +377,8 @@ async def create_review(
                         created_at,
                     ),
                 )
+                if commit_sha:
+                    conn.execute("UPDATE reviews SET commit_sha=? WHERE id=?", (commit_sha, review_id))
                 for m in staged_media:
                     conn.execute(
                         """INSERT INTO media_items
@@ -353,6 +391,8 @@ async def create_review(
                     )
                 row = conn.execute("SELECT * FROM reviews WHERE id = ?", (review_id,)).fetchone()
                 u_claim = claims.on_review_uploaded(conn, row, actor, branch_name, pr_url)
+                if expected_claim is not None and (not u_claim or u_claim["id"] != expected_claim):
+                    raise HTTPException(409, "Review no longer matches your checkout")
                 summ = serialize_review_summary(conn, row)
                 notifs = _notify_new_review(conn, actor, row, proj_name)
                 return summ, u_claim, notifs
@@ -465,6 +505,8 @@ def get_review(review_id: str, request: Request) -> dict[str, Any]:
             "active_claim": act_claim,
             "path_warnings": path_warnings,
             "review": {
+                **answer_fields(row),
+                "commit_sha": row["commit_sha"],
                 "id": row["id"],
                 "project_slug": row["project_slug"],
                 "thread_key": row["thread_key"],
@@ -505,7 +547,8 @@ def get_review(review_id: str, request: Request) -> dict[str, Any]:
 
 @router.patch("/api/reviews/{review_id}")
 def update_review(review_id: str, body: ReviewUpdate, request: Request) -> dict[str, Any]:
-    with get_conn() as conn:
+    with get_conn(immediate=True) as conn:
+        claims.ensure_idle(conn, review_id=review_id)
         actor = resolve_actor(request, conn)
         require_authenticated(actor)
         row = conn.execute("SELECT * FROM reviews WHERE id = ?", (review_id,)).fetchone()
@@ -527,6 +570,9 @@ def update_review(review_id: str, body: ReviewUpdate, request: Request) -> dict[
             raise HTTPException(403, "Lead or owner permission required to update this review")
         if updates:
             updates["updated_at"] = utc_now()
+            if updates.get("status") in ("approved", "answered", "changes_requested", "pow_wow") and updates["status"] != row["status"]:
+                updates.update(answered_by_name=answer_author(actor), answered_by_user_id=actor.user_id,
+                               answered_by_key_id=actor.api_key_id, answered_at=updates["updated_at"])
             cols = ", ".join(f"{k} = ?" for k in updates)
             conn.execute(f"UPDATE reviews SET {cols} WHERE id = ?", (*updates.values(), review_id))
         updated = conn.execute("SELECT * FROM reviews WHERE id = ?", (review_id,)).fetchone()
@@ -538,7 +584,8 @@ def update_review(review_id: str, body: ReviewUpdate, request: Request) -> dict[
 
 @router.delete("/api/reviews/{review_id}")
 def delete_review(review_id: str, request: Request) -> dict[str, Any]:
-    with get_conn() as conn:
+    with get_conn(immediate=True) as conn:
+        claims.ensure_idle(conn, review_id=review_id)
         actor = resolve_actor(request, conn)
         require_authenticated(actor)
         row = conn.execute("SELECT * FROM reviews WHERE id = ?", (review_id,)).fetchone()
@@ -558,7 +605,8 @@ def delete_review(review_id: str, request: Request) -> dict[str, Any]:
 
 @router.post("/api/reviews/{review_id}/feedback")
 def submit_feedback(review_id: str, body: FeedbackIn, request: Request) -> dict[str, Any]:
-    with get_conn() as conn:
+    with get_conn(immediate=True) as conn:
+        claims.ensure_idle(conn, review_id=review_id)
         actor = resolve_actor(request, conn)
         require_authenticated(actor)
         row = conn.execute("SELECT * FROM reviews WHERE id = ?", (review_id,)).fetchone()
@@ -580,12 +628,14 @@ def submit_feedback(review_id: str, body: FeedbackIn, request: Request) -> dict[
                 else (body.author_name.strip() or actor.share_label or "Guest")
             )
             author_role = "friend" if actor.kind in ("friend", "owner") else "guest"
+            if actor.kind == "agent":
+                author_name, author_role = answer_author(actor), "agent"
             decision = "advisory"
             cur = conn.execute(
                 """INSERT INTO feedback_entries
-                   (review_id, answers_json, general_comment, decision, author_name, author_user_id, author_role, advisory, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)""",
-                (review_id, json.dumps(answers_dicts), body.general_comment.strip(), decision, author_name, actor.user_id, author_role, now),
+                   (review_id, answers_json, general_comment, decision, author_name, author_user_id, author_key_id, author_role, advisory, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)""",
+                (review_id, json.dumps(answers_dicts), body.general_comment.strip(), decision, author_name, actor.user_id, actor.api_key_id, author_role, now),
             )
             fb_id = cur.lastrowid
             if perm in ("trusted", "contributor"):
@@ -625,9 +675,10 @@ def submit_feedback(review_id: str, body: FeedbackIn, request: Request) -> dict[
             )
             cur = conn.execute(
                 """INSERT INTO feedback_entries
-                   (review_id, answers_json, general_comment, decision, author_name, author_user_id, author_role, advisory, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, 'owner', 0, ?)""",
-                (review_id, json.dumps(answers_dicts), body.general_comment.strip(), decision, actor.display_name or "Owner", actor.user_id, now),
+                   (review_id, answers_json, general_comment, decision, author_name, author_user_id, author_key_id, author_role, advisory, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)""",
+                (review_id, json.dumps(answers_dicts), body.general_comment.strip(), decision, answer_author(actor), actor.user_id,
+                 actor.api_key_id, "agent" if actor.kind == "agent" else perm, now),
             )
             fb_id = cur.lastrowid
 
@@ -641,16 +692,22 @@ def submit_feedback(review_id: str, body: FeedbackIn, request: Request) -> dict[
                 new_status = "pow_wow"
 
             conn.execute(
-                "UPDATE reviews SET status = ?, updated_at = ? WHERE id = ?",
-                (new_status, now, review_id),
+                """UPDATE reviews SET status=?, updated_at=?, answered_by_name=?, answered_by_user_id=?,
+                   answered_by_key_id=?, answered_at=? WHERE id=?""",
+                (new_status, now, answer_author(actor), actor.user_id, actor.api_key_id, now, review_id),
             )
             conn.execute(
-                """UPDATE decisions SET status = ?, updated_at = ?
+                """UPDATE decisions SET status = ?, updated_at = ?, answered_by_name=?, answered_by_user_id=?, answered_by_key_id=?, answered_at=?
                    WHERE project_slug = ? AND review_id = ? AND kind = 'review' AND status = 'pending'""",
-                ("pow_wow" if new_status == "pow_wow" else "answered", now, row["project_slug"], review_id),
+                ("pow_wow" if new_status == "pow_wow" else "answered", now, answer_author(actor), actor.user_id, actor.api_key_id, now, row["project_slug"], review_id),
             )
             fb_row = conn.execute("SELECT * FROM feedback_entries WHERE id = ?", (fb_id,)).fetchone()
             act_claim = claims.active_claim_for_review(conn, row)
+            if act_claim and new_status == "approved" and act_claim["submitted_review"] == review_id:
+                conn.execute("UPDATE claims SET state='in_review' WHERE id=?", (act_claim["id"],))
+            if act_claim and new_status == "changes_requested" and act_claim["submitted_review"] == review_id:
+                conn.execute("UPDATE claims SET state='active',expires_at=? WHERE id=?",
+                             (claims.lease_expiry(), act_claim["id"]))
             target_uids = []
             if act_claim and act_claim["claimed_by_user_id"]:
                 target_uids.append(act_claim["claimed_by_user_id"])

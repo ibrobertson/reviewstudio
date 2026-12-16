@@ -28,6 +28,7 @@ from auth import (
     team_project_slugs,
 )
 import claims
+from auth import answer_author
 import db
 from db import ensure_project, get_conn, utc_now
 from deps import check_project_slug_allowed, ticket_team_allowed
@@ -78,9 +79,10 @@ def answer_decision(decision_id: int, body: DecisionAnswerIn, request: Request) 
             ans = body.answer.strip()
         conn.execute(
             """UPDATE decisions
-               SET status = ?, answer = ?, comment = ?, collected_at = NULL, collected_by = '', updated_at = ?
+               SET status = ?, answer = ?, comment = ?, collected_at = NULL, collected_by = '', updated_at = ?,
+                   answered_by_name=?, answered_by_user_id=?, answered_by_key_id=?, answered_at=?
                WHERE id = ?""",
-            (new_status, ans, body.comment.strip(), now, decision_id),
+            (new_status, ans, body.comment.strip(), now, answer_author(actor), actor.user_id, actor.api_key_id, now, decision_id),
         )
         updated = conn.execute("SELECT * FROM decisions WHERE id = ?", (decision_id,)).fetchone()
         owner_uid = project_owner_id(conn, row["project_slug"])
@@ -201,20 +203,15 @@ def create_ticket(body: TicketCreate, request: Request) -> dict[str, Any]:
             raise HTTPException(403, "Commenter or team permission required to submit ideas/tickets")
 
         is_advisory = not can_decide(perm)
-        if is_advisory:
-            author_name = (
-                f"{actor.display_name} (@{actor.username})"
-                if actor.kind in ("friend", "owner") and actor.username
-                else (body.author_name.strip() or actor.share_label or "Guest")
-            )
-            author_role = "friend" if actor.kind in ("friend", "owner") else "guest"
+        if actor.kind == "agent":
+            author_name = f"{answer_author(actor)} · @{actor.username}"
+            author_role = "agent"
+        elif actor.user_id is not None:
+            author_name = f"{actor.display_name} (@{actor.username})"
+            author_role = "friend" if is_advisory else perm
         else:
-            author_name = (
-                f"{actor.display_name} (@{actor.username})"
-                if actor.username
-                else (actor.display_name or "Owner")
-            )
-            author_role = "owner"
+            author_name = body.author_name.strip() or actor.share_label or "Guest"
+            author_role = "guest"
 
         check_data_url_quota(conn, slug, body.attachment_data_url)
 
@@ -234,8 +231,8 @@ def create_ticket(body: TicketCreate, request: Request) -> dict[str, Any]:
             conn.execute(
                 """INSERT INTO tickets
                    (id, project_slug, title, type, area, priority, milestone, details, review_id, media_filename, attachment_path,
-                    status, author_name, author_user_id, author_role, advisory, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'inbox', ?, ?, ?, ?, ?)""",
+                    status, author_name, author_user_id, author_key_id, author_role, advisory, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'inbox', ?, ?, ?, ?, ?, ?)""",
                 (
                     tid,
                     slug,
@@ -250,6 +247,7 @@ def create_ticket(body: TicketCreate, request: Request) -> dict[str, Any]:
                     att_rel,
                     author_name,
                     actor.user_id,
+                    actor.api_key_id,
                     author_role,
                     1 if is_advisory else 0,
                     now,
@@ -446,8 +444,8 @@ def _review_routed_target(conn: sqlite3.Connection, rev: sqlite3.Row) -> tuple[i
 def _matches_actor_route(actor: Actor, routed_uid: int | None, routed_key_id: int | None) -> bool:
     if routed_uid != actor.user_id:
         return False
-    if actor.kind == "agent" and actor.api_key_id is not None and routed_key_id is not None:
-        return routed_key_id == actor.api_key_id
+    if actor.kind == "agent":
+        return routed_key_id is not None and routed_key_id == actor.api_key_id
     return True
 
 
@@ -493,7 +491,7 @@ def get_inbox(
         ph = ",".join("?" for _ in target_slugs)
 
         def _should_filter_mine(proj_slug: str) -> bool:
-            if mine:
+            if mine or actor.kind == "agent":
                 return True
             if actor.kind == "setup_open":
                 return False
@@ -577,7 +575,7 @@ def get_inbox(
                     rev = conn.execute("SELECT * FROM reviews WHERE id = ?", (d["review_id"],)).fetchone()
                     if not rev or not _matches_actor_route(actor, *_review_routed_target(conn, rev)):
                         continue
-                elif not can_decide(permission_for_project(actor, d["project_slug"])):
+                elif actor.kind == "agent" or not can_decide(permission_for_project(actor, d["project_slug"])):
                     continue
             decision_items.append(serialize_decision(d))
 
@@ -628,6 +626,8 @@ def get_inbox(
                     tk_claim = claims.active_claim_for_ticket(conn, pslug, str(rp.get("target_id") or ""))
                     if not _matches_claim_route(actor, tk_claim):
                         continue
+                elif actor.kind == "agent":
+                    continue
             reply_items.append(rp)
 
         return {
@@ -657,7 +657,7 @@ def get_inbox(
 @router.post("/api/inbox/ack")
 def ack_inbox(body: InboxAckIn, request: Request) -> dict[str, Any]:
     now = utc_now()
-    with get_conn() as conn:
+    with get_conn(immediate=True) as conn:
         actor = resolve_actor(request, conn)
         require_authenticated(actor)
         if actor.kind == "share":
@@ -671,7 +671,7 @@ def ack_inbox(body: InboxAckIn, request: Request) -> dict[str, Any]:
         def _can_ack_review(rev: sqlite3.Row | None) -> bool:
             if not rev or rev["project_slug"] not in team_slugs:
                 return False
-            if actor.kind == "setup_open" or can_decide(permission_for_review(actor, rev)):
+            if actor.kind == "setup_open" or (actor.kind != "agent" and can_decide(permission_for_review(actor, rev))):
                 return True
             if not can_contribute(permission_for_review(actor, rev)):
                 return False
@@ -702,7 +702,7 @@ def ack_inbox(body: InboxAckIn, request: Request) -> dict[str, Any]:
             drow = conn.execute("SELECT * FROM decisions WHERE id = ?", (did,)).fetchone()
             if not drow or drow["project_slug"] not in team_slugs:
                 continue
-            allowed = actor.kind == "setup_open" or can_decide(permission_for_project(actor, drow["project_slug"]))
+            allowed = actor.kind == "setup_open" or (actor.kind != "agent" and can_decide(permission_for_project(actor, drow["project_slug"])))
             if not allowed and drow["review_id"]:
                 rev = conn.execute("SELECT * FROM reviews WHERE id = ?", (drow["review_id"],)).fetchone()
                 allowed = _can_ack_review(rev)
@@ -716,7 +716,7 @@ def ack_inbox(body: InboxAckIn, request: Request) -> dict[str, Any]:
             trow = conn.execute("SELECT * FROM tickets WHERE id = ?", (tid,)).fetchone()
             if not trow or trow["project_slug"] not in team_slugs:
                 continue
-            allowed = actor.kind == "setup_open" or ticket_team_allowed(actor, trow["project_slug"], trow["area"] or "", "lead")
+            allowed = actor.kind == "setup_open" or (actor.kind != "agent" and ticket_team_allowed(actor, trow["project_slug"], trow["area"] or "", "lead"))
             if not allowed:
                 tk_claim = claims.active_claim_for_ticket(conn, trow["project_slug"], tid)
                 allowed = _matches_claim_route(actor, tk_claim)
@@ -733,7 +733,7 @@ def ack_inbox(body: InboxAckIn, request: Request) -> dict[str, Any]:
             rprow = conn.execute("SELECT * FROM replies WHERE id = ?", (rpid,)).fetchone()
             if not rprow or rprow["project_slug"] not in team_slugs:
                 continue
-            allowed = actor.kind == "setup_open" or can_decide(permission_for_project(actor, rprow["project_slug"]))
+            allowed = actor.kind == "setup_open" or (actor.kind != "agent" and can_decide(permission_for_project(actor, rprow["project_slug"])))
             if not allowed and rprow["review_id"]:
                 rev = conn.execute("SELECT * FROM reviews WHERE id = ?", (rprow["review_id"],)).fetchone()
                 allowed = _can_ack_review(rev)

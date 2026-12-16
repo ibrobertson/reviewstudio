@@ -8,6 +8,10 @@ This file is the universal entrypoint for **any AI model or harness** (Claude Co
 3. **`REVIEW-SITE.md`** — how to submit review requests to the human and collect feedback.
 4. **`SETUP.md`** — machine roles (`ENGINE_HOST`, `REVIEW_HOST`, `REVIEW_HUB_URL`) and remote Godot/Blender runners.
 
+## Team games
+
+Read [TEAM.md](TEAM.md) before dispatching. Use a distinct key per agent, resume with `get_my_work`, and reserve paths before editing. Use `prepare_worktree` and `submit_worktree` in the local MCP adapter. The producer integrates approved commits with `team_git.py --project <slug> merge-next`.
+
 ## Review Hub (Human ↔ Agent Interface)
 - Live server: **`http://your-hub:8085`** (LAN or VPN; configured via `REVIEW_HUB_URL` in `~/.config/claude-gamedev-kit/hosts.env`).
 - Full self-describing HTTP API & workflow cheat sheet for any agent:
@@ -16,10 +20,11 @@ This file is the universal entrypoint for **any AI model or harness** (Claude Co
   ```
 - Inside any game repo:
   ```bash
-  python tools/send_review.py --game "<Game>" --collect   # pull human answers, redlines, decisions, tickets
-  python tools/send_review.py --game "<Game>" --watch     # stream live Review Hub events (SSE)
-  python tools/send_review.py --game "<Game>" --board     # publish studio board & roadmap
-  python tools/board.py --attention                       # list everything waiting on the human
+  KIT="${KIT:-$HOME/claude-gamedev-kit}"  # Set KIT to your installed copy if different
+  python3 "$KIT"/tools/send_review.py --game "<Game>" --collect --mine   # pull human answers, redlines, decisions, tickets
+  python3 "$KIT"/tools/send_review.py --game "<Game>" --watch     # stream live Review Hub events (SSE)
+  python3 "$KIT"/tools/send_review.py --game "<Game>" --board     # publish studio board & roadmap
+  python3 "$KIT"/tools/board.py --attention                       # list everything waiting on the human
   ```
 
 ## Skills & Agent Definitions

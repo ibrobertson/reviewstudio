@@ -1,0 +1,176 @@
+"""Team dashboard and serialized, human-approved Git integrations."""
+from __future__ import annotations
+
+import uuid
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import Field
+
+import claims
+import events
+from auth import can_decide, permission_for_project, project_team_user_ids
+from db import get_conn, utc_now
+from work_queue import Available, Project, candidates, context, tool, visible
+
+router = APIRouter()
+
+
+def queue(conn, project):
+    # Only the exact round submitted on this checkout can authorize integration.
+    return [dict(r) for r in conn.execute("""
+        SELECT c.id AS claim_id,c.branch,c.work_order,c.dept,c.claimed_by_name,c.paths_json,
+               r.id AS review_id,r.title,r.commit_sha,r.answered_at,r.answered_by_name
+        FROM claims c JOIN reviews r ON r.id=c.submitted_review AND r.project_slug=c.project_slug
+        WHERE c.project_slug=? AND c.state='in_review' AND r.status='approved'
+          AND r.answered_by_user_id IS NOT NULL AND r.answered_by_key_id IS NULL
+          AND r.commit_sha!='' AND c.branch!='' AND c.branch=r.branch
+        ORDER BY r.answered_at,c.id""", (project,))]
+
+
+def lead(actor, project):
+    return can_decide(permission_for_project(actor, project))
+
+
+def lock_info(conn, project):
+    r = conn.execute("SELECT claim_id,review_id,commit_sha,started_at FROM merge_locks WHERE project_slug=?", (project,)).fetchone()
+    return dict(r) if r else None
+
+
+@router.get("/api/projects/{project}/team")
+def dashboard(project: str, request: Request):
+    with get_conn() as conn:
+        actor, game = context(conn, request, project)
+        items = []
+        teams = {}
+        for row in conn.execute("""SELECT c.*,r.title AS review_title,r.status AS review_status,
+                r.answered_by_name,r.commit_sha,t.title AS ticket_title,t.author_name AS ticket_author
+                FROM claims c LEFT JOIN reviews r ON r.id=c.submitted_review
+                LEFT JOIN tickets t ON c.target_type='ticket' AND t.id=c.target_id AND t.project_slug=c.project_slug
+                WHERE c.project_slug=? ORDER BY COALESCE(c.closed_at,c.heartbeat_at) DESC,c.id DESC""", (project,)):
+            if not visible(actor, row):
+                continue
+            holder, manager = claims.can_act_on_claim(actor, row)
+            manage = (holder or manager) and actor.kind != "agent"
+            item = claims.serialize_claim(row)
+            item.update(can_manage=manage, review_id=row["submitted_review"], title=row["review_title"] or row["ticket_title"], ticket_author=row["ticket_author"],
+                        review_status=row["review_status"], responder=row["answered_by_name"], commit_sha=row["commit_sha"])
+            if manage and item["is_active"] and row["dept"] not in teams:
+                ids = project_team_user_ids(conn, project, row["dept"], "contributor")
+                options = []
+                for uid in sorted(ids):
+                    user = conn.execute("SELECT display_name,username FROM users WHERE id=?", (uid,)).fetchone()
+                    name = user["display_name"] or user["username"]
+                    options.append(dict(user_id=uid, key_id=None, label=name))
+                    keys = conn.execute("""SELECT id,name FROM api_keys WHERE created_by=? AND revoked=0
+                        AND (COALESCE(project_slug,'')='' OR project_slug=?)
+                        AND (COALESCE(expires_at,'')='' OR expires_at>?)""", (uid, project, utc_now()))
+                    for key in keys:
+                        options.append(dict(user_id=uid, key_id=key["id"], label=f"{name} · {key['name']} #{key['id']}"))
+                teams[row["dept"]] = options
+            items.append(item)
+        latest = {}
+        for item in sorted(items, key=lambda item: item["id"], reverse=True):
+            key = ("wo", item["work_order"]) if item["work_order"] else (item["target_type"], item["target_id"])
+            item["recoverable"] = item["state"] == "expired" and key not in latest
+            latest[key] = item["id"]
+        ids = {i["id"] for i in items}
+        lock = lock_info(conn, project)
+        if lock and lock["claim_id"] not in ids:
+            lock = None
+        return dict(claims=items, teams=teams, lock=lock, can_unlock=lead(actor, project) and actor.kind != "agent",
+                    queue=[r for r in queue(conn, project) if r["claim_id"] in ids],
+                    available=list(candidates(conn, actor, game, Available(project=project))))
+
+
+class MergeResult(Project):
+    attempt: str = Field(min_length=1)
+    merged: bool
+
+
+@tool(Project)
+def list_merge_queue(args, req):
+    """List approved commits in integration order and any in-flight integration. Project leads only."""
+    with get_conn() as conn:
+        actor, _ = context(conn, req, args.project)
+        if not lead(actor, args.project):
+            raise HTTPException(403, "Project lead required")
+        return {"queue": queue(conn, args.project), "lock": lock_info(conn, args.project)}
+
+
+@tool(Project)
+def begin_merge(args, req):
+    """Producer only. Reserve one approved commit. Finish this attempt before another integration."""
+    with get_conn(immediate=True) as conn:
+        actor, game = context(conn, req, args.project)
+        if not lead(actor, args.project):
+            raise HTTPException(403, "Project lead required")
+        if lock_info(conn, args.project):
+            raise HTTPException(409, "Another integration is in progress")
+        pending = queue(conn, args.project)
+        if not pending:
+            return {"item": None}
+        item = pending[0]
+        attempt = uuid.uuid4().hex
+        conn.execute("""INSERT INTO merge_locks
+            (project_slug,claim_id,review_id,commit_sha,started_at,user_id,key_id,attempt)
+            VALUES (?,?,?,?,?,?,?,?)""", (args.project,item["claim_id"],item["review_id"],item["commit_sha"],
+                                         utc_now(),actor.user_id,actor.api_key_id,attempt))
+    events.broadcast_event("merge_started", {"project_slug": args.project}, game["owner_user_id"])
+    return {"item": item, "attempt": attempt}
+
+
+def finish(conn, project, lock, actor, merged):
+    if merged:
+        conn.execute("""UPDATE claims SET state='completed',closed_at=?,closed_by_user_id=?
+                        WHERE id=? AND state='in_review'""", (utc_now(),actor.user_id,lock["claim_id"]))
+    conn.execute("DELETE FROM merge_locks WHERE project_slug=?", (project,))
+
+
+@tool(MergeResult)
+def finish_merge(args, req):
+    """Report a successful Git merge, or pass merged=false to keep the checkout and retry later."""
+    with get_conn(immediate=True) as conn:
+        actor, game = context(conn, req, args.project)
+        lock = conn.execute("SELECT * FROM merge_locks WHERE project_slug=?", (args.project,)).fetchone()
+        if (not lock or lock["attempt"] != args.attempt or lock["user_id"] != actor.user_id
+                or lock["key_id"] != actor.api_key_id or not lead(actor, args.project)):
+            raise HTTPException(409, "No matching integration for this producer")
+        finish(conn, args.project, lock, actor, args.merged)
+    events.broadcast_event("merge_finished", {"project_slug": args.project}, game["owner_user_id"])
+    return {"merged": args.merged, "claim_id": lock["claim_id"]}
+
+
+@router.post("/api/projects/{project}/unlock/{claim_id}")
+def unlock(project: str, claim_id: int, request: Request):
+    with get_conn(immediate=True) as conn:
+        actor, game = context(conn, request, project)
+        if actor.kind == "agent" or not lead(actor, project):
+            raise HTTPException(403, "A signed-in project lead must confirm recovery")
+        lock = lock_info(conn, project)
+        if not lock or lock["claim_id"] != claim_id:
+            raise HTTPException(409, "Refresh the integration queue")
+        finish(conn, project, lock, actor, False)
+    events.broadcast_event("merge_recovered", {"project_slug": project}, game["owner_user_id"])
+    return {"unlocked": claim_id}
+
+
+@router.post("/api/claims/{claim_id}/recover")
+def recover(claim_id: int, request: Request):
+    """Reacquire abandoned work under a fresh lease. Preserve the old checkout as history."""
+    with get_conn(immediate=True) as conn:
+        old = conn.execute("SELECT * FROM claims WHERE id=?", (claim_id,)).fetchone()
+        if not old:
+            raise HTTPException(404, "Checkout not found")
+        actor, game = context(conn, request, old["project_slug"])
+        old = conn.execute("SELECT * FROM claims WHERE id=?", (claim_id,)).fetchone()
+        if not visible(actor, old) or old["state"] != "expired":
+            raise HTTPException(409, "Only expired checkouts can be recovered")
+        if conn.execute("""SELECT 1 FROM claims WHERE project_slug=? AND id>?
+            AND ((target_type=? AND target_id=?) OR (work_order!='' AND work_order=?))""",
+            (old["project_slug"],claim_id,old["target_type"],old["target_id"],old["work_order"])).fetchone():
+            raise HTTPException(409, "This checkout has already been replaced")
+        previous = claims.serialize_claim(old)
+        body = claims.ClaimCreateIn(**{k:previous[k] for k in (
+            "project_slug","target_type","target_id","work_order","dept","branch","pr_url","note","paths")})
+        claim = claims.insert_claim(conn, actor, body)
+    claims.publish_claim(claim, game["owner_user_id"])
+    return {"claim": claim}

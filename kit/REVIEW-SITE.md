@@ -190,6 +190,13 @@ Set `REVIEW_HUB_URL=http://your-hub:8085` in `~/.config/claude-gamedev-kit/hosts
     atomically claims an item for 24h (accepting `--branch`, `--pr`, `--paths`, `--note`), `--heartbeat` /
     `--release` / `--complete` manage the lease, `--next-wo` mints the next sequential `WO-###`,
     and `--collect --mine` collects only items routed to your claims/reviews.
+  - **MCP queue.** Start with `get_my_work` and `get_inbox`. Browse `list_available_work`,
+    `list_reviews`, `list_tickets` and `get_team_activity` with the game slug in `project`.
+    Use `claim_next_work` for automatic assignment or `claim_work` for a specific target.
+    A null claim means the queue is empty. Check `get_my_work` before retrying a lost response.
+    `check_conflicts` previews paths. Reserve them on checkout or heartbeat before editing.
+    `request_handoff` asks the human holder to transfer an item. Wait until it appears in your assignments.
+    Use `submit_for_review` for a text round on your checkout and `create_review` for media.
   - **MCP support:** agents can connect directly to the Hub's remote Streamable HTTP MCP endpoint
     (`POST <REVIEW_HUB_URL>/mcp` with `X-API-Key`) for checkouts, inbox, WO minting, replies, and tickets,
     or run the local stdlib stdio server `python3 <kit>/tools/review_hub_mcp.py` which adds `create_review`
@@ -213,3 +220,5 @@ In legacy static `file://` mode (without `REVIEW_HUB_URL`):
   still.
 - Claude can't open `file://` pages in Claude in Chrome; it checks pages with
   a headless browser screenshot when needed.
+
+See [TEAM.md](TEAM.md) for the MCP work queue, isolated worktrees, commit approvals and handoffs. To pin a media review with the CLI, include `--commit-sha "$(git rev-parse HEAD)"` on its work branch.

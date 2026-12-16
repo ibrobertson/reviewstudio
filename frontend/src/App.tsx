@@ -61,6 +61,7 @@ import { copyTextToClipboard, errorMessage } from './utils'
 import { ReviewDetail } from './components/ReviewDetail'
 import { communitySeedFor, shareablesFor } from './communityShare'
 import { CommunityComposer, CommunityView } from './components/CommunityView'
+import { TeamView } from './components/TeamView'
 import { BoardView } from './components/BoardView'
 import { TicketModal } from './components/TicketModal'
 import { CommandPalette } from './components/CommandPalette'
@@ -71,7 +72,7 @@ import { DevicesModal } from './components/DevicesModal'
 import { ReplyThread } from './components/ReplyThread'
 import { NotificationBell } from './components/NotificationBell'
 
-type ViewId = 'needs' | 'reviews' | 'board' | 'tickets' | 'admin' | 'community'
+type ViewId = 'needs' | 'reviews' | 'board' | 'team' | 'tickets' | 'admin' | 'community'
 type SortId = 'newest' | 'attention' | 'updated' | 'work_order' | 'redlines'
 
 interface RouteState {
@@ -85,7 +86,7 @@ function readRouteFromUrl(): RouteState {
   const qs = new URLSearchParams(window.location.search)
   const v = qs.get('view')
   const view: ViewId =
-    v === 'reviews' || v === 'board' || v === 'tickets' || v === 'needs' || v === 'admin' || v === 'community' ? v : 'needs'
+    v === 'reviews' || v === 'board' || v === 'team' || v === 'tickets' || v === 'needs' || v === 'admin' || v === 'community' ? v : 'needs'
   return {
     projectSlug: qs.get('project') || '',
     view,
@@ -460,7 +461,7 @@ export default function App() {
   // If user switches to a friend's game while on a team-only view, switch cleanly to reviews
   useEffect(() => {
     if (!isSignedIn || !projectSlug || !projectsLoaded) return
-    if (!isActiveProjectTeam && (view === 'needs' || view === 'board')) {
+    if (!isActiveProjectTeam && (view === 'needs' || view === 'team' || view === 'board')) {
       setView('reviews')
     }
     if (!canManageAccess && view === 'admin') {
@@ -1017,7 +1018,8 @@ export default function App() {
             ? ([
                 ['needs', 'Needs You', Inbox, needsCount],
                 ['reviews', 'All Reviews', Grid2X2, overview?.counts.total_reviews || reviews.length],
-                ['board', 'Roadmap & Board', LayoutDashboard, activeProject?.active_claims_count || 0],
+                ['board', 'Roadmap & Board', LayoutDashboard, 0],
+                ['team', 'Team activity', Users, activeProject?.active_claims_count || 0],
                 ['tickets', 'Tickets & Ideas', Ticket, tickets.filter((t) => t.status === 'inbox').length],
               ] as const)
             : ([
@@ -1161,6 +1163,7 @@ export default function App() {
                         : 'Shared Reviews'
                     : view === 'community'
                       ? 'Community Hub'
+                      : view === 'team' ? 'Team activity'
                       : view === 'board'
                       ? 'Roadmap & Board'
                       : view === 'admin'
@@ -1588,6 +1591,7 @@ export default function App() {
                                       : 'Waiting for agent'}
                                 </span>
                                 <span>{formatStatusLabel(s.decision)}</span>
+                                {s.author_name && (!s.advisory || s.forwarded_at) && <span>· {s.author_name}</span>}
                                 <span>· {formatRelativeTime(s.created_at)}</span>
                               </div>
                             </div>
@@ -1730,6 +1734,7 @@ export default function App() {
                             <td className="mono">{lead.work_order || '—'}</td>
                             <td>
                               <strong>{lead.title}</strong>
+                          {lead.answered_by_name && <div className="muted">Answered by {lead.answered_by_name}</div>}
                               {rounds.length > 1 && (
                                 <span className="pill blue" style={{ marginLeft: 7 }}>{rounds.length} rounds</span>
                               )}
@@ -1778,6 +1783,7 @@ export default function App() {
                             {rounds.length > 1 && <span className="pill blue">{rounds.length} rounds</span>}
                           </div>
                           <h3>{lead.title}</h3>
+                          {lead.answered_by_name && <div className="muted">Answered by {lead.answered_by_name}</div>}
                           {lead.note && <div className="gallery-note">{lead.note}</div>}
                           <div className="row-meta">
                             {lead.agent && <span>{lead.agent} ·</span>}
@@ -1814,6 +1820,11 @@ export default function App() {
                   </div>
                 )}
               </>
+            )}
+
+            {view === 'team' && projectSlug && (
+              projectSlug === 'all' ? <div className="page-title"><h1>Select a game to see team activity</h1></div> :
+              <TeamView key={projectSlug} project={projectSlug} refresh={boardRefreshKey} open={openReview} />
             )}
 
             {/* VIEW 3: ROADMAP & BOARD */}
@@ -1972,12 +1983,12 @@ export default function App() {
                               </td>
                               <td>
                                 {t.advisory ? (
-                                  <span className="pill amber" title="Submitted by a friend reviewer">
-                                    {t.author_name || 'Friend'}
+                                  <span className="pill amber" title="Ticket submitter">
+                                    {t.author_name || 'Unknown submitter'}
                                   </span>
                                 ) : (
                                   <span className="muted" style={{ fontSize: 11.5 }}>
-                                    {t.author_name || 'Owner'}
+                                    {t.author_name || 'Unknown submitter'}
                                   </span>
                                 )}
                               </td>

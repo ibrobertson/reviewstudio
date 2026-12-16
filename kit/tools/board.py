@@ -488,14 +488,16 @@ def main() -> int:
         return 2
     orders, backlog = read_orders(root), read_backlog(root)
     if a.next:
-        hub_url = (a.hub or os.environ.get("REVIEW_HUB_URL", "")).strip()
+        from review_hub_mcp import _load_config
+        hub_url = (a.hub or _load_config()[0]).strip()
+        if hub_url and not a.game:
+            p.error("Provide --game for server work-order numbering")
         if hub_url and a.game:
             sr = Path(__file__).with_name("send_review.py")
             if sr.is_file():
-                env = {**os.environ, "REVIEW_HUB_NO_LOCAL_FALLBACK": "1"}
-                r = subprocess.run([sys.executable, str(sr), "--game", a.game, "--hub", hub_url, "--next-wo"], env=env)
-                if r.returncode == 0:
-                    return 0
+                r = subprocess.run([sys.executable, str(sr), "--game", a.game, "--hub", hub_url, "--next-wo"])
+                return r.returncode
+            p.error("Missing send_review.py for server work-order numbering")
         n = max([int(re.sub(r"\D", "", o["id"]) or 0) for o in orders] + [0]) + 1
         print(f"WO-{n:03d}")
         return 0

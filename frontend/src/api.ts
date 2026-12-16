@@ -52,7 +52,7 @@ function parseErrorDetail(text: string, fallback: string): string {
   return msg
 }
 
-async function req<T>(url: string, init?: RequestInit): Promise<T> {
+export async function req<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     credentials: 'same-origin',
     ...init,
@@ -467,10 +467,10 @@ export const api = {
     req<{ claim: ClaimItem }>(`/api/claims/${claimId}/release`, { method: 'POST' }),
   completeClaim: (claimId: number) =>
     req<{ claim: ClaimItem }>(`/api/claims/${claimId}/complete`, { method: 'POST' }),
-  reassignClaim: (claimId: number, userId: number, note = '') =>
+  reassignClaim: (claimId: number, userId: number, note = '', keyId: number | null = null) =>
     req<{ claim: ClaimItem }>(`/api/claims/${claimId}/reassign`, {
       method: 'POST',
-      body: JSON.stringify({ user_id: userId, note }),
+      body: JSON.stringify({ user_id: userId, key_id: keyId, note }),
     }),
   nextWorkOrder: (slug: string) =>
     req<{ project_slug: string; work_order: string; number: number }>(

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
 import os
@@ -14,6 +15,7 @@ from pydantic import ValidationError
 
 from auth import require_authenticated, resolve_actor
 from db import get_conn
+import work_queue
 
 logger = logging.getLogger("review_hub.mcp")
 router = APIRouter()
@@ -28,6 +30,7 @@ def register_handlers(handlers: dict[str, Callable[[dict[str, Any], Request], An
 
 
 TOOLS: list[dict[str, Any]] = [
+    *work_queue.TOOLS,
     {
         "name": "list_projects",
         "description": "List games/projects accessible to this API key with Needs-You and active checkout counts.",
@@ -46,7 +49,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "claim_work",
-        "description": "Atomically check out a review, ticket, or work order (24h renewable lease). Returns 409 if already held, plus non-blocking path_warnings if declared paths overlap another active checkout.",
+        "description": "Atomically check out a review, ticket, or work order (24h renewable lease). Returns 409 if already held or if a declared path overlaps another checkout.",
         "inputSchema": {
             "type": "object",
             "required": ["project_slug", "target_type", "target_id"],
@@ -59,16 +62,15 @@ TOOLS: list[dict[str, Any]] = [
                 "agent_name": {"type": "string", "default": ""},
                 "branch": {"type": "string", "default": ""},
                 "pr_url": {"type": "string", "default": ""},
-                "paths": {"type": "array", "items": {"type": "string"}, "description": "Optional repo paths/folders this task will edit (for overlap warnings)."},
+                "paths": {"type": "array", "items": {"type": "string"}, "description": "Exclusive repository-relative files or directories. Reserve before editing."},
                 "note": {"type": "string", "default": ""},
                 "lease_hours": {"type": "integer", "default": 24},
-                "strict_paths": {"type": "boolean", "default": False},
             },
         },
     },
     {
         "name": "heartbeat_claim",
-        "description": "Extend an active checkout lease by 24h and optionally update branch, PR URL, paths, note, or state.",
+        "description": "Extend an active checkout lease by 24h and optionally update branch, PR URL, paths, note, or state. Paths replace the whole reservation. Conflicts leave the checkout unchanged.",
         "inputSchema": {
             "type": "object",
             "required": ["claim_id"],
@@ -113,7 +115,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "get_inbox",
-        "description": "Fetch uncollected human feedback, redlines, decisions, tickets, and replies. Set mine=true in team games to collect only items routed to your checkouts/reviews (unclaimed tickets are listed separately).",
+        "description": "Fetch uncollected human feedback, redlines, decisions, tickets, and replies. Agent results are always scoped to this key (unclaimed tickets are listed separately).",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -249,7 +251,7 @@ async def mcp_endpoint(request: Request) -> Response:
             {
                 "protocolVersion": MCP_PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "review-studio", "version": os.environ.get("REVIEW_HUB_VERSION", "1.14.0")},
+                "serverInfo": {"name": "review-studio", "version": os.environ.get("REVIEW_HUB_VERSION", "1.15.0")},
             },
         )
     if method == "ping":
@@ -267,6 +269,8 @@ async def mcp_endpoint(request: Request) -> Response:
             return _rpc_err(req_id, -32601, f"Unknown tool: {name}")
         try:
             res = await asyncio.to_thread(fn, args, request)
+            if inspect.isawaitable(res):
+                res = await res
             return _rpc_ok(
                 req_id,
                 {

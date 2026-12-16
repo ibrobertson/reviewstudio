@@ -229,10 +229,15 @@ def run_all_tests() -> None:
         assert r.status_code == 200, r.text
         r = client.get("/api/inbox?project=mend-river", headers={"X-API-Key": alice_key})
         assert r.status_code == 200
-        tks = r.json()["tickets"]
+        assert not r.json()["tickets"]
+        tks = r.json()["unclaimed_tickets"]
         assert len(tks) == 1 and tks[0]["id"] == friend_tk["id"]
         assert "Bob (@bob)" in tks[0]["markdown"]
 
+        claimed = client.post("/api/claims", headers={"X-API-Key": alice_key}, json={
+            "project_slug": "mend-river", "target_type": "ticket", "target_id": friend_tk["id"],
+        })
+        assert claimed.status_code == 200, claimed.text
         # Bob's agent CANNOT ack Alice's ticket!
         r = client.post(
             "/api/inbox/ack",
@@ -285,7 +290,7 @@ def run_all_tests() -> None:
         inbox = r.json()
         assert any("Trusted note" in json.dumps(f) for f in inbox["feedback"]), inbox["feedback"]
         assert not any("Plain commenter note" in json.dumps(f) for f in inbox["feedback"])
-        assert any(t["title"] == "Trusted idea" for t in inbox["tickets"]), inbox["tickets"]
+        assert any(t["title"] == "Trusted idea" for t in inbox["unclaimed_tickets"]), inbox["unclaimed_tickets"]
 
         # Trusted can't be put on an anonymous share link
         r = bob_client.post(

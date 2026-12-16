@@ -880,6 +880,8 @@ export function ReviewDetail({
             )}
           </div>
           <h1>{review.title}</h1>
+          {review.answered_by_name && <div className="muted">Answered by {review.answered_by_name} · {review.answered_at && formatRelativeTime(review.answered_at)}</div>}
+          {review.commit_sha && <div className="mono" title={review.commit_sha}>Commit {review.commit_sha.slice(0, 12)}</div>}
           <div className="detail-meta">
             {isOwner ? (
               <select
@@ -1209,7 +1211,7 @@ export function ReviewDetail({
                       <span className={`pill ${statusPillClass(prevRoundDetail.feedback_history[0].decision)}`}>
                         {formatStatusLabel(prevRoundDetail.feedback_history[0].decision)}
                       </span>
-                      <span>{formatRelativeTime(prevRoundDetail.feedback_history[0].created_at)}</span>
+                      <span>{prevRoundDetail.feedback_history[0].author_name} · {formatRelativeTime(prevRoundDetail.feedback_history[0].created_at)}</span>
                     </div>
                     {prevRoundDetail.feedback_history[0].answers.map((a, i) => (
                       <div key={i} style={{ marginTop: 5, fontSize: 12 }}>
@@ -1971,8 +1973,8 @@ export function ReviewDetail({
                           {t.title}
                         </div>
                         <div className="row-meta">
-                          {t.advisory && t.author_name && (
-                            <span className="pill amber">From {t.author_name}</span>
+                          {t.author_name && (
+                            <span className="pill">Submitted by {t.author_name}</span>
                           )}
                           <span className="pill">{t.type}</span>
                           <span className={`pill ${t.priority === 'now' ? 'red' : ''}`}>{t.priority}</span>
@@ -2060,6 +2062,7 @@ export function ReviewDetail({
                     <Check size={11} /> {formatStatusLabel(latestFb.decision)}
                   </span>
                   <span className="muted mono" style={{ fontSize: 10.5 }}>
+                    {latestFb.author_name && <strong>{latestFb.author_name} · </strong>}
                     {latestFb.collected_at ? `Picked up by ${latestFb.collected_by || 'agent'}` : 'Waiting for agent'} ·{' '}
                     {formatRelativeTime(latestFb.created_at)}
                   </span>
@@ -2095,7 +2098,7 @@ export function ReviewDetail({
                   <div className="history-card" key={fb.id} style={{ borderColor: '#554629', background: '#211d16' }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                       <span className="pill amber">
-                        {fb.author_role === 'guest' ? 'Guest' : 'Friend'} · {fb.author_name || 'Guest'}
+                        {fb.author_role === 'guest' ? 'Guest' : fb.author_role === 'agent' ? 'Agent' : 'Friend'} · {fb.author_name || 'Guest'}
                       </span>
                       <span className="muted mono" style={{ fontSize: 10.5 }}>
                         {fb.collected_at
@@ -2313,6 +2316,7 @@ export function ReviewDetail({
                   <div className="history-card" key={fb.id}>
                     <div className="row-meta">
                       <span className="pill">{formatStatusLabel(fb.decision)}</span>
+                      <span>{fb.author_name || "Unknown responder"}</span>
                       <span className="mono">{formatRelativeTime(fb.created_at)}</span>
                       <span>
                         {fb.collected_by === 'superseded'
