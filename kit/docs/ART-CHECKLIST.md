@@ -96,8 +96,7 @@ approved references, not against the previous round.
   blocking. Add a shot rather than moving a fixed camera.
 - [ ] **Full-size images, one view each.** No contact sheet, montage or
   grid of small shots sent to the human; views of one thing go as a subject
-  gallery (caption `Subject > view`). *(user, 2026-12-12: many small
-  screenshots on one screen are hard to see)*
+  gallery (caption `Subject > view`). Small screenshots are hard to compare at a glance.
 - [ ] **Captions match the images.** Left-to-right order, version names,
   which file is which. Work out positions from the camera, don't assume.
   *(pine lineup caption order)*
