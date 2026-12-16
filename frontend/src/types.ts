@@ -10,6 +10,7 @@ export interface ClaimItem {
   work_order: string
   dept: string
   claimed_by_user_id: number
+  claimed_by_key_id?: number | null
   claimed_by_name: string
   agent_name: string
   branch: string
@@ -31,6 +32,7 @@ export interface PathWarning {
   target_id: string
   work_order: string
   claimed_by_user_id: number
+  claimed_by_key_id?: number | null
   claimed_by_name: string
   branch: string
   pr_url: string
@@ -120,6 +122,7 @@ export interface FeedbackEntry {
 }
 
 export interface ReviewSummary {
+  can_contribute?: boolean
   commit_sha?: string
   answered_by_name?: string
   answered_by_user_id?: number | null

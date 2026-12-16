@@ -107,6 +107,8 @@ def list_reviews(
                 if needle in f"{r['title']} {r['id']} {r['work_order']} {r['dept']} {r['agent']} {r['note']} {r['thread_key']}".lower()
             ]
         items = serialize_review_summaries(conn, rows)
+        for item, row in zip(items, rows):
+            item["can_contribute"] = actor.kind != "share" and can_contribute(permission_for_review(actor, row))
         return {"reviews": items, "total": len(items)}
 
 

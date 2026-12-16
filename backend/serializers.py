@@ -323,6 +323,7 @@ def serialize_review_summaries(conn: sqlite3.Connection, rows: list[sqlite3.Row]
 
     thread_counts: dict[tuple[str, str], int] = {}
     claims_by_rev: dict[tuple[str, str], sqlite3.Row] = {}
+    claims_by_thread: dict[tuple[str, str], sqlite3.Row] = {}
     claims_by_wo: dict[tuple[str, str], sqlite3.Row] = {}
     for p in proj_slugs:
         for tr in conn.execute(
@@ -331,13 +332,19 @@ def serialize_review_summaries(conn: sqlite3.Connection, rows: list[sqlite3.Row]
         ).fetchall():
             thread_counts[(p, tr["thread_key"])] = int(tr["n"])
         for cl in conn.execute(
-            """SELECT * FROM claims
-               WHERE project_slug = ? AND state IN ('active', 'in_review')
-               ORDER BY id DESC""",
+            """SELECT c.*, r.id AS linked_review, r.thread_key AS linked_thread
+               FROM claims c
+               LEFT JOIN tickets t ON c.target_type='ticket' AND t.project_slug=c.project_slug AND t.id=c.target_id
+               LEFT JOIN reviews r ON r.project_slug=c.project_slug
+                 AND r.id=CASE WHEN c.target_type='review' THEN c.target_id ELSE t.review_id END
+               WHERE c.project_slug = ? AND c.state IN ('active', 'in_review')
+               ORDER BY c.id DESC""",
             (p,),
         ).fetchall():
-            if cl["target_type"] == "review" and (p, cl["target_id"]) not in claims_by_rev:
-                claims_by_rev[(p, cl["target_id"])] = cl
+            if cl["linked_review"]:
+                claims_by_rev.setdefault((p, cl["linked_review"]), cl)
+            if cl["linked_thread"]:
+                claims_by_thread.setdefault((p, cl["linked_thread"]), cl)
             if cl["work_order"] and (p, cl["work_order"]) not in claims_by_wo:
                 claims_by_wo[(p, cl["work_order"])] = cl
 
@@ -363,6 +370,8 @@ def serialize_review_summaries(conn: sqlite3.Connection, rows: list[sqlite3.Row]
         act_claim = claims_by_rev.get((row["project_slug"], row["id"])) or (
             claims_by_wo.get((row["project_slug"], wo)) if wo else None
         )
+        if tk and not act_claim:
+            act_claim = claims_by_thread.get((row["project_slug"], tk))
         latest_fb = latest_fb_by_rev.get(row["id"])
         out.append({
             "id": row["id"],

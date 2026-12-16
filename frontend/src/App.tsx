@@ -302,6 +302,58 @@ function MediaPlaceholderIcon({ r }: { r: ReviewSummary }) {
   return <ImageIcon size={20} />
 }
 
+function ReviewCheckout({ review, userId, refresh }: {
+  review: ReviewSummary
+  userId?: number | null
+  refresh: (message: string) => Promise<void>
+}) {
+  const [busy, setBusy] = useState(false)
+  const claim = review.active_claim
+  if (!claim && !review.can_contribute) return null
+  const mine = claim && claim.claimed_by_user_id === userId
+  const canRelease = mine && !claim.claimed_by_key_id && claim.target_type === 'review' && claim.state === 'active'
+
+  async function change() {
+    if (busy) return
+    setBusy(true)
+    try {
+      if (claim) {
+        await api.releaseClaim(claim.id)
+      } else {
+        await api.createClaim({ project_slug: review.project_slug, target_type: 'review', target_id: review.id })
+      }
+      await refresh(claim ? 'Checkout released' : 'Checked out for 24 hours. Assign an agent in Team activity.')
+    } catch (ex) {
+      await refresh(errorMessage(ex, 'Could not update checkout'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="review-checkout">
+      {claim && (
+        <span className={`pill ${claim.state === 'in_review' ? 'green' : 'amber'}`} title={claim.branch || claim.claimed_by_name}>
+          <Lock size={11} /> {mine ? 'You' : claim.claimed_by_name}
+          {claim.agent_name && ` · ${claim.agent_name}`}
+        </span>
+      )}
+      {(!claim || canRelease) && (
+        <button
+          type="button"
+          className={claim ? 'btn sm ghost' : 'btn sm'}
+          disabled={busy}
+          title={claim ? 'Release your checkout' : 'Check out this review for 24 hours'}
+          onClick={(event) => { event.stopPropagation(); void change() }}
+        >
+          {!claim && <Lock size={12} />}
+          {busy ? 'Updating…' : claim ? 'Release' : 'Check out'}
+        </button>
+      )}
+    </div>
+  )
+}
+
 export default function App() {
   const initialRoute = useMemo(() => readRouteFromUrl(), [])
   const [auth, setAuth] = useState<AuthState | null>(null)
@@ -1724,6 +1776,7 @@ export default function App() {
                           <th>Status</th>
                           <th>Dept</th>
                           <th>Agent</th>
+                          {isActiveProjectTeam && <th>Checkout</th>}
                           <th className="num">Media / Qs / RL</th>
                           <th className="num">Created</th>
                         </tr>
@@ -1744,6 +1797,9 @@ export default function App() {
                             </td>
                             <td className="muted">{deptName(lead.dept)}</td>
                             <td className="muted">{lead.agent || '—'}</td>
+                            {isActiveProjectTeam && (
+                              <td><ReviewCheckout review={lead} userId={auth.user?.id} refresh={refreshAll} /></td>
+                            )}
                             <td className="num mono muted">
                               {lead.media_count}f · {lead.question_count}q · {lead.redline_count}rl
                             </td>
@@ -1775,11 +1831,6 @@ export default function App() {
                             {lead.work_order && <span className="pill mono">{lead.work_order}</span>}
                             <span className={`pill ${statusPillClass(lead.status)}`}>{formatStatusLabel(lead.status)}</span>
                             <span className="pill">{deptName(lead.dept)}</span>
-                            {lead.active_claim && (
-                              <span className={`pill ${lead.active_claim.state === 'in_review' ? 'green' : 'amber'}`}>
-                                <Lock size={10} /> {lead.active_claim.claimed_by_name}
-                              </span>
-                            )}
                             {rounds.length > 1 && <span className="pill blue">{rounds.length} rounds</span>}
                           </div>
                           <h3>{lead.title}</h3>
@@ -1792,6 +1843,7 @@ export default function App() {
                             {lead.redline_count > 0 && <span>· {lead.redline_count} redlines</span>}
                             <span style={{ marginLeft: 'auto' }}>{formatRelativeTime(lead.created_at)}</span>
                           </div>
+                          <ReviewCheckout review={lead} userId={auth.user?.id} refresh={refreshAll} />
                           {rounds.length > 1 && (
                             <div className="thread-rounds-strip" onClick={(e) => e.stopPropagation()}>
                               {rounds.slice(0, 5).map((rd, idx) => (

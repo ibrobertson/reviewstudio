@@ -1713,3 +1713,7 @@ h1 { font-size: 24px; font-weight: 650; letter-spacing: -.035em; margin: 4px 0 6
 .team-line code { color:var(--blue); background:var(--bg); padding:3px 7px; border-radius:4px; }
 .team-alert { color:var(--amber); padding:12px; border:1px solid var(--amber); border-radius:8px; margin:12px 0; }
 @media(max-width:680px){.team-counts{grid-template-columns:1fr 1fr}.team-line input{width:100%}.team-line button{white-space:normal}}
+
+.review-checkout { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.review-checkout .pill { white-space: normal; overflow-wrap: anywhere; }
+.gallery-copy .review-checkout { margin-top: auto; padding-top: 6px; }

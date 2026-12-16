@@ -457,6 +457,16 @@ def run_all_tests() -> None:
         assert linked["id"] in {t["id"] for t in alice_agent.get(inbox_url).json()["tickets"]}
         assert linked["id"] not in {t["id"] for t in dave_agent.get(inbox_url).json()["unclaimed_tickets"]}
 
+        # The library shows a single holder across rounds, even without a work order.
+        def library(client):
+            return {r["id"]: r for r in client.get("/api/reviews?project=mend-river").json()["reviews"]}
+
+        rows = library(dave)
+        for rid in (initial["review"]["id"], followup["review"]["id"]):
+            assert rows[rid]["active_claim"]["id"] == reservation["id"]
+            assert rows[rid]["can_contribute"]
+        assert not library(eve)[art_rev_id]["can_contribute"]
+
         # MCP work queue, cross-key isolation, and delivery.
         expected_tools = {"list_available_work", "list_reviews", "list_tickets", "claim_next_work",
                           "get_my_work", "get_team_activity", "check_conflicts", "request_handoff",

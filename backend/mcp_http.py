@@ -251,7 +251,7 @@ async def mcp_endpoint(request: Request) -> Response:
             {
                 "protocolVersion": MCP_PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "review-studio", "version": os.environ.get("REVIEW_HUB_VERSION", "1.15.0")},
+                "serverInfo": {"name": "review-studio", "version": os.environ.get("REVIEW_HUB_VERSION", "1.15.1")},
             },
         )
     if method == "ping":
