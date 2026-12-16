@@ -38,7 +38,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import type { AnswerItem, AuthState, MediaItem, RedlineEntry, ReviewDetailPayload, ShareableMedia, CommunitySeed } from '../types'
+import type { ApiKeyRecord, AnswerItem, AuthState, MediaItem, RedlineEntry, ReviewDetailPayload, ShareableMedia, CommunitySeed } from '../types'
 import {
   api,
   canCommentPerm,
@@ -180,6 +180,23 @@ export function ReviewDetail({
   const [submitError, setSubmitError] = useState('')
   const [shareOpen, setShareOpen] = useState(false)
   const [claimFormOpen, setClaimFormOpen] = useState(false)
+  const [checkoutAgent, setCheckoutAgent] = useState('default')
+  const [keyOptions, setKeyOptions] = useState<ApiKeyRecord[]>([])
+  const [defaultAgent, setDefaultAgent] = useState<number | null>()
+  const checkoutProject = data?.review.project_slug
+  useEffect(() => {
+    setCheckoutAgent('default')
+    setKeyOptions([])
+    setDefaultAgent(undefined)
+    if (!claimFormOpen || !checkoutProject) return
+    let current = true
+    api.listApiKeys().then(res => {
+      if (!current) return
+      setKeyOptions(res.api_keys.filter(k => !k.revoked && !k.expired && (!k.project_slug || k.project_slug === checkoutProject)))
+      setDefaultAgent(res.default_agents?.[checkoutProject] ?? null)
+    }).catch(ex => { if (current) setSubmitError(errorMessage(ex)) })
+    return () => { current = false }
+  }, [claimFormOpen, checkoutProject, reviewId])
   const [claimBranch, setClaimBranch] = useState('')
   const [claimPrUrl, setClaimPrUrl] = useState('')
   const [claimPaths, setClaimPaths] = useState('')
@@ -723,6 +740,7 @@ export function ReviewDetail({
         project_slug: review.project_slug,
         target_type: 'review',
         target_id: review.id,
+        assign_key_id: checkoutAgent === 'default' ? undefined : checkoutAgent === 'me' ? null : Number(checkoutAgent),
         work_order: review.work_order || '',
         dept: review.dept || '',
         branch: claimBranch.trim(),
@@ -738,7 +756,7 @@ export function ReviewDetail({
       if (res.path_warnings?.length) {
         onMutated(`Checked out (warning: ${res.path_warnings.length} path overlap${res.path_warnings.length > 1 ? 's' : ''})`)
       } else {
-        onMutated('Checked out for 24h')
+        onMutated(res.claim.claimed_by_key_id ? `Assigned to ${res.claim.agent_name} for 24 hours` : 'Checked out for you for 24 hours')
       }
       await load(true)
     } catch (ex) {
@@ -1045,7 +1063,7 @@ export function ReviewDetail({
                     <Lock size={12} /> {claimFormOpen ? 'Cancel Check Out' : 'Check Out'}
                   </button>
                   <span className="muted" style={{ fontSize: 11.5 }}>
-                    Check out to lock this review/WO for your agent (24h lease) so teammates don&apos;t duplicate work.
+                    Reserve this review for 24 hours. Use your default agent or choose a different assignment.
                   </span>
                 </div>
               )}
@@ -1080,6 +1098,12 @@ export function ReviewDetail({
                   className="share-box"
                   style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}
                 >
+                  <select aria-label="Assign this checkout" value={checkoutAgent}
+                    onChange={e => setCheckoutAgent(e.target.value)} style={{ maxWidth: '100%', padding: '6px 8px' }}>
+                    <option value="default">Default · {defaultAgent === undefined ? 'Use saved setting' : keyOptions.find(k => k.id === defaultAgent)?.name || 'Keep with me'}</option>
+                    <option value="me">Keep with me this time</option>
+                    {keyOptions.map(k => <option key={k.id} value={k.id}>{k.name} (#{k.id})</option>)}
+                  </select>
                   <input
                     placeholder="Branch (e.g. wo-130)"
                     value={claimBranch}

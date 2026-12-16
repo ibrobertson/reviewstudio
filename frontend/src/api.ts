@@ -259,8 +259,13 @@ export const api = {
 
   getBackups: () => req<BackupOverview>('/api/admin/backups'),
   runBackup: () => req<BackupOverview>('/api/admin/backups', { method: 'POST' }),
+  setDefaultAgent: (project: string, keyId: number | null) =>
+    req<{ default_agents: Record<string, number> }>(`/api/projects/${encodeURIComponent(project)}/default-agent`, {
+      method: 'PUT',
+      body: JSON.stringify({ key_id: keyId }),
+    }),
   listApiKeys: (allKeys = false) =>
-    req<{ api_keys: ApiKeyRecord[]; unused_after_days?: number }>(`/api/admin/api-keys${allKeys ? '?all_keys=true' : ''}`),
+    req<{ api_keys: ApiKeyRecord[]; unused_after_days?: number; default_agents: Record<string, number>; public_url: string }>(`/api/admin/api-keys${allKeys ? '?all_keys=true' : ''}`),
   createApiKey: (name: string, projectSlug = '', expiresInDays: number | null = null) =>
     req<{ key: string; api_key: ApiKeyRecord }>('/api/admin/api-keys', {
       method: 'POST',
@@ -431,6 +436,7 @@ export const api = {
   listClaims: (project = 'all', state = 'active') =>
     req<{ claims: ClaimItem[] }>(`/api/claims?project=${encodeURIComponent(project)}&state=${encodeURIComponent(state)}`),
   createClaim: (payload: {
+    assign_key_id?: number | null
     project_slug: string
     target_type: 'review' | 'ticket' | 'wo'
     target_id: string

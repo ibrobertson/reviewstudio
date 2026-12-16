@@ -178,3 +178,7 @@ class CreateApiKeyIn(BaseModel):
     project_slug: str = ""
     # None = never expires
     expires_in_days: int | None = Field(default=None, ge=1, le=3650)
+
+
+class DefaultAgentIn(BaseModel):
+    key_id: int | None = Field(..., ge=1)

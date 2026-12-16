@@ -12,6 +12,8 @@ from pydantic import BaseModel, Field
 
 from auth import (
     Actor,
+    active_agent_key,
+    default_agents,
     can_contribute,
     can_decide,
     has_project_team_access,
@@ -360,6 +362,8 @@ class ClaimCreateIn(BaseModel):
     paths: list[str] = Field(default_factory=list)
     note: str = ""
     lease_hours: int = DEFAULT_LEASE_HOURS
+    # Omit for the saved default. Explicit null keeps this checkout human-only.
+    assign_key_id: int | None = Field(None, ge=1)
     strict_paths: bool = True  # Legacy input. Reservations are always exclusive.
 
 
@@ -560,7 +564,16 @@ def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn) ->
     now = utc_now()
     exp = lease_expiry(body.lease_hours)
     holder_name = _actor_display_name(conn, actor)
-    agent_name = body.agent_name.strip() or (actor.api_key_name if actor.kind == "agent" else "")
+    holder_key_id = actor.api_key_id
+    agent_name = body.agent_name.strip() or actor.api_key_name
+    if actor.kind == "agent":
+        if "assign_key_id" in body.model_fields_set:
+            raise HTTPException(403, "Only a signed-in person can select a checkout agent")
+    else:
+        holder_key_id = (body.assign_key_id if "assign_key_id" in body.model_fields_set
+                         else default_agents(conn, actor.user_id).get(proj))
+        if holder_key_id is not None:
+            agent_name = active_agent_key(conn, actor.user_id, proj, holder_key_id)["name"]
     try:
         cur = conn.execute(
             """INSERT INTO claims
@@ -574,7 +587,7 @@ def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn) ->
                 wo,
                 dept,
                 actor.user_id,
-                actor.api_key_id,
+                holder_key_id,
                 holder_name,
                 agent_name,
                 reserve_branch(conn, proj, body.branch),
@@ -775,15 +788,7 @@ def reassign_claim(claim_id: int, body: ClaimReassignIn, request: Request) -> di
         new_note = body.note.strip()[:500] if body.note.strip() else row["note"]
         agent_name = ""
         if body.key_id is not None:
-            key = conn.execute(
-                """SELECT name FROM api_keys WHERE id = ? AND created_by = ? AND revoked = 0
-                   AND (COALESCE(project_slug, '') = '' OR project_slug = ?)
-                   AND (COALESCE(expires_at, '') = '' OR expires_at > ?)""",
-                (body.key_id, body.user_id, proj, now),
-            ).fetchone()
-            if not key:
-                raise HTTPException(400, "Choose an active agent key for the selected user and project")
-            agent_name = key["name"]
+            agent_name = active_agent_key(conn, body.user_id, proj, body.key_id)["name"]
         prev_uid = row["claimed_by_user_id"]
         conn.execute(
             """UPDATE claims

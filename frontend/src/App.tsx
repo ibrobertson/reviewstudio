@@ -322,9 +322,13 @@ function ReviewCheckout({ review, userId, refresh, showTag = true }: {
       if (claim) {
         await api.releaseClaim(claim.id)
       } else {
-        await api.createClaim({ project_slug: review.project_slug, target_type: 'review', target_id: review.id })
+        const result = await api.createClaim({ project_slug: review.project_slug, target_type: 'review', target_id: review.id })
+        await refresh(result.claim.claimed_by_key_id
+          ? `Checked out for 24 hours and assigned to ${result.claim.agent_name}.`
+          : 'Checked out for you. Choose a default agent in Agent setup.')
+        return
       }
-      await refresh(claim ? 'Checkout released' : 'Checked out for 24 hours. Assign an agent in Team activity.')
+      await refresh('Checkout released')
     } catch (ex) {
       await refresh(errorMessage(ex, 'Could not update checkout'))
     } finally {
@@ -372,6 +376,8 @@ export default function App() {
   const [tickets, setTickets] = useState<TicketItem[]>([])
   const [connectionErr, setConnectionErr] = useState('')
   const [sseStatus, setSseStatus] = useState<'connecting' | 'connected' | 'error'>('connecting')
+
+  const [startWithKeys, setStartWithKeys] = useState(false)
 
   // Library filters & display modes
   const [search, setSearch] = useState('')
@@ -955,7 +961,8 @@ export default function App() {
 
   const selectedSummary = reviews.find((r) => r.id === selectedReviewId)
 
-  const navigateView = (nextView: ViewId) => {
+  const navigateView = (nextView: ViewId, openKeys = false) => {
+    setStartWithKeys(openKeys)
     setView(nextView)
     setSelectedReviewId(null)
     setTriage(false)
@@ -1704,6 +1711,11 @@ export default function App() {
                       Filter by status, department, agent, or checkout holder. Group multi-round reviews into threads or switch to dense list view.
                     </p>
                   </div>
+                  {isActiveProjectTeam && canManageAccess && (
+                    <button className="btn sm" onClick={() => navigateView('admin', true)}>
+                      <KeyRound size={13} /> Agent setup
+                    </button>
+                  )}
                 </div>
 
                 <div className="filters">
@@ -2187,6 +2199,8 @@ export default function App() {
             {/* VIEW 5: ADMIN & CREATOR ACCESS / MY GAMES / KEYS */}
             {view === 'admin' && canManageAccess && (
               <AdminView
+                openKeys={startWithKeys}
+                initialProject={projectSlug}
                 auth={auth}
                 projects={projects}
                 reviews={reviews}

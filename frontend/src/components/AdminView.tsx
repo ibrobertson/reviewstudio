@@ -127,6 +127,8 @@ function RoleGuidePanel() {
 }
 
 interface AdminViewProps {
+  openKeys: boolean
+  initialProject: string
   auth: AuthState
   projects: ProjectSummary[]
   reviews: ReviewSummary[]
@@ -141,7 +143,7 @@ function slugifyName(s: string): string {
     .replace(/^-+|-+$/g, '')
 }
 
-export function AdminView({ auth, projects, reviews, onFlash, onProjectsChanged }: AdminViewProps) {
+export function AdminView({ openKeys, initialProject, auth, projects, reviews, onFlash, onProjectsChanged }: AdminViewProps) {
   const isSiteAdmin = Boolean(auth.is_site_admin || auth.is_owner)
   const canCreate = Boolean(auth.can_create_projects || isSiteAdmin)
   const manageableProjects = useMemo(
@@ -154,7 +156,7 @@ export function AdminView({ auth, projects, reviews, onFlash, onProjectsChanged 
   )
 
   const [tab, setTab] = useState<'games' | 'keys' | 'shares' | 'users' | 'storage'>(
-    isSiteAdmin ? 'users' : manageableProjects.length > 0 || canCreate ? 'games' : 'keys',
+    openKeys ? 'keys' : isSiteAdmin ? 'users' : manageableProjects.length > 0 || canCreate ? 'games' : 'keys',
   )
   const [users, setUsers] = useState<UserRecord[]>([])
   const [directory, setDirectory] = useState<DirectoryUser[]>([])
@@ -204,7 +206,12 @@ export function AdminView({ auth, projects, reviews, onFlash, onProjectsChanged 
 
   // New API Key state
   const [newKeyName, setNewKeyName] = useState('')
-  const [newKeyProject, setNewKeyProject] = useState('')
+  const initialGame = teamProjects.find(p => p.slug === initialProject)?.slug || teamProjects[0]?.slug || ''
+  const [newKeyProject, setNewKeyProject] = useState(initialGame)
+  const [setupGame, setSetupGame] = useState(initialGame)
+  const [defaults, setDefaults] = useState<Record<string, number>>({})
+  const [publicUrl, setPublicUrl] = useState('')
+  const [savingDefault, setSavingDefault] = useState(false)
   const [newKeyExpiry, setNewKeyExpiry] = useState('')
   const [justCreatedKey, setJustCreatedKey] = useState('')
   const [copiedId, setCopiedId] = useState<string>('')
@@ -216,12 +223,17 @@ export function AdminView({ auth, projects, reviews, onFlash, onProjectsChanged 
       const [dirRes, sRes, kRes] = await Promise.all([
         api.listDirectoryUsers().catch(() => ({ users: [] as DirectoryUser[] })),
         api.listShares().catch(() => ({ shares: [] as ShareLinkRecord[] })),
-        api.listApiKeys(isSiteAdmin && showAllKeys).catch(() => ({ api_keys: [] as ApiKeyRecord[] })),
+        api.listApiKeys(isSiteAdmin && showAllKeys).catch(ex => {
+          if (seq === loadSeqRef.current) setErr(errorMessage(ex))
+          return { api_keys: [], default_agents: {}, public_url: '' }
+        }),
       ])
       if (seq !== loadSeqRef.current) return
       setDirectory(dirRes.users)
       setShares(sRes.shares)
       setKeys(kRes.api_keys)
+      setDefaults(kRes.default_agents || {})
+      setPublicUrl(kRes.public_url || '')
 
       // Load grants for each owned or co-owned project
       const grantEntries = await Promise.all(
@@ -388,7 +400,7 @@ export function AdminView({ auth, projects, reviews, onFlash, onProjectsChanged 
       )
       setJustCreatedKey(res.key)
       setNewKeyName('')
-      setNewKeyProject('')
+      if (newKeyProject) setSetupGame(newKeyProject)
       setNewKeyExpiry('')
       onFlash('Agent API key created')
       loadAll()
@@ -439,7 +451,35 @@ export function AdminView({ auth, projects, reviews, onFlash, onProjectsChanged 
 
   const defaultQuotaMb = auth.default_quota_mb ?? 500
   const maxFileMb = auth.max_file_mb ?? 100
-  const hubOrigin = window.location.origin
+  const hubOrigin = publicUrl || window.location.origin
+  const gameSlug = teamProjects.some(p => p.slug === setupGame) ? setupGame : initialGame
+  const eligibleKeys = keys.filter(k => k.created_by === auth.user?.id && !k.revoked && !k.expired
+    && (!k.project_slug || k.project_slug === gameSlug))
+  const defaultKey = eligibleKeys.find(k => k.id === defaults[gameSlug])
+  const projectArg = JSON.stringify(gameSlug || '<game-slug>')
+  const setupPrompt = [
+    `Connect to ReviewStudio at ${hubOrigin}/mcp using Streamable HTTP MCP.`,
+    'Use the value of REVIEW_HUB_API_KEY from your environment for the X-API-Key header. If it is missing, stop and tell me where to configure it privately. Never print the key.',
+    'Call list_projects to verify access.',
+    gameSlug ? `Call get_my_work with project=${projectArg}.` : 'Ask me which game to use before checking assignments.',
+    defaultKey ? `Confirm get_my_work reports agent.key_id ${defaultKey.id}. Stop if it differs.` : '',
+    gameSlug ? `Call get_inbox with project=${projectArg}.` : '',
+    'Report the connection result, my assigned reviews and pending feedback. Do not claim new work or acknowledge feedback during setup.',
+  ].filter(Boolean).join(' ')
+
+  async function saveDefault(value: string) {
+    setSavingDefault(true)
+    setErr('')
+    try {
+      const result = await api.setDefaultAgent(gameSlug, value ? Number(value) : null)
+      setDefaults(result.default_agents)
+      onFlash(value ? 'Default agent saved for new checkouts' : 'New checkouts will stay with you')
+    } catch (ex) {
+      setErr(errorMessage(ex))
+    } finally {
+      setSavingDefault(false)
+    }
+  }
 
   return (
     <>
@@ -731,11 +771,10 @@ export function AdminView({ auth, projects, reviews, onFlash, onProjectsChanged 
       ) : tab === 'keys' ? (
         <>
           <form className="panel" style={{ padding: 16, marginBottom: 18 }} onSubmit={handleCreateKey}>
-            <div className="eyebrow" style={{ marginBottom: 6 }}>Generate Agent API Key</div>
+            <div className="eyebrow" style={{ marginBottom: 6 }}>1 · Create or reuse a key</div>
             <p className="muted" style={{ fontSize: 12, marginBottom: 10 }}>
-              Give this key to Claude Code, Antigravity, OpenCode, or scripts. Keys inherit access only to{' '}
-              <strong>games you own or hold Contributor / Lead / Co-owner roles on</strong>. Agents can read{' '}
-              <code>{hubOrigin}/api/agent-guide</code> or connect directly via MCP at <code>{hubOrigin}/mcp</code>.
+              Use a different key for each agent. Save the key in that agent’s private environment as <code>REVIEW_HUB_API_KEY</code>.
+              Keep it out of chat. If the agent already has a key, skip to step 2.
             </p>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <input
@@ -746,6 +785,7 @@ export function AdminView({ auth, projects, reviews, onFlash, onProjectsChanged 
               />
               {teamProjects.length > 0 && (
                 <select
+                  aria-label="Key game scope"
                   value={newKeyProject}
                   onChange={(e) => setNewKeyProject(e.target.value)}
                   style={{ height: 34, fontSize: 12 }}
@@ -799,23 +839,46 @@ export function AdminView({ auth, projects, reviews, onFlash, onProjectsChanged 
                     {copiedId === 'new-key' ? <Check size={12} /> : <ClipboardCopy size={12} />}
                     {copiedId === 'new-key' ? 'Copied' : 'Copy env snippet'}
                   </button>
-                  <button
-                    type="button"
-                    className="btn ghost sm"
-                    onClick={() =>
-                      copyText(
-                        'agent-curl',
-                        `curl -s -H "X-API-Key: ${justCreatedKey}" ${hubOrigin}/api/agent-guide`,
-                      )
-                    }
-                  >
-                    {copiedId === 'agent-curl' ? <Check size={12} /> : <ClipboardCopy size={12} />}
-                    {copiedId === 'agent-curl' ? 'Copied' : 'Copy agent-guide curl'}
+                  <button type="button" className="btn sm" onClick={() => copyText('raw-key', justCreatedKey)}>
+                    {copiedId === 'raw-key' ? 'Copied' : 'Copy key only'}
                   </button>
                 </div>
               </div>
             )}
           </form>
+
+          <section className="panel agent-setup">
+            <h2>2 · Choose your default agent</h2>
+            {gameSlug ? <>
+              <div className="agent-selectors">
+                <label>Game
+                  <select value={gameSlug} disabled={savingDefault} onChange={e => setSetupGame(e.target.value)}>
+                    {teamProjects.map(p => <option key={p.slug} value={p.slug}>{p.name}</option>)}
+                  </select>
+                </label>
+                <label>Default agent
+                  <select value={defaultKey?.id ?? ''} disabled={savingDefault} onChange={e => saveDefault(e.target.value)}>
+                    <option value="">Keep checkouts with me</option>
+                    {eligibleKeys.map(k => <option key={k.id} value={k.id}>{k.name} (#{k.id})</option>)}
+                  </select>
+                </label>
+              </div>
+              <p>{defaultKey ? <><strong>{defaultKey.name}</strong> will receive your new checkouts and their feedback.</>
+                : 'Your new checkouts stay with you until you select an agent.'} Existing assignments stay unchanged.</p>
+              {!eligibleKeys.length && <p className="muted">Create a key for this game in step 1 to enable routing.</p>}
+              <p className="muted">For a one-time override, open the review and choose Check Out. To transfer an existing checkout, use Team activity → Hand off.</p>
+            </> : <p>Choose or create a game you can contribute to before assigning a default agent.</p>}
+            <h2>3 · Tell your agent</h2>
+            <p>Paste this prompt into your agent after saving its key. The prompt contains no secret.</p>
+            <div className="agent-prompt">{setupPrompt}</div>
+            <div>
+              <button type="button" className="btn primary" disabled={savingDefault} onClick={() => copyText('setup', setupPrompt)}>
+                <ClipboardCopy size={14} /> {copiedId === 'setup' ? 'Copied' : 'Copy connection prompt'}
+              </button>
+            </div>
+            <p className="muted">A checkout assigns work without starting the agent. Ask it to check for assignments at the start of each session.
+              {' '}<a href={hubOrigin + '/api/agent-guide'} target="_blank" rel="noreferrer">Agent guide</a></p>
+          </section>
 
           {isSiteAdmin && (
             <div style={{ marginBottom: 10 }}>

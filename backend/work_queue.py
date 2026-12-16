@@ -252,7 +252,10 @@ def activity(args, req, personal):
             elif not visible(actor, row):
                 continue
             items.append(claims.serialize_claim(row))
-        return page("claims", items, args)
+        result = page("claims", items, args)
+        if personal and actor.kind == "agent":
+            result["agent"] = {"key_id": actor.api_key_id, "name": actor.api_key_name}
+        return result
 
 
 @tool(Page)

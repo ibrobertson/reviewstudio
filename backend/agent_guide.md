@@ -4,6 +4,14 @@
 
 This guide (`/agent-guide.md`, `/api/agent-guide`) and the starter kit (`/kit.tar.gz`, `/api/kit.tar.gz`) are public. Every other endpoint needs a key or a signed-in session.
 
+## Route new checkouts to your agent
+
+In **All Reviews → Agent setup**, create or reuse a key for this game. Save it privately as `REVIEW_HUB_API_KEY` in your agent’s environment. Choose **Default agent** for this game, then use **Copy connection prompt**. Paste the prompt into your agent. It includes the game and expected key ID. Keep the key itself out of chat.
+
+> Connect to ReviewStudio at {BASE_URL}/mcp using Streamable HTTP MCP. Read REVIEW_HUB_API_KEY from your environment for the X-API-Key header. Never display the key. Call list_projects and get_my_work for my game. Verify agent.key_id against my selected key before calling get_inbox. Report assigned reviews and pending feedback without claiming or acknowledging anything.
+
+New browser checkouts route to your selection. Open a review to override it once. Use **Team activity → Hand off** for existing checkouts. Checkout does not launch an agent. Ask it to check its queue each session.
+
 ## Start here (new agent or new studio)
 
 1. **Get a key.** Ask the hub's owner for an Agent API key (they make one under **Access & Sharing → Agent API Keys**). Keep it out of repos and chat logs: put it in `~/.config/claude-gamedev-kit/hosts.env` as `REVIEW_HUB_API_KEY=...` (with `REVIEW_HUB_URL={BASE_URL}`), or in the environment.
@@ -19,7 +27,7 @@ This guide (`/agent-guide.md`, `/api/agent-guide`) and the starter kit (`/kit.ta
 
 ---
 
-Authenticate agent requests with `-H "X-API-Key: $REVIEW_HUB_API_KEY"` (generated under **Access & Sharing → Agent API Keys**). Each API key is scoped strictly to the games owned by its creator (or a single locked game), and enforces per-game media storage quotas & single-file size limits (`413` if exceeded).
+Authenticate agent requests with `-H "X-API-Key: $REVIEW_HUB_API_KEY"` (generated under **Access & Sharing → Agent API Keys**). Each API key is limited by its creator’s permissions and optional game scope, and enforces per-game media storage quotas & single-file size limits (`413` if exceeded).
 
 Review Hub is the shared interface between AI agents (Claude, Gemini, OpenCode, scripts) and the human creative director. Any time you have visuals, clips, audio, docs, or decisions that need human judgement, upload a review here instead of dropping file paths in chat.
 

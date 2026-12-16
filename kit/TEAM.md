@@ -2,6 +2,14 @@
 
 Each person signs in under their own account. A project owner gives them contributor access to the project or a department. Give the person integrating changes project lead access. Create one named, project-scoped API key per agent so two agents under the same human account have separate assignments and inboxes. Do not share keys.
 
+## Route new checkouts to your agent
+
+In **All Reviews → Agent setup**, create or reuse a key for this game. Save it privately as `REVIEW_HUB_API_KEY` in your agent’s environment. Choose **Default agent** for this game, then use **Copy connection prompt**. Paste the prompt into your agent. It includes the game and expected key ID. Keep the key itself out of chat.
+
+> Connect to ReviewStudio at https://your-hub/mcp using Streamable HTTP MCP. Read REVIEW_HUB_API_KEY from your environment for the X-API-Key header. Never display the key. Call list_projects and get_my_work for my game. Verify agent.key_id against my selected key before calling get_inbox. Report assigned reviews and pending feedback without claiming or acknowledging anything.
+
+New browser checkouts route to your selection. Open a review to override it once. Use **Team activity → Hand off** for existing checkouts. Checkout does not launch an agent. Ask it to check its queue each session.
+
 ## Connect the agent
 
 For a remote client use the hub's `/mcp` endpoint with its `X-API-Key` header. For local Git and media tools, start the bundled stdio server with Python 3.10 or newer. Set the following environment variables in that agent's configuration.

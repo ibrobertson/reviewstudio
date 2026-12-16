@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import secrets
 import sqlite3
 from datetime import datetime, timedelta, timezone
@@ -11,6 +12,8 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response
 
 from auth import (
     Actor,
+    active_agent_key,
+    default_agents,
     GRANT_PERMISSIONS,
     SESSION_COOKIE,
     SHARE_PERMISSIONS,
@@ -42,6 +45,7 @@ from deps import require_project_or_site_admin, resolve_scope_project
 from events import evict_share_subscribers, evict_user_subscribers
 from schemas import (
     CreateApiKeyIn,
+    DefaultAgentIn,
     CreateShareIn,
     CreateUserIn,
     GrantIn,
@@ -702,7 +706,28 @@ def admin_list_api_keys(request: Request, all_keys: bool = Query(False)) -> dict
         return {
             "api_keys": [serialize_api_key(r) for r in rows],
             "unused_after_days": API_KEY_UNUSED_DAYS,
+            "default_agents": default_agents(conn, actor.user_id),
+            "public_url": os.environ.get("REVIEW_HUB_PUBLIC_URL", "").strip().rstrip("/"),
         }
+
+
+@router.put("/api/projects/{slug}/default-agent")
+def set_default_agent(slug: str, body: DefaultAgentIn, request: Request) -> dict[str, Any]:
+    with get_conn(immediate=True) as conn:
+        actor = resolve_actor(request, conn)
+        require_browser_user(actor, "setting your default agent")
+        if not actor.user_id or not has_project_team_access(actor, slug, "contributor"):
+            raise HTTPException(403, "Contributor access to this game is required")
+        if body.key_id is None:
+            conn.execute("DELETE FROM default_agents WHERE user_id=? AND project_slug=?", (actor.user_id, slug))
+        else:
+            active_agent_key(conn, actor.user_id, slug, body.key_id)
+            conn.execute(
+                """INSERT INTO default_agents(user_id,project_slug,key_id) VALUES (?,?,?)
+                   ON CONFLICT(user_id,project_slug) DO UPDATE SET key_id=excluded.key_id""",
+                (actor.user_id, slug, body.key_id),
+            )
+        return {"default_agents": default_agents(conn, actor.user_id)}
 
 
 @router.post("/api/admin/api-keys")
@@ -734,6 +759,7 @@ def admin_revoke_api_key(key_id: int, request: Request) -> dict[str, Any]:
         if not actor.is_site_admin and row["created_by"] != actor.user_id:
             raise HTTPException(403, "You can only revoke your own API keys")
         conn.execute("UPDATE api_keys SET revoked = 1 WHERE id = ?", (key_id,))
+        conn.execute("DELETE FROM default_agents WHERE key_id=?", (key_id,))
         return {"revoked": key_id}
 
 

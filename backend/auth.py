@@ -186,6 +186,30 @@ def touch_session(conn: sqlite3.Connection, token_hash: str, last_seen_at: str |
     )
 
 
+def active_agent_key(conn: sqlite3.Connection, user_id: int, project: str, key_id: int) -> sqlite3.Row:
+    key = conn.execute(
+        """SELECT id, name FROM api_keys WHERE id=? AND created_by=? AND revoked=0
+           AND (COALESCE(project_slug,'')='' OR project_slug=?)
+           AND (COALESCE(expires_at,'')='' OR expires_at>?)""",
+        (key_id, user_id, project, utc_now()),
+    ).fetchone()
+    if not key:
+        raise HTTPException(400, "Choose an active agent key for the selected user and game")
+    return key
+
+
+def default_agents(conn: sqlite3.Connection, user_id: int) -> dict[str, int]:
+    """Ignore expired keys immediately, even when the settings page is already open."""
+    rows = conn.execute(
+        """SELECT d.project_slug, d.key_id FROM default_agents d JOIN api_keys k ON k.id=d.key_id
+           WHERE d.user_id=? AND d.user_id=k.created_by AND k.revoked=0
+           AND (COALESCE(k.project_slug,'')='' OR k.project_slug=d.project_slug)
+           AND (COALESCE(k.expires_at,'')='' OR k.expires_at>?)""",
+        (user_id, utc_now()),
+    )
+    return {row["project_slug"]: row["key_id"] for row in rows}
+
+
 def create_api_key(
     conn: sqlite3.Connection,
     name: str,
