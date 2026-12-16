@@ -137,6 +137,7 @@ def serialize_claim(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
         "claimed_by_user_id": d["claimed_by_user_id"],
         "claimed_by_key_id": d.get("claimed_by_key_id"),
         "claimed_by_name": d.get("claimed_by_name") or "",
+        "claimed_by_username": d.get("claimed_by_username") or "",
         "agent_name": d.get("agent_name") or "",
         "branch": d.get("branch") or "",
         "pr_url": d.get("pr_url") or "",
@@ -209,13 +210,15 @@ def active_claim_for_review(conn: sqlite3.Connection, review_row: sqlite3.Row | 
                SELECT id FROM reviews WHERE project_slug = :project
                AND (id = :rid OR (:thread != '' AND thread_key = :thread))
            )
-           SELECT * FROM claims WHERE project_slug = :project AND state IN ('active', 'in_review')
+           SELECT claims.*, users.username AS claimed_by_username
+           FROM claims JOIN users ON users.id = claims.claimed_by_user_id
+           WHERE project_slug = :project AND state IN ('active', 'in_review')
            AND ((:wo != '' AND work_order = :wo)
                 OR (target_type = 'review' AND target_id IN (SELECT id FROM rounds))
                 OR (target_type = 'ticket' AND target_id IN (
                     SELECT id FROM tickets WHERE project_slug = :project
                     AND review_id IN (SELECT id FROM rounds))))
-           ORDER BY (target_type = 'review' AND target_id = :rid) DESC, id DESC LIMIT 1""",
+           ORDER BY (target_type = 'review' AND target_id = :rid) DESC, claims.id DESC LIMIT 1""",
         {"project": proj, "rid": rid, "thread": thread, "wo": wo},
     ).fetchone()
 

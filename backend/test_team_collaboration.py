@@ -465,6 +465,8 @@ def run_all_tests() -> None:
         for rid in (initial["review"]["id"], followup["review"]["id"]):
             assert rows[rid]["active_claim"]["id"] == reservation["id"]
             assert rows[rid]["can_contribute"]
+            assert rows[rid]["active_claim"]["claimed_by_username"] == "alice"
+            assert dave.get(f"/api/reviews/{rid}").json()["active_claim"]["claimed_by_username"] == "alice"
         assert not library(eve)[art_rev_id]["can_contribute"]
 
         # MCP work queue, cross-key isolation, and delivery.

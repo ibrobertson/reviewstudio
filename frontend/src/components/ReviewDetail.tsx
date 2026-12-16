@@ -50,6 +50,7 @@ import {
   formatStatusLabel,
   statusPillClass,
 } from '../api'
+import { CheckoutTag } from './CheckoutTag'
 import { copyTextToClipboard, errorMessage, safeHttpUrl } from '../utils'
 import { extractMarkdownHeadings, MarkdownView } from './MarkdownView'
 import { RedlineStudio, type CapturedFrameInput } from './RedlineStudio'
@@ -908,6 +909,7 @@ export function ReviewDetail({
                       : 'Shared · Read-Only Viewer'}
               </span>
             )}
+            {activeClaim && <CheckoutTag claim={activeClaim} />}
             {review.agent && <span className="pill">{review.agent}</span>}
             {review.round_label && <span className="pill blue">{review.round_label}</span>}
             {review.branch && (

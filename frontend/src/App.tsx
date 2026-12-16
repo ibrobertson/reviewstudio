@@ -61,6 +61,7 @@ import { copyTextToClipboard, errorMessage } from './utils'
 import { ReviewDetail } from './components/ReviewDetail'
 import { communitySeedFor, shareablesFor } from './communityShare'
 import { CommunityComposer, CommunityView } from './components/CommunityView'
+import { CheckoutTag, holderLabel } from './components/CheckoutTag'
 import { TeamView } from './components/TeamView'
 import { BoardView } from './components/BoardView'
 import { TicketModal } from './components/TicketModal'
@@ -73,7 +74,7 @@ import { ReplyThread } from './components/ReplyThread'
 import { NotificationBell } from './components/NotificationBell'
 
 type ViewId = 'needs' | 'reviews' | 'board' | 'team' | 'tickets' | 'admin' | 'community'
-type SortId = 'newest' | 'attention' | 'updated' | 'work_order' | 'redlines'
+type SortId = 'newest' | 'attention' | 'updated' | 'work_order' | 'redlines' | 'holder'
 
 interface RouteState {
   projectSlug: string
@@ -302,7 +303,8 @@ function MediaPlaceholderIcon({ r }: { r: ReviewSummary }) {
   return <ImageIcon size={20} />
 }
 
-function ReviewCheckout({ review, userId, refresh }: {
+function ReviewCheckout({ review, userId, refresh, showTag = true }: {
+  showTag?: boolean
   review: ReviewSummary
   userId?: number | null
   refresh: (message: string) => Promise<void>
@@ -332,12 +334,8 @@ function ReviewCheckout({ review, userId, refresh }: {
 
   return (
     <div className="review-checkout">
-      {claim && (
-        <span className={`pill ${claim.state === 'in_review' ? 'green' : 'amber'}`} title={claim.branch || claim.claimed_by_name}>
-          <Lock size={11} /> {mine ? 'You' : claim.claimed_by_name}
-          {claim.agent_name && ` · ${claim.agent_name}`}
-        </span>
-      )}
+      {claim && showTag && <CheckoutTag claim={claim} />}
+      {claim?.agent_name && <span className="muted">{claim.agent_name}</span>}
       {(!claim || canRelease) && (
         <button
           type="button"
@@ -379,6 +377,8 @@ export default function App() {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [agentFilter, setAgentFilter] = useState('')
+  const [holderFilter, setHolderFilter] = useState('')
+  useEffect(() => setHolderFilter(''), [projectSlug])
   const [hideSuperseded, setHideSuperseded] = useState(true)
   const [groupedByThread, setGroupedByThread] = useState(true)
   const [libraryLayout, setLibraryLayout] = useState<'grid' | 'list'>('grid')
@@ -833,12 +833,35 @@ export default function App() {
     [reviews],
   )
 
+  const holders = useMemo(() => {
+    const labels = new Map<number, string>()
+    for (const { active_claim: claim } of reviews) {
+      if (claim) labels.set(claim.claimed_by_user_id, holderLabel(claim))
+    }
+    return Array.from(labels).sort((a, b) => a[1].localeCompare(b[1]))
+  }, [reviews])
+
+  // A release or handoff may remove the last checkout for the selected person.
+  useEffect(() => {
+    if (/^\d+$/.test(holderFilter) && !holders.some(([id]) => String(id) === holderFilter)) {
+      setHolderFilter('')
+    }
+  }, [holderFilter, holders])
+
   // Group into threads FIRST, then filter—so round pills stay intact even when filtering by status!
   const displayCards = useMemo(() => {
     const needle = search.trim().toLowerCase()
+    const matchesHolder = ({ active_claim: claim }: ReviewSummary) => {
+      if (!holderFilter) return true
+      if (holderFilter === 'free') return !claim
+      if (holderFilter === 'held') return !!claim
+      if (holderFilter === 'mine') return !!claim && claim.claimed_by_user_id === auth?.user?.id
+      return !!claim && String(claim.claimed_by_user_id) === holderFilter
+    }
     const matchesSearch = (r: ReviewSummary) => {
       if (!needle) return true
       const qText = (r.questions || []).map((x) => `${x.q} ${x.options.join(' ')}`).join(' ')
+      if (r.active_claim && holderLabel(r.active_claim).toLowerCase().includes(needle)) return true
       return `${r.title} ${r.id} ${r.work_order} ${r.dept} ${r.agent} ${r.note} ${r.thread_key} ${qText}`
         .toLowerCase()
         .includes(needle)
@@ -848,7 +871,7 @@ export default function App() {
       if (statusFilter !== 'all' && r.status !== statusFilter) return false
       if (deptFilter && r.dept !== deptFilter) return false
       if (agentFilter && r.agent !== agentFilter) return false
-      return matchesSearch(r)
+      return matchesHolder(r) && matchesSearch(r)
     }
 
     let cards: Array<{ lead: ReviewSummary; rounds: ReviewSummary[] }>
@@ -876,7 +899,7 @@ export default function App() {
         if (needle && !rounds.some(matchesSearch)) continue
         // If filtering by a specific status, prefer showing the matching round as lead
         const displayLead = statusFilter !== 'all' ? rounds.find((r) => r.status === statusFilter) || lead : lead
-        cards.push({ lead: displayLead, rounds })
+        if (matchesHolder(displayLead)) cards.push({ lead: displayLead, rounds })
       }
     }
 
@@ -884,6 +907,15 @@ export default function App() {
       s === 'needs_review' ? 0 : s === 'pow_wow' ? 1 : s === 'changes_requested' ? 2 : s === 'answered' ? 3 : 4
 
     cards.sort((a, b) => {
+      if (sortBy === 'holder') {
+        const left = a.lead.active_claim
+        const right = b.lead.active_claim
+        if (!!left !== !!right) return left ? -1 : 1
+        if (left && right) {
+          const order = holderLabel(left).localeCompare(holderLabel(right))
+          if (order) return order
+        }
+      }
       if (sortBy === 'attention') {
         return attnRank(a.lead.status) - attnRank(b.lead.status) || b.lead.created_at.localeCompare(a.lead.created_at)
       }
@@ -897,7 +929,7 @@ export default function App() {
       return b.lead.created_at.localeCompare(a.lead.created_at)
     })
     return cards
-  }, [reviews, groupedByThread, statusFilter, hideSuperseded, deptFilter, agentFilter, search, sortBy])
+  }, [reviews, groupedByThread, statusFilter, hideSuperseded, deptFilter, agentFilter, holderFilter, auth?.user?.id, search, sortBy])
 
   const filteredTickets = useMemo(() => {
     const q = ticketSearch.trim().toLowerCase()
@@ -1504,11 +1536,7 @@ export default function App() {
                               {r.work_order && <span className="pill mono">{r.work_order}</span>}
                               <span className="pill">{deptName(r.dept)}</span>
                               {r.agent && <span className="pill">{r.agent}</span>}
-                              {r.active_claim && (
-                                <span className={`pill ${r.active_claim.state === 'in_review' ? 'green' : 'amber'}`}>
-                                  <Lock size={10} /> {r.active_claim.claimed_by_name}
-                                </span>
-                              )}
+                              {r.active_claim && <CheckoutTag claim={r.active_claim} />}
                               <span>{r.question_count} question{r.question_count === 1 ? '' : 's'}</span>
                               <span>· {r.media_count} file{r.media_count === 1 ? '' : 's'}</span>
                               <span>· {formatRelativeTime(r.created_at)}</span>
@@ -1673,14 +1701,14 @@ export default function App() {
                     <div className="eyebrow">{projectName} / LIBRARY</div>
                     <h1>{deptFilter ? `${deptName(deptFilter)} Reviews` : 'All Reviews'}</h1>
                     <p className="subtitle">
-                      Filter by status, department, or agent. Group multi-round reviews into threads or switch to dense list view.
+                      Filter by status, department, agent, or checkout holder. Group multi-round reviews into threads or switch to dense list view.
                     </p>
                   </div>
                 </div>
 
                 <div className="filters">
                   <input
-                    placeholder="Filter title, WO, agent, question, note…"
+                    placeholder="Filter title, WO, agent, @username…"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                   />
@@ -1707,6 +1735,16 @@ export default function App() {
                       <option key={d.id} value={d.id}>{d.name}</option>
                     ))}
                   </select>
+                  {isActiveProjectTeam && (
+                    <select aria-label="Checked out by" title="Checked out by" value={holderFilter}
+                      onChange={(e) => setHolderFilter(e.target.value)} style={{ height: 32, fontSize: 12, maxWidth: '100%' }}>
+                      <option value="">Checked out by: All</option>
+                      <option value="mine">My checkouts</option>
+                      <option value="held">All checked out</option>
+                      <option value="free">Not checked out</option>
+                      {holders.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                    </select>
+                  )}
                   {agents.length > 0 && (
                     <select value={agentFilter} onChange={(e) => setAgentFilter(e.target.value)} style={{ height: 32, fontSize: 12 }}>
                       <option value="">All agents</option>
@@ -1726,6 +1764,7 @@ export default function App() {
                     <option value="updated">Sort: Recently updated</option>
                     <option value="work_order">Sort: Work Order</option>
                     <option value="redlines">Sort: Most redlines</option>
+                    {isActiveProjectTeam && <option value="holder">Sort: Checked out by</option>}
                   </select>
                   {statusFilter === 'all' && (
                     <button
@@ -1831,6 +1870,7 @@ export default function App() {
                             {lead.work_order && <span className="pill mono">{lead.work_order}</span>}
                             <span className={`pill ${statusPillClass(lead.status)}`}>{formatStatusLabel(lead.status)}</span>
                             <span className="pill">{deptName(lead.dept)}</span>
+                            {lead.active_claim && <CheckoutTag claim={lead.active_claim} />}
                             {rounds.length > 1 && <span className="pill blue">{rounds.length} rounds</span>}
                           </div>
                           <h3>{lead.title}</h3>
@@ -1843,7 +1883,7 @@ export default function App() {
                             {lead.redline_count > 0 && <span>· {lead.redline_count} redlines</span>}
                             <span style={{ marginLeft: 'auto' }}>{formatRelativeTime(lead.created_at)}</span>
                           </div>
-                          <ReviewCheckout review={lead} userId={auth.user?.id} refresh={refreshAll} />
+                          <ReviewCheckout review={lead} userId={auth.user?.id} refresh={refreshAll} showTag={false} />
                           {rounds.length > 1 && (
                             <div className="thread-rounds-strip" onClick={(e) => e.stopPropagation()}>
                               {rounds.slice(0, 5).map((rd, idx) => (
