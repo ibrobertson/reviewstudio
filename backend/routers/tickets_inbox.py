@@ -16,6 +16,7 @@ from auth import (
     can_contribute,
     can_create_project,
     can_decide,
+    default_agents,
     has_project_team_access,
     max_project_role,
     owns_project,
@@ -449,6 +450,24 @@ def _matches_actor_route(actor: Actor, routed_uid: int | None, routed_key_id: in
     return True
 
 
+def _matches_review_route(actor: Actor, conn: sqlite3.Connection, rev: sqlite3.Row) -> bool:
+    """Like _matches_actor_route on the review's routed target, plus a fallback for keyless reviews.
+
+    A review posted without an agent key (a browser upload, an old CLI, a setup-mode post) and
+    not checked out routes to a person but no agent, so before this nothing could collect its
+    answers except a signed-in browser. Those answers now go to that person's default agent for
+    the game, or, if they have none, to any of their own agent keys. A checkout still routes
+    strictly: a claim held without a key stays out of every agent's inbox.
+    """
+    uid, key_id = _review_routed_target(conn, rev)
+    if key_id is not None or actor.kind != "agent" or claims.active_claim_for_review(conn, rev):
+        return _matches_actor_route(actor, uid, key_id)
+    if uid != actor.user_id:
+        return False
+    default_key = default_agents(conn, uid).get(rev["project_slug"])
+    return default_key is None or default_key == actor.api_key_id
+
+
 def _matches_claim_route(actor: Actor, claim_row: sqlite3.Row | None) -> bool:
     if not claim_row:
         return False
@@ -513,7 +532,7 @@ def get_inbox(
             rev = conn.execute("SELECT * FROM reviews WHERE id = ?", (f["review_id"],)).fetchone()
             if not rev or not can_contribute(permission_for_review(actor, rev)):
                 continue
-            if _should_filter_mine(f["project_slug"]) and not _matches_actor_route(actor, *_review_routed_target(conn, rev)):
+            if _should_filter_mine(f["project_slug"]) and not _matches_review_route(actor, conn, rev):
                 continue
             item = serialize_feedback(f)
             item["project_slug"] = f["project_slug"]
@@ -544,7 +563,7 @@ def get_inbox(
             rev = conn.execute("SELECT * FROM reviews WHERE id = ?", (rl["review_id"],)).fetchone()
             if not rev or not can_contribute(permission_for_review(actor, rev)):
                 continue
-            if _should_filter_mine(rl["project_slug"]) and not _matches_actor_route(actor, *_review_routed_target(conn, rev)):
+            if _should_filter_mine(rl["project_slug"]) and not _matches_review_route(actor, conn, rev):
                 continue
             item = serialize_redline(rl)
             item["project_slug"] = rl["project_slug"]
@@ -573,7 +592,7 @@ def get_inbox(
             if _should_filter_mine(d["project_slug"]):
                 if d["review_id"]:
                     rev = conn.execute("SELECT * FROM reviews WHERE id = ?", (d["review_id"],)).fetchone()
-                    if not rev or not _matches_actor_route(actor, *_review_routed_target(conn, rev)):
+                    if not rev or not _matches_review_route(actor, conn, rev):
                         continue
                 elif actor.kind == "agent" or not can_decide(permission_for_project(actor, d["project_slug"])):
                     continue
@@ -620,7 +639,7 @@ def get_inbox(
             if _should_filter_mine(pslug):
                 if rp.get("review_id"):
                     rev = conn.execute("SELECT * FROM reviews WHERE id = ?", (rp["review_id"],)).fetchone()
-                    if not rev or not can_contribute(permission_for_review(actor, rev)) or not _matches_actor_route(actor, *_review_routed_target(conn, rev)):
+                    if not rev or not can_contribute(permission_for_review(actor, rev)) or not _matches_review_route(actor, conn, rev):
                         continue
                 elif rp.get("target_type") == "ticket":
                     tk_claim = claims.active_claim_for_ticket(conn, pslug, str(rp.get("target_id") or ""))
@@ -675,7 +694,7 @@ def ack_inbox(body: InboxAckIn, request: Request) -> dict[str, Any]:
                 return True
             if not can_contribute(permission_for_review(actor, rev)):
                 return False
-            return _matches_actor_route(actor, *_review_routed_target(conn, rev))
+            return _matches_review_route(actor, conn, rev)
 
         affected_projects: dict[str, int | None] = {}
         for fid in body.feedback_ids:
