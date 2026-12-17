@@ -8,7 +8,7 @@ In **All Reviews → Agent setup**, create or reuse a key for this game. Save it
 
 > Connect to ReviewStudio at https://your-hub/mcp using Streamable HTTP MCP. Read REVIEW_HUB_API_KEY from your environment for the X-API-Key header. Never display the key. Call list_projects and get_my_work for my game. Verify agent.key_id against my selected key before calling get_inbox. Report assigned reviews and pending feedback without claiming or acknowledging anything.
 
-New browser checkouts route to your selection. Open a review to override it once. Use **Team activity → Hand off** for existing checkouts. Checkout does not launch an agent. Ask it to check its queue each session.
+New browser checkouts route to your selection. Open a review to override it once. Use **Team activity → Hand off** for existing checkouts. Manual delivery is the default. Ask the agent to check its queue each session or configure a listener below.
 
 ## Connect the agent
 
@@ -21,6 +21,32 @@ For a remote client use the hub's `/mcp` endpoint with its `X-API-Key` header. F
 | `REVIEW_STUDIO_REPO` | Absolute path to the game's primary Git clone |
 
 Run `python3 "$HOME/claude-gamedev-kit/tools/review_hub_mcp.py"` as the stdio command. If the repo setting is omitted the server uses its working directory. Use one server configuration per clone. The Git workflow assumes a current local `main` and Git 2.38 or newer. The CLI supports another base branch with `--base`.
+
+## Background review delivery
+
+Open **All Reviews → Agent setup → Review delivery** for your default key. Each game and key has its own mode. Switching defaults leaves previous listeners configured. Pause a previous listener by selecting that key again and choosing Manual. Without a listener you can always use the MCP queue directly.
+
+1. Download the current kit. Set `REVIEW_HUB_URL` to the studio base URL, `REVIEW_HUB_API_KEY` privately to your agent key, and `REVIEW_STUDIO_REPO` to the local game clone. Use a trusted machine and game, a separate key per listener, and a private environment. Keep secrets out of commands, prompts and the repository.
+2. Choose a listener client and **Copy listener prompt**. Start with terminal notifications. The key ID is the public number next to the key. Replace the example game and ID with yours.
+
+   ```sh
+   python3 ~/claude-gamedev-kit/tools/review_listener.py --project river --key-id 2 --client notify
+   ```
+
+3. Choose **Send test review**. The listener prints the test ID and the dashboard shows **notified**. Tests also work in Manual. The listener polls every 15 seconds while idle. It appears offline after two minutes without contact. Leave the process running or use your operating system’s process manager to restart it at login. Stop it with Ctrl+C.
+4. **Notify only** prints the review ID in the listener terminal. For **Automatic execution**, stop that listener first. Run one of these commands with your installed, signed-in CLI, then enable Automatic execution. This includes pending assignments. Select Retry to replay a previously notified assignment.
+
+   ```sh
+   python3 ~/claude-gamedev-kit/tools/review_listener.py --project river --key-id 2 --client codex --repo "$REVIEW_STUDIO_REPO"
+   python3 ~/claude-gamedev-kit/tools/review_listener.py --project river --key-id 2 --client claude --repo "$REVIEW_STUDIO_REPO"
+   python3 ~/claude-gamedev-kit/tools/review_listener.py --project river --key-id 2 --client custom --repo "$REVIEW_STUDIO_REPO" -- /path/to/local-agent
+   ```
+
+A custom executable must read a prompt from stdin, edit in the current directory, leave changes uncommitted and exit zero on success. Use only trusted local executables. Local agent usage can incur charges. Run in a restricted development environment. File reservations coordinate agents and limit submission. They do not sandbox a process.
+
+Reserve files or folders in the review checkout form. For quick checkouts without paths, supply a scoped fallback such as `--reserve art/trees` before the custom command separator. Empty or conflicting reservations stop execution. Use `--base` for a local base other than main. The listener requires the reviewed commit, when present, in the worktree history. It sends text and feedback for the current review round, commits changes in that worktree and submits a text review. It never merges or pushes. Inspect media separately. Approval stays with the reviewer.
+
+An assignment and its latest feedback are grouped per active checkout. Pending assignments survive listener downtime while the checkout remains valid. Requested changes reactivate a submitted checkout. In-review feedback and approvals are notification-only. Delivery receipts leave the regular MCP inbox intact. An unstarted delivery can be attempted three times. After a lost running session, check the listener log and worktree before retrying. Switching to Manual interrupts execution on the next heartbeat. A single run times out after an hour.
 
 ## Pick up and deliver work
 

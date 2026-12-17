@@ -1,3 +1,4 @@
+import { AgentDispatch } from './AgentDispatch'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check,
@@ -876,8 +877,9 @@ export function AdminView({ openKeys, initialProject, auth, projects, reviews, o
                 <ClipboardCopy size={14} /> {copiedId === 'setup' ? 'Copied' : 'Copy connection prompt'}
               </button>
             </div>
-            <p className="muted">A checkout assigns work without starting the agent. Ask it to check for assignments at the start of each session.
+            <p className="muted">For manual pickup, ask the agent to check for assignments at the start of each session.
               {' '}<a href={hubOrigin + '/api/agent-guide'} target="_blank" rel="noreferrer">Agent guide</a></p>
+            {defaultKey && <AgentDispatch key={gameSlug + defaultKey.id} game={gameSlug} keyId={defaultKey.id} origin={hubOrigin} />}
           </section>
 
           {isSiteAdmin && (

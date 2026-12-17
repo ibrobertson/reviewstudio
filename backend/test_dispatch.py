@@ -1,0 +1,132 @@
+"""Exercise dispatch over HTTP and MCP with a local stdin agent and disposable Git game."""
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+import uvicorn
+from fastapi.testclient import TestClient
+from test_multi_creator import make_client
+from test_team_collaboration import PW
+
+tools = Path(__file__).resolve().parents[1] / "kit/tools"
+sys.path.insert(0, str(tools))
+import team_git as git
+
+
+def run():
+    with tempfile.TemporaryDirectory() as td, socket.socket() as sock:
+        owner = make_client(Path(td)/"data")
+        owner.post("/api/auth/setup", json=dict(username="studio", display_name="Studio", password=PW))
+        assert owner.post("/api/projects", json=dict(slug="river", name="River")).status_code == 200
+        def key(name):
+            return owner.post("/api/admin/api-keys", json=dict(name=name, project_slug="river")).json()
+        a, b = key("Worker"), key("Other")
+        kid = a["api_key"]["id"]
+        agent, other = (TestClient(owner.app, headers={"X-API-Key": k["key"]}) for k in (a,b))
+        route = f"/api/projects/river/dispatch/{kid}"
+        def setting(action):
+            r = owner.put(route, json=dict(action=action))
+            assert r.status_code == 200, r.text
+            return r.json()
+        payload = dict(client="custom", key_id=kid)
+        def poll():
+            return agent.post(route+"/poll", json=payload).json()["job"]
+        def finish(job, state):
+            return agent.post(route+f"/receipt/{job['id']}", json=dict(state=state, token=job["token"]))
+        assert agent.put(route, json=dict(action="automatic")).status_code == 403
+        assert other.post(route+"/poll", json=payload).status_code == 403
+        assert setting("test")["mode"] == "manual"
+        test = poll()
+        assert not test["execute"] and finish(test, "working").status_code == 409
+        assert finish(test, "notified").status_code == 200
+        assert owner.get(route).json()["online"]
+        meta = dict(project="River", project_slug="river", dept="art", title="Tree", note="Add a tree")
+        rid = owner.post("/api/reviews", data=dict(metadata=json.dumps(meta))).json()["review"]["id"]
+        claim = owner.post("/api/claims", json=dict(project_slug="river", target_type="review", target_id=rid,
+                            assign_key_id=kid, paths=["tree.txt"])).json()["claim"]
+        assert not poll()
+        setting("notify")
+        with ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(lambda _:poll(), range(2)))
+        assert results.count(None) == 1
+        job = next(j for j in results if j)
+        assert not job["execute"]
+        import db
+        with db.get_conn() as conn:
+            conn.execute("UPDATE deliveries SET updated=0 WHERE id=?", (job["id"],))
+        retry = poll()
+        assert retry["token"] != job["token"] and finish(job,"notified").status_code == 409
+        assert finish(retry,"notified").status_code == 200
+        assert not poll()
+        setting("automatic")
+        assert owner.put(route, json=dict(action="retry", delivery_id=job["id"])).status_code == 200
+        repo = Path(td)/"river"
+        repo.mkdir()
+        git.git(repo,"init","-b","main")
+        git.git(repo,"config","user.email","studio@example.invalid")
+        git.git(repo,"config","user.name","Studio")
+        git.git(repo,"commit","--allow-empty","-m","Initial")
+        script = Path(td)/"worker.py"
+        script.write_text("""import sys, os
+text = sys.stdin.read()
+assert 'REVIEW_HUB_API_KEY' not in os.environ
+assert 'Add a tree' in text or 'More leaves' in text
+with open('tree.txt','a') as f:
+    f.write('leaf\\n')
+""")
+        sock.bind(("127.0.0.1",0))
+        server = uvicorn.Server(uvicorn.Config(owner.app,log_level="error",lifespan="off"))
+        thread = threading.Thread(target=server.run,kwargs=dict(sockets=[sock]),daemon=True)
+        thread.start()
+        try:
+            for _ in range(100):
+                if server.started:
+                    break
+                time.sleep(.02)
+            env = dict(os.environ, REVIEW_HUB_URL="http://127.0.0.1:"+str(sock.getsockname()[1]), REVIEW_HUB_API_KEY=a["key"])
+            def tick():
+                subprocess.run([sys.executable,str(tools/"review_listener.py"),"--project","river","--key-id",str(kid),
+                                "--once","--repo",str(repo),"--client","custom","--",sys.executable,str(script)],
+                               env=env,check=True,timeout=30)
+            tick()
+            assert owner.get(route).json()["deliveries"][0]["state"] == "submitted"
+            with db.get_conn() as conn:
+                new = conn.execute("SELECT submitted_review FROM claims WHERE id=?", (claim["id"],)).fetchone()[0]
+            assert new and new != rid and not poll()
+            assert owner.post(f"/api/reviews/{new}/feedback",json=dict(decision="changes_requested",
+                              general_comment="More leaves")).status_code == 200
+            tick()
+            assert not poll()
+            assert (Path(td)/f"river-claim-{claim['id']}"/"tree.txt").read_text()=="leaf\nleaf\n"
+            assert not (repo/"tree.txt").exists()
+            with db.get_conn() as conn:
+                latest = conn.execute("SELECT submitted_review FROM claims WHERE id=?", (claim["id"],)).fetchone()[0]
+            assert owner.post(f"/api/reviews/{latest}/feedback",json=dict(decision="changes_requested",
+                              general_comment="Third pass")).status_code == 200
+            current = poll()
+            assert finish(current, "working").status_code == 200
+            with db.get_conn() as conn:
+                conn.execute("UPDATE deliveries SET updated=0 WHERE id=?", (current["id"],))
+            assert not poll()
+            assert owner.get(route).json()["deliveries"][0]["state"] == "failed"
+            assert finish(current, "working").status_code == 409
+            assert owner.put(route, json=dict(action="retry", delivery_id=current["id"])).status_code == 200
+            current = poll()
+            assert finish(current, "working").status_code == 200
+            setting("manual")
+            assert finish(current, "working").status_code == 409
+            assert not poll()
+        finally:
+            server.should_exit = True
+            thread.join(5)
+
+
+if __name__ == "__main__":
+    run()

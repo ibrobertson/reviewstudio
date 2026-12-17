@@ -320,6 +320,37 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_claims_active_wo
     WHERE work_order != '' AND state IN ('active', 'in_review');
 CREATE INDEX IF NOT EXISTS idx_claims_project_state
     ON claims(project_slug, state, claimed_at DESC);
+
+CREATE TABLE IF NOT EXISTS listeners (
+    game TEXT NOT NULL REFERENCES projects(slug) ON DELETE CASCADE,
+    key_id INTEGER NOT NULL REFERENCES api_keys(id) ON DELETE CASCADE,
+    mode TEXT NOT NULL DEFAULT 'manual',
+    client TEXT NOT NULL DEFAULT '',
+    seen INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(game,key_id)
+);
+CREATE TABLE IF NOT EXISTS deliveries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    game TEXT NOT NULL,
+    key_id INTEGER NOT NULL,
+    claim_id INTEGER REFERENCES claims(id) ON DELETE CASCADE,
+    review_id TEXT,
+    feedback_id INTEGER NOT NULL DEFAULT 0,
+    state TEXT NOT NULL DEFAULT 'queued',
+    token TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    updated INTEGER NOT NULL,
+    FOREIGN KEY(game,key_id) REFERENCES listeners(game,key_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS delivery_queue ON deliveries(game,key_id,state,id);
+CREATE UNIQUE INDEX IF NOT EXISTS delivery_event ON deliveries(claim_id,key_id,review_id,feedback_id)
+    WHERE state != 'cancelled';
+CREATE TRIGGER IF NOT EXISTS invalidate_delivery AFTER UPDATE OF claimed_by_key_id,state ON claims
+WHEN OLD.claimed_by_key_id IS NOT NEW.claimed_by_key_id OR NEW.state NOT IN ('active','in_review')
+BEGIN
+    UPDATE deliveries SET state='cancelled', token=NULL WHERE claim_id=NEW.id
+        AND state IN ('queued','received','working','failed','notified');
+END;
 """
 
 

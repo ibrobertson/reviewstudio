@@ -1,0 +1,91 @@
+import { useEffect, useState } from 'react'
+import { req } from '../api'
+
+type Status = {
+  mode: string
+  seen: number
+  online: boolean
+  client: string
+  deliveries: {id:number; claim_id:number|null; review_id:string|null; feedback_id:number; state:string; attempts:number; updated:number}[]
+}
+
+export function AgentDispatch({game, keyId, origin}: {game:string; keyId:number; origin:string}) {
+  const endpoint = `/api/projects/${encodeURIComponent(game)}/dispatch/${keyId}`
+  const [data, setData] = useState<Status>()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [client, setClient] = useState('notify')
+  const [checked, setChecked] = useState('')
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (busy) return
+    let live = true
+    const refresh = () => req<Status>(endpoint).then(r => {
+      if (live) setData(r)
+    }).catch(() => { if (live) setData(undefined) })
+    refresh()
+    const timer = setInterval(refresh, 8000)
+    return () => { live = false; clearInterval(timer) }
+  }, [endpoint, busy])
+
+  async function change(action:string, delivery_id?:number) {
+    if (action === 'automatic' && !window.confirm('Allow your local listener to edit reserved files, commit changes and submit review rounds for pending and new checkouts?')) return
+    setBusy(true)
+    setError('')
+    try {
+      setData(await req<Status>(endpoint, {method:'PUT', body:JSON.stringify({action,delivery_id})}))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not update dispatch.')
+    } finally { setBusy(false) }
+  }
+  const command = `python3 ~/claude-gamedev-kit/tools/review_listener.py --project ${game} --key-id ${keyId} --client ${client}` +
+    (client === 'notify' ? '' : ' --repo "$REVIEW_STUDIO_REPO"') + (client === 'custom' ? ' -- /path/to/agent' : '')
+  const prompt = `Help me set up a persistent ReviewStudio listener for ${game}, key #${keyId}. Use REVIEW_HUB_URL=${origin} and my private REVIEW_HUB_API_KEY. Never print the key. Check the starter kit's TEAM.md and verify the game and key with get_my_work. Ask before installing a background service or enabling edits. Run this command from my machine with the correct local paths and keep the listener running. ${command}`
+  return <>
+    <h2>4 · Review delivery</h2>
+    <p><strong>{!data ? 'Checking connection…' : data.online ? data.deliveries.some(d=>d.state==='working') ? 'Busy' : 'Online' : 'Offline'}</strong>
+      {data?.seen ? ` · ${data.client} · Last check ${new Date(data.seen*1000).toLocaleString()}` : ' · Waiting for a listener'}</p>
+    <div className="agent-selectors">
+      <label>Delivery mode
+        <select disabled={busy || !data} value={data?.mode || 'manual'} onChange={e=>change(e.target.value)}>
+          <option value="manual">Manual</option>
+          <option value="notify">Notify only</option>
+          <option value="automatic">Automatic execution</option>
+        </select>
+      </label>
+      <label>Listener setup for
+        <select value={client} onChange={e=>{setClient(e.target.value); setCopied(false)}}>
+          <option value="notify">Terminal notifications</option>
+          <option value="codex">Codex CLI</option>
+          <option value="claude">Claude Code</option>
+          <option value="custom">Other CLI with stdin</option>
+        </select>
+      </label>
+    </div>
+    <p>Run one listener per key and game on your machine. Manual pauses delivery. Notify only prints assignments in the listener terminal. Automatic execution needs an execution client and reserved paths. Open a review to reserve paths during checkout. Changing your default leaves other listeners configured.</p>
+    <code className="agent-prompt">{command}</code>
+    <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+      <button className="btn sm" onClick={async()=>{try {await navigator.clipboard.writeText(prompt);setCopied(true)} catch {setError('Clipboard unavailable. Copy the command above.')}}}>{copied?'Copied':'Copy listener prompt'}</button>
+      <button className="btn sm" disabled={busy} onClick={async()=>{
+        try {
+          const r = await req<Status>(endpoint)
+          setData(r)
+          setChecked(r.online ? 'Listener contacted the server within two minutes.' : 'No recent contact. Start the listener on your machine.')
+        } catch { setChecked('Unable to reach the dispatch service.') }
+      }}>Test connection</button>
+      <button className="btn sm" disabled={busy || !data} onClick={()=>change('test')}>Send test review</button>
+      <a href={origin+'/kit.tar.gz'} className="btn sm">Download kit</a>
+    </div>
+    {checked && <p role="status">{checked}</p>}
+    {data?.mode==='automatic' && data.online && data.client==='notify' && <p role="alert">This listener can only notify. Restart it with an execution client to pick up queued work.</p>}
+    <p className="muted">A test never edits files. Look for “notified” within 30 seconds. Check the worktree before retrying a failed run.</p>
+    {error && <p role="alert">{error}</p>}
+    {data?.deliveries.map(d=><div key={d.id} style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap',overflowWrap:'anywhere'}}>
+      <strong>{d.state}</strong>
+      <span>{d.claim_id ? `#${d.claim_id} · ${d.feedback_id?'Feedback':'Review'} · ${d.review_id}` : 'Connection test'}</span>
+      <small className="muted">{new Date(d.updated*1000).toLocaleString()} · {d.attempts} attempts</small>
+      {(d.state==='failed'||(d.state==='notified' && d.claim_id && data.mode==='automatic')) &&
+        <button className="btn sm" disabled={busy} onClick={()=>change('retry',d.id)}>Retry</button>}
+    </div>)}
+  </>
+}

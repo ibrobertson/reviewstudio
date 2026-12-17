@@ -26,6 +26,7 @@ import community
 from db import init_db, utc_now
 import events
 import work_queue
+import dispatch
 import team
 import mcp_http
 import notifications
@@ -34,7 +35,7 @@ from routers import auth_admin, projects, reviews, tickets_inbox
 from schemas import InboxAckIn, TicketCreate
 from security import safe_resolve_under
 
-VERSION = os.environ.get("REVIEW_HUB_VERSION", "1.16.0")
+VERSION = os.environ.get("REVIEW_HUB_VERSION", "1.17.0")
 STATIC_DIR = Path(os.environ.get("REVIEW_HUB_STATIC", Path(__file__).resolve().parent.parent / "frontend" / "dist"))
 # The public starter kit (kit/ in the repo), served as /kit.tar.gz.
 KIT_DIR = Path(os.environ.get("REVIEW_HUB_KIT", Path(__file__).resolve().parent.parent / "kit"))
@@ -322,6 +323,7 @@ app.include_router(notifications.router)
 app.include_router(claims.router)
 app.include_router(mcp_http.router)
 app.include_router(team.router)
+app.include_router(dispatch.router)
 
 
 # ---- Serve built React SPA ----
