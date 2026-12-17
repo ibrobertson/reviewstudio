@@ -64,17 +64,24 @@ def discover(conn, actor, game, key, now):
         rev = conn.execute("SELECT * FROM reviews WHERE id=? AND project_slug=?", (rid, game)).fetchone()
         if not rev or not can_contribute(permission_for_review(actor, rev)):
             continue
+        # A disconnected listener may still have a child editing this worktree.
+        # After lease expiry, require inspection and explicit retry by the new holder.
+        lost = conn.execute("""UPDATE deliveries SET state='cancelled',token=NULL
+            WHERE claim_id=? AND state='stopping' AND updated<=?""", (c["id"], now-LEASE)).rowcount
         fid = latest_feedback(conn, rid)
         conn.execute("""UPDATE deliveries SET state='cancelled',token=NULL WHERE claim_id=?
             AND state IN ('queued','received','failed') AND (review_id!=? OR feedback_id!=?)""",
                      (c["id"], rid, fid))
         if c["state"] == "in_review" and not fid:
             continue
+        if lost:
+            conn.execute("""UPDATE deliveries SET state='failed',updated=?
+                WHERE claim_id=? AND state='queued'""", (now,c["id"]))
         if conn.execute("""SELECT 1 FROM deliveries WHERE claim_id=? AND key_id=? AND review_id=?
                 AND feedback_id=? AND state!='cancelled'""", (c["id"],key,rid,fid)).fetchone():
             continue
-        conn.execute("""INSERT OR IGNORE INTO deliveries(game,key_id,claim_id,review_id,feedback_id,updated)
-                     VALUES (?,?,?,?,?,?)""", (game, key, c["id"], rid, fid, now))
+        conn.execute("""INSERT OR IGNORE INTO deliveries(game,key_id,claim_id,review_id,feedback_id,updated,state)
+                     VALUES (?,?,?,?,?,?,?)""", (game, key, c["id"], rid, fid, now, "failed" if lost else "queued"))
 
 
 def snapshot(conn, game, key, now):
@@ -146,6 +153,7 @@ def poll(game: str, key: int, body: Poll, request: Request):
         job = conn.execute("""SELECT * FROM deliveries WHERE game=? AND key_id=? AND state='queued'
             AND (claim_id IS NULL OR ?!='manual')
             AND NOT EXISTS (SELECT 1 FROM deliveries WHERE game=? AND key_id=? AND state IN ('received','working'))
+            AND NOT EXISTS (SELECT 1 FROM deliveries old WHERE old.claim_id=deliveries.claim_id AND old.state='stopping')
             ORDER BY claim_id IS NOT NULL,id LIMIT 1""", (game,key,mode,game,key)).fetchone()
         result = {"mode": mode, "job": None}
         if job:
@@ -166,6 +174,10 @@ def receipt(game: str, key: int, delivery: int, body: Receipt, request: Request)
         actor, listener, now = session(conn, request, game, key, False)
         job = conn.execute("SELECT * FROM deliveries WHERE game=? AND key_id=? AND id=? AND token=?",
                            (game,key,delivery,body.token)).fetchone()
+        if job and job["state"] == "stopping" and body.state in ("failed", "submitted"):
+            # The listener sends a terminal receipt only after its child exits.
+            conn.execute("UPDATE deliveries SET state='cancelled',token=NULL,updated=? WHERE id=?", (now,delivery))
+            return {"state":"cancelled"}
         if job and body.state != "working" and job["state"] == body.state:
             return {"state": body.state}
         if not job or job["state"] not in ("received","working"):

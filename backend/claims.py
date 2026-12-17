@@ -790,6 +790,11 @@ def reassign_claim(claim_id: int, body: ClaimReassignIn, request: Request) -> di
         if body.key_id is not None:
             agent_name = active_agent_key(conn, body.user_id, proj, body.key_id)["name"]
         prev_uid = row["claimed_by_user_id"]
+        # Preserve the previous worker's token solely for shutdown acknowledgement.
+        # The invalidation trigger cancels the remaining unstarted deliveries.
+        if body.key_id != row["claimed_by_key_id"]:
+            conn.execute("""UPDATE deliveries SET state='stopping'
+                WHERE claim_id=? AND state='working'""", (claim_id,))
         conn.execute(
             """UPDATE claims
                SET claimed_by_user_id = ?, claimed_by_key_id = ?, claimed_by_name = ?, agent_name = ?,

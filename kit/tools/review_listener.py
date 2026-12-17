@@ -25,7 +25,7 @@ def run_agent(command, cwd, prompt, renew):
             deadline = time.monotonic() + 3600
             while True:
                 try:
-                    if proc.wait(timeout=25):
+                    if proc.wait(timeout=5):
                         raise RuntimeError("Agent exited unsuccessfully")
                     return
                 except subprocess.TimeoutExpired:

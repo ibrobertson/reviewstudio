@@ -123,6 +123,30 @@ with open('tree.txt','a') as f:
             setting("manual")
             assert finish(current, "working").status_code == 409
             assert not poll()
+            # If the old machine goes offline during a handoff, a timeout alone
+            # cannot establish that it stopped editing. Only an explicit retry can.
+            setting("automatic")
+            assert owner.put(route, json=dict(action="retry", delivery_id=current["id"])).is_success
+            current = poll()
+            assert finish(current, "working").is_success
+            next_id = b["api_key"]["id"]
+            target = f"/api/projects/river/dispatch/{next_id}"
+            assert owner.put(target, json=dict(action="automatic")).is_success
+            assert owner.post(f"/api/claims/{claim['id']}/reassign", json=dict(
+                user_id=claim["claimed_by_user_id"], key_id=next_id)).is_success
+
+            def next_poll():
+                return other.post(target+"/poll", json=dict(client="custom", key_id=next_id)).json()["job"]
+
+            assert not next_poll()
+            with db.get_conn() as conn:
+                conn.execute("UPDATE deliveries SET updated=0 WHERE id=?", (current["id"],))
+            assert not next_poll()
+            paused = owner.get(target).json()["deliveries"][0]
+            assert paused["state"] == "failed" and paused["attempts"] == 0
+            assert finish(current, "working").status_code == 409
+            assert owner.put(target, json=dict(action="retry", delivery_id=paused["id"])).is_success
+            assert next_poll()["claim_id"] == claim["id"]
         finally:
             server.should_exit = True
             thread.join(5)
