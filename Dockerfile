@@ -4,11 +4,11 @@ WORKDIR /build
 COPY frontend/package.json frontend/package-lock.json* ./
 RUN if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
 COPY frontend/ ./
-RUN npm run build
+RUN npm run build && grep -q 'ReviewStudio home' dist/assets/index-*.js
 
 # Stage 2: Python FastAPI + SQLite + Pillow + ffmpeg runtime
 FROM python:3.12-slim
-ARG VERSION=1.18.1
+ARG VERSION=1.18.2
 # Commit of kit/ recorded in downloaded kits (.kit-origin); optional
 ARG KIT_COMMIT=unknown
 LABEL org.opencontainers.image.title="Review Hub" \

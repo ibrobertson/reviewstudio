@@ -1032,11 +1032,15 @@ export default function App() {
           <a
             className="brand-link"
             aria-label="ReviewStudio home"
+            title={isActiveProjectTeam ? 'Home · Needs You' : 'Home · Shared Reviews'}
             href={buildUrlFromRoute({ projectSlug, view: homeView, selectedReviewId: null, deptFilter: '' })}
             onClick={(event) => {
               if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+              // Follow the actual link on the home screen so a click refreshes it.
+              if (!selectedReviewId && view === homeView && !deptFilter) return
               event.preventDefault()
               navigateView(homeView)
+              window.scrollTo(0, 0)
             }}
           >
             <span className="brand-mark">R</span>
