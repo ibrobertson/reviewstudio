@@ -91,9 +91,24 @@ with open('tree.txt','a') as f:
                     break
                 time.sleep(.02)
             env = dict(os.environ, REVIEW_HUB_URL="http://127.0.0.1:"+str(sock.getsockname()[1]), REVIEW_HUB_API_KEY=a["key"])
-            def tick():
+            # Use an isolated CLI double. Never call a signed-in agent in the regression suite.
+            fake = Path(td)/"agy"
+            fake.write_text("#!"+sys.executable+"\n"+"""import json, os, sys
+assert "REVIEW_HUB_API_KEY" not in os.environ
+assert sys.argv[1:] == ["--mode","accept-edits","--disable-slash-commands",
+                       "--input-format","stream-json","--output-format","stream-json","--print",""]
+turn = json.loads(sys.stdin.read())
+assert turn["event"] == "user" and turn["message"]["role"] == "user"
+assert "More leaves" in turn["message"]["content"]
+with open("tree.txt","a") as f:
+    f.write("leaf\\n")
+""")
+            fake.chmod(0o700)
+            env["PATH"] = td + os.pathsep + env["PATH"]
+            def tick(agy=False):
+                client = ["agy"] if agy else ["custom","--",sys.executable,str(script)]
                 subprocess.run([sys.executable,str(tools/"review_listener.py"),"--project","river","--key-id",str(kid),
-                                "--once","--repo",str(repo),"--client","custom","--",sys.executable,str(script)],
+                                "--once","--repo",str(repo),"--client",*client],
                                env=env,check=True,timeout=30)
             tick()
             assert owner.get(route).json()["deliveries"][0]["state"] == "submitted"
@@ -102,7 +117,9 @@ with open('tree.txt','a') as f:
             assert new and new != rid and not poll()
             assert owner.post(f"/api/reviews/{new}/feedback",json=dict(decision="changes_requested",
                               general_comment="More leaves")).status_code == 200
-            tick()
+            tick(agy=os.name == "posix")
+            if os.name == "posix":
+                assert owner.get(route).json()["client"] == "agy"
             assert not poll()
             assert (Path(td)/f"river-claim-{claim['id']}"/"tree.txt").read_text()=="leaf\nleaf\n"
             assert not (repo/"tree.txt").exists()

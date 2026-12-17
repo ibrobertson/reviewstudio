@@ -39,8 +39,13 @@ Open **All Reviews → Agent setup → Review delivery** for your default key. E
    ```sh
    python3 ~/claude-gamedev-kit/tools/review_listener.py --project river --key-id 2 --client codex --repo "$REVIEW_STUDIO_REPO"
    python3 ~/claude-gamedev-kit/tools/review_listener.py --project river --key-id 2 --client claude --repo "$REVIEW_STUDIO_REPO"
+   python3 ~/claude-gamedev-kit/tools/review_listener.py --project river --key-id 2 --client agy --repo "$REVIEW_STUDIO_REPO"
    python3 ~/claude-gamedev-kit/tools/review_listener.py --project river --key-id 2 --client custom --repo "$REVIEW_STUDIO_REPO" -- /path/to/local-agent
    ```
+
+For Agy, install and sign in to an `agy` CLI with stream-json support. Choose **Agy CLI** under **Listener setup for**. The listener sends one structured prompt over stdin with slash commands disabled.
+
+During an active handoff the next worker waits for the old process to stop. If shutdown cannot be confirmed within the lease, check that the old agent stopped and inspect its worktree before selecting Retry. Update and restart existing listeners to use the five-second heartbeat.
 
 A custom executable must read a prompt from stdin, edit in the current directory, leave changes uncommitted and exit zero on success. Use only trusted local executables. Local agent usage can incur charges. Run in a restricted development environment. File reservations coordinate agents and limit submission. They do not sandbox a process.
 

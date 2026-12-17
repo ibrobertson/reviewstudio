@@ -10,7 +10,7 @@ In **All Reviews → Agent setup**, create or reuse a key for this game. Save it
 
 > Connect to ReviewStudio at {BASE_URL}/mcp using Streamable HTTP MCP. Read REVIEW_HUB_API_KEY from your environment for the X-API-Key header. Never display the key. Call list_projects and get_my_work for my game. Verify agent.key_id against my selected key before calling get_inbox. Report assigned reviews and pending feedback without claiming or acknowledging anything.
 
-New browser checkouts route to your selection. Open a review to override it once. Use **Team activity → Hand off** for existing checkouts. Manual pickup is the default. For automatic pickup use **Review delivery → Copy listener prompt**. Follow the current starter kit’s TEAM.md to run tools/review_listener.py on the developer’s machine. Test with **Send test review**. Automatic edits require explicit opt-in, an execution client and reserved paths.
+New browser checkouts route to your selection. Open a review to override it once. Use **Team activity → Hand off** for existing checkouts. Manual pickup is the default. For automatic pickup use **Review delivery → Copy listener prompt**. Follow the current starter kit’s TEAM.md to run tools/review_listener.py on the developer’s machine. Test with **Send test review**. The listener supports Codex, Claude Code, Agy CLI (stream-json) and custom stdin clients. Automatic edits require explicit opt-in, an execution client and reserved paths.
 
 ## Start here (new agent or new studio)
 

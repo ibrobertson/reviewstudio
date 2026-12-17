@@ -21,7 +21,7 @@ class Setting(BaseModel):
 
 
 class Poll(BaseModel):
-    client: Literal["notify", "codex", "claude", "custom"]
+    client: Literal["notify", "codex", "claude", "agy", "custom"]
     key_id: int = Field(gt=0)
 
 

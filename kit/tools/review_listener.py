@@ -75,7 +75,12 @@ def execute(args, job, receipt):
               json.dumps(dict(paths=info["paths"], review=review, feedback=feedback, checkout_note=row["note"])))
     commands = {"codex": ["codex", "exec", "--sandbox", "workspace-write", "-"],
                 "claude": ["claude", "-p", "--permission-mode", "acceptEdits", "--tools", "Read,Edit,Write,Glob,Grep"],
+                "agy": ["agy", "--mode", "accept-edits", "--disable-slash-commands",
+                        "--input-format", "stream-json", "--output-format", "stream-json", "--print", ""],
                 "custom": args.command}
+    if args.client == "agy":
+        # One structured turn on stdin. The empty print argument keeps review data out of argv.
+        prompt = json.dumps({"event": "user", "message": {"role": "user", "content": prompt}}) + "\n"
     renew()
     run_agent(commands[args.client], cwd, prompt, renew)
     renew()
@@ -125,7 +130,7 @@ def main():
     parser.add_argument("--project", required=True)
     parser.add_argument("--key-id", type=int, required=True)
     parser.add_argument("--once", action="store_true")
-    parser.add_argument("--client", choices=["notify","codex","claude","custom"], default="notify")
+    parser.add_argument("--client", choices=["notify","codex","claude","agy","custom"], default="notify")
     parser.add_argument("--repo", type=Path)
     parser.add_argument("--base", default="main")
     parser.add_argument("--reserve", action="append", default=[])

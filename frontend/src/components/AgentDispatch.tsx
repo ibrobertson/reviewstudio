@@ -58,11 +58,13 @@ export function AgentDispatch({game, keyId, origin}: {game:string; keyId:number;
           <option value="notify">Terminal notifications</option>
           <option value="codex">Codex CLI</option>
           <option value="claude">Claude Code</option>
+          <option value="agy">Agy CLI</option>
           <option value="custom">Other CLI with stdin</option>
         </select>
       </label>
     </div>
     <p>Run one listener per key and game on your machine. Manual pauses delivery. Notify only prints assignments in the listener terminal. Automatic execution needs an execution client and reserved paths. Open a review to reserve paths during checkout. Changing your default leaves other listeners configured.</p>
+    {client === 'agy' && <p>Install and sign in to the Agy CLI on the listener machine. Use the updated kit and an agy version with stream-json support.</p>}
     <code className="agent-prompt">{command}</code>
     <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
       <button className="btn sm" onClick={async()=>{try {await navigator.clipboard.writeText(prompt);setCopied(true)} catch {setError('Clipboard unavailable. Copy the command above.')}}}>{copied?'Copied':'Copy listener prompt'}</button>

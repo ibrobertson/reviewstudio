@@ -245,14 +245,9 @@ p.write_text(json.dumps({sys.argv[2]:int(sys.argv[3])})+'\\n')
             env = dict(os.environ, REVIEW_HUB_URL=url,REVIEW_HUB_API_KEY=keys[i])
             cli = CLIENTS[i] if real else 'sim'
             args = [sys.executable,str(TOOLS/'review_listener.py'),'--once','--project',GAME,
-                    '--repo',str(repo),'--key-id',str(ids[i]),'--client',cli if cli in ('codex','claude') else 'custom']
+                    '--repo',str(repo),'--key-id',str(ids[i]),'--client',cli if cli in CLIENTS else 'custom']
             if cli=='sim':
                 args += ['--',sys.executable,str(worker),FILES[i],FIELDS[i],str(i+4+revision)]
-            elif cli=='agy':
-                # This CLI needs an explicit prompt argument. Only synthetic fixture data is passed here.
-                args += ['--',sys.executable,'-c',
-                         "import os,sys; os.execlp('agy','agy','--mode','accept-edits',"
-                         "'--disable-slash-commands','--print-timeout','120s','--print',sys.stdin.read())"]
             start = time.monotonic()
             p = subprocess.run(args, env=env,cwd=folder,capture_output=True,text=True,timeout=240)
             stop = time.monotonic()
