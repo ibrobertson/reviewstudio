@@ -251,6 +251,9 @@ export function ReviewDetail({
   const [copiedMsg, setCopiedMsg] = useState('')
   const [redlineRev, setRedlineRev] = useState(0)
   const loadSeqRef = useRef(0)
+  const lastRefreshKey = useRef(refreshKey)
+  // A newer live request can replace a full load before its answers are initialized.
+  const needsFormInit = useRef(true)
   const loadAbortRef = useRef<AbortController | null>(null)
 
   const flashCopied = (msg: string) => {
@@ -291,7 +294,10 @@ export function ReviewDetail({
       loadAbortRef.current?.abort()
       const ctrl = new AbortController()
       loadAbortRef.current = ctrl
-      if (!preserveDraft) setLoading(true)
+      if (!preserveDraft) {
+        needsFormInit.current = true
+        setLoading(true)
+      }
       setLoadError('')
       try {
         const res = await api.getReview(reviewId, ctrl.signal)
@@ -299,7 +305,7 @@ export function ReviewDetail({
         setData(res)
         setRedlineRev((v) => v + 1)
 
-        if (!preserveDraft) {
+        if (needsFormInit.current) {
           setRoundCache({})
           setAttTexts({})
           const officialHistory = res.feedback_history.filter((f) => !f.advisory)
@@ -360,6 +366,7 @@ export function ReviewDetail({
             setRestoredDraft(false)
           }
 
+          needsFormInit.current = false
           setLeftSourceRoundId('')
           setLeftIdx(0)
           setRightIdx(res.media.filter((m) => m.kind === 'image').length > 1 ? 1 : 0)
@@ -397,8 +404,10 @@ export function ReviewDetail({
 
   // Silent refresh on external SSE events without clobbering active draft edits
   useEffect(() => {
-    if (refreshKey > 0) load(true)
-  }, [refreshKey]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (lastRefreshKey.current === refreshKey) return
+    lastRefreshKey.current = refreshKey
+    load(true)
+  }, [refreshKey, load])
 
   // Persist dirty drafts to localStorage (only when data matches current reviewId)
   useEffect(() => {
@@ -474,7 +483,7 @@ export function ReviewDetail({
 
   const submit = useCallback(
     async (decision: 'approved' | 'changes_requested' | 'answered', advance = false) => {
-      if (!data || submitting) return
+      if (!data || submitting || loading) return
       const isAdvisoryActor = !(data.can_decide ?? canDecidePerm(data.my_permission || 'owner'))
       if (isAdvisoryActor && auth?.kind === 'share' && !guestName.trim()) {
         setSubmitError('Please enter your name above so the creator knows who left this feedback.')
@@ -516,12 +525,12 @@ export function ReviewDetail({
           await load(false)
         }
       } catch (ex) {
-        setSubmitError(String(ex))
+        setSubmitError(errorMessage(ex))
       } finally {
         setSubmitting(false)
       }
     },
-    [data, submitting, buildAnswers, generalComment, onMutated, onTriageNext, load, auth, guestName],
+    [data, submitting, loading, buildAnswers, generalComment, onMutated, onTriageNext, load, auth, guestName],
   )
 
   const acceptAllProposals = useCallback(() => {
@@ -2326,12 +2335,6 @@ export function ReviewDetail({
               </>
             )}
 
-            {submitError && (
-              <div style={{ marginTop: 10, padding: '8px 10px', borderRadius: 6, background: '#4a2626', color: '#f6a09a', fontSize: 12 }}>
-                Failed to save: {submitError}
-              </div>
-            )}
-
             {/* Prior official feedback log (Owner only, if more than 1 entry) */}
             {isOwner && officialFeedback.length > 1 && (
               <details style={{ marginTop: 14 }}>
@@ -2359,30 +2362,35 @@ export function ReviewDetail({
             )}
           </div>
 
+          {submitError && (
+            <div role="alert" style={{ padding: '8px 14px', background: '#4a2626', color: '#f6a09a', fontSize: 12 }}>
+              {submitError}
+            </div>
+          )}
           {canComment && (editing || !isOwner) && (
             <div className="feedback-footer">
               {!isOwner ? (
-                <button className="btn primary" disabled={submitting} onClick={() => submit('answered', false)}>
+                <button className="btn primary" disabled={submitting || loading} onClick={() => submit('answered', false)}>
                   <Send size={13} /> {submitting ? 'Sending…' : 'Send Advisory Feedback'}
                 </button>
               ) : review.questions.length > 0 ? (
                 <>
-                  <button className="btn success" disabled={submitting} onClick={() => submit('approved', triage)} title="Submit answers and mark review Approved">
+                  <button className="btn success" disabled={submitting || loading} onClick={() => submit('approved', triage)} title="Submit answers and mark review Approved">
                     <Check size={14} /> {triage ? 'Approve & Next' : 'Approve'}
                   </button>
-                  <button className="btn primary" disabled={submitting} onClick={() => submit('answered', triage)} title="Submit answers (⌘↵)">
+                  <button className="btn primary" disabled={submitting || loading} onClick={() => submit('answered', triage)} title="Submit answers (⌘↵)">
                     {submitting ? 'Saving…' : triage ? 'Submit & Next →' : 'Submit'}
                   </button>
-                  <button className="btn danger" disabled={submitting} onClick={() => submit('changes_requested', triage)}>
+                  <button className="btn danger" disabled={submitting || loading} onClick={() => submit('changes_requested', triage)}>
                     Changes
                   </button>
                 </>
               ) : (
                 <>
-                  <button className="btn success" disabled={submitting} onClick={() => submit('approved', triage)}>
+                  <button className="btn success" disabled={submitting || loading} onClick={() => submit('approved', triage)}>
                     <Check size={14} /> {triage ? 'Looks Good & Next' : 'Looks Good'}
                   </button>
-                  <button className="btn danger" disabled={submitting} onClick={() => submit('changes_requested', triage)}>
+                  <button className="btn danger" disabled={submitting || loading} onClick={() => submit('changes_requested', triage)}>
                     Changes Needed
                   </button>
                 </>

@@ -1,0 +1,52 @@
+"""Run from repo root after building frontend/dist. Requires Node Playwright and Chromium."""
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+import uvicorn
+from fastapi.testclient import TestClient
+
+
+def run():
+    sys.path.insert(0, str(Path("backend").resolve()))
+    with tempfile.TemporaryDirectory() as td, socket.socket() as sock:
+        os.environ["REVIEW_HUB_DATA"] = td
+        os.environ["REVIEW_HUB_STATIC"] = str(Path("frontend/dist").resolve())
+        import app, community, db
+        db.init_db()
+        community.init_community()
+        owner = TestClient(app.app)
+        owner.post("/api/auth/setup", json=dict(username="studio", display_name="Studio",
+                                                password="amber-otter-lantern-42")).raise_for_status()
+        owner.post("/api/projects", json=dict(slug="river", name="River")).raise_for_status()
+        meta = dict(project="River", project_slug="river", dept="art", title="Review buttons", questions=[
+            dict(q="Which tree?", options=["Birch", "Maple"], proposal=0),
+            dict(q="Why?", options=[], proposal=-1),
+        ])
+        owner.post("/api/reviews", data=dict(metadata=json.dumps(meta))).raise_for_status()
+        sock.bind(("127.0.0.1", 0))
+        server = uvicorn.Server(uvicorn.Config(app.app, log_level="error", lifespan="off"))
+        thread = threading.Thread(target=server.run, kwargs=dict(sockets=[sock]), daemon=True)
+        thread.start()
+        try:
+            for _ in range(100):
+                if server.started:
+                    break
+                time.sleep(.02)
+            assert server.started
+            env = dict(os.environ, REVIEW_HUB_URL=f"http://127.0.0.1:{sock.getsockname()[1]}")
+            env.pop("REVIEW_HUB_API_KEY", None)
+            subprocess.run(["node", "scripts/test_review_buttons.cjs"], check=True, env=env, timeout=45)
+        finally:
+            server.should_exit = True
+            thread.join(3)
+
+
+if __name__ == "__main__":
+    run()
