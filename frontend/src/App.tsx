@@ -1018,6 +1018,7 @@ export default function App() {
     )
   }
 
+  const homeView = isActiveProjectTeam ? 'needs' : 'reviews'
   return (
     <div className="app">
       {/* Mobile drawer backdrop */}
@@ -1028,8 +1029,19 @@ export default function App() {
       {/* Sidebar */}
       <aside className={`sidebar ${mobileMenuOpen ? 'open' : ''}`}>
         <div className="brand">
-          <span className="brand-mark">R</span>
-          <span className="brand-name">Review<span className="brand-studio">STUDIO</span></span>
+          <a
+            className="brand-link"
+            aria-label="ReviewStudio home"
+            href={buildUrlFromRoute({ projectSlug, view: homeView, selectedReviewId: null, deptFilter: '' })}
+            onClick={(event) => {
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+              event.preventDefault()
+              navigateView(homeView)
+            }}
+          >
+            <span className="brand-mark">R</span>
+            <span className="brand-name">Review<span className="brand-studio">STUDIO</span></span>
+          </a>
           <button
             className="btn ghost sm mobile-only"
             style={{ marginLeft: 'auto' }}

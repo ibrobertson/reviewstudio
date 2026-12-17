@@ -74,6 +74,9 @@ h1, h2, h3, p { margin: 0; }
   letter-spacing: -.02em;
   flex: none;
 }
+.brand-link { display: flex; align-items: center; gap: 10px; color: inherit; border-radius: 6px; }
+.brand-link:hover { text-decoration: none; }
+.brand-link:focus-visible { outline: 2px solid var(--orange); outline-offset: 4px; }
 .brand-mark {
   background: var(--orange);
   color: white;
