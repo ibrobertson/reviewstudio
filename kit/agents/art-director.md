@@ -42,6 +42,11 @@ If the work order is unclear, conflicts with the brief or a design doc, or
 needs a taste decision, stop and say so in your report; never guess taste.
 Read the existing code and docs before asking anything.
 
+**Check results against the human's decisions.** Every pre-check also
+compares the work with the order's `## Decisions from the human` and the
+design's decision log. A contradiction is a fail, even when the work looks
+right.
+
 **Token habits**:
 - Read only the STYLE.md and design-doc sections your work order names, not
   whole files; grep long code files for what you need instead of reading

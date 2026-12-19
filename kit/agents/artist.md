@@ -40,6 +40,12 @@ If the work order is unclear, conflicts with the brief or a design doc, or
 needs a taste decision, stop and say so in your report; never guess taste.
 Read the existing code and docs before asking anything.
 
+**Check the human's decisions before you build.** Read the order's
+`## Decisions from the human` and the decision log of the design file for
+this system. If what you are about to build contradicts a recorded
+decision (a separate screen where they asked for it in the world, a rule
+they replaced), stop and report it instead of building.
+
 **Token habits**:
 - Read only the STYLE.md and design-doc sections your work order names, not
   whole files; grep long code files for what you need instead of reading

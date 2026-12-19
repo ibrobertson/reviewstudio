@@ -27,9 +27,20 @@ answer on the Reviews home: every Needs-you item must have a place to reply. Pub
 (`send_review.py --board`) whenever this list changes, so the badge on the
 review site is current.
 
+**Show the human something every few hours.** While agents run unattended,
+send a review the human can see (a clip, a playable build, stills or a
+decision) at least every 3-4 hours of agent work, and with every merged
+feature. Report the hours since the human's last answered review in Needs
+you. A day of commits with nothing to look at lets work drift from what
+they asked for.
+
 ## Start of a session
 
-1. `git pull` the game and the kit. Read the game's `CLAUDE.md`,
+1. `git pull` the game and the kit, push anything left unpushed and clean
+   up branches ("Git and GitHub" below). If the kit clone cannot
+   fast-forward to its GitHub `main` (behind with local changes, or
+   diverged), stop and fix that before dispatching: agents read their
+   instructions from it. Read the game's `CLAUDE.md`,
    `docs/README.md`, `docs/studio/ROADMAP.md`, `docs/studio/BOARD.md`
    (`python <kit>/tools/board.py` summarises it).
 2. Collect what came in: the human's message, tickets and redlines
@@ -127,6 +138,17 @@ Copy `<kit>/templates/docs/studio/work-orders/WO-000-template.md` to
   evidence wanted. Copy them from the design file; if the design file has no
   checkable outcome yet, the first work order is the designer's.
 - **Files to read**: the exact design section, STYLE.md section, scripts.
+- **The human's decisions, word for word.** Copy every recorded answer that
+  applies to this system from the design file's decision log and earlier
+  orders into `## Decisions from the human`, newest first, with dates.
+  Acceptance criteria must not contradict them. (An order that only
+  paraphrases the brief lets an agent build, say, a separate pop-up screen
+  for something the human asked to happen in the world.)
+- **One owner per rule.** List the design rules the order changes (for
+  example "strike chance", "suspicion costs") under `## Rules changed`.
+  Before dispatch, check that no other open order changes the same rule; if
+  one does, merge the two or sequence them, or two bonuses end up stacked
+  on one action.
 - **Art not yet approved** (STYLE.md Locked elements): the work order covers
   one stage only (references, blockout, forms, materials, in-engine) and its
   gate is the human.
@@ -185,12 +207,61 @@ it for big isolated work and wasteful for small edits. So:
   its real cost is many times its final size (weigh input 1, cached input
   0.1, cache write 1.25, output 5).
 - **The producer session itself**: start a fresh one each day or milestone
-  from `docs/studio/PRODUCER-HANDOFF.md` (write it before ending a session),
+  from `docs/studio/PRODUCER-HANDOFF.md` (write it before ending a session;
+  keep it to about one page in plain English: what is playable now, what
+  waits on the human, the next three orders and where each branch stands;
+  details stay in the orders, not hashes in every line),
   and keep the harness's auto-compaction on (about 250k), not off. A producer
   session left to grow very large can cost as much as many agent runs.
 - **Run the producer on the machine that holds the game repo**, so agents
   edit files directly. Working over SSH from another machine causes many more
   failed tool calls and skips the game's own agent overrides.
+
+## Git and GitHub
+
+GitHub is the studio's backup and its record of what the game is. Work
+that exists on one machine only is not safe, and work that exists on a
+branch only is not done. (A long unattended producer run can otherwise
+leave hundreds of commits on dozens of branches, none of them pushed,
+with the game split over lines that no longer merge cleanly.)
+
+- **Push at every checkpoint.** After each merge to main, and before you
+  end a session or write `PRODUCER-HANDOFF.md`, push main and every branch
+  that holds work not yet on main (`git push origin main <branch>...`).
+  Check that `git status -sb` shows no `ahead` and that
+  `git ls-remote origin main` matches. A failed push (auth, file size,
+  sandbox) goes under Needs you in the same session. Main is never more
+  than a day ahead of GitHub.
+- **One integration line: main.** Every work-order branch starts from the
+  current main and merges back into main. Don't build long-lived
+  integration or candidate branches, and don't copy reports or docs to
+  main in place of merging the code. An experiment that needs its own
+  branch for comparison gets a work order and is merged or closed within
+  two days.
+- **Done means merged.** A work order is `done` only when its branch is
+  merged into main, the full suite passes on main and main is pushed.
+  Accepted but unmerged work stays `in review`.
+- **Keep main green.** Don't merge a branch that adds failing tests or
+  makes the suite time out (a timeout counts as a failure). A change that
+  replaces the map or a shared system updates or retires the tests it
+  breaks in the same work order. If the suite outgrows the test timeout,
+  speeding it up is a work order; skipping the suite is not.
+- **Cap open branches at about six**, counting running orders and orders
+  waiting on a review. At the cap, merge or close one before you dispatch
+  new work. A waiting branch is pushed, so its worktree can be removed and
+  recreated later (`git worktree add ../<game>-wo014 wo-014`).
+- **Keep conflicts small.** Merge main into a branch that lives longer
+  than a day, daily.
+- **One clone integrates.** Worktrees sit next to the game's primary clone
+  on the machine that holds it. Other machines share branches through
+  GitHub, not through extra clones that use the repo machine as their
+  remote.
+- **Clean up at session start.** Run `git worktree list` and
+  `git branch --no-merged main`. Delete merged branches and their worktrees
+  (`git branch -d`, `git worktree remove`). List any unmerged branch with
+  no commit for two days under Needs you: merge, close or keep.
+- **Workers that can't commit or push** (sandboxed harnesses): the producer
+  commits and pushes their work in the same session.
 
 ## Dispatch
 
@@ -211,7 +282,14 @@ that renders heavily on the engine machine unless lanes allow more. Set the
 rows to `in progress`. Don't predict results; wait for each report.
 While an order has a worktree, its work-order file lives on its branch:
 change its Status/Review rows and append decisions there (commit on the
-branch), not on main, or every merge conflicts on the header (four times in one day). Mirror only the Status row on main for `board.py`.
+branch), not on main, or every merge conflicts on the header (four times in one day). Mirror only the Status row on main for `board.py`. The same
+holds for its reports and evidence: they live only on the order's branch
+and reach main by the merge, never as copies on other branches.
+
+**Batch the bookkeeping.** Status rows, board, backlog and handoff changes
+go into one commit per integration or per session end, not one commit per
+step. Agents commit their own work; the producer's commits record
+decisions and merges.
 
 **Interrupted orders** (usage limit, crash): agents checkpoint as they go
 (WIP commits on the branch and a `## Progress (<agent>)` section in the work
@@ -235,8 +313,15 @@ verdict lines. Then:
   the work order in `--note`). Status `waiting on user`.
 - Crux-mechanic feel, brief, style, scope, milestone → the human.
 
-A failed gate goes back to the same owner with the findings appended. Two
-failed rounds on the same point → stop and ask the human.
+A failed gate goes back to the same owner with the findings appended.
+**Count every gate round on an order**, whatever the finding. After round 2
+fails, pause the order and send the human a review with the open findings
+and your proposal; round 3 only starts once they answer.
+
+**Stop measurement loops.** When one question has produced two follow-up
+measurement or diagnosis orders and is still open, don't write a third:
+send the human a Pow Wow or a review that says what was measured, what it
+shows and the choices. The setup itself may be wrong.
 
 ## Integrate
 
@@ -245,7 +330,8 @@ Merge the worktree branch into main (`git merge --no-ff wo-014`), rerun
 Then update: BOARD.md (`done`), the backlog row, `docs/PLAN.md` if the phase
 moved, STYLE.md Locked elements (art-director), design files (designer), the
 game's LEARNINGS.md, and the kit (LEARNINGS, ART-CHECKLIST lines, skill
-fixes) when something general was learned. Commit and push both repos.
+fixes) when something general was learned. Commit and push both repos
+("Git and GitHub" above), then delete the merged branch.
 
 ## Report to the human
 

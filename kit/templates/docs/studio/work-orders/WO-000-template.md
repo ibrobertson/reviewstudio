@@ -22,6 +22,12 @@
 - `docs/art/STYLE.md` § <section>
 - `scripts/<area>/<file>.gd`
 
+## Decisions from the human
+<Every recorded answer that applies to this system, word for word, newest first, with dates and links. "None recorded" if none.>
+
+## Rules changed
+<Design rules this order changes (e.g. strike chance, suspicion costs). No other open order may change the same rule.>
+
 ## Acceptance criteria
 1. <checkable: a number, a logged value, a test, a picture from a named camera>
 2. <...>
