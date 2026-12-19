@@ -277,7 +277,7 @@ def main() -> int:
                 "result": {
                     "protocolVersion": MCP_PROTOCOL_VERSION,
                     "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "review-studio-local", "version": "1.18.3"},
+                    "serverInfo": {"name": "review-studio-local", "version": "1.18.4"},
                 },
             })
             continue
