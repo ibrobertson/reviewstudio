@@ -65,7 +65,8 @@ per system) as a separate commit, verified with a Godot check before and after.
 - **The game's review site** (`REVIEW-SITE.md`): create `reviews/` with a
   `.gdignore`; the first `send_review.py` run inside the repo fills it and
   creates the live site on the review machine. Commit it with the work.
-- `test/run_tests.gd` and `test/perf_probe.gd` from `<kit>/templates/test/`,
+- `test/run_tests.gd`, `test/long_mode.gd` and `test/perf_probe.gd` from
+  `<kit>/templates/test/`,
   plus `test/unit/` and `test/scenarios/`.
 - `.gitattributes`: add `*.sh text eol=lf` and `*.py text eol=lf` so scripts
   keep working across Windows worktrees.

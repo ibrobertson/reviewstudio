@@ -19,6 +19,10 @@ harness, and, when the work order says so, the kit's `tools/`. Skills:
   path; budgets are in STYLE.md "Technical budgets".
 - Tools: test before using; record traps in the kit's `docs/LEARNINGS.md`;
   every tool ends with a clear verdict line or exit code.
+- Tests follow `test-writing` "Keep the suite small, fast and green": the
+  rule with a tolerance, the smallest setup (a stub river or test pool,
+  not the main scene), map audits under `--long`, and rewrite or delete
+  the tests your change makes obsolete in the same order.
 - Verify like the gameplay engineer: `remote_godot.sh run` PASS, tests pass.
 
 Never change gameplay feel or art; report the need instead.

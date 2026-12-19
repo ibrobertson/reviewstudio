@@ -12,6 +12,7 @@ script that extends `SceneTree`, plus scenario scenes.
 
 ```
 test/run_tests.gd        runner: loads every test/unit/test_*.gd, calls test_* methods, prints a verdict
+test/long_mode.gd        LongMode.on(): true when the suite runs with -- --long
 test/unit/test_<area>.gd pure-logic tests (extends RefCounted)
 test/scenarios/<name>.tscn + .gd   scripted situations that log JSON lines and quit
 ```
@@ -69,6 +70,27 @@ with `TESTS: UNVERIFIED (...)`, exit 2: a test awaiting a signal that never
 comes. Exit codes 0 PASS, 1 FAIL, 2 UNVERIFIED. Locally (Godot on this
 machine): `python <kit>/tools/godot_check.py --project . test res://test/run_tests.gd`.
 
+## Running part of the suite, timing and long mode
+
+- **One file or one test (`--only`):** after Godot's `--`:
+  `remote_godot.sh test res://test/run_tests.gd -- --only=test_flow_sampling.gd`,
+  `--only=test_flow_sampling.gd:test_seam_speed`, or a comma list with
+  `*`/`?` globs. Only matching files load. A pass is
+  `TESTS: PASS-FILTERED (...)`, never the suite's PASS, so run the whole
+  suite before handing back.
+- **Timing:** after each file a `TIME test_x.gd 0.4s (file, N test(s))`
+  line, a line for each test over 1 s, and before the verdict
+  `SLOWEST FILES: ...`, `SLOWEST TESTS: ...` and `TIME total ...`.
+  Wall-clock, to find what makes the suite slow; a test never reads it.
+- **Long mode (`--long`):** a slow test (a statistical sweep, a soak, a
+  map audit) runs a short, fixed-seed version by default and the full one
+  with `-- --long`. In the test:
+  `const LongMode := preload("res://test/long_mode.gd")`, then
+  `var trials := 20000 if LongMode.on() else 500`. The short version must
+  still check the rule. The verdict ends `; long sweeps (--long)`.
+- **`pending_*` methods** (written before the code they check) never run;
+  the verdict counts them so they stay visible.
+
 ## Scenario scenes
 
 For behaviour (drift follows flow, strike happens on a matched fly): build
@@ -82,9 +104,56 @@ rule is about what the player sees.
 ## What to test
 
 - Every bug fix: a test that fails before and passes after.
-- Every design rule with a number: a scenario or unit test checking it.
+- Every design rule with a number: a scenario or unit test checking it,
+  with the tolerance or ordering the rule allows (rule 1 below).
 - Assert **why** an event happened, not only that an event occurred: give
   scripted rigs a helper such as `event_where(name, key, value)` (matching
   both event name and reason/class field) so a bare "event happened" check
   can't pass on the wrong reason and hide a bug.
 - Not: engine behaviour, exact visuals (use screenshots and review).
+
+## Keep the suite small, fast and green
+
+A suite that takes most of an hour, or always has failures in it, stops
+telling anyone anything: new failures hide among old ones, agents spend
+tokens re-reading the same failures, and builders stop running it. Every
+test has a running cost, paid on every change. So:
+
+1. **Test the rule, not one measured run.** Assert what the design says
+   ("drag starts between 1.4 and 1.6 s", "a gentle cast lands", "an old
+   fish is warier than a young one"), with a tolerance or an ordering.
+   Never paste a value a run happened to produce (`0.7755264`): it breaks
+   on every tuning change while the behaviour is still right. A tuning
+   change that should move a number changes the design's tuning table and
+   the test reads it from there.
+2. **Use the smallest setup that shows the behaviour.** In order: a pure
+   unit test on the function (milliseconds); a scripted rig or small test
+   scene with only the nodes involved (the game's test pool or stub river:
+   a short stretch of water, one obstacle, the player); the full game scene
+   only for what is about the map itself (placement, routes, landmarks).
+   Don't load the main scene to test a formula or a rod.
+3. **Stay inside the time budget.** A default-suite test file should take
+   under about 10 s (the runner's `TIME` lines show it). Anything slower,
+   such as a sweep, a soak or hundreds of walks, runs a short fixed-seed
+   version by default and the full one under `--long`, which runs nightly
+   and before a milestone. A map audit (every log, every tree, every path
+   stone) runs only under `--long` or when its work order changes the map.
+   Check `SLOWEST FILES` before handing back; a new slow file is something
+   to fix, not to report.
+4. **Retire tests in the same order.** A change that makes a test obsolete
+   (a replaced map, a replaced system, a re-tuned rule) rewrites the test
+   to the new rule or deletes it in the same work order, and says which in
+   the report. Never leave a known-failing test behind as `test_*`; one
+   that must wait gets a `known_bug_*` with an owner and a work order.
+   A failure on main older than a day with no work order is reported under
+   Needs you.
+5. **Add tests for rules, not for every measurement.** A diagnosis or
+   measurement work order reports its numbers; it adds a test only when it
+   found a bug (regression test) or settled a rule. One rule gets one test,
+   so look for an existing test of the rule before adding another.
+6. **Review the suite each milestone (QA).** Total time and the ten slowest
+   files, every failing or known-bug test with its owner, tests that check
+   the same rule twice, tests of systems that no longer exist. The result
+   is a work order to merge, speed up or delete; the default suite should
+   end the milestone green and in minutes.
+

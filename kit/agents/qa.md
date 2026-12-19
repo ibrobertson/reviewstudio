@@ -19,6 +19,12 @@ relevant `docs/design/` file and the work order. When what you're showing moves 
    triangles, draw calls) on the engine machine.
 5. Note anything that contradicts the design or looks wrong, even if you
    weren't asked.
+6. Keep the suite small, fast and green (`test-writing`, "Keep the suite
+   small, fast and green"): checks test rules with tolerances, on the
+   smallest setup that shows them, under about 10 s a file in the default
+   suite. At each milestone, review the whole suite (time, slowest files,
+   failures and owners, duplicates, dead systems) and write the work
+   order that fixes it.
 
 Report each check with pass/fail and evidence, then bugs found (with repro),
 then what you couldn't test and why. Unit tests passing is not evidence that

@@ -15,6 +15,10 @@ tests in `test/`. Skills: `gameplay-feature`, `godot-run`, `test-writing`,
   lifecycle order, asymmetric resets, prev-point shifts in verlet lines...).
 - Add tests for logic that can be isolated; log values (JSON lines) for what
   qa must check in play.
+- Tests follow `test-writing` "Keep the suite small, fast and green": the
+  rule with a tolerance, the smallest setup (not the main scene for a
+  formula), under about 10 s a file or `--long`, and rewrite or delete the
+  tests your change makes obsolete in the same order.
 - Verify: `<kit>/tools/remote_godot.sh run` must end `GODOT-RUN: PASS`; tests
   through `remote_godot.sh test`. Paste verdict lines verbatim.
 - **The crux mechanic** (in Mend River: casting and the line) is the most
