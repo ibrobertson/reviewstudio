@@ -88,6 +88,10 @@ machine): `python <kit>/tools/godot_check.py --project . test res://test/run_tes
   `const LongMode := preload("res://test/long_mode.gd")`, then
   `var trials := 20000 if LongMode.on() else 500`. The short version must
   still check the rule. The verdict ends `; long sweeps (--long)`.
+- **Long-only files:** a test file with `const SUITE := "long"` (a map
+  audit, a soak, anything over the default suite's time budget) runs only
+  with `-- --long` or when `--only` names it. The default run lists the
+  skipped files on one `LONG:` line and the verdict counts them.
 - **`pending_*` methods** (written before the code they check) never run;
   the verdict counts them so they stay visible.
 
@@ -137,7 +141,9 @@ test has a running cost, paid on every change. So:
    such as a sweep, a soak or hundreds of walks, runs a short fixed-seed
    version by default and the full one under `--long`, which runs nightly
    and before a milestone. A map audit (every log, every tree, every path
-   stone) runs only under `--long` or when its work order changes the map.
+   stone) runs only under `--long` or when its work order changes the map:
+   put `const SUITE := "long"` after the file's `extends` line and the
+   default run skips the whole file, listing it on a `LONG:` line.
    Check `SLOWEST FILES` before handing back; a new slow file is something
    to fix, not to report.
 4. **Retire tests in the same order.** A change that makes a test obsolete

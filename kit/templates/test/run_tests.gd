@@ -48,6 +48,11 @@ extends SceneTree
 # Methods named pending_* (a test written ahead of the code it checks) are
 # never run; one PENDING line lists them all so they stay visible.
 #
+# Long-only files (WO-375): a test file with `const SUITE := "long"` (map
+# audits, soaks, anything over the default suite's time budget) runs only
+# with --long, or when --only names it; otherwise one LONG line lists the
+# skipped files so they stay visible, and the verdict counts them.
+#
 # Ends with exactly one verdict line: TESTS: PASS|FAIL (...).
 # Zero tests found is a FAIL, not a PASS: an empty run proves nothing.
 # A test that doesn't return a String (a runtime error inside it returns
@@ -118,6 +123,8 @@ func _run_all(errors: ErrorCounter) -> int:
 	var test_times: Array = []  # [msec, file.method] per test run
 	var suite_start := Time.get_ticks_msec()
 	var pending: Array[String] = []
+	var long_skipped: Array[String] = []
+	var long_mode := OS.get_cmdline_user_args().has("--long")
 	var dir := DirAccess.open(UNIT_DIR)
 	if dir == null:
 		print("TESTS: FAIL (0 passed, 0 failed; no test/unit folder)")
@@ -136,6 +143,9 @@ func _run_all(errors: ErrorCounter) -> int:
 		if script == null or not script.can_instantiate() or load_err != "":
 			failed += 1
 			print("FAIL %s: script did not load: %s" % [f, load_err if load_err != "" else "parse error?"])
+			continue
+		if not long_mode and only.is_empty() and script.get_script_constant_map().get("SUITE", "") == "long":
+			long_skipped.append(f)
 			continue
 		var t: Object = script.new()
 		var names: Array[String] = []
@@ -200,6 +210,8 @@ func _run_all(errors: ErrorCounter) -> int:
 	if not pending.is_empty():
 		pending.sort()
 		print("PENDING: %d not run (pending_*): %s" % [pending.size(), ", ".join(pending)])
+	if not long_skipped.is_empty():
+		print("LONG: %d file(s) not run (SUITE long; run with -- --long): %s" % [long_skipped.size(), ", ".join(long_skipped)])
 	for k in only.size():
 		if entry_hits[k] == 0:
 			failed += 1
@@ -214,11 +226,13 @@ func _run_all(errors: ErrorCounter) -> int:
 		extra += ", %d incomplete known bug(s) among the failed" % incomplete
 	if not pending.is_empty():
 		extra += ", %d pending" % pending.size()
+	if not long_skipped.is_empty():
+		extra += ", %d long-only file(s) not run" % long_skipped.size()
 	if passed == 0 and failed == 0:
 		extra += "; no tests matched" if not only.is_empty() else "; no tests found"
 	if not only.is_empty():
 		extra += "; filtered by %s" % only_text
-	if OS.get_cmdline_user_args().has("--long"):
+	if long_mode:
 		extra += "; long sweeps (--long)"
 	print("TESTS: %s (%d passed, %d failed%s)" % [verdict, passed, failed, extra])
 	return 1 if verdict == "FAIL" else 0
