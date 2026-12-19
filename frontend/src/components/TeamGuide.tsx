@@ -1,0 +1,131 @@
+import { useState } from 'react'
+import { Check, ClipboardCopy, Globe } from 'lucide-react'
+
+type Props = {
+  game: string
+  origin: string
+  remote?: string
+  heading?: string
+}
+
+export function TeamGuide({ game, origin, remote = 'origin', heading }: Props) {
+  const [copied, setCopied] = useState(false)
+  const [copyErr, setCopyErr] = useState('')
+  const cleanRemote = remote.trim() || 'origin'
+  const slug = game || 'your-game'
+
+  const inviteChecklist = [
+    `# ReviewStudio Collaborator Setup (${slug})`,
+    '',
+    `You do **not** need to install or update ReviewStudio yourself—sign into our shared hub:`,
+    `- Hub URL: ${origin}`,
+    '',
+    '## 1. First-time setup',
+    `1. Sign in at ${origin} (you will be asked to choose a 15+ character password on first login).`,
+    `2. Clone the game's shared Git repository and confirm \`git pull\` / \`git push\` works with \`${cleanRemote}\`.`,
+    `3. In ReviewStudio, open **All Reviews → Agent setup**:`,
+    `   - **Step 1:** Create a game-locked Agent API key for \`${slug}\`.`,
+    `   - Save privately in your environment (never commit or paste in chat):`,
+    `     - \`REVIEW_HUB_URL=${origin}\``,
+    `     - \`REVIEW_HUB_API_KEY=<your-key>\``,
+    `     - \`REVIEW_STUDIO_REPO=/path/to/local/game-clone\``,
+    `     - \`REVIEW_STUDIO_REMOTE=${cleanRemote}\``,
+    `   - **Step 2:** Choose that key as your **Default agent** for \`${slug}\`.`,
+    `4. Download the starter kit from ${origin}/kit.tar.gz:`,
+    '   ```bash',
+    `   mkdir -p /tmp/kit-download && curl -fsS ${origin}/kit.tar.gz | tar -xz -C /tmp/kit-download`,
+    '   bash /tmp/kit-download/claude-gamedev-kit/init.sh',
+    '   ```',
+    `   *(Windows: unpack with \`tar -xzf\` and run \`claude-gamedev-kit\\init.ps1\`.)*`,
+    '',
+    '## 2. Automatic review pickup & Git sync across machines',
+    `- In **Agent setup → 4 · Review delivery**, tick **Sync branches via Git remote** (\`${cleanRemote}\`), start \`review_listener.py\` with \`--remote ${cleanRemote}\`, test with **Send test review**, and switch to **Notify only** or **Automatic execution**.`,
+    `- With \`--remote ${cleanRemote}\`, the listener fetches \`${cleanRemote}/main\` and any handed-off branch before editing, commits in an isolated worktree, and pushes only your work branch to \`${cleanRemote}\` before submitting.`,
+    `- The project lead integrates approved rounds with:`,
+    '  ```bash',
+    `  python3 ~/claude-gamedev-kit/tools/team_git.py --project ${slug} --remote ${cleanRemote} merge-next`,
+    '  ```',
+    '',
+    '## 3. Updating your local kit & listener later',
+    `- ReviewStudio itself updates automatically on ${origin} when the host upgrades.`,
+    `- When a kit/listener update is announced, refresh your local tools without overwriting custom edits:`,
+    '  ```bash',
+    `  rm -rf /tmp/kit-download && mkdir -p /tmp/kit-download`,
+    `  curl -fsS ${origin}/kit.tar.gz | tar -xz -C /tmp/kit-download`,
+    '  bash /tmp/kit-download/claude-gamedev-kit/init.sh --diff ~/claude-gamedev-kit',
+    '  cp /tmp/kit-download/claude-gamedev-kit/tools/review_listener.py \\',
+    '     /tmp/kit-download/claude-gamedev-kit/tools/team_git.py \\',
+    '     /tmp/kit-download/claude-gamedev-kit/tools/review_hub_mcp.py \\',
+    '     ~/claude-gamedev-kit/tools/',
+    '  ```',
+    '- Then restart your running `review_listener.py` process.',
+  ].join('\n')
+
+  async function copyChecklist() {
+    setCopyErr('')
+    try {
+      await navigator.clipboard.writeText(inviteChecklist)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2500)
+    } catch {
+      setCopyErr('Clipboard unavailable. Download the kit and open TEAM.md for the full steps.')
+    }
+  }
+
+  return (
+    <div className="team-guide">
+      {heading && (
+        <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Globe size={16} /> {heading}
+        </h2>
+      )}
+      <p>
+        <strong>One shared hub, shared Git remote.</strong> Collaborators on another machine sign into this same
+        ReviewStudio URL (<code>{origin}</code>) under their own account—there is no separate ReviewStudio server to
+        sync. Only the game&apos;s Git repository is synced via your Git remote (such as GitHub <code>{cleanRemote}</code>).
+      </p>
+
+      <details open>
+        <summary><strong>First-time collaborator setup</strong></summary>
+        <ol>
+          <li>Sign in at <code>{origin}</code> with the account created by the hub owner and confirm <strong>contributor</strong> access to <code>{slug}</code>.</li>
+          <li>Clone the game&apos;s shared Git repo locally and verify <code>git pull</code> and <code>git push</code> work with <code>{cleanRemote}</code>.</li>
+          <li>In <strong>All Reviews → Agent setup</strong>, create a game-locked Agent API key, set <code>REVIEW_HUB_URL</code>, <code>REVIEW_HUB_API_KEY</code>, <code>REVIEW_STUDIO_REPO</code>, and <code>REVIEW_STUDIO_REMOTE={cleanRemote}</code> privately, and choose your <strong>Default agent</strong>.</li>
+          <li>Download the starter kit (<code>{origin}/kit.tar.gz</code>) and run <code>init.sh</code> (Linux/macOS) or <code>init.ps1</code> (Windows).</li>
+        </ol>
+      </details>
+
+      <details>
+        <summary><strong>How branches sync across machines (<code>--remote {cleanRemote}</code>)</strong></summary>
+        <ul>
+          <li><strong>Pick up &amp; hand off:</strong> <code>review_listener.py --remote {cleanRemote}</code> (or <code>team_git.py --remote {cleanRemote} prepare &lt;id&gt;</code>) fetches <code>{cleanRemote}/main</code> and any existing remote work branch before opening your worktree, fast-forwarding if a teammate pushed newer commits.</li>
+          <li><strong>Submit:</strong> verifies reserved paths and pushes only your work branch to <code>{cleanRemote}</code> before posting the review round (never force-pushes).</li>
+          <li><strong>Integrate (Project Lead):</strong> run <code>python3 ~/claude-gamedev-kit/tools/team_git.py --project {slug} --remote {cleanRemote} merge-next</code> from a clean <code>main</code> clone to fetch, verify, merge, and push updated <code>main</code> back to <code>{cleanRemote}</code>.</li>
+        </ul>
+      </details>
+
+      <details>
+        <summary><strong>Updating your local kit &amp; listener when ReviewStudio upgrades</strong></summary>
+        <p className="muted">
+          You never need to update ReviewStudio itself—when the host updates <code>{origin}</code>, everyone gets the new web app immediately.
+          When the listener or Git tools change, refresh your local kit without overwriting custom edits:
+        </p>
+        <pre className="agent-prompt">{`rm -rf /tmp/kit-download && mkdir -p /tmp/kit-download
+curl -fsS ${origin}/kit.tar.gz | tar -xz -C /tmp/kit-download
+bash /tmp/kit-download/claude-gamedev-kit/init.sh --diff ~/claude-gamedev-kit
+cp /tmp/kit-download/claude-gamedev-kit/tools/{review_listener.py,team_git.py,review_hub_mcp.py} ~/claude-gamedev-kit/tools/`}</pre>
+        <p className="muted">Then restart any running <code>review_listener.py</code> process.</p>
+      </details>
+
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <button type="button" className="btn sm primary" onClick={copyChecklist}>
+          {copied ? <Check size={13} /> : <ClipboardCopy size={13} />}
+          {copied ? 'Copied checklist' : 'Copy collaborator setup guide'}
+        </button>
+        <a href={origin + '/kit.tar.gz'} className="btn sm">Download kit</a>
+        <a href={origin + '/api/agent-guide'} target="_blank" rel="noreferrer" className="btn sm">Agent guide</a>
+      </div>
+      {copyErr && <p role="alert">{copyErr}</p>}
+    </div>
+  )
+}

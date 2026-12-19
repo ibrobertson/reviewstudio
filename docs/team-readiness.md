@@ -37,7 +37,19 @@ During reassignment, an active delivery now moves to stopping. The previous key 
 
 The fix is local. Before enabling live automatic handoffs, deploy the backend and refresh the listener kit. Until then, stop the old worker and inspect the worktree before transferring an active review. For interrupted jobs, preserve any partial edits and resolve the dirty worktree before retrying.
 
-This exercise used a single host, a shared Git clone and a small fixture. Multi-machine branch transfer, long-running sessions, large Godot scene imports, and manual intervention in dirty worktrees remain outside the tested scope.
+This exercise used a single host, a shared Git clone and a small fixture. Long-running sessions, large Godot scene imports, and manual intervention in dirty worktrees remain outside the tested scope.
+
+## Multi-machine remote Git sync verification (19 December 2026)
+
+Added opt-in `--remote <name>` / `REVIEW_STUDIO_REMOTE` support to `kit/tools/team_git.py`, `kit/tools/review_listener.py`, and `kit/tools/review_hub_mcp.py`, plus an in-app collaborator & multi-machine setup guide in **Agent setup** and **Team activity**.
+
+`backend/test_multi_machine.py` exercises three separate local clones (US contributor, UK contributor, and lead integration clone) sharing a bare Git remote (`origin.git`) against a live loopback ReviewStudio server:
+
+- Concurrent US + UK listeners (`review_listener.py --remote origin`) fetched, committed, pushed work branches to `origin`, and submitted reviews without touching `main`.
+- Cross-machine handoff (`UK -> US -> UK`) fetched the remote branch on a clone that had never seen it, then fast-forwarded an older existing worktree cleanly on return.
+- Lead `team_git.py --remote origin merge-next` fetched remote branches, merged approved commits, and pushed `main` back to `origin`.
+- Stale local `main` on a contributor clone branched and path-checked cleanly against `origin/main`.
+- Guards verified: post-approval remote push rejected; diverged remote branch preserved local commit without force overwrite; rejected push during `merge-next` rolled back local `main`, unlocked the queue, and succeeded on retry.
 
 ## Reproduce
 
@@ -46,4 +58,5 @@ Run from the repository root with the backend dependencies, httpx and Git instal
 ```sh
 python scripts/stress_team.py --races 150
 python scripts/stress_team.py --real --races 2
+python backend/test_multi_machine.py
 ```

@@ -1,4 +1,5 @@
 import { AgentDispatch } from './AgentDispatch'
+import { TeamGuide } from './TeamGuide'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check,
@@ -880,6 +881,7 @@ export function AdminView({ openKeys, initialProject, auth, projects, reviews, o
             <p className="muted">For manual pickup, ask the agent to check for assignments at the start of each session.
               {' '}<a href={hubOrigin + '/api/agent-guide'} target="_blank" rel="noreferrer">Agent guide</a></p>
             {defaultKey && <AgentDispatch key={gameSlug + defaultKey.id} game={gameSlug} keyId={defaultKey.id} origin={hubOrigin} />}
+            <TeamGuide game={gameSlug || 'your-game'} origin={hubOrigin} heading="5 · Collaborating across machines" />
           </section>
 
           {isSiteAdmin && (

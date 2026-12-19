@@ -133,11 +133,12 @@ WORKTREE_TOOLS = [
     {"name": name, "description": description, "inputSchema": {
         "type": "object", "required": ["project", "claim_id"] + list(extra),
         "properties": {"project": {"type": "string"}, "claim_id": {"type": "integer", "minimum": 1},
+                       "remote": {"type": "string", "description": "Optional Git remote (e.g. origin) to sync work branches across machines. Defaults to REVIEW_STUDIO_REMOTE."},
                        **{k: {"type": "string"} for k in extra}},
         "additionalProperties": False}}
     for name, description, extra in (
-        ("prepare_worktree", "Create or resume an isolated Git worktree for your checkout in the configured game clone.", ()),
-        ("submit_worktree", "Verify reserved paths and publish the committed worktree tip for human review.", ("title", "note")),
+        ("prepare_worktree", "Create or resume an isolated Git worktree for your checkout in the configured game clone (fetches remote branch/base when remote is set).", ()),
+        ("submit_worktree", "Verify reserved paths, optionally push to the configured Git remote, and publish the committed worktree tip for human review.", ("title", "note")),
     )
 ]
 
@@ -146,11 +147,12 @@ def local_worktree(name, args):
     import team_git
     root = Path(os.environ.get("REVIEW_STUDIO_REPO") or Path.cwd()).resolve()
     cid = int(args["claim_id"])
+    remote = str(args.get("remote") or os.environ.get("REVIEW_STUDIO_REMOTE") or "").strip()
     call = team_git.client()
-    info = team_git.prepare(call, root, args["project"], cid)
+    info = team_git.prepare(call, root, args["project"], cid, remote=remote)
     if name == "prepare_worktree":
         return info
-    return team_git.submit(call, Path(info["worktree"]), args["project"], cid, args["title"], args["note"])
+    return team_git.submit(call, Path(info["worktree"]), args["project"], cid, args["title"], args["note"], remote=remote)
 
 
 LOCAL_CREATE_REVIEW_TOOL: dict[str, Any] = {
@@ -277,7 +279,7 @@ def main() -> int:
                 "result": {
                     "protocolVersion": MCP_PROTOCOL_VERSION,
                     "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "review-studio-local", "version": "1.18.4"},
+                    "serverInfo": {"name": "review-studio-local", "version": "1.18.5"},
                 },
             })
             continue

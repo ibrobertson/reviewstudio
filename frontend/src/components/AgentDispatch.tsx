@@ -15,6 +15,8 @@ export function AgentDispatch({game, keyId, origin}: {game:string; keyId:number;
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [client, setClient] = useState('notify')
+  const [syncRemote, setSyncRemote] = useState(false)
+  const [remoteName, setRemoteName] = useState('origin')
   const [checked, setChecked] = useState('')
   const [copied, setCopied] = useState(false)
   useEffect(() => {
@@ -38,9 +40,13 @@ export function AgentDispatch({game, keyId, origin}: {game:string; keyId:number;
       setError(e instanceof Error ? e.message : 'Could not update dispatch.')
     } finally { setBusy(false) }
   }
+  const safeRemote = remoteName.replace(/[^A-Za-z0-9._/-]/g, '').replace(/^-+/, '') || 'origin'
+  const remoteFlag = client !== 'notify' && syncRemote ? ` --remote ${safeRemote}` : ''
   const command = `python3 ~/claude-gamedev-kit/tools/review_listener.py --project ${game} --key-id ${keyId} --client ${client}` +
-    (client === 'notify' ? '' : ' --repo "$REVIEW_STUDIO_REPO"') + (client === 'custom' ? ' -- /path/to/agent' : '')
-  const prompt = `Help me set up a persistent ReviewStudio listener for ${game}, key #${keyId}. Use REVIEW_HUB_URL=${origin} and my private REVIEW_HUB_API_KEY. Never print the key. Check the starter kit's TEAM.md and verify the game and key with get_my_work. Ask before installing a background service or enabling edits. Run this command from my machine with the correct local paths and keep the listener running. ${command}`
+    (client === 'notify' ? '' : ' --repo "$REVIEW_STUDIO_REPO"') + remoteFlag + (client === 'custom' ? ' -- /path/to/agent' : '')
+  const prompt = `Help me set up a persistent ReviewStudio listener for ${game}, key #${keyId}. Use REVIEW_HUB_URL=${origin} and my private REVIEW_HUB_API_KEY` +
+    (client !== 'notify' && syncRemote ? `, plus REVIEW_STUDIO_REMOTE=${safeRemote} for multi-machine Git branch sync` : '') +
+    `. Never print the key. Check the starter kit's TEAM.md and verify the game and key with get_my_work. Ask before installing a background service or enabling edits. Run this command from my machine with the correct local paths and keep the listener running. ${command}`
   return <>
     <h2>4 · Review delivery</h2>
     <p><strong>{!data ? 'Checking connection…' : data.online ? data.deliveries.some(d=>d.state==='working') ? 'Busy' : 'Online' : 'Offline'}</strong>
@@ -62,8 +68,29 @@ export function AgentDispatch({game, keyId, origin}: {game:string; keyId:number;
           <option value="custom">Other CLI with stdin</option>
         </select>
       </label>
+      {client !== 'notify' && (
+        <label style={{ alignSelf: 'end' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <input
+              type="checkbox"
+              checked={syncRemote}
+              onChange={e => { setSyncRemote(e.target.checked); setCopied(false) }}
+            />
+            Sync work branches via Git remote (multi-machine)
+          </span>
+          {syncRemote && (
+            <input
+              aria-label="Git remote name"
+              value={remoteName}
+              onChange={e => { setRemoteName(e.target.value); setCopied(false) }}
+              placeholder="origin"
+              style={{ padding: '6px 8px', width: 140 }}
+            />
+          )}
+        </label>
+      )}
     </div>
-    <p>Run one listener per key and game on your machine. Manual pauses delivery. Notify only prints assignments in the listener terminal. Automatic execution needs an execution client and reserved paths. Open a review to reserve paths during checkout. Changing your default leaves other listeners configured.</p>
+    <p>Run one listener per key and game on your machine. Manual pauses delivery. Notify only prints assignments in the listener terminal. Automatic execution needs an execution client and reserved paths. Open a review to reserve paths during checkout. Changing your default leaves other listeners configured.{client !== 'notify' && syncRemote ? ` With --remote ${safeRemote}, the listener fetches before editing and pushes your work branch before submitting (never merges or pushes main).` : ''}</p>
     {client === 'agy' && <p>Install and sign in to the Agy CLI on the listener machine. Use the updated kit and an agy version with stream-json support.</p>}
     <code className="agent-prompt">{command}</code>
     <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>

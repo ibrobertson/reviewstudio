@@ -1730,3 +1730,9 @@ h1 { font-size: 24px; font-weight: 650; letter-spacing: -.035em; margin: 4px 0 6
 .agent-selectors label { display: grid; gap: 5px; min-width: 0; max-width: 100%; font-weight: 600; }
 .agent-selectors select { font-weight: 400; max-width: 100%; min-width: 0; padding: 7px; }
 .agent-prompt { padding: 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); line-height: 1.65; overflow-wrap: anywhere; user-select: all; }
+.team-guide { display: grid; gap: 10px; line-height: 1.55; overflow-wrap: anywhere; }
+.team-guide details { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; background: var(--bg); }
+.team-guide summary { cursor: pointer; list-style: revert; }
+.team-guide ol, .team-guide ul { margin: 8px 0 2px; padding-left: 20px; display: grid; gap: 6px; }
+.team-guide pre.agent-prompt { margin: 8px 0; white-space: pre-wrap; font-size: 12px; }
+.team-guide code { color: var(--blue); background: var(--panel); padding: 1px 5px; border-radius: 4px; }

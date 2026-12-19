@@ -59,7 +59,7 @@ def execute(args, job, receipt):
     if not paths:
         raise ValueError("Reserve paths on checkout or specify --reserve")
     call("heartbeat_claim", claim_id=cid, paths=paths)
-    info = git.prepare(call, args.repo, args.project, cid, args.base)
+    info = git.prepare(call, args.repo, args.project, cid, args.base, args.remote)
     cwd = Path(info["worktree"])
     git.clean(cwd)
     before = git.git(cwd, "rev-parse", "HEAD")
@@ -97,7 +97,8 @@ def execute(args, job, receipt):
     git.git(cwd, "commit", "-m", f"Address ReviewStudio checkout {cid}")
     renew()
     git.submit(call, cwd, args.project, cid, review["title"][:200],
-               f"Follow-up from {args.client} for checkout {cid}. Please verify the changes.", args.base)
+               f"Follow-up from {args.client} for checkout {cid}. Please verify the changes.",
+               args.base, remote=args.remote)
     receipt("submitted")
 
 
@@ -133,6 +134,8 @@ def main():
     parser.add_argument("--client", choices=["notify","codex","claude","agy","custom"], default="notify")
     parser.add_argument("--repo", type=Path)
     parser.add_argument("--base", default="main")
+    parser.add_argument("--remote", default=os.environ.get("REVIEW_STUDIO_REMOTE", ""),
+                        help="Optional Git remote (e.g. origin) to fetch before work and push on submit.")
     parser.add_argument("--reserve", action="append", default=[])
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
@@ -140,6 +143,11 @@ def main():
         args.command = args.command[1:]
     if args.client != "notify" and (not args.repo or not args.repo.is_dir()):
         parser.error("Execution needs --repo pointing at your local Git game")
+    if args.client != "notify" and args.remote:
+        try:
+            args.remote = git.validate_remote(args.repo, args.remote)
+        except ValueError as exc:
+            parser.error(str(exc))
     if args.client == "custom" and not args.command:
         parser.error("Supply a local executable after --")
     if not all(os.environ.get(k) for k in ("REVIEW_HUB_URL","REVIEW_HUB_API_KEY")):

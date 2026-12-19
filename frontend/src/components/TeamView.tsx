@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { GitBranch, GitMerge, RefreshCw, Users } from 'lucide-react'
+import { GitBranch, GitMerge, Globe, RefreshCw, Users } from 'lucide-react'
 import { api, req } from '../api'
 import type { ClaimItem } from '../types'
 import { errorMessage } from '../utils'
+import { TeamGuide } from './TeamGuide'
 
 type Row = ClaimItem & {
   review_id: string; review_status: string; title: string; responder: string
@@ -25,6 +26,7 @@ export function TeamView({project, refresh, open}: {project:string; refresh:numb
   const [filter, setFilter] = useState('')
   const [handoff, setHandoff] = useState(0)
   const [recipient, setRecipient] = useState('')
+  const [showGuide, setShowGuide] = useState(false)
   const url = '/api/projects/' + encodeURIComponent(project)
   useEffect(() => {
     let current = true
@@ -48,8 +50,16 @@ export function TeamView({project, refresh, open}: {project:string; refresh:numb
   return <section className="team-view">
     <div className="page-title">
       <div><div className="eyebrow">{project} / Collaboration</div><h1>Team activity</h1></div>
-      <button className="btn" onClick={()=>{ setError(''); setReload(n=>n+1) }}><RefreshCw size={14}/> Refresh</button>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button className={`btn${showGuide ? ' selected' : ''}`} onClick={() => setShowGuide(v => !v)}><Globe size={14}/> {showGuide ? 'Hide setup guide' : 'Multi-machine guide'}</button>
+        <button className="btn" onClick={()=>{ setError(''); setReload(n=>n+1) }}><RefreshCw size={14}/> Refresh</button>
+      </div>
     </div>
+    {showGuide && (
+      <section className="panel agent-setup" style={{ marginBottom: 16 }}>
+        <TeamGuide game={project} origin={window.location.origin} heading="Collaborating across machines" />
+      </section>
+    )}
     {error && <p role="alert" className="team-alert">{error}</p>}
     {!data && !error && <p>Loading checkouts…</p>}
     {data && <>

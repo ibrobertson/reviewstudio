@@ -9,7 +9,9 @@ from pathlib import Path
 
 TOOLS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS_DIR))
+import review_hub_mcp  # noqa: E402
 import send_review  # noqa: E402
+import team_git  # noqa: E402
 
 
 class TestTeamCliAndMcp(unittest.TestCase):
@@ -54,6 +56,15 @@ class TestTeamCliAndMcp(unittest.TestCase):
         self.assertEqual(lines[0]["id"], 1)
         self.assertEqual(lines[0]["result"]["serverInfo"]["name"], "review-studio-local")
         self.assertEqual(lines[1], {"jsonrpc": "2.0", "id": 2, "result": {}})
+
+    def test_remote_validation_and_mcp_schema(self) -> None:
+        self.assertEqual(team_git.validate_remote(TOOLS_DIR, ""), "")
+        with self.assertRaises(ValueError):
+            team_git.validate_remote(TOOLS_DIR, "--upload-pack=evil")
+        with self.assertRaises(ValueError):
+            team_git.validate_remote(TOOLS_DIR, "nonexistent-remote-xyz")
+        for tool in review_hub_mcp.WORKTREE_TOOLS:
+            self.assertIn("remote", tool["inputSchema"]["properties"])
 
 
 if __name__ == "__main__":

@@ -19,6 +19,7 @@ For a remote client use the hub's `/mcp` endpoint with its `X-API-Key` header. F
 | `REVIEW_HUB_URL` | Your ReviewStudio base URL |
 | `REVIEW_HUB_API_KEY` | The key for this agent |
 | `REVIEW_STUDIO_REPO` | Absolute path to the game's primary Git clone |
+| `REVIEW_STUDIO_REMOTE` | Optional Git remote (e.g. `origin`) for syncing branches across machines |
 
 Run `python3 "$HOME/claude-gamedev-kit/tools/review_hub_mcp.py"` as the stdio command. If the repo setting is omitted the server uses its working directory. Use one server configuration per clone. The Git workflow assumes a current local `main` and Git 2.38 or newer. The CLI supports another base branch with `--base`.
 
@@ -43,13 +44,15 @@ Open **All Reviews → Agent setup → Review delivery** for your default key. E
    python3 ~/claude-gamedev-kit/tools/review_listener.py --project river --key-id 2 --client custom --repo "$REVIEW_STUDIO_REPO" -- /path/to/local-agent
    ```
 
+   For collaborators working across separate machines, add `--remote origin` (or set `REVIEW_STUDIO_REMOTE=origin`) so the listener fetches before editing and pushes your work branch before submitting.
+
 For Agy, install and sign in to an `agy` CLI with stream-json support. Choose **Agy CLI** under **Listener setup for**. The listener sends one structured prompt over stdin with slash commands disabled.
 
 During an active handoff the next worker waits for the old process to stop. If shutdown cannot be confirmed within the lease, check that the old agent stopped and inspect its worktree before selecting Retry. Update and restart existing listeners to use the five-second heartbeat.
 
 A custom executable must read a prompt from stdin, edit in the current directory, leave changes uncommitted and exit zero on success. Use only trusted local executables. Local agent usage can incur charges. Run in a restricted development environment. File reservations coordinate agents and limit submission. They do not sandbox a process.
 
-Reserve files or folders in the review checkout form. For quick checkouts without paths, supply a scoped fallback such as `--reserve art/trees` before the custom command separator. Empty or conflicting reservations stop execution. Use `--base` for a local base other than main. The listener requires the reviewed commit, when present, in the worktree history. It sends text and feedback for the current review round, commits changes in that worktree and submits a text review. It never merges or pushes. Inspect media separately. Approval stays with the reviewer.
+Reserve files or folders in the review checkout form. For quick checkouts without paths, supply a scoped fallback such as `--reserve art/trees` before the custom command separator. Empty or conflicting reservations stop execution. Use `--base` for a local base other than main. The listener requires the reviewed commit, when present, in the worktree history. It sends text and feedback for the current review round, commits changes in that worktree and submits a text review. By default it never merges or pushes; when `--remote <name>` (or `REVIEW_STUDIO_REMOTE`) is set, it fetches before work and pushes only the assigned work branch (never force-pushing or touching `main`). Inspect media separately. Approval stays with the reviewer.
 
 An assignment and its latest feedback are grouped per active checkout. Pending assignments survive listener downtime while the checkout remains valid. Requested changes reactivate a submitted checkout. In-review feedback and approvals are notification-only. Delivery receipts leave the regular MCP inbox intact. An unstarted delivery can be attempted three times. After a lost running session, check the listener log and worktree before retrying. Switching to Manual interrupts execution on the next heartbeat. A single run times out after an hour.
 
@@ -72,14 +75,38 @@ python3 "$HOME/claude-gamedev-kit/tools/team_git.py" --project mend-river submit
 
 Open **Team activity** in a game to see current holders, reserved paths, deadlines, available tasks, recent activity and approved commits. A human can select **Hand off** and choose a person or a specific agent. Selecting a person alone keeps the checkout human-only. An agent's `request_handoff` sends a notification according to the holder's preferences. Wait for reassignment before editing. Use **Recover checkout** on an expired item to acquire a fresh lease, then hand it to the intended agent.
 
-Use one integration clone for the team. Across machines, share the work branch through your normal Git remote and fetch the branch and base before handoff or integration. ReviewStudio does not push, fetch, copy uncommitted changes, or delete worktrees. Ensure the old worker has stopped and the recipient has the correct branch tip before resuming.
+Use one integration clone for the team. Across machines, everyone signs into the same ReviewStudio server and shares the game repository through a normal Git remote such as `origin`. Pass `--remote origin` (or set `REVIEW_STUDIO_REMOTE=origin`) to `review_listener.py`, `team_git.py`, or the local MCP server to automate cross-machine branch sync:
+
+- **`prepare` / listener pickup:** fetches `<remote>/<base>` and `<remote>/<branch>` before creating or resuming the worktree, and fast-forwards an existing clean worktree if a teammate pushed newer commits. Diverged branches stop with an error instead of overwriting local commits.
+- **`submit` / listener submit:** verifies reserved paths against `<remote>/<base>` and pushes the work branch to `<remote>` (without `--force`) before submitting the review round.
+- **`merge-next` (project lead):** fetches `<remote>/<base>` (fast-forwarding clean local `main`) and `<remote>/<branch>`, verifies the approved commit and paths, merges locally, and pushes `<base>` back to `<remote>`. If the push fails, local `<base>` rolls back cleanly and the merge queue stays open for retry.
+
+Without `--remote`, ReviewStudio performs no Git network calls and leaves pushing and fetching to your normal Git workflow. In all modes, ReviewStudio never copies uncommitted changes or deletes worktrees; ensure the previous worker has stopped before resuming a handed-off checkout.
 
 A human approves the specific review showing the submitted commit. A project lead runs this in the clean primary worktree after the project's tests pass.
 
 ```sh
 python3 "$HOME/claude-gamedev-kit/tools/team_git.py" --project mend-river merge-next
+# Across machines, include --remote origin (or set REVIEW_STUDIO_REMOTE=origin):
+python3 "$HOME/claude-gamedev-kit/tools/team_git.py" --project mend-river --remote origin merge-next
 ```
 
-The producer takes the oldest approved commit, checks the tip and reserved paths, checks Git for conflicts, merges locally, then confirms completion to the server. Publish the updated base through your normal Git process. A failed preflight leaves the checkout open. Request changes and submit a new round if the tip changed or needs conflict resolution.
+The producer takes the oldest approved commit, checks the tip and reserved paths, checks Git for conflicts, merges locally, pushes `<base>` if `--remote` is set, then confirms completion to the server. Without `--remote`, publish the updated base through your normal Git process. A failed preflight leaves the checkout open. Request changes and submit a new round if the tip changed or needs conflict resolution.
 
-If a producer crashes, first confirm it has stopped and inspect the integration clone. A signed-in project lead can choose **Recover interrupted merge**. Retry from the same clone. If the approved commit is already an ancestor of the base, the command acknowledges it without a second merge. The queue relies on the producer reporting the Git result. Direct edits and merges outside the tools are not controlled by ReviewStudio.
+If a producer crashes, first confirm it has stopped and inspect the integration clone. A signed-in project lead can choose **Recover interrupted merge**. Retry from the same clone. If the approved commit is already an ancestor of the base, the command acknowledges it without a second merge (and pushes `<base>` when `--remote` is set). The queue relies on the producer reporting the Git result. Direct edits and merges outside the tools are not controlled by ReviewStudio.
+
+## Updating your local kit and listener
+
+Collaborators on a shared ReviewStudio server do not need to update ReviewStudio itself—the hub owner updates the server and everyone gets the new web app immediately. When the listener or Git tools change, refresh your local copy without overwriting custom edits:
+
+```sh
+rm -rf /tmp/kit-download && mkdir -p /tmp/kit-download
+curl -fsS "$REVIEW_HUB_URL/kit.tar.gz" | tar -xz -C /tmp/kit-download
+bash /tmp/kit-download/claude-gamedev-kit/init.sh --diff ~/claude-gamedev-kit
+cp /tmp/kit-download/claude-gamedev-kit/tools/review_listener.py \
+   /tmp/kit-download/claude-gamedev-kit/tools/team_git.py \
+   /tmp/kit-download/claude-gamedev-kit/tools/review_hub_mcp.py \
+   ~/claude-gamedev-kit/tools/
+```
+
+On Windows, unpack `kit.tar.gz` with `tar -xzf`, inspect differences with `init.ps1`, copy the updated `tools\*.py` files into `$HOME\claude-gamedev-kit\tools\`, and restart any running `review_listener.py` process.
