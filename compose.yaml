@@ -1,16 +1,16 @@
 # Multi-agent Creative & Engineering Review Hub (FastAPI + SQLite + React).
 services:
   review-hub:
-    image: review-hub:1.18.2
+    image: review-hub:1.18.3
     build:
       context: .
       args:
-        VERSION: 1.18.2
+        VERSION: 1.18.3
     container_name: review-hub
     restart: unless-stopped
     environment:
       - TZ=${TZ:-UTC}
-      - REVIEW_HUB_VERSION=1.18.2
+      - REVIEW_HUB_VERSION=1.18.3
     ports:
       - "8085:8085"
     volumes:
