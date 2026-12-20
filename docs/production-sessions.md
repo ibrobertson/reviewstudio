@@ -104,6 +104,8 @@ Expose human approval, pause and revoke through the authenticated director inter
 - Demonstrate a client switch, a full revision cycle and a verified stop using two different clients. Include a custom adapter in compatibility tests.
 - Every completed order has the required tests, accepted revision and pushed integration evidence. ReviewStudio records why capacity was unused.
 
+> **Amended December 20, 2026:** live status moves from Git to ReviewStudio before phase 3. See docs/status-ownership.md.
+
 ## Implementation status (December 20, 2026)
 
 Phases 1 and 2 are built on branch `production-sessions`. Nothing in them launches, dispatches or supervises work.
