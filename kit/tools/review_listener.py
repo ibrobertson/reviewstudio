@@ -1,5 +1,7 @@
 """Run one foreground ReviewStudio listener per game and agent. See TEAM.md."""
 import argparse
+from datetime import datetime
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
@@ -193,6 +195,48 @@ def execute(args, job, receipt):
     receipt("submitted")
 
 
+# Agy also writes quota errors from interactive sessions here. Never send log
+# lines to the server. A plain 429 can be transient and is not a quota reset.
+_QUOTA = re.compile(
+    r"^E(\d{4} \d\d:\d\d:\d\d)\.\d+\s+\d+ errorreport\.go:\d+\] "
+    r".{0,300}HTTP 429\): Individual quota reached\..{0,250}?Resets in "
+    r"(?:(\d+)h)?(?:(\d+)m)?(\d+)s\b", re.M)
+
+
+@lru_cache(maxsize=64)
+def _agy_reset(path, modified_ns):
+    with path.open("rb") as log:
+        log.seek(max(0, log.seek(0, os.SEEK_END) - 262144))
+        text = log.read().decode(errors="replace")
+    modified = modified_ns / 1e9
+    year = datetime.fromtimestamp(modified).year
+    until = 0
+    for stamp, hours, minutes, seconds in _QUOTA.findall(text):
+        try:
+            start = datetime.strptime(str(year) + stamp, "%Y%m%d %H:%M:%S")
+            if start.timestamp() > modified + 60:  # log spans New Year
+                start = start.replace(year=year - 1)
+            duration = int(hours or 0)*3600 + int(minutes or 0)*60 + int(seconds)
+            if 0 < duration <= 7*86400:
+                until = max(until, int(start.timestamp()) + duration + 1)
+        except (ValueError, OverflowError):
+            continue
+    return until
+
+
+def agy_quota_until():
+    now = time.time()
+    until = 0
+    for path in (Path.home()/".gemini/antigravity-cli/log").glob("cli-*.log"):
+        try:
+            stat = path.stat()
+            if stat.st_mtime > now - 7*86400 and not path.is_symlink():
+                until = max(until, _agy_reset(path, stat.st_mtime_ns))
+        except OSError:
+            continue
+    return until if until > now else 0
+
+
 def tick(args):
     global _WARNED_UPDATE
     api_key = os.environ.get("REVIEW_STUDIO_API_KEY") or os.environ["REVIEW_HUB_API_KEY"]
@@ -204,7 +248,8 @@ def tick(args):
         with urlopen(req, timeout=15) as response:
             return json.load(response)
     commit = local_kit_commit()
-    result = post("/poll", client=args.client, key_id=args.key_id, kit_commit=commit, features=kit_features())
+    result = post("/poll", client=args.client, key_id=args.key_id, kit_commit=commit, features=kit_features(),
+                  quota_until=agy_quota_until() if args.client == "agy" else 0)
     if result.get("kit_update") and not result.get("job"):
         if update_kit_now(post, studio_url, result["kit_update"].get("commit", "")) and not args.once:
             restart_listener()

@@ -90,7 +90,7 @@ with open('tree.txt','a') as f:
                 if server.started:
                     break
                 time.sleep(.02)
-            env = dict(os.environ, REVIEW_STUDIO_URL="http://127.0.0.1:"+str(sock.getsockname()[1]), REVIEW_STUDIO_API_KEY=a["key"])
+            env = dict(os.environ, HOME=td, USERPROFILE=td, REVIEW_STUDIO_URL="http://127.0.0.1:"+str(sock.getsockname()[1]), REVIEW_STUDIO_API_KEY=a["key"])
             # Use an isolated CLI double. Never call a signed-in agent in the regression suite.
             fake = Path(td)/"agy"
             fake.write_text("#!"+sys.executable+"\n"+"""import json, os, sys
@@ -117,7 +117,26 @@ with open("tree.txt","a") as f:
             assert new and new != rid and not poll()
             assert owner.post(f"/api/reviews/{new}/feedback",json=dict(decision="changes_requested",
                               general_comment="More leaves")).status_code == 200
+            # The quota message can come from a different, interactive Agy process.
+            log = Path(td)/".gemini/antigravity-cli/log/cli-test.log"
+            log.parent.mkdir(parents=True)
+            prefix = time.strftime("E%m%d %H:%M:%S") + ".123456 123 errorreport.go:271] transport error (ResourceExhausted, HTTP 429): "
+            log.write_text(prefix + "Individual quota reached. Resets in 58h50m35s.\n")
+            tick(agy=True)
+            status = owner.get(route).json()
+            assert status["mode"] == "automatic" and status["online"]
+            assert status["deliveries"][0]["state"] == "queued"
+            assert abs(status["quota_until"] - time.time() - 211835) < 15
+            prod = owner.get("/api/projects/river/production").json()
+            assert not prod["authorization"]["answer_runners"] and not prod["capacity"]["free"]
+            assert prod["capacity"]["runners"][0]["quota_until"] == status["quota_until"]
+            log.write_text(prefix + "Temporary throttling. Resets in 10s.\n")
+            tick(agy=True)
+            assert owner.get(route).json()["quota_until"] == status["quota_until"]
+            with db.get_conn() as conn:
+                conn.execute("UPDATE listeners SET quota_until=1 WHERE key_id=?", (kid,))
             tick(agy=os.name == "posix")
+            assert not owner.get(route).json()["quota_until"]
             if os.name == "posix":
                 assert owner.get(route).json()["client"] == "agy"
             assert not poll()

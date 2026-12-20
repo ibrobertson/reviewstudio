@@ -31,7 +31,7 @@ type Snapshot = {
     grants: { id: number; client: string; holder_key_id: number; max_workers: number; expires_at: string; scope: string[] }[]
     last_handoff: { client: string; ended_at: string; reason: string; summary?: string; next_steps?: string[] } | null
     answer_runners: Snapshot['capacity']['runners'] }
-  capacity: { runners: { key_id: number; name: string; client: string; mode: string; online: boolean; busy: boolean; last_seen: string }[]
+  capacity: { runners: { key_id: number; name: string; client: string; mode: string; online: boolean; busy: boolean; quota_until?: number; last_seen: string }[]
     online: number; busy: number; free: number }
   counts: Record<string, number>
   director_queue: { review_id: string; title: string; wo: string; kind: 'decision' | 'preview'; questions: number; since: string }[]
@@ -96,7 +96,7 @@ export function ProductionView({ project, isDirector, open }: { project: string;
   const auth = data?.authorization
   const session = auth?.session?.expired ? null : auth?.session
   const automatic = auth?.answer_runners.filter((r) =>
-    r.online && r.mode === 'automatic' && r.client && r.client !== 'notify') ?? []
+    !r.quota_until && r.online && r.mode === 'automatic' && r.client && r.client !== 'notify') ?? []
 
   const row = (o: Order) => (
     <article key={o.wo} className="production-row">
@@ -172,7 +172,11 @@ export function ProductionView({ project, isDirector, open }: { project: string;
         <p className="muted">{automatic.length
           ? 'Online listeners set to automatic delivery for replies — ' + automatic.map((r) => r.name || `key ${r.key_id}`).join(', ')
           : 'No automatic reply listener online.'}</p>
-        <p className="muted">Listener check-ins show connectivity only. ReviewStudio cannot verify compute quota.</p>
+        <p className="muted">Listener check-ins show connectivity. Agy reports quota pauses when its CLI provides a reset time.</p>
+        {data.capacity.runners.filter(r => r.quota_until).map(r => (
+          <p key={r.key_id} className="muted"><strong>{r.name || `Key ${r.key_id}`}</strong> · Quota reached.
+            Expected reset {new Date(r.quota_until! * 1000).toLocaleString()}.
+            {r.mode === 'manual' && ' Delivery will stay manual.'}</p>))}
         {auth.pending_requests.map((r) => (
           <div key={r.id} className="team-line">
             <span className="pill amber">Request #{r.id}</span>

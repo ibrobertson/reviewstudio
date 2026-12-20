@@ -60,6 +60,7 @@ class Setting(BaseModel):
 
 
 class Poll(BaseModel):
+    quota_until: int = Field(default=0, ge=0)
     client: Literal["notify", "codex", "claude", "agy", "custom"]
     key_id: int = Field(gt=0)
     kit_commit: str = Field(default="", max_length=64)
@@ -196,6 +197,7 @@ def offer_kit_update(conn, listener, game, key, hub_commit, kit_commit, now):
 def snapshot(conn, game, key, now):
     row = conn.execute("SELECT * FROM listeners WHERE game=? AND key_id=?", (game,key)).fetchone()
     info = {k: row[k] for k in ("mode", "seen", "client", "kit_commit")}
+    info["quota_until"] = row["quota_until"] if row["quota_until"] > now else 0
     info["online"] = now-info["seen"] < LEASE
     hub_commit = server_kit_commit()
     info["server_kit_commit"] = hub_commit[:12] if hub_commit != "unknown" else ""
@@ -282,17 +284,23 @@ def poll(game: str, key: int, body: Poll, request: Request):
             raise HTTPException(403, "Wrong key")
         clean_commit = _clean_commit(body.kit_commit)
         features = ",".join(sorted({f for f in body.features if re.fullmatch(r"[a-z_]{1,32}", f)}))
-        conn.execute("UPDATE listeners SET seen=?,client=?,kit_commit=?,features=? WHERE game=? AND key_id=?",
-                     (now, body.client, clean_commit, features, game, key))
+        # Preserve a known pause across log rotation and listener restarts.
+        until = 0
+        if body.client == "agy":
+            until = min(max(body.quota_until, listener["quota_until"]), now + 7*86400)
+        conn.execute("UPDATE listeners SET seen=?,client=?,kit_commit=?,features=?,quota_until=? WHERE game=? AND key_id=?",
+                     (now, body.client, clean_commit, features, until, game, key))
         listener = conn.execute("SELECT * FROM listeners WHERE game=? AND key_id=?", (game, key)).fetchone()
         mode = listener["mode"]
         if mode != "manual":
             discover(conn, actor, game, key, now)
+        # Keep automatic work queued. Connection tests and notifications still work.
+        delivery_mode = "manual" if mode == "automatic" and until > now else mode
         job = conn.execute("""SELECT * FROM deliveries WHERE game=? AND key_id=? AND state='queued'
             AND (claim_id IS NULL OR ?!='manual')
             AND NOT EXISTS (SELECT 1 FROM deliveries WHERE game=? AND key_id=? AND state IN ('received','working'))
             AND NOT EXISTS (SELECT 1 FROM deliveries old WHERE old.claim_id=deliveries.claim_id AND old.state='stopping')
-            ORDER BY claim_id IS NOT NULL,id LIMIT 1""", (game,key,mode,game,key)).fetchone()
+            ORDER BY claim_id IS NOT NULL,id LIMIT 1""", (game,key,delivery_mode,game,key)).fetchone()
         hub_commit = server_kit_commit()
         result = {
             "mode": mode,

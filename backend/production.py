@@ -585,7 +585,7 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
     for listener in listeners:
         listener["online"] = (now - (listener["seen"] or 0)) < LISTENER_LEASE
     automatic_keys = {x["key_id"] for x in listeners if x["online"] and x["mode"] == "automatic"
-                      and x["client"] not in ("", "notify")}
+                      and x["client"] not in ("", "notify") and x["quota_until"] <= now}
     deliveries = [dict(r) for r in conn.execute(
         """SELECT id,key_id,claim_id,review_id,feedback_id,state,updated,attempts,error_summary FROM deliveries
            WHERE game=? AND state IN ('queued','received','working','stopping','failed')""", (game,))]
@@ -821,6 +821,7 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
     busy = {d["key_id"] for d in deliveries if d["state"] in ("received", "working")}
     runners = [{"key_id": x["key_id"], "name": x["key_name"] or "", "client": x["client"], "mode": x["mode"],
                 "online": x["online"], "busy": x["key_id"] in busy,
+                "quota_until": x["quota_until"] if x["quota_until"] > now else 0,
                 "last_seen": _stamp(x["seen"]) if x["seen"] else ""} for x in listeners]
     automatic = [r for r in runners if r["key_id"] in automatic_keys]
     counts: dict[str, int] = {}
@@ -841,7 +842,7 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
         "capacity": {"runners": runners, "online": sum(r["online"] for r in runners),
                      "busy": sum(r["busy"] for r in runners),
                      "free": sum(not r["busy"] for r in automatic),
-                     "note": "Free counts idle automatic listeners. Compute quota is unknown. Native client workers report through worker runs."},
+                     "note": "Free counts idle automatic listeners. Reported quota pauses are excluded. Native client workers report through worker runs."},
         "counts": counts,
         "director_queue": queue,
         "orders": rows,
