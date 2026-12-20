@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Circle,
+  Download,
   Eye,
   EyeOff,
   Film,
@@ -902,6 +903,10 @@ export function RedlineStudio({
   const itemLabel = item?.caption || item?.filename
   const headerTitle =
     capturedFrame?.mediaFilename || (item?.subject && itemLabel ? `${item.subject} · ${itemLabel}` : itemLabel) || 'Snapshot'
+  const downloadHref = capturedFrame ? capturedFrame.dataUrl : item?.url
+  const downloadFilename = capturedFrame
+    ? `${(capturedFrame.mediaFilename || 'snapshot').replace(/\.[^.]+$/, '')}-frame.png`
+    : item?.filename || 'image'
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Redline and Media Studio">
@@ -938,6 +943,17 @@ export function RedlineStudio({
             </>
           )}
           <div className="studio-actions" style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center' }}>
+            {downloadHref && (
+              <a
+                className="btn sm"
+                style={{ textDecoration: 'none' }}
+                href={downloadHref}
+                download={downloadFilename}
+                title={`Save ${downloadFilename}`}
+              >
+                <Download size={12} /> Save
+              </a>
+            )}
             {onShare && item && (
               <button
                 className="btn sm share-btn"

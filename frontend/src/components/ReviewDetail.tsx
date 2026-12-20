@@ -2470,6 +2470,17 @@ export function ReviewDetail({
             <div className="studio-bar">
               <strong>Saved Redline: {previewRedline.media_filename}</strong>
               <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+                {previewRedline.image_url && (
+                  <a
+                    className="btn sm"
+                    style={{ textDecoration: 'none' }}
+                    href={`${previewRedline.image_url}?t=${encodeURIComponent(previewRedline.created_at)}&v=${redlineRev}`}
+                    download={`redline-${previewRedline.id}-${previewRedline.media_filename.replace(/\.[^.]+$/, '')}.png`}
+                    title="Save redline image"
+                  >
+                    <Download size={12} /> Save
+                  </a>
+                )}
                 {canEditRedline(previewRedline) && (
                   <button
                     type="button"

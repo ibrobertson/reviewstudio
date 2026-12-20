@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Box,
   Code2,
+  Download,
   ExternalLink,
   FileText,
   Music,
@@ -549,9 +550,22 @@ function PostViewer({
                   ) : f.kind === 'doc' || f.kind === 'code' ? (
                     <TextFile key={f.id} url={f.url} filename={f.filename} markdown={f.kind === 'doc'} />
                   ) : (
-                    <a key={f.id} href={f.url} target="_blank" rel="noopener noreferrer" title="Open full size">
-                      <img src={f.url} alt={f.filename} loading="lazy" />
-                    </a>
+                    <div key={f.id} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <a href={f.url} target="_blank" rel="noopener noreferrer" title="Open full size">
+                        <img src={f.url} alt={f.filename} loading="lazy" />
+                      </a>
+                      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                        <a
+                          className="btn ghost sm"
+                          style={{ textDecoration: 'none' }}
+                          href={f.url}
+                          download={f.filename}
+                          title={`Save ${f.filename}`}
+                        >
+                          <Download size={12} /> Save
+                        </a>
+                      </div>
+                    </div>
                   ),
                 )}
               </div>
