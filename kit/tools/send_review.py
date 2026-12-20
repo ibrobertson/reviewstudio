@@ -283,6 +283,27 @@ def watch_hub(a) -> int:
             time.sleep(5)
 
 
+def import_orders_hub(a) -> int:
+    """Send a versioned work-order export to ReviewStudio. Nothing is launched or approved."""
+    hub = a.hub.rstrip("/")
+    proj = slug(a.game)
+    payload = json.loads(Path(a.import_orders).read_text(encoding="utf-8"))
+    if payload.get("format") != "reviewstudio.work-orders":
+        sys.exit("[send_review] not a board.py --export-orders file")
+    try:
+        res = _hub_json(f"{hub}/api/projects/{proj}/production/orders/import", payload,
+                        api_key=getattr(a, "api_key", ""))
+    except urllib.error.HTTPError as exc:
+        sys.exit(f"[send_review] import failed: HTTP {exc.code} {exc.read().decode('utf-8', 'replace')[:300]}")
+    if res.get("replayed"):
+        print("[send_review] this export was already imported; nothing changed")
+    print(f"[send_review] {len(res.get('applied', []))} order(s) updated, {res.get('unchanged', 0)} unchanged, "
+          f"{len(res.get('conflicts', []))} conflict(s)")
+    for c in res.get("conflicts", []):
+        print(f"CONFLICT {c['wo']} — {c['reason']}")
+    return 1 if res.get("conflicts") else 0
+
+
 def collect_hub(a) -> int:
     """Collect uncollected answers, decisions, redlines, and tickets from ReviewStudio HTTP API."""
     hub = a.hub.rstrip("/")
@@ -820,6 +841,7 @@ def _rebalance_attach_args(a: argparse.Namespace, p: argparse.ArgumentParser) ->
         or getattr(a, "release", None)
         or getattr(a, "complete", None)
         or getattr(a, "next_wo", False)
+        or getattr(a, "import_orders", "")
     )
     if is_send_mode and not a.files:
         swallowed_media = [
@@ -946,6 +968,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--release", type=int, default=None, metavar="CLAIM_ID", help="release an active checkout back to the pool")
     p.add_argument("--complete", type=int, default=None, metavar="CLAIM_ID", help="mark a checkout completed/merged")
     p.add_argument("--next-wo", action="store_true", help="mint the next sequential WO-### from ReviewStudio")
+    p.add_argument("--import-orders", default="", metavar="FILE",
+                   help="upload board.py --export-orders JSON to ReviewStudio production (lead or owner); "
+                        "a stale export is reported as conflicts and changes nothing it would overwrite")
     return p
 
 
@@ -997,6 +1022,10 @@ def main(argv: list[str] | None = None) -> int:
         return watch_hub(a)
     if a.collect:
         return collect_hub(a) if a.hub else collect(a)
+    if a.import_orders:
+        if not a.hub:
+            p.error("--import-orders requires --hub or REVIEW_STUDIO_URL")
+        return import_orders_hub(a)
     game_dir = f"{a.dir.rstrip('/')}/{slug(a.game)}"
     if a.board:
         return board_hub(a) if a.hub else board(a, game_dir)

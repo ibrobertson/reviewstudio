@@ -418,6 +418,10 @@ Never imply that a prompt or a larger worker limit provides a background
 scheduler. Pause on a stop request, exhausted authorized work or a blocker
 preventing all progress.
 
+### Production sessions in ReviewStudio
+
+Begin with `get_production_snapshot`. When the game uses production sessions, run only inside a session the director approved: `request_production_session`, then `acquire_producer_session` with your client name, then pass the lease and fence on every write and stop when a heartbeat says `cancel`. An answer is permission to act on that answer: take it and do the work it asks for without waiting for a session. A free machine or a timer is never permission, and an answer does not authorize unrelated work. Checkpoint workers with `record_worker_progress`, route each answer with `advance_work_order` (the disposition and acknowledgement land together), and end with `end_production_session` and a handoff another client can resume from. The procedure is the same in every client.
+
 ## Dispatch
 
 **Before every dispatch or reassignment**, including audits, editor trials

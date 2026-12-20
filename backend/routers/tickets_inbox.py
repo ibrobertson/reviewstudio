@@ -673,6 +673,17 @@ def get_inbox(
         }
 
 
+def can_ack_review(conn: sqlite3.Connection, actor: Actor, rev: sqlite3.Row | None, team_slugs: set[str]) -> bool:
+    """Whether this actor may acknowledge answers on a review. Agent keys stay scoped to their own routes."""
+    if not rev or rev["project_slug"] not in team_slugs:
+        return False
+    if actor.kind == "setup_open" or (actor.kind != "agent" and can_decide(permission_for_review(actor, rev))):
+        return True
+    if not can_contribute(permission_for_review(actor, rev)):
+        return False
+    return _matches_review_route(actor, conn, rev)
+
+
 @router.post("/api/inbox/ack")
 def ack_inbox(body: InboxAckIn, request: Request) -> dict[str, Any]:
     now = utc_now()
@@ -688,13 +699,7 @@ def ack_inbox(body: InboxAckIn, request: Request) -> dict[str, Any]:
             return {"ok": True, "collected_at": now}
 
         def _can_ack_review(rev: sqlite3.Row | None) -> bool:
-            if not rev or rev["project_slug"] not in team_slugs:
-                return False
-            if actor.kind == "setup_open" or (actor.kind != "agent" and can_decide(permission_for_review(actor, rev))):
-                return True
-            if not can_contribute(permission_for_review(actor, rev)):
-                return False
-            return _matches_review_route(actor, conn, rev)
+            return can_ack_review(conn, actor, rev, team_slugs)
 
         affected_projects: dict[str, int | None] = {}
         for fid in body.feedback_ids:

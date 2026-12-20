@@ -32,6 +32,7 @@ import {
   Send,
   Shield,
   Users,
+  Factory,
   Sparkles,
   Ticket,
   Trash2,
@@ -66,6 +67,7 @@ import { CheckoutTag, holderLabel } from './components/CheckoutTag'
 import { TeamView } from './components/TeamView'
 import { stuckReviewId } from './stuck'
 import { BoardView } from './components/BoardView'
+import { ProductionView } from './components/ProductionView'
 import { TicketModal } from './components/TicketModal'
 import { CommandPalette } from './components/CommandPalette'
 import { AuthScreen } from './components/AuthScreen'
@@ -77,7 +79,7 @@ import { NotificationBell } from './components/NotificationBell'
 import { KitUpdateBadge } from './components/KitUpdateBadge'
 import { CatchupStrip } from './components/CatchupStrip'
 
-type ViewId = 'needs' | 'reviews' | 'board' | 'team' | 'tickets' | 'admin' | 'community'
+type ViewId = 'needs' | 'reviews' | 'board' | 'team' | 'production' | 'tickets' | 'admin' | 'community'
 type SortId = 'newest' | 'attention' | 'updated' | 'work_order' | 'redlines' | 'holder'
 
 interface RouteState {
@@ -91,7 +93,7 @@ function readRouteFromUrl(): RouteState {
   const qs = new URLSearchParams(window.location.search)
   const v = qs.get('view')
   const view: ViewId =
-    v === 'reviews' || v === 'board' || v === 'team' || v === 'tickets' || v === 'needs' || v === 'admin' || v === 'community' ? v : 'needs'
+    v === 'reviews' || v === 'board' || v === 'team' || v === 'production' || v === 'tickets' || v === 'needs' || v === 'admin' || v === 'community' ? v : 'needs'
   return {
     projectSlug: qs.get('project') || '',
     view,
@@ -577,7 +579,7 @@ export default function App() {
   // If user switches to a friend's game while on a team-only view, switch cleanly to reviews
   useEffect(() => {
     if (!isSignedIn || !projectSlug || !projectsLoaded) return
-    if (!isActiveProjectTeam && (view === 'needs' || view === 'team' || view === 'board')) {
+    if (!isActiveProjectTeam && (view === 'needs' || view === 'team' || view === 'production' || view === 'board')) {
       setView('reviews')
     }
     if (!canManageAccess && view === 'admin') {
@@ -1187,6 +1189,7 @@ export default function App() {
                 ['reviews', 'All Reviews', Grid2X2, overview?.counts.total_reviews || reviews.length],
                 ['board', 'Roadmap & Board', LayoutDashboard, 0],
                 ['team', 'Team activity', Users, activeProject?.active_claims_count || 0],
+                ['production', 'Production', Factory, 0],
                 ['tickets', 'Tickets & Ideas', Ticket, tickets.filter((t) => t.status === 'inbox').length],
               ] as const)
             : ([
@@ -1331,6 +1334,7 @@ export default function App() {
                     : view === 'community'
                       ? 'Community Hub'
                       : view === 'team' ? 'Team activity'
+                      : view === 'production' ? 'Production'
                       : view === 'board'
                       ? 'Roadmap & Board'
                       : view === 'admin'
@@ -2046,6 +2050,12 @@ export default function App() {
             {view === 'team' && projectSlug && (
               projectSlug === 'all' ? <div className="page-title"><h1>Select a game to see team activity</h1></div> :
               <TeamView key={projectSlug} project={projectSlug} refresh={boardRefreshKey} open={openReview} />
+            )}
+
+            {view === 'production' && projectSlug && (
+              projectSlug === 'all' ? <div className="page-title"><h1>Select a game to see production</h1></div> :
+              <ProductionView key={projectSlug} project={projectSlug} open={openReview}
+                isDirector={!!auth?.user?.id && activeProject?.owner_user_id === auth.user.id} />
             )}
 
             {/* VIEW 3: ROADMAP & BOARD */}

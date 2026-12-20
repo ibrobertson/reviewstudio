@@ -78,6 +78,10 @@ python3 "$HOME/reviewstudio/kit/tools/team_git.py" --project mend-river prepare 
 python3 "$HOME/reviewstudio/kit/tools/team_git.py" --project mend-river submit 42 --title "River rocks" --note "Check bank clearance"
 ```
 
+## Production sessions
+
+An answer is permission to act on it: the producer takes answers and does the work they ask for. Other production runs only when the game's owner approves a session in ReviewStudio. A client asks with `request_production_session`, then holds the approved session with `acquire_producer_session` and passes its `lease_id` and `fence` on each write. Save progress with `record_worker_progress`, move orders and route answers with `advance_work_order`, and close with `end_production_session`. Any other client can resume from `get_production_snapshot` without the previous chat. To give ReviewStudio every order, done ones included, run `board.py --export-orders orders.json` and `send_review.py --game "<Game>" --import-orders orders.json`. A stale export is reported as conflicts and overwrites nothing.
+
 ## Integrate and recover
 
 Open **Team activity** in a game to see current holders, reserved paths, deadlines, available tasks, recent activity and approved commits. A human can select **Hand off** and choose a person or a specific agent. Selecting a person alone keeps the checkout human-only. An agent's `request_handoff` sends a notification according to the holder's preferences. Wait for reassignment before editing. Use **Recover checkout** on an expired item to acquire a fresh lease, then hand it to the intended agent.

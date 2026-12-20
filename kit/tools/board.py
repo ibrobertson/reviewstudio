@@ -12,6 +12,8 @@ source of truth), plus a backlog summary. See STUDIO.md.
     python <kit>/tools/board.py --attention     # human decisions and separate producer follow-ups
     python <kit>/tools/board.py --html dir/roadmap.html  # roadmap.html and studio.js for the review site
                                                          # (send_review.py --board publishes them)
+    python <kit>/tools/board.py --export-orders orders.json  # versioned export of every order, done included,
+                                                         # for ReviewStudio production (send_review.py --import-orders)
 
 A work order's header table (template: templates/docs/studio/work-orders/
 WO-000-template.md) holds `| Status | ... |`, `| Owner | ... |`,
@@ -415,6 +417,58 @@ def studio_data(root: Path, orders: list[dict], backlog: list[dict]) -> dict:
                           for x in need if x["kind"] != "stuck"]}
 
 
+ORDERS_FORMAT = "reviewstudio.work-orders"
+ORDERS_VERSION = 1
+
+
+def export_orders(root: Path, orders: list[dict], backlog: list[dict]) -> dict:
+    """Every work order, done included, in the versioned format ReviewStudio imports.
+
+    Git stays authoritative for the order itself. The source commit and time let
+    ReviewStudio refuse a stale export instead of overwriting newer answers."""
+    import datetime as dt
+    import hashlib
+    import json
+
+    def git(*args: str) -> str:
+        try:
+            return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True,
+                                  timeout=10).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            return ""
+
+    commit = git("rev-parse", "HEAD")
+    dirty = bool(git("status", "--porcelain", "--", "docs/studio/work-orders"))
+    committed = git("show", "-s", "--format=%cI", "HEAD") if commit else ""
+    if dirty or not committed:   # uncommitted edits are newer than HEAD
+        committed = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
+    else:
+        committed = dt.datetime.fromisoformat(committed).astimezone(dt.timezone.utc).isoformat()
+    owner_dept = {ag: d["id"] for d in departments() for ag in d.get("agents", [])}
+    findings: dict[str, list[str]] = {}
+    for ident, reason in qa.issues(root, orders, backlog, time.time()):
+        findings.setdefault(ident, []).append(reason)
+    out = []
+    for o in orders:
+        owner = qa.field(o, "owner")
+        out.append({
+            "id": o["id"], "title": o["title"], "file": o["file"], "status": o.get("status", "").strip(" `"),
+            "owner": owner, "dept": owner_dept.get(owner, ""), "milestone": qa.field(o, "milestone"),
+            "gate": qa.field(o, "gate"), "reviewer": qa.field(o, "reviewer"), "revision": qa.field(o, "revision"),
+            "review": qa.field(o, "review"), "review_started": qa.field(o, "review started"),
+            "gate_activity": qa.field(o, "gate activity"), "depends": qa.field(o, "depends"),
+            "backlog": qa.field(o, "backlog"),
+            "branch": o["_source"] if o.get("_source") not in (None, "", "HEAD") else "",
+            "merged": bool(o.get("_merged")), "live": bool(o.get("_live")), "stale": bool(o.get("_stale")),
+            "reported": bool(o.get("reported")), "findings": findings.get(o["id"], [])[:30],
+        })
+    source = {"commit": commit, "committed_at": committed, "dirty": dirty,
+              "branch": git("rev-parse", "--abbrev-ref", "HEAD")}
+    digest = hashlib.sha256(json.dumps([source, out], sort_keys=True).encode()).hexdigest()[:32]
+    return {"format": ORDERS_FORMAT, "version": ORDERS_VERSION, "source": source, "orders": out,
+            "idempotency_key": f"orders-{digest}"}
+
+
 def shell(game: str, title: str, cls: str, body: str) -> str:
     import html as H
     return f"""<!DOCTYPE html>
@@ -499,6 +553,8 @@ def main() -> int:
     p.add_argument("--attention", action="store_true")
     p.add_argument("--html", help="write the board as an HTML page here")
     p.add_argument("--game", help="title for --html or hub --next (default: repo folder name)")
+    p.add_argument("--export-orders", metavar="FILE",
+                   help="write every work order (done included) as versioned JSON for ReviewStudio; - for stdout")
     a = p.parse_args()
     global ROOT
     root = ROOT = Path(a.root) if a.root else repo_root()
@@ -525,6 +581,15 @@ def main() -> int:
             p.error("Missing send_review.py for server work-order numbering")
         n = max([int(re.sub(r"\D", "", o["id"]) or 0) for o in orders] + [0]) + 1
         print(f"WO-{n:03d}")
+        return 0
+    if a.export_orders:
+        import json
+        data = json.dumps(export_orders(root, orders, backlog), indent=1)
+        if a.export_orders == "-":
+            print(data)
+        else:
+            Path(a.export_orders).write_text(data + "\n", encoding="utf-8")
+            print(f"wrote {a.export_orders} ({len(orders)} work orders)", file=sys.stderr)
         return 0
     if a.parallel is not None:
         if a.parallel < 0:

@@ -1,0 +1,132 @@
+# Production sessions across AI clients
+
+Design proposal · ReviewStudio · Mend River pilot
+
+## Product promise
+
+The director chooses when work runs, which producer runs it and how much it may do. ReviewStudio can accept answers, preserve progress and recommend a session while every AI client is closed. A different client can pick up the next session from the same records.
+
+Start with manual sessions. Add optional permission requests once handoffs work across two clients. Add unattended execution only for a specifically authorized window on a capable, connected machine.
+
+## Director experience
+
+| State | What ReviewStudio does | What can run |
+|---|---|---|
+| Paused, the default | Stores replies and shows outstanding work. No prompts to start. | Only the work the director's answers request |
+| Ask first | Groups actionable changes into one recommendation with scope, available runners, conflicts, proposed duration and worker limit. Offers Start, Later and Dismiss. | No AI work until Start |
+| Authorized session | Displays producer, machine, tasks, limits, elapsed time, last contact and Stop. | Only the selected producer and its workers inside the grant |
+
+Keep Paused and Ask first as saved preferences. Authorized session is temporary and returns to the saved preference. An answer is permission for the producer to act on it: revise, verify or integrate that round. An available machine, a login or an expired timer never constitutes permission, and an answer does not authorize unrelated work. Dismissal suppresses repeat prompts for the same batch. Use an in-app request by default. Do not spend model calls deciding whether to ask.
+
+Two ways to start:
+
+- **From a client.** The director explicitly requests work. The client proposes a session through MCP. A trusted local launcher with a human-operated control can issue a one-use authorization. Until that exists, show a single confirmation in ReviewStudio. A plain API key or model-authored statement cannot grant permission.
+- **From ReviewStudio.** Select a connected runner and a named client or custom adapter. Preview the scope and limits, then Start. If no runner is online, offer a manual connection. Never silently substitute another client or run a stale request on reconnect.
+
+Keep creative questions in Reviews. Put production controls, internal checks and blocked work in Production. Distinguish informational previews from unanswered decisions. Show the next actor, reason and date on each row. Avoid routine chat summaries.
+
+## Reuse and boundaries
+
+| Existing component | Change |
+|---|---|
+| backend/db.py, claims.py, work_queue.py | Add operational records alongside claims. Reuse path reservations, visibility rules, work order IDs and prioritization. |
+| backend/dispatch.py, events.py, notifications.py | Add permission requests, session leases, versioned events and grouped notifications. Reuse delivery receipts and reconnect handling. |
+| backend/mcp_http.py, app.py, routers | Expose the same service through MCP and HTTP. Keep grant approval and revocation under authenticated human control. |
+| kit/tools/review_listener.py, reviewstudio_mcp.py, team_git.py | Advertise client capabilities, run authorized work, supervise cancellation and preserve isolated worktrees, media and revision evidence. |
+| kit/tools/board.py, queue_audit.py, order_evidence.py | Add versioned import and export. Keep local checks and the offline board. |
+| frontend/src/components/AgentDispatch.tsx, BoardView.tsx, App.tsx, api.ts and types.ts | Add a Production view and permission flow. Reuse existing worker setup and links to reviews. |
+| kit/skills/producer/SKILL.md and kit/TEAM.md | Document the same startup, feedback, handoff and stop procedure for every client. |
+
+ReviewStudio owns live assignments, review state, next actions and session history. Git owns source, assets, design decisions, acceptance criteria, tests and versioned reports. Import existing orders by game and ID, including completed orders omitted from the published board. Use a version number on operational updates. A stale board upload produces a conflict for reconciliation and cannot overwrite a newer answer or reopen an old round. Export a readable Git snapshot at each checkpoint. Keep the existing board authoritative until the pilot passes.
+
+## Delivery sequence
+
+### 1. Build a read-only production dashboard
+
+Combine work orders, claims, outstanding feedback, review rounds, blockers and known runner capacity. Distinguish claimed, running, awaiting a check, awaiting the director and ready to integrate. Show an unknown worker state when no heartbeat exists. Keep pending replies visible until the producer records their disposition. Count exact rounds once.
+
+**Exit test** — Replay the two historical Mend River boards at f19b9cfc and a74f933f with their matching branch tips. Explain each of the 23 original review rows, surface later answers and separate internal work from director questions. No database mutations or agent launches from dashboard reads.
+
+### 2. Persist production state and portable handoffs
+
+Add project-scoped tables for order state, session requests, execution grants, producer leases, worker runs, checkpoints and ordered events. Link existing claims, reviews and delivery receipts by ID. Persist role, client, revision, paths, next step, gate, evidence references, last meaningful progress and interruption reason. Store an optional native resume ID as a convenience. A new client must succeed using the portable record alone.
+
+Use atomic version checks and idempotency keys for mutations. Commit a routed answer and its next action before acknowledging the inbox entry. Preserve the original answer and revision. Do not broaden key-scoped inbox access. Require the existing human reassignment flow for another key’s checkout.
+
+**Exit test** — Stop client A after saving work, then take over with client B under a fresh authorization. The second producer finds the exact branch, incomplete checks and latest reply without a chat transcript. Duplicate events and an old client retry cause no duplicate assignment or publication.
+
+### 3. Enforce session authorization and stopping
+
+One active producer lease per game. Bind each grant to the user, game, selected client and runner, permitted work, expiration and maximum concurrent workers. Support a spend cap only where the adapter can enforce one. Show unsupported controls before Start. A heartbeat renews liveness, never the authorization window. Recheck authorization at dispatch, claim, heartbeat, submission and integration. Keep human approval of pinned merges separate.
+
+For managed games, the production gate must also cover legacy automatic deliveries, retries and custom adapters. Notify-only mode cannot launch work. A stop or expiry rejects new work immediately, signals cancellation, allows bounded checkpointing and records outcomes. If a runner disconnects, stop issuing work and suspend affected paths until the old process is confirmed stopped. Local supervisors enforce expiry even offline. An MCP server cannot terminate an unrelated, independently launched CLI. Only offer managed execution where a runner can supervise it.
+
+**Exit test** — Two producers race and only one acquires the lease. Pause during a render, expire a session offline, revoke a key and restart a listener. No unauthorized start or duplicate worker occurs. A missing heartbeat never counts as proof of shutdown.
+
+### 4. Dispatch and route reviews within a session
+
+Prioritize requested changes, blocked checks that can resume, editor-ready packages and independent roadmap work. Rank by milestone and director priority. Choose the smallest limit among authorized capacity, actual free workers, repository branch budget, machine resources and eligible work. Revalidate dependencies, paths, shared design rules and resource lanes when claiming each task. Use one dispatch owner per worker to avoid launching from both a native client and the listener.
+
+On completion, record the evidence, route to the next reviewer and refill the free slot. Waiting on a person consumes no worker. On feedback, match the exact round, preserve the response, assign a revision or verification step, then acknowledge it. On approval, verify the exact commit and remaining gates. Never infer acceptance from an answer, age or merge. Run the existing 48-hour audit on meaningful progress and route stale items internally. Use event notifications as wake-ups and replay a durable cursor after disconnects.
+
+**Exit test** — Run at least four independent assignments in a disposable game. Hold a fifth that conflicts. Return one for revision, approve another and leave one unanswered. Verify unrelated work continues, only the right round reopens and the queue refills without a chat prompt.
+
+### 5. Add Ask first and pilot the migration
+
+Use deterministic triggers such as newly actionable replies, released dependencies or a selectable batch of ready work. Coalesce events and respect snooze. Preview the proposed batch again before starting. A material change of scope needs fresh permission. Declining leaves the work intact.
+
+Start on a disposable project, then mirror Mend River read-only for two handoffs. Compare counts, review IDs, next actors, outstanding claims and commits. Enable manual sessions first. Enable Ask first and optional managed runners separately after stop and recovery tests pass. Leave other projects unchanged.
+
+**Rollback** — Disable dispatch, revoke outstanding grants, confirm worker shutdown, export current dispositions and switch the project back to the existing board and manual workflow. Preserve reviews, branches, checkpoints and event history. Test backup restoration before migration.
+
+## Proposed API surface
+
+Reuse get_my_work, get_inbox, ack_inbox, list_available_work, claim_work, heartbeat_claim, check_conflicts, submit_for_review and the existing merge queue. Start with a small set of new operations.
+
+| Operation | Purpose |
+|---|---|
+| get_production_snapshot | Return work, workers, decisions, blockers, current session and next event cursor. |
+| get_dispatch_plan | Preview eligible assignments and explain exclusions. No reservations or launches. |
+| request_production_session | Create or reuse a pending request. Cannot authorize it. |
+| acquire_producer_session | Atomically consume an approved grant for the selected client and issue a fenced lease. |
+| heartbeat_producer_session | Renew liveness, return cancellation and remaining limits. |
+| record_worker_progress | Record a worker checkpoint, evidence and next action without extending the grant. |
+| advance_work_order | Validate a transition against the expected revision, actor, feedback and required evidence. |
+| end_production_session | Stop issuing work, record the handoff and release the lease after reconciliation. |
+
+Expose human approval, pause and revoke through the authenticated director interface. Keep runner registration and local process management separate from the model-facing tools. Add endpoints only when pilot evidence shows a missing capability.
+
+## Release criteria
+
+- While paused or awaiting permission, the only AI executions are those acting on the director's answers, including through legacy listeners.
+- Every open review has an exact round, one next actor and a specific next step. No answered round remains in the director queue.
+- No overlapping writes or duplicated deliveries during concurrent starts, retries or reconnects.
+- Demonstrate a client switch, a full revision cycle and a verified stop using two different clients. Include a custom adapter in compatibility tests.
+- Every completed order has the required tests, accepted revision and pushed integration evidence. ReviewStudio records why capacity was unused.
+
+## Implementation status (December 20, 2026)
+
+Phases 1 and 2 are built on branch `production-sessions`. Nothing in them launches, dispatches or supervises work.
+
+| Phase | Built | Exit test |
+|---|---|---|
+| 1. Read-only dashboard | `backend/production.py` snapshot (HTTP `GET /api/projects/{game}/production`, MCP `get_production_snapshot`), Production view in the web app | Replayed `f19b9cfc` and `a74f933f` with `scripts/replay_production.py`: all 23 in-review rows explained, none is a director question, 0 open director rounds at both commits, and the five answers given afterwards (WO-383 to WO-387) surface as uncollected answers awaiting the producer. `test_production.py` proves a read changes no row. |
+| 2. Production state and handoffs | Tables `production_orders`, `_events`, `_idempotency`, `_session_requests`, `_grants`, `_leases`, `_worker_runs`, `_checkpoints`, `_dispositions`, `_conflicts`. MCP tools `request_production_session`, `acquire_producer_session`, `heartbeat_producer_session`, `record_worker_progress`, `advance_work_order`, `end_production_session`, `get_production_events`. `board.py --export-orders`, `send_review.py --import-orders`. | `test_production.py`: Codex saves work and ends; Claude takes over under a fresh owner approval and finds the branch, incomplete checks and latest reply from the record alone. Replays, stale versions, old fences and stale imports cause no duplicate or overwrite. |
+
+Decisions made while building:
+
+- Only the game's owner, signed in from a browser, approves or stops a session. The owner's own API key, leads, share links and setup mode are refused.
+- Writes without a lease keep working while no session is active, so today's manual producer workflow and other games are unchanged. While a session is live, only its holder writes.
+- Dashboard reads use a `query_only` SQLite connection. Signing in still updates session bookkeeping, as on every request.
+- Overlong text in an imported order is shortened, not rejected.
+- An answer collected before this feature counts as settled when Git recorded the order after it. Uncollected answers always show until a disposition is recorded.
+
+## Review against the existing implementation
+
+- **Automatic listeners act on answers without a session, as intended.** An answer is permission to act on it (corrected December 20, 2026), so `dispatch.py` running the round's revision when an answer arrives is correct. Phase 3 should keep that path open and gate only work no answer asked for. The dashboard lists which runners act on answers.
+- **Some GET routes write.** `GET /dispatch/{key}` queues deliveries and `work_queue.context` expires claims. The snapshot avoids both. Keep them out of any future read path.
+- **Board uploads can still approve rounds.** `publish_board` honors `resolved_reviews` for rounds without a pinned commit. The kit now sends none, but a custom client could. Phase 2 imports do not use this path; consider removing it.
+- **The published board omits done orders** and most header fields, so the server could not explain closed work. The versioned export fills that gap.
+- **"Matching branch tips" cannot be rebuilt exactly.** The export reads today's remote refs, so a branch merged since the snapshot shows as merged. The two-day age findings are also measured from today.
+- **Name clash:** the existing `sessions` table holds browser logins, so all new tables use the `production_` prefix.
+- **Phase 3 still needs:** worker limits, scope checks at claim and dispatch, offline expiry in local supervisors, and the Notify-only guarantee for legacy deliveries.

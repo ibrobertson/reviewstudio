@@ -493,6 +493,9 @@ def init_db() -> None:
             claim_id INTEGER UNIQUE NOT NULL REFERENCES claims(id) ON DELETE CASCADE,
             review_id TEXT NOT NULL, commit_sha TEXT NOT NULL, started_at TEXT NOT NULL,
             user_id INTEGER NOT NULL, key_id INTEGER, attempt TEXT NOT NULL)""")
+        # Production sessions (docs/production-sessions.md): orders, events, grants, leases, runs.
+        import production
+        production.init_schema(conn)
         # Recover only recorded official authors. Never substitute the current game owner.
         conn.execute("""UPDATE reviews AS r SET
             (answered_by_user_id,answered_by_key_id,answered_by_name,answered_at) =
