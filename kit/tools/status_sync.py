@@ -97,9 +97,13 @@ def apply(root: Path, export: dict, orders: list[dict]) -> list[str]:
         if x["stage"] == "done" and o.get("status_n") == "done":
             continue   # settled history: leave it as written
         values = {"Status": x["status"]}
+        active = x["status"].split(" (")[0] in ("in progress", "in review", "waiting on user")
         for label, key in LIVE_FIELDS.items():
-            if label != "Status" and x.get(key):
-                values[label] = str(x[key])
+            if label == "Status" or not x.get(key):
+                continue
+            if label == "Gate activity" and not active:
+                continue   # board.py ages only active orders by it; elsewhere it would churn
+            values[label] = str(x[key])
         clear = {"Blocked by"} if x["stage"] != "blocked" else set()
         path = root / o["file"]
         text = path.read_text(encoding="utf-8")

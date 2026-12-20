@@ -642,7 +642,10 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
         for x in my_rounds:
             if live_round.get(x["id"]) == x["id"] and x["id"] not in live_ids:
                 live_ids.append(x["id"])
-        if linked and linked in rounds and live_round.get(linked) not in live_ids:
+        # Follow Git's link to its thread's live round only while that round is still this order's.
+        # A follow-up order can continue the thread; its round is not the parent's question.
+        follows = bool(linked and linked in rounds and rounds[live_round[linked]]["work_order"] in ("", wo))
+        if follows and live_round[linked] not in live_ids:
             live_ids.append(live_round[linked])
         live = [rounds[i] for i in live_ids]
         pending = pending_for([x["id"] for x in my_rounds] + ([linked] if linked in rounds and linked not in
@@ -678,7 +681,7 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
         director = [x for x in live if x["status"] == "needs_review"]
         pow_wow = [x for x in live if x["status"] == "pow_wow"]
         approved = [x for x in live if x["status"] == "approved"]
-        stale_link = bool(linked and linked in rounds and live_round.get(linked) != linked)
+        stale_link = bool(follows and live_round.get(linked) != linked)
         reviewer = (git.get("reviewer") or "").strip("` ")
         merged = bool(git.get("merged"))
         findings = list(git.get("findings") or [])

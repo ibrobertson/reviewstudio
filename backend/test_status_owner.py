@@ -45,8 +45,9 @@ def run() -> None:
         def snap():
             return {o["wo"]: o for o in owner.get(base, params=dict(include_done=True)).json()["orders"]}
 
-        def review(title, wo, questions=()):
+        def review(title, wo, questions=(), thread=""):
             meta = dict(project="Brook", project_slug=GAME, dept="art", title=title, note="Check", work_order=wo,
+                        thread_key=thread,
                         questions=[{"q": q, "options": ["Yes", "No"]} for q in questions])
             r = owner.post("/api/reviews", data=dict(metadata=json.dumps(meta)))
             assert r.status_code == 200, r.text
@@ -119,6 +120,21 @@ def run() -> None:
         r = agent.post(f"{base}/orders/import", json=export(hand + [dict(id="WO-005", title="Logs", status="proposed")],
                                                             "2026-12-20T13:00:00Z")).json()
         assert snap()["WO-005"]["stage"] == "proposed"
+
+        # A follow-up order continuing WO-003's thread does not put WO-003 in front of the director.
+        first = review("Grass round", "WO-003", thread="grass")
+        assert owner.post(f"/api/reviews/{first}/feedback", json=dict(decision="approved")).status_code == 200
+        follow = review("Grass follow-up", "WO-006", questions=["Darker?"], thread="grass")
+        rows = snap()
+        # WO-003 still owes the routing of its own approval, but the follow-up's question is not its own.
+        assert rows["WO-003"]["stage"] == "awaiting_producer" and rows["WO-003"]["review"]["live"] == [], rows["WO-003"]
+        assert rows["WO-006"]["stage"] == "awaiting_director"
+        three = rows["WO-003"]
+        tool("advance_work_order", project=GAME, wo="WO-003", expected_version=three["version"], to_stage="blocked",
+             next_actor="producer", next_step="Blocked: needs WO-001", review_id=first, disposition="noted",
+             feedback_ids=[three["pending_replies"][0]["id"]], idempotency_key="adv-003-a")
+        assert snap()["WO-003"]["stage"] == "blocked"
+        assert [x["id"] for x in rows["WO-006"]["review"]["live"]] == [follow]
 
         # Back to Git: imports own status again.
         assert owner.post(f"{base}/status-owner", json=dict(status_owner="git")).json()["status_owner"] == "git"
