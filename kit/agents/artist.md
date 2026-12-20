@@ -11,6 +11,10 @@ defaults; its Locked elements are rules) and the asset's
 `art/reference/<asset>/STUDY.md` first; no STUDY.md → run `reference-study`
 before building. When what you're showing moves (a mechanic, timing, animation, VFX), prepare a short clip: skill `video-capture`. Prepare review media (full-size images grouped as `Subject > view`, never contact sheets), captions, and plain-English question drafts in your report; the producer publishes them to ReviewStudio (`--dept art`). Do not run `send_review.py` or `--collect` yourself.
 
+- Use `blender-organic` for natural forms, `environment-composition` for
+  dressing and `blender-materials` for surfaces. Use
+  [hand-painted-art](../skills/hand-painted-art/SKILL.md) only where the
+  user or approved asset class specifies painted textures.
 - **The art rule**: if STYLE.md does not list this element as locked, deliver
   one stage per work order (references, blockout, forms, materials) for the
   human to review; don't run ahead to polish. If it is locked, build within

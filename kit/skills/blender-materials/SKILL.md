@@ -15,5 +15,17 @@ below, preserve the guide and flag the conflict.
 3. Check UV stretch with a grid, inspect seams and mip levels, and preserve intentional mirrored UVs. Check the game camera before increasing texture size.
 4. Bake only channels the export needs. Keep a source copy. Mark data maps non-colour, preserve intentional alpha and painted light, and check the exported asset in Godot. Record any lost features and the smallest corrective change.
 
+## Isolate the source of a surface problem
+
+Keep base colour, local masks and final adjustments independently switchable.
+Compare the same surface unlit, lit and reimported at a fixed exposure.
+If the mark moves with the viewer, check reflection and normals. If it stays
+on a UV border, check padding and tangent continuity. If a feature vanishes
+after export, isolate the unsupported node before changing the texture.
+
+For assets explicitly using painted surfaces, apply
+[hand-painted-art](../hand-painted-art/SKILL.md) during texture authoring.
+Use the export checks here once for the finished pass.
+
 Record the guide revision, shot and comparison image in the work order.
 Art approval stays with the human.

@@ -32,6 +32,18 @@ python <kit>/tools/lanes.py run --mem 4G --vram 2G --tag blender -- \
 `--python-exit-code 1` makes a Python error fail the run (otherwise Blender
 exits 0). `--factory-startup` keeps the user's add-ons and prefs out of it.
 
+## Choose geometry by what changes on screen
+
+Orbit a neutral solid view at the player's distance. Use vertices for outline
+changes, supporting edges or normals for changes in how a surface turns, and
+material channels for local surface differences. Check thin pieces edge-on
+before adding thickness. Toggle each costly modifier and compare the same
+view. A small base cage can hide several subdivision or shell passes.
+
+Record base, evaluated viewport and reimported triangle counts when testing
+cost. Check render subdivision separately. Compare the reimported silhouette
+and animated bends before accepting a cheaper topology.
+
 ## The build script
 
 Use palette colours by name, never ad-hoc hex: load `docs/art/palette.json`

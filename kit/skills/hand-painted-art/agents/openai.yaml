@@ -1,0 +1,4 @@
+interface:
+  display_name: "Hand-Painted Art"
+  short_description: "Build and evaluate painted surfaces for game assets"
+  default_prompt: "Use $hand-painted-art to plan or evaluate painted game textures against the approved style and gameplay camera."

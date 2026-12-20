@@ -1,6 +1,6 @@
 ---
 name: art-direction
-description: Turn the user's art direction for a game scene or asset into a written scene brief (docs/art/<scene>.md), and review renders or screenshots against it. Use before building any new scene or asset, when the user describes a mood/look, or when asked "does this look right?".
+description: Turn the user's art direction for a game scene or asset into a written scene brief (under docs/art/), and review renders or screenshots against it. Use before building any new scene or asset, when the user describes a mood/look, or when asked "does this look right?".
 ---
 
 # Art direction
@@ -41,6 +41,19 @@ Open the image (Read the PNG) and the brief. Report, in this order:
 Give at most five changes, biggest impact first, each concrete enough to act on
 ("raise sun elevation from 15° to 30°", not "brighter"). For a second opinion,
 run the `art-director` agent (it runs the kit's `docs/ART-CHECKLIST.md`).
+
+## Diagnose a visual miss before requesting another pass
+
+Hold framing, scale, pose and exposure steady. Compare a neutral silhouette,
+an unlit colour view and the in-engine result as appropriate to the medium.
+Identify the first view where the problem appears. Route outline changes to
+modeling, surface hierarchy to materials and engine-only differences to
+technical art. Ask for one controlled change with a visible success test.
+Check the normal play distance first and the closest intended view second.
+
+Use [hand-painted-art](../hand-painted-art/SKILL.md) for painted surfaces
+when the brief calls for them. Judge other surfaces by their own approved
+examples.
 
 ## Keeping it current
 
