@@ -50,6 +50,8 @@ and the producer talks it through with them in chat (skill `pow-wow`), then
 records the decision with their words. The human never talks to department
 agents directly; agents get decisions through the docs and work orders.
 
+## Registered studio roles
+
 **Department agents** (`agents/*.md`, linked by `tools/install.sh` into `~/.claude/agents`, `~/.config/opencode/agents`, and `~/.agents/agents`; loaded via `define_subagent` in Gemini/Antigravity):
 
 | Agent | Department | Covers | Owns in a game repo | Main skills |
@@ -65,7 +67,15 @@ agents directly; agents get decisions through the docs and work orders.
 | `review-editor` | Studio | Investigates prior answers and evidence, clears review copy and flags unreliable results | read-only | review-editor |
 | `code-reviewer` | QA | Read-only bug hunt in code diffs; kept separate so a reviewer never fixes its own findings | nothing (read-only) | (built in) |
 
-A game may override any agent with its own `.claude/agents/<name>.md` (e.g. a
+Every studio subagent must use a role in this table and follow its matching
+agent file. This includes short audits, read-only investigations and tests.
+Put the assignment in the prompt. For example, dispatch `qa` to verify cabin
+placement and report it as "QA — cabin placement check". Never invent a
+temporary role. A new role requires explicit creative director approval
+before creation, registration or dispatch. Standing toolkit approvals do
+not cover new roles.
+
+A game may override any registered agent with its own `.claude/agents/<name>.md` (e.g. a
 code-reviewer that knows that codebase's bug history); the project one wins.
 
 ## Limits that shape everything

@@ -37,10 +37,12 @@ Read [TEAM.md](TEAM.md) before dispatching. Use a distinct key per agent, resume
 ## Spawning Department Subagents (Any AI Harness)
 When acting as **Producer**, do not implement department work orders yourself — spin up **2–3 department subagents in parallel**, each in its own isolated `git worktree` (`git worktree add ../<game>-wo### -b wo-###`), never two touching the same ownership folder, and never nested (subagents report back to the Producer):
 
+Use only [registered studio roles](STUDIO.md#registered-studio-roles) for every subagent, including read-only tasks. Follow the [producer dispatch rules](skills/producer/SKILL.md#dispatch). Put assignments in prompts and report agents by registered role. Creating a new role requires explicit creative director approval.
+
 1. **Resolve the role prompt:** check `<game>/.claude/agents/<role>.md` first; fall back to `<kit>/agents/<role>.md` (or `~/.agents/agents/<role>.md`).
 2. **Dispatch using your harness's subagent tool:**
    - **Claude Code:** `Agent` tool with `subagent_type: "<role>"`, `run_in_background: true`.
-   - **Gemini / Antigravity (`agy`):** call `define_subagent` once per needed role (`Name: "<role>"`, `Description` from frontmatter, `SystemPrompt` = full role file body, `EnableWriteTools: true` — or `false` for read-only `code-reviewer`), then `invoke_subagent` (`TypeName: "<role>"`, `Role: "<Role> (WO-###)"`, `Prompt: ...`). Multiple `invoke_subagent` calls run concurrently in the background.
+   - **Gemini / Antigravity (`agy`):** call `define_subagent` once per needed role (`Name: "<role>"`, `Description` from frontmatter, `SystemPrompt` = full role file body, `EnableWriteTools: true` — or `false` for read-only `code-reviewer` and `review-editor`), then `invoke_subagent` (`TypeName: "<role>"`, `Role: "<Role> (WO-###)"`, `Prompt: ...`). Multiple `invoke_subagent` calls run concurrently in the background.
    - **OpenCode:** `task` tool with `subagent_type: "<role>"` (reads `~/.config/opencode/agents/<role>.md`).
    - **Codex / other harnesses:** use the harness's native worker/subagent tool, passing the role file contents as its system/role instructions and the worktree path as its working directory.
 3. **Standard worker prompt:**

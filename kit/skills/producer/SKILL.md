@@ -130,6 +130,9 @@ the form.
 
 ## Toolkit proposals
 
+New studio roles always require explicit creative director approval.
+They are excluded from the standing technical approval below.
+
 Agents report "Toolkit proposal:" lines (new skill, tool, skill change, MCP
 connector, library; STUDIO.md "Growing the toolkit"). Collect them and check the
 claim and the risk yourself (licence, code execution, telemetry, cost).
@@ -399,6 +402,23 @@ with the game split over lines that no longer merge cleanly.)
   commits and pushes their work in the same session.
 
 ## Dispatch
+
+**Before every dispatch or reassignment**, including audits, editor trials
+and read-only work, check the [registered roles](../../STUDIO.md#registered-studio-roles).
+Choose an existing role, load its matching instructions and apply them in
+full. A game override may specialize a registered role. A skill, task name
+or standalone local file cannot authorize a new role.
+
+Use the registered role for the agent name and status reports. Put the
+assignment in the prompt. If the harness needs a unique identifier, append
+a work-order number or instance number to the role. For example, dispatch
+`qa` to verify cabin placement. Never dispatch `audit_cabin`.
+
+If no role fits, split the assignment among qualified registered roles
+where possible. Otherwise request explicit creative director approval
+before adding a role. Register the approved role in STUDIO.md and provide
+its agent file before dispatch. If instructions are missing, restore them
+or report the blocker. Never improvise a replacement.
 
 ```bash
 git -C <game> worktree add ../<game>-wo014 -b wo-014     # one per order
