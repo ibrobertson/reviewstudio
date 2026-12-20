@@ -60,7 +60,7 @@ There are two ways agents connect to ReviewStudio:
 ## Commands (Producer, run inside the game repo)
 
 ```bash
-KIT="${KIT:-$HOME/review-hub/kit}"   # or your installed kit path
+KIT="${KIT:-$HOME/reviewstudio/kit}"   # or your installed kit path
 
 # Publish a review (visuals, clips, audio, or text-only decision)
 python3 "$KIT/tools/send_review.py" \

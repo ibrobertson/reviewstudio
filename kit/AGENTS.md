@@ -20,7 +20,7 @@ Read [TEAM.md](TEAM.md) before dispatching. Use a distinct key per agent, resume
   ```
 - Inside any game repo (run by the **Producer** in studio mode):
   ```bash
-  KIT="${KIT:-$HOME/review-hub/kit}"  # Set KIT to your installed copy if different
+  KIT="${KIT:-$HOME/reviewstudio/kit}"  # Set KIT to your installed copy if different
   python3 "$KIT"/tools/send_review.py --game "<Game>" --collect --mine   # pull human answers, redlines, decisions, tickets
   python3 "$KIT"/tools/send_review.py --game "<Game>" --watch     # stream live ReviewStudio events (SSE)
   python3 "$KIT"/tools/send_review.py --game "<Game>" --board     # publish studio board & roadmap
