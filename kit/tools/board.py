@@ -174,6 +174,41 @@ def read_answers(root: Path) -> list[dict]:
     return out
 
 
+HUB_ANSWERED: set[str] = set()   # rounds answered in ReviewStudio (filled by load_hub_answers)
+
+
+def load_hub_answers(game: str, hub: str = "") -> str:
+    """Learn which review rounds already have the director's answer in ReviewStudio.
+
+    Answers collected through MCP leave no file in docs/studio/inbox, so without this the
+    board would send answered questions back to the director. Returns a note when the
+    studio cannot be reached; the board then works from the repository alone."""
+    import json
+    import urllib.request
+    try:
+        from reviewstudio_mcp import _load_config
+        url, key = _load_config()
+    except Exception:
+        url, key = "", ""
+    url = (hub or url).rstrip("/")
+    if not url or not key or not game:
+        return ""
+    proj = re.sub(r"[^a-z0-9]+", "-", game.lower()).strip("-")
+    try:
+        req = urllib.request.Request(f"{url}/api/projects/{proj}/production", headers={"X-API-Key": key})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            snap = json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:
+        return f"ReviewStudio not reachable ({type(exc).__name__}); answers collected there are not reflected"
+    for o in snap.get("orders", []):
+        for r in o.get("review", {}).get("live", []):
+            if r.get("status") not in ("needs_review", "superseded"):
+                HUB_ANSWERED.add(r["id"])
+        for f in o.get("pending_replies", []):
+            HUB_ANSWERED.add(f["review_id"])
+    return ""
+
+
 def attention(root: Path, orders: list[dict]) -> list[dict]:
     """What the producer must put in front of the human, most urgent first.
     Items the human has answered (inbox) drop out; questions they ticked
@@ -197,7 +232,11 @@ def attention(root: Path, orders: list[dict]) -> list[dict]:
         review = o.get("review", "").strip("` ")
         # A published round owns its questions. A reply to an earlier round
         # or standalone decision on the same order must not hide this one.
-        if st == "waiting on user" and qa.field(o, "review") and qa.review_id(review) not in answered_reviews:
+        if (st == "waiting on user" and qa.field(o, "review") and qa.review_id(review) not in answered_reviews
+                and qa.review_id(review) in HUB_ANSWERED):
+            out.append({"kind": "stuck", "id": o["id"], "title": o["title"],
+                        "why": "answered in ReviewStudio: apply the answer to the order", "review": review})
+        elif st == "waiting on user" and qa.field(o, "review") and qa.review_id(review) not in answered_reviews:
             out.append({"kind": "review", "id": o["id"], "title": o["title"],
                         "why": "open the review " + review + (f" (waiting {age:.0f} days)" if age >= 1 else ""),
                         "review": review})
@@ -568,6 +607,10 @@ def main() -> int:
         except (OSError, ValueError, subprocess.CalledProcessError) as exc:
             p.error(str(exc))
     orders, backlog = read_orders(root), read_backlog(root)
+    if (a.attention or a.html or a.handoff) and a.game:
+        note = load_hub_answers(a.game, a.hub)
+        if note:
+            print(f"note: {note}", file=sys.stderr)
     if a.next:
         from reviewstudio_mcp import _load_config
         hub_url = (a.hub or _load_config()[0]).strip()

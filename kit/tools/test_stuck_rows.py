@@ -25,6 +25,20 @@ class StuckReviewLinks(unittest.TestCase):
                     self.assertEqual([(r["kind"], r["review"]) for r in rows],
                                      [("stuck", "reviews/pine/")])
 
+    def test_answered_in_studio_goes_to_producer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "order.md").write_text("", encoding="utf-8")
+            order = dict(id="WO-383", title="Path edge", file="order.md", status_n="waiting on user",
+                         review="2026-12-20-1110-path", _age=0)
+            self.assertEqual([r["kind"] for r in board.attention(root, [order])], ["review"])
+            board.HUB_ANSWERED.add("2026-12-20-1110-path")
+            try:
+                rows = board.attention(root, [order])
+            finally:
+                board.HUB_ANSWERED.clear()
+            self.assertEqual([(r["kind"], r["why"][:11]) for r in rows], [("stuck", "answered in")])
+
     def test_order_excerpts(self):
         text = """# WO-101 Pine
 | Owner | Artist |
