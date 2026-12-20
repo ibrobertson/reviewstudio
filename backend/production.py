@@ -696,11 +696,17 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
                     stage, actor_next, step = "ready", "producer", "Ready to dispatch."
                 elif status_n == "proposed":
                     stage, actor_next, step = "proposed", "producer", "Triage the proposal."
+                elif not git and not op:
+                    # Known only from old review rounds or checkouts. The published board omits done
+                    # orders, so with nothing open this is settled history, not a follow-up.
+                    stage, actor_next, step = "untracked", "none", "No Git record; import orders to see it."
                 else:
                     stage, actor_next, step = "unknown", "producer", f"Unrecognized status {git.get('status')!r}"
         if stale_link:
             findings.append(f"Git links {linked}, an older round; the live round is {live_round[linked]}.")
-        category = ("done" if stage == "done" else "director" if actor_next == "director"
+        if stage == "untracked" and not include_done:
+            continue
+        category = ("done" if stage in ("done", "untracked") else "director" if actor_next == "director"
                     else "queue" if stage in ("ready", "proposed") else "internal")
         rows.append({
             "wo": wo, "title": (op["title"] if op else "") or git.get("title") or wo,

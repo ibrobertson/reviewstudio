@@ -107,6 +107,11 @@ def run() -> None:
         first = review("Pines round 1", "WO-006", thread="pines")
         second = review("Pines round 2", "WO-006", thread="pines", supersede=True)
         r_answered = review("Riffle pass", "WO-007")
+        old = review("Old settled round", "WO-050")
+        assert owner.post(f"/api/reviews/{old}/feedback", json=dict(decision="approved")).status_code == 200
+        with sys.modules["db"].get_conn() as conn:   # collected long ago, before the board was published
+            conn.execute("UPDATE feedback_entries SET collected_at='2000-01-01T00:00:00Z', created_at='2000-01-01T00:00:00Z' "
+                         "WHERE review_id=?", (old,))
         assert owner.post(f"/api/reviews/{r_answered}/feedback",
                           json=dict(decision="changes_requested", general_comment="Lower the rocks")).status_code == 200
         claim = codex.post("/api/claims", json=dict(project_slug=GAME, target_type="wo", target_id="WO-008",
@@ -139,6 +144,7 @@ def run() -> None:
         assert rows["WO-007"]["pending_replies"][0]["comment"] == "Lower the rocks"
         assert rows["WO-008"]["stage"] == "claimed" and rows["WO-008"]["worker_state"] == "unknown"
         assert rows["WO-009"]["next_actor"] == "producer" and "No reviewer" in rows["WO-009"]["next_step"]
+        assert "WO-050" not in rows and "unknown" not in {o["stage"] for o in snap["orders"]}
         queue = [q["review_id"] for q in snap["director_queue"]]
         assert sorted(queue) == sorted([r_question, second]), queue      # each live round once; round 1 is gone
         assert first not in queue

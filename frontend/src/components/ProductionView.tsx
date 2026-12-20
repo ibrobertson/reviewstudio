@@ -41,7 +41,7 @@ type Snapshot = {
 const STAGE_LABEL: Record<string, string> = {
   awaiting_director: 'Awaiting you', awaiting_producer: 'Awaiting producer', awaiting_check: 'Awaiting a check',
   ready_to_integrate: 'Ready to integrate', running: 'Running', claimed: 'Claimed', in_progress: 'In progress?',
-  blocked: 'Blocked', ready: 'Ready', proposed: 'Proposed', done: 'Done', unknown: 'Unknown',
+  blocked: 'Blocked', ready: 'Ready', proposed: 'Proposed', done: 'Done', untracked: 'No Git record', unknown: 'Unknown',
 }
 const when = (t?: string | null) => (t ? new Date(t).toLocaleString() : '—')
 const replyText = (r: Reply) =>
