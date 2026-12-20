@@ -25,7 +25,7 @@ import { api, formatBytes, formatRelativeTime } from '../api'
 import type { AuthState, CommunityFeed, CommunityPost, CommunitySeed, ShareableMedia } from '../types'
 import { errorMessage, safeHttpUrl } from '../utils'
 import { MarkdownView } from './MarkdownView'
-import { loadModelViewer } from '../modelViewer'
+import { loadModelViewer, TURNTABLE_RESUME_MS, TURNTABLE_SPEED } from '../modelViewer'
 
 const KIND_FILTERS: [string, string][] = [
   ['', 'Everything'],
@@ -873,6 +873,9 @@ function CommunityModel({ url, filename }: { url: string; filename: string }) {
       alt={filename}
       camera-controls
       auto-rotate
+      rotation-per-second={TURNTABLE_SPEED}
+      auto-rotate-delay={TURNTABLE_RESUME_MS}
+      autoplay
       shadow-intensity="0.8"
       style={{ width: '100%', height: '420px', background: '#16181b', borderRadius: '6px' }}
     />

@@ -115,6 +115,17 @@ existing approval stages and use the same thread and clear round labels.
 | Final art approval | The matching GLB and finished, full-size renders from fixed cameras. Judge lighting and surface finish from the renders. |
 | Integration | After approval, show matched in-game screenshots and a short gameplay clip from the player's camera. |
 
+The viewer turns the model slowly on its own, so a director who just watches
+still sees every side. They can untick **Auto-rotate** to stop it, and the site
+remembers that choice in their browser.
+
+Animations stored in the GLB play by themselves: export the actions or NLA
+tracks in the `.glb` and give each clip a plain name, such as "Swim" or
+"Strike". The viewer shows Play/Pause, a restart button and, for several
+clips, a list to choose from. Keep using a video clip for motion that exists
+only in the engine: shaders, physics, procedural or in-game animation, and
+anything that depends on the player's camera.
+
 Use positional media arguments for GLBs. A Blender file or ZIP can accompany
 the review as a download. ReviewStudio cannot open a model inside a ZIP in
 the viewer. Put `--attach` last because it consumes subsequent filenames.
