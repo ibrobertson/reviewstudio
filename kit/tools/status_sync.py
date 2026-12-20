@@ -107,6 +107,9 @@ def apply(root: Path, export: dict, orders: list[dict]) -> list[str]:
         clear = {"Blocked by"} if x["stage"] != "blocked" else set()
         path = root / o["file"]
         text = path.read_text(encoding="utf-8")
+        old = re.search(r"^\|\s*Status\s*\|\s*(.*?)\s*\|\s*$", text.split("\n## ", 1)[0], re.M)
+        if old and "(" not in values["Status"] and old.group(1).split(" (")[0].strip("` *").lower() == values["Status"]:
+            values["Status"] = old.group(1)   # same status: keep the producer's note in brackets
         new = _set_rows(text, values, clear)
         if new != text:
             path.write_text(new, encoding="utf-8")

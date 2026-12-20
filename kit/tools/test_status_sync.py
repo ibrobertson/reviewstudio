@@ -39,6 +39,7 @@ class SyncStatus(unittest.TestCase):
         (wo / "WO-001-pines.md").write_text(ORDER.format(n="001", title="Pines", status="ready"))
         (wo / "WO-002-path.md").write_text(ORDER.format(n="002", title="Path", status="in review"))
         (wo / "WO-003-old.md").write_text(ORDER.format(n="003", title="Old", status="done"))
+        (wo / "WO-004-note.md").write_text(ORDER.format(n="004", title="Note", status="ready (user picked A; next: merge)"))
         git(root, "add", "-A")
         git(root, "commit", "-qm", "orders")
         self.export = {"cursor": 7, "generated_at": "2026-12-20T20:00:00Z", "status_owner": "reviewstudio", "orders": [
@@ -48,7 +49,9 @@ class SyncStatus(unittest.TestCase):
              "reviewer": "art-director", "revision": "abc1234", "review": "2026-12-20-1110-path",
              "review_started": "2026-12-20T18:10:00Z", "gate_activity": "2026-12-20T18:31:00Z", "blocked_by": ""},
             {"wo": "WO-003", "stage": "done", "status": "done", "reviewer": "x", "revision": "", "review": "",
-             "review_started": "", "gate_activity": "2026-01-01T00:00:00Z", "blocked_by": ""}]}
+             "review_started": "", "gate_activity": "2026-01-01T00:00:00Z", "blocked_by": ""},
+            {"wo": "WO-004", "stage": "ready", "status": "ready", "reviewer": "", "revision": "", "review": "",
+             "review_started": "", "gate_activity": "", "blocked_by": ""}]}
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -65,6 +68,8 @@ class SyncStatus(unittest.TestCase):
         self.assertIn("| Status | blocked (needs WO-002) |", one)
         self.assertIn("| Blocked by | needs WO-002 |", one)
         self.assertIn("## Goal\n\nSomething.", one)
+        note = (self.root / "docs/studio/work-orders/WO-004-note.md").read_text()
+        self.assertIn("| Status | ready (user picked A; next: merge) |", note)
         two = {o["id"]: o for o in board.read_orders(self.root)}["WO-002"]
         self.assertEqual((two["status_n"], two["reviewer"], two["review"]),
                          ("in review", "art-director", "2026-12-20-1110-path"))
