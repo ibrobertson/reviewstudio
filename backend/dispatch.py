@@ -154,10 +154,8 @@ def _clean_commit(value: str) -> str:
     return re.sub(r"[^0-9a-fA-F]", "", value or "")[:40].lower()
 
 
-def kit_update_pending(row, now) -> bool:
-    """Requested and not yet handed out, or handed out recently and not yet reported back."""
-    if row["kit_update_requested"]:
-        return True
+def kit_update_awaiting_report(row, now) -> bool:
+    """Handed to the listener recently, and it hasn't reported how it went yet."""
     if not row["kit_update_sent"] or now - row["kit_update_sent"] >= LEASE:
         return False
     try:
@@ -165,6 +163,11 @@ def kit_update_pending(row, now) -> bool:
     except ValueError:
         reported = 0
     return reported < row["kit_update_sent"]
+
+
+def kit_update_pending(row, now) -> bool:
+    """Requested and not yet handed out, or handed out and not yet reported back."""
+    return bool(row["kit_update_requested"]) or kit_update_awaiting_report(row, now)
 
 
 def offer_kit_update(conn, listener, game, key, hub_commit, kit_commit, now):
@@ -176,7 +179,7 @@ def offer_kit_update(conn, listener, game, key, hub_commit, kit_commit, now):
         if listener["kit_update_requested"]:
             conn.execute("UPDATE listeners SET kit_update_requested=0 WHERE game=? AND key_id=?", (game, key))
         return None
-    if listener["kit_update_sent"] and now - listener["kit_update_sent"] < LEASE and kit_update_pending(listener, now):
+    if kit_update_awaiting_report(listener, now):
         return None  # already handed out; wait for the report
     wanted = bool(listener["kit_update_requested"]) or (
         bool(listener["kit_auto_update"]) and listener["kit_update_target"] != hub_commit)
