@@ -31,8 +31,19 @@ stays current.
 send a review the human can see (a clip, a playable build, stills, audio, or a
 decision) at least every 3-4 hours of agent work, and with every merged
 player-visible feature. Report the hours since the human's last answered
-review in Needs you. A day of commits with nothing to look at lets work drift
-from what they asked for.
+review in Needs you. If more than a few hours of agent work have passed with
+nothing sent, send something before dispatching anything new. A day of commits
+with nothing to look at lets work drift from what they asked for.
+
+**Send questions as soon as they are clear.**
+A decision only the human can make goes out as an `--ask` review the moment
+the question and its options are known. Do not hold it until the order's
+gates pass; say in the review what is still being checked. Gates hold the
+merge, never the question.
+
+**"I'll review later" means queue, not stop.** When the human says they will
+do reviews later, keep sending them so they wait in Needs you; never record
+it as a reason to stop sending.
 
 ## Start of a session
 
@@ -153,6 +164,11 @@ Copy `<kit>/templates/docs/studio/work-orders/WO-000-template.md` to
 - **Art not yet approved** (STYLE.md Locked elements): the work order covers
   one stage only (references, blockout, forms, materials, in-engine) and its
   gate is the human.
+- **`## Show the director`** is filled in: what this order will put in front
+  of the director (clip, stills, or a plain-English before/after for invisible
+  work). A report that comes back without its `Show the director:` line goes
+  back to the agent before any gate; send what it lists as a review with the
+  merge.
 - Set the board row to `ready`.
 - **In team repos** (multiple people's agents on one game; see STUDIO.md "Team mode"):
   1. Mint `WO-###` via `send_review.py --next-wo` (or MCP `next_work_order`) instead of local `board.py --next`.

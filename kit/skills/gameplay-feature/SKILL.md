@@ -26,6 +26,10 @@ description: Implement a gameplay or systems feature in Godot 4 from a work orde
    Paste verdict lines verbatim. UNVERIFIED is not a pass.
 6. **Look** when it's visible: a screenshot (`godot-run`), opened and read.
 7. **Report** each acceptance criterion with its evidence.
+8. **Show the director**: a short clip (`video-capture`) of anything that
+   plays differently, stills of anything that looks different, or a
+   plain-English before/after for invisible work, listed under `Show the
+   director:` in the report. The director only sees the game through reviews.
 
 ## Rules
 

@@ -45,6 +45,19 @@ Read the existing code and docs before asking anything.
 or the design file for this system. If what you are about to build contradicts
 a recorded decision, stop and report it instead of building.
 
+**Reviews are part of the job, not an extra.** The
+director steers the game only through what reaches ReviewStudio; work they
+never see drifts from what they asked for. So:
+- Every order ends with something the director can look at: a short clip of
+  anything that moves or plays differently (skill `video-capture`), stills of
+  anything that looks different, or a plain-English before/after for work that
+  changes nothing visible (tests, tools), so the producer can show it.
+- A question only the director can answer goes into your report the moment it
+  is clear, even mid-order; don't hold it until your checks pass. The producer
+  sends it right away.
+- Never treat "the director is busy" or "they'll review later" as a reason to
+  skip the review material: reviews queue up for them.
+
 **Token habits**:
 - Read only the SOUND.md, STYLE.md and design-doc sections your work order names, not
   whole files; grep long code files for what you need instead of reading
@@ -74,6 +87,7 @@ Changed: <files>
 Evidence: <verdict lines verbatim, test output, image/report paths>
 Acceptance criteria: <each one: pass/fail, with its evidence>
 Open: <what is not done or not verified, risks>
+Show the director: <clip, stills or build path with a one-line plain-English caption each; for invisible work, one or two sentences on what changed for the game; never empty>
 Needs the human: <exact decisions in plain English for a non-programmer (STUDIO.md "Asking the human"): what it changes in the game, each option's effect and cost, your recommendation; or "nothing">
 Review package: <audio file paths (.wav/.ogg) with "what to listen for" captions, optional matching spectrograms, and plain-English --ask draft for the producer to publish to ReviewStudio; or "none">
 Toolkit proposal: <none, or a proposal in the STUDIO.md "Growing the toolkit" format>

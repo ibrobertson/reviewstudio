@@ -121,3 +121,6 @@ approved references, not against the previous round.
 - [ ] **Only our own work.** Third-party reference images in a review are
   labelled "reference (not ours)" and are never committed if their licence
   doesn't allow it.
+- [ ] **Pale fin edges read as deliberate paint.** Pale fin edges are
+  narrower than the fin colour, with no hard dark line inside them, so they
+  cannot be mistaken for a normals fault (white fin patches). *(Mend River WO-380, 2026-12-19)*

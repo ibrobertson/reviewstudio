@@ -372,7 +372,7 @@ def collect_hub(a) -> int:
                 "redline_ids": rl_ids,
                 "decision_ids": dec_ids,
                 "ticket_ids": tk_ids,
-                "collected_by": a.agent or "producer",
+                "collected_by": _collector_label(a.agent),
             },
             api_key=api_key,
         )
@@ -383,6 +383,27 @@ def collect_hub(a) -> int:
         for ut in unclaimed[:15]:
             print(f"  - {ut['id']} [{ut.get('area', 'unsure')}/{ut.get('priority', 'soon')}] {ut.get('title', '')}")
     return 0
+
+
+def _collector_label(agent: str | None) -> str:
+    """Who picked an item up, as ReviewStudio shows it: "producer (Claude) on Host".
+
+    The machine name tells the director which computer's session has it; the harness name
+    which AI. REVIEW_STUDIO_COLLECTOR (or legacy REVIEW_HUB_COLLECTOR) overrides the label.
+    """
+    override = os.environ.get("REVIEW_STUDIO_COLLECTOR") or os.environ.get("REVIEW_HUB_COLLECTOR")
+    if override:
+        return override
+    import socket
+    machine = socket.gethostname().split(".")[0].capitalize() or "unknown machine"
+    env = os.environ
+    harness = ("Claude" if env.get("CLAUDECODE") else
+               "Antigravity" if any(k.startswith(("AGY", "ANTIGRAVITY")) for k in env) else
+               "Gemini" if any(k.startswith("GEMINI_CLI") for k in env) else
+               "OpenCode" if any(k.startswith("OPENCODE") for k in env) else
+               "Codex" if any(k.startswith("CODEX") for k in env) else "")
+    who = agent or "producer"
+    return f"{who} ({harness}) on {machine}" if harness else f"{who} on {machine}"
 
 
 def _detect_git_branch() -> str:

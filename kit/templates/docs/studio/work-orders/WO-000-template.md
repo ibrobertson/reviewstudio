@@ -35,6 +35,9 @@
 ## Evidence required
 - <verdict lines (GODOT-RUN, TESTS, AUDIO-CHECK), image paths, logs>
 
+## Show the director
+- <what reaches ReviewStudio from this order: a clip of what moves or plays differently, stills of what looks different, or a plain-English before/after for invisible work; plus any question for them, sent as soon as it is clear>
+
 ## Out of scope
 - <what not to touch>
 

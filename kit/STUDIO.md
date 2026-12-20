@@ -30,6 +30,16 @@ a review (`send_review.py --ask`). `board.py --attention` computes it from
 the work orders; ReviewStudio shows **Needs you** at the top of the project.
 If nothing needs them, say so in one line.
 
+**Reviews are the heart of the process.** The
+director steers the game only through what reaches ReviewStudio, so a
+steady flow of reviews is a measure of the studio's health, just like passing
+tests. Every work order has a `## Show the director` section and every report
+a `Show the director:` line: a clip of what plays differently, stills of what
+looks different, or a plain-English before/after for invisible work. Questions
+go out the moment they are clear, not after the checks pass (checks hold the
+merge, never the question). "I'll review later" means let reviews queue, never
+stop sending them.
+
 **How the human answers.** Quick answers go in ReviewStudio's answer form on
 each review, saved live on the server for the producer to collect
 (`send_review.py --collect`) and apply. Anything that needs discussion is a
