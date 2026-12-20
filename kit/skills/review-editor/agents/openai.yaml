@@ -1,0 +1,4 @@
+interface:
+  display_name: "Review Editor"
+  short_description: "Prepare clear, evidence-backed ReviewStudio questions"
+  default_prompt: "Use $review-editor to check the evidence and prepare a ReviewStudio decision."

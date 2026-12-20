@@ -4,7 +4,7 @@ This file is the universal entrypoint for **any AI model or harness** (Claude Co
 
 ## Core Docs (read in order)
 1. **`WORKFLOW.md`** — master guide for how games move from brief to release.
-2. **`STUDIO.md`** — studio roles (producer + 9 department agents), gates, worktrees, and the art rule.
+2. **`STUDIO.md`** — studio roles (producer, review editor and department agents), gates, worktrees, and the art rule.
 3. **`REVIEW-SITE.md`** — how the Producer publishes ReviewStudio reviews and collects feedback.
 4. **`SETUP.md`** — machine roles (`ENGINE_HOST`, `REVIEW_STUDIO_URL`) and remote Godot/Blender runners.
 
@@ -13,6 +13,7 @@ This file is the universal entrypoint for **any AI model or harness** (Claude Co
 Read [TEAM.md](TEAM.md) before dispatching. Use a distinct key per agent, resume with `get_my_work`, and reserve paths before editing. Use `prepare_worktree` and `submit_worktree` in the local MCP adapter. The producer integrates approved commits with `team_git.py --project <slug> merge-next`.
 
 ## ReviewStudio (Human ↔ Agent Interface)
+- In producer sessions, dispatch the read-only [review editor](agents/review-editor.md) before each ReviewStudio submission or revision. Publish only packages cleared by the [editor skill](skills/review-editor/SKILL.md).
 - Live server: **`http://your-studio:8085`** (configured via `REVIEW_STUDIO_URL` and `REVIEW_STUDIO_API_KEY` in `~/.config/claude-gamedev-kit/hosts.env` or the environment; never display the key).
 - **MCP access:** connect to `POST <REVIEW_STUDIO_URL>/mcp` (header `X-API-Key`) for remote queue, checkouts, inbox, replies, tickets, and merge-queue tools; run `python3 ~/reviewstudio/kit/tools/reviewstudio_mcp.py` as a local stdio MCP server to add `create_review` (local media uploads), `prepare_worktree`, and `submit_worktree`. Always call `get_my_work` to verify `agent.key_id` before `get_inbox` / `ack_inbox`.
 - Full self-describing HTTP API & workflow cheat sheet for any agent:

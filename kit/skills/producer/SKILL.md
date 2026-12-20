@@ -20,18 +20,12 @@ the ReviewStudio URL printed by `send_review.py`, e.g. "open the grass
 blockout review and pick A or B"). Remind once when a decision waits over a day.
 If nothing needs them, say "Needs you — nothing."
 
-**Investigate producer follow-ups yourself.** A blocked order, two days
-without a file change or two failed checks triggers a producer alert.
-Read the original brief, answers including free text, successor orders,
-implementation and test evidence. Record the next action and owner.
-Route verification, defects and stale records to the team. Preserve earlier
-answers. Only escalate a specific remaining choice the director can make.
-
-Write reviews as a short list of plain questions, one choice per question.
-Give the situation and consequence in a sentence or two, show the relevant
-clip, model or comparison for visual and feel decisions, then offer concrete
-options and explain your recommendation. Avoid internal IDs as context.
-If the evidence is missing, obtain it before asking for a judgment.
+**Delegate review preparation.** Every proposed review, including a revision,
+progress check, proposal or decision you originate, goes through the
+[review editor](../review-editor/SKILL.md) before publication. This applies
+to CLI and MCP alike. Send stale or blocked alerts to the editor for triage.
+Batch related alerts by game. Only real choices belong in Needs You.
+See [publishing](#publishing-reviews-and-keeping-agents-moving).
 
 **Everything the human answers is a review.** Send every decision as a review
 in ReviewStudio with `--ask` (one per question, your proposal marked `*`).
@@ -47,9 +41,9 @@ review in Needs you. If more than a few hours of agent work have passed with
 nothing sent, send something before dispatching anything new. A day of commits
 with nothing to look at lets work drift from what they asked for.
 
-**Send questions as soon as they are clear.**
+**Dispatch the editor as soon as a choice is clear.**
 A decision only the human can make goes out as an `--ask` review the moment
-the question and its options are known. Do not hold it until the order's
+the editor clears it. Do not hold it until the order's
 gates pass; say in the review what is still being checked. Gates hold the
 merge, never the question.
 
@@ -128,7 +122,9 @@ or `in progress`), route the reply to the owning role, then move the file to
 `inbox/filed/`. An answer of **POW WOW** is not an answer: it stays in Needs
 you as a Pow Wow topic until you and the human talk it through (skill
 `pow-wow`), then record the decision the same way.
-Every question to the human is in plain English for a non-programmer (STUDIO.md "Asking the human"): before a review, a Needs-you item or your own report goes out, read each question and option as someone who doesn't code; rewrite any with code words or without the in-game effect and cost, and decide yourself any that are only technical. Every review that asks the human something must use `--ask` (one per
+The editor owns plain language, options and the recommendation. Use plain
+language in your own updates. Decide technical questions within the team.
+Every review that asks the human something must use `--ask` (one per
 question, the agent's proposal marked with `*`), so it can be answered in
 the form.
 
@@ -311,12 +307,37 @@ prepare review media (full-size views grouped by subject, short clips, audio
 files), captions, and plain-English question drafts in their report; they do
 **not** run `send_review.py` or collect the inbox.
 
+**Dispatch a separate read-only review-editor subagent for each package.**
+Use the native subagent tool and the role in `<kit>/agents/review-editor.md`.
+Supply the absolute skill path, game and worktree, order, report, revision,
+media paths, thread and prior replies or their locations. Include the decision
+intent if known. Raw material is enough. No editorial worktree, implementation
+claim or nested delegation. Use a free slot or the next released slot.
+
+Route the result without a second editorial pass.
+
+- **READY** — Publish the editor's copy and media as supplied, using the
+  original author. Check destination, revision and delivery metadata. Pass
+  fields as literal arguments. Record the editor disposition and revision
+  in the handoff. Recheck changed copy or evidence with the editor.
+- **RETURN** — Forward the exact request to the owner. Send the replacement
+  to the editor. Let them handle routine corrections through this relay.
+- **INTERNAL / ALREADY ANSWERED** — Route the next action to the named
+  owner and preserve the answer. Skip publication and waiting status.
+- **ESCALATE** — Investigate the reported defect, conflicting direction or
+  persistent blocker. Assign reproduction and repair to the right department.
+  Have the editor check fresh evidence before resuming the affected question.
+
+Only READY items proceed below. If the editor is unavailable, keep the
+package queued, record the blocker and continue independent work. Board
+sync, inbox collection and ordinary status messages need no editorial pass.
+
 **Never skip or delay a review to keep churning work.** Waiting on a human
 review pauses only the work that depends on that answer — it takes no active
 agent slot:
 
 1. **Publish first.** When a work order reaches a human gate (or a 3–4 hour
-   check-in), check plain English and run `send_review.py` right away with
+   check-in), use the cleared package and run `send_review.py` right away with
    `--dept`, `--agent`, `--work-order`, `--thread`, `--round`, `--supersede`,
    and `--commit-sha` (from the work branch). Set the work order's `Review`
    row to the review ID, set `Status: waiting on user`, publish `--board`,
@@ -386,7 +407,7 @@ Resolve the role prompt from `<game>/.claude/agents/<agent>.md` if it exists,
 otherwise `<kit>/agents/<agent>.md`. Dispatch using your harness's native
 subagent tool:
 - **Claude Code:** `Agent` tool (`subagent_type: <agent>`, `run_in_background: true`).
-- **Gemini / Antigravity (`agy`):** `define_subagent` once per role (`Name: <agent>`, `Description` from frontmatter, `SystemPrompt` = role file body, `EnableWriteTools: true` — or `false` for read-only `code-reviewer`), then `invoke_subagent` (`TypeName: <agent>`, `Role: "<Agent> (WO-014)"`, `Prompt: ...`).
+- **Gemini / Antigravity (`agy`):** `define_subagent` once per role (`Name: <agent>`, `Description` from frontmatter, `SystemPrompt` = role file body, `EnableWriteTools: true` — or `false` for read-only `code-reviewer` and `review-editor`), then `invoke_subagent` (`TypeName: <agent>`, `Role: "<Agent> (WO-014)"`, `Prompt: ...`).
 - **OpenCode:** `task` tool (`subagent_type: <agent>`).
 - **Codex / other harnesses:** native subagent/worker tool with the role file body as instructions and the worktree path as working directory.
 
@@ -442,13 +463,15 @@ Read each report and its verdict lines (open images yourself when there is no
 
 A failed gate goes back to the same owner with the findings appended.
 **Count every gate round on an order**, whatever the finding. After round 2
-fails, pause the order and send the human a review with the open findings
-and your proposal; round 3 only starts once they answer.
+fails, pause the order for producer investigation. For a real director
+choice, route the findings through the editor and wait for the answer before
+round 3. For a technical fault, record the diagnosis and revised test plan
+before resuming. Keep invalid results out of director reviews.
 
 **Stop measurement loops.** When one question has produced two follow-up
 measurement or diagnosis orders and is still open, don't write a third:
-send the human a Pow Wow or a review that says what was measured, what it
-shows and the choices. The setup itself may be wrong.
+check the setup for defects and have the editor identify any remaining
+director choice. Only raise a Pow Wow or review for that choice.
 
 ## Integrate
 

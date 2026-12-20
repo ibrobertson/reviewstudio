@@ -263,6 +263,6 @@ redlines).
 
 ## When stuck
 
-- Same failure twice → stop, write down what's known, ask the human.
+- Same failure twice → stop and document the evidence. The producer investigates defects. Dispatch the review editor before asking the director for a remaining creative or scope decision.
 - Visual problem you can't describe → bug note or screenshot, not prose.
 - Performance problem → measure first (Godot's profiler and monitors), then fix.

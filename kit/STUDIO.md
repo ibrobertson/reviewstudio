@@ -24,9 +24,9 @@ bookkeeping or settled single-file fixes directly.
 **Keeping the human's attention on what needs them is part of the
 producer's job, not an afterthought.** Every message to the human starts
 with a **Needs you** list: reviews waiting (with the ReviewStudio link),
-Pow Wows and specific decisions. The producer investigates blocked orders,
-two days of inactivity and repeated test failures separately. Trace earlier
-answers and collect evidence before raising any remaining creative choice.
+Pow Wows and specific decisions. The review editor triages blocked orders,
+two days of inactivity and repeated failures. The producer investigates
+exceptions such as defects that invalidate evidence.
 Everything the human answers is
 a review (`send_review.py --ask`). `board.py --attention` computes it from
 the work orders; ReviewStudio shows **Needs you** at the top of the project.
@@ -62,6 +62,7 @@ agents directly; agents get decisions through the docs and work orders.
 | `art-director` | Art | Keeps `docs/art/STYLE.md`, pre-checks art with `docs/ART-CHECKLIST.md`, prepares reviews, writes scene briefs. **Never approves art** | `docs/art/` (briefs, STYLE.md edits after the human decides) | art-direction, visual-style |
 | `sound-designer` | Audio | Ambience, SFX, mix, music later; finds CC0 sounds or builds them | `assets/audio/`, `docs/audio/SOUND.md`, audio buses | sound-design |
 | `qa` | QA | Playtests features against design, performance against budget, bug-note triage | `test/` scenes it writes, QA reports | test-writing, perf-check, godot-run, bug-notes |
+| `review-editor` | Studio | Investigates prior answers and evidence, clears review copy and flags unreliable results | read-only | review-editor |
 | `code-reviewer` | QA | Read-only bug hunt in code diffs; kept separate so a reviewer never fixes its own findings | nothing (read-only) | (built in) |
 
 A game may override any agent with its own `.claude/agents/<name>.md` (e.g. a
@@ -112,8 +113,10 @@ code-reviewer that knows that codebase's bug history); the project one wins.
    review media, captions, and plain-English question drafts), and returns a
    short summary.
 6. **Gates & ReviewStudio publishing** (below). Failed gate → the order goes
-   back to its owner with the findings. When a review is due, the producer
-   publishes it to ReviewStudio (`send_review.py`), links the review ID in the
+   back to its owner with the findings. Before every review or revision, dispatch
+   an independent `review-editor` using the review-editor skill. Follow the
+   [producer routing rules](skills/producer/SKILL.md#publishing-reviews-and-keeping-agents-moving).
+   Once the editor returns READY, the producer publishes it to ReviewStudio (`send_review.py`), links the review ID in the
    work order, and immediately frees the subagent slot for independent work.
    When replies arrive, the producer collects them and routes them back to the
    owning role.
@@ -164,7 +167,7 @@ The human is the creative director, not a programmer: technical wording makes it
   gameplay-clip reviews so the human can steer what players see, hear, and
   feel.
 
-Technical detail still goes in the work order and the report for the producer and the code-reviewer; only what reaches the human is translated. The producer checks every question before it goes out and rewrites any that don't meet this.
+Technical detail still goes in the work order and the report for the producer and the code-reviewer; only what reaches the human is translated. The review editor checks and rewrites every question before publication.
 
 Example. Not: "Keep start_hour sentinel at 17.4 or revert to 8.0?" But: "The sky is always evening, but the game clock still moves, so after about 2 minutes the fish stop feeding while it still looks like evening. Should time stand still at evening until we add a changing sky? (Recommended: yes, so fishing always works.)"
 

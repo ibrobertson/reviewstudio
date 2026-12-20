@@ -20,8 +20,12 @@ There are two ways agents connect to ReviewStudio:
      audio files, subject-grouped captions, and plain-English `--ask` drafts)
      and link them in their work-order report. Subagents do **not** run
      `send_review.py` or `--collect`.
-   - **The Producer is the sole publisher and collector.** It checks plain
-     English, publishes the review to ReviewStudio (`send_review.py`), links the
+   - **The [review editor](skills/review-editor/SKILL.md) prepares every
+     review and revision.** Dispatch it independently to check prior answers,
+     inspect the evidence and supply final copy. Relay missing evidence requests
+     to the owner. Escalate invalid results to the producer.
+   - **The Producer is the sole publisher and collector.** It publishes only
+     READY packages to ReviewStudio (`send_review.py`), links the
      review ID in the work order, frees the subagent onto independent work,
      watches/collects human replies (`--watch` / `--collect`), and routes each
      reply back to the right subagent.
