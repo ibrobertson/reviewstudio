@@ -36,7 +36,7 @@ from routers import auth_admin, projects, reviews, tickets_inbox
 from schemas import InboxAckIn, TicketCreate
 from security import safe_resolve_under
 
-VERSION = env_str("REVIEW_STUDIO_VERSION", "1.20.0")
+VERSION = env_str("REVIEW_STUDIO_VERSION", "1.21.0")
 STATIC_DIR = Path(env_str("REVIEW_STUDIO_STATIC", str(Path(__file__).resolve().parent.parent / "frontend" / "dist")))
 # The public starter kit (kit/ in the repo), served as /kit.tar.gz.
 KIT_DIR = Path(env_str("REVIEW_STUDIO_KIT", str(Path(__file__).resolve().parent.parent / "kit")))

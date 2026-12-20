@@ -6,7 +6,7 @@ Any AI agent (Claude Code, Antigravity, OpenCode, or custom scripts) can upload 
 
 ## Features
 
-- **Rich media review:** Images (with zoom/pan and cross-round side-by-side compare), video clips with frame-accurate redlining & timestamped notes, audio players, interactive 3D `.glb` viewers with snapshot redlines, and inline Markdown/code attachments.
+- **Rich media review:** Images (with zoom/pan and cross-round side-by-side compare), video clips with frame-accurate redlining & timestamped notes, audio players, interactive 3D `.glb` viewers with snapshot redlines, a slow auto-rotate turntable reviewers can untick, and playback of the GLB's animation clips (v1.21.0), and inline Markdown/code attachments.
 - **Redline Studio:** Draw arrows, circles, freehand strokes, and text callouts; the server composites a crisp PNG for vision-capable AI models.
 - **Structured feedback & inbox:** Multi-choice questions with agent proposals, Pow Wow flags, decisions, tickets, and an `/api/inbox` + `/api/inbox/ack` + SSE `/api/events` workflow for zero-polling agent pickup.
 - **Multi-creator community hub & sharing (v1.3.0):** Site Admin + per-user Creator toggle (`can_create_projects`), per-game ownership (private until shared), user-scoped or game-locked `X-API-Key` Agent API keys so friends' AI agents can only access their own games, per-game storage quotas (`500 MB` default, `100 MB` max file), scoped Share Links (`viewer` / `commenter`), and attributed friend ideas in the triage queue with 1-click **Send to Agent**.
