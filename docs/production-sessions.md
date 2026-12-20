@@ -12,11 +12,11 @@ Start with manual sessions. Add optional permission requests once handoffs work 
 
 | State | What ReviewStudio does | What can run |
 |---|---|---|
-| Paused, the default | Stores replies and shows outstanding work. No prompts to start. | No new AI work |
+| Paused, the default | Stores replies and shows outstanding work. No prompts to start. | Only the work the director's answers request |
 | Ask first | Groups actionable changes into one recommendation with scope, available runners, conflicts, proposed duration and worker limit. Offers Start, Later and Dismiss. | No AI work until Start |
 | Authorized session | Displays producer, machine, tasks, limits, elapsed time, last contact and Stop. | Only the selected producer and its workers inside the grant |
 
-Keep Paused and Ask first as saved preferences. Authorized session is temporary and returns to the saved preference. A creative answer, an available machine, a login or an expired timer never constitutes permission. Dismissal suppresses repeat prompts for the same batch. Use an in-app request by default. Do not spend model calls deciding whether to ask.
+Keep Paused and Ask first as saved preferences. Authorized session is temporary and returns to the saved preference. An answer is permission for the producer to act on it: revise, verify or integrate that round. An available machine, a login or an expired timer never constitutes permission, and an answer does not authorize unrelated work. Dismissal suppresses repeat prompts for the same batch. Use an in-app request by default. Do not spend model calls deciding whether to ask.
 
 Two ways to start:
 
@@ -98,7 +98,7 @@ Expose human approval, pause and revoke through the authenticated director inter
 
 ## Release criteria
 
-- Zero AI executions while paused or awaiting permission, including through legacy listeners.
+- While paused or awaiting permission, the only AI executions are those acting on the director's answers, including through legacy listeners.
 - Every open review has an exact round, one next actor and a specific next step. No answered round remains in the director queue.
 - No overlapping writes or duplicated deliveries during concurrent starts, retries or reconnects.
 - Demonstrate a client switch, a full revision cycle and a verified stop using two different clients. Include a custom adapter in compatibility tests.
@@ -123,7 +123,7 @@ Decisions made while building:
 
 ## Review against the existing implementation
 
-- **Automatic listeners run work without a session.** `dispatch.py` executes a delivery whenever a listener is in Automatic mode and a new answer arrives. That contradicts "a creative answer never constitutes permission". Phase 3 must put `executable()` behind the session gate. Until then the dashboard warns while any listener is Automatic.
+- **Automatic listeners act on answers without a session, as intended.** An answer is permission to act on it (corrected December 20, 2026), so `dispatch.py` running the round's revision when an answer arrives is correct. Phase 3 should keep that path open and gate only work no answer asked for. The dashboard lists which runners act on answers.
 - **Some GET routes write.** `GET /dispatch/{key}` queues deliveries and `work_queue.context` expires claims. The snapshot avoids both. Keep them out of any future read path.
 - **Board uploads can still approve rounds.** `publish_board` honors `resolved_reviews` for rounds without a pinned commit. The kit now sends none, but a custom client could. Phase 2 imports do not use this path; consider removing it.
 - **The published board omits done orders** and most header fields, so the server could not explain closed work. The versioned export fills that gap.

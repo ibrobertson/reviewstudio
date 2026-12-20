@@ -80,7 +80,7 @@ python3 "$HOME/reviewstudio/kit/tools/team_git.py" --project mend-river submit 4
 
 ## Production sessions
 
-Production runs only when the game's owner approves a session in ReviewStudio. A client asks with `request_production_session`, then holds the approved session with `acquire_producer_session` and passes its `lease_id` and `fence` on each write. Save progress with `record_worker_progress`, move orders and route answers with `advance_work_order`, and close with `end_production_session`. Any other client can resume from `get_production_snapshot` without the previous chat. To give ReviewStudio every order, done ones included, run `board.py --export-orders orders.json` and `send_review.py --game "<Game>" --import-orders orders.json`. A stale export is reported as conflicts and overwrites nothing.
+An answer is permission to act on it: the producer takes answers and does the work they ask for. Other production runs only when the game's owner approves a session in ReviewStudio. A client asks with `request_production_session`, then holds the approved session with `acquire_producer_session` and passes its `lease_id` and `fence` on each write. Save progress with `record_worker_progress`, move orders and route answers with `advance_work_order`, and close with `end_production_session`. Any other client can resume from `get_production_snapshot` without the previous chat. To give ReviewStudio every order, done ones included, run `board.py --export-orders orders.json` and `send_review.py --game "<Game>" --import-orders orders.json`. A stale export is reported as conflicts and overwrites nothing.
 
 ## Integrate and recover
 

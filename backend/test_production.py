@@ -112,7 +112,7 @@ def run() -> None:
         claim = codex.post("/api/claims", json=dict(project_slug=GAME, target_type="wo", target_id="WO-008",
                                                      branch="studio/wo-008"))
         assert claim.status_code == 200, claim.text
-        # A legacy listener left on Automatic must be visible as a standing risk.
+        # A listener on Automatic acts on answers; the dashboard names it.
         poll = codex.post(f"/api/projects/{GAME}/dispatch/{codex_id}/poll", json=dict(client="codex", key_id=codex_id))
         assert poll.status_code == 200, poll.text
         assert owner.put(f"/api/projects/{GAME}/dispatch/{codex_id}", json=dict(action="automatic")).status_code == 200
@@ -144,8 +144,7 @@ def run() -> None:
         assert first not in queue
         assert {q["review_id"]: q["kind"] for q in snap["director_queue"]} == {r_question: "decision", second: "preview"}
         assert snap["authorization"]["mode"] == "paused"
-        assert snap["authorization"]["legacy_automatic_runners"][0]["key_id"] == codex_id
-        assert "Automatic delivery is on" in snap["authorization"]["warning"]
+        assert snap["authorization"]["answer_runners"][0]["key_id"] == codex_id
         assert snap["capacity"]["online"] == 1
         owner.put(f"/api/projects/{GAME}/dispatch/{codex_id}", json=dict(action="manual"))
 

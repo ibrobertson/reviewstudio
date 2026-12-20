@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, CirclePause, GitBranch, Play, RefreshCw, Square } from 'lucide-react'
+import { CirclePause, GitBranch, Play, RefreshCw, Square } from 'lucide-react'
 import { req } from '../api'
 import { errorMessage } from '../utils'
 
@@ -28,7 +28,7 @@ type Snapshot = {
   authorization: { mode: string; session: Session | null; pending_requests: Request[]
     grants: { id: number; client: string; holder_key_id: number; max_workers: number; expires_at: string; scope: string[] }[]
     last_handoff: { client: string; ended_at: string; reason: string; summary?: string; next_steps?: string[] } | null
-    legacy_automatic_runners: { key_id: number; name: string }[]; warning: string }
+    answer_runners: { key_id: number; name: string }[] }
   capacity: { runners: { key_id: number; name: string; client: string; mode: string; online: boolean; busy: boolean; last_seen: string }[]
     online: number; busy: number; free: number }
   counts: Record<string, number>
@@ -138,7 +138,7 @@ export function ProductionView({ project, isDirector, open }: { project: string;
         <div className="team-line">
           {session ? <Play size={16} /> : <CirclePause size={16} />}
           <strong>{session ? `Authorized session · ${session.client}` : 'Paused'}</strong>
-          <span className="muted">{session ? `until ${when(session.expires_at)}` : 'No AI work runs until you approve a session.'}</span>
+          <span className="muted">{session ? `until ${when(session.expires_at)}` : 'Answers are acted on. Other work waits for a session you approve.'}</span>
         </div>
         {session && <div className="team-line">
           <span>Key {session.holder_key_id} · fence {session.fence} · up to {session.max_workers} worker(s)</span>
@@ -149,7 +149,8 @@ export function ProductionView({ project, isDirector, open }: { project: string;
             if (confirm('Stop this production session? The producer is told to stop at its next heartbeat.')) revoke(session.grant_id)
           }}><Square size={12} /> Stop</button>}
         </div>}
-        {auth.warning && <p className="team-alert"><AlertTriangle size={14} /> {auth.warning}</p>}
+        {auth.answer_runners.length > 0 && <p className="muted">
+          Acting on your answers: {auth.answer_runners.map((r) => r.name || `key ${r.key_id}`).join(', ')}</p>}
         {auth.pending_requests.map((r) => (
           <div key={r.id} className="team-line">
             <span className="pill amber">Request #{r.id}</span>

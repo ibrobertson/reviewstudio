@@ -11,8 +11,9 @@ worker runs and checkpoints, and answer dispositions. Every mutation takes an
 idempotency key, and changes to an order take its expected version.
 
 Nothing here starts AI work. A grant is only issued by the game's owner from a
-signed-in browser. A model, an API key, an answer, a login or a timer can ask
-for a session, never authorize one. Dispatch enforcement is phase 3.
+signed-in browser. An answer authorizes the work it asks for. Anything
+else needs a session: a model, an API key, a login or a timer can ask for one,
+never authorize it. Dispatch enforcement is phase 3.
 """
 from __future__ import annotations
 
@@ -759,10 +760,8 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
             "mode": "paused" if not session["active"] else "authorized_session",
             "session": session["active"], "pending_requests": session["pending"], "grants": session["grants"],
             "last_handoff": session["last_handoff"],
-            "legacy_automatic_runners": automatic,
-            "warning": ("Automatic delivery is on for " + ", ".join(r["name"] or f"key {r['key_id']}" for r in automatic)
-                        + ". It can start work on new answers without a production session until phase 3 "
-                        "puts it under the session gate.") if automatic else "",
+            # An answer is permission to act on it, so these run on answers whether or not a session is active.
+            "answer_runners": automatic,
         },
         "capacity": {"runners": runners, "online": sum(r["online"] for r in runners),
                      "busy": sum(r["busy"] for r in runners),
