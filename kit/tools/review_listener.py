@@ -45,6 +45,51 @@ def local_kit_commit() -> str:
     return ""
 
 
+def kit_features() -> list[str]:
+    """What this listener can do for the server. One-click kit updates need a kit copied from
+    /kit.tar.gz (it has .kit-origin); a kit inside a Git clone is updated with git pull instead."""
+    return ["kit_update"] if (Path(__file__).resolve().parent.parent / ".kit-origin").is_file() else []
+
+
+def update_kit_now(post, studio_url: str, wanted: str) -> bool:
+    """Run the update the server asked for, report the result, and return True if files changed."""
+    import update_kit as updater  # same folder as this script
+    kit_dir = Path(__file__).resolve().parent.parent
+    before = local_kit_commit()
+    report = {"ok": False, "from_commit": before[:40], "to_commit": "", "updated": [], "skipped": [],
+              "backed_up": [], "install_ok": True, "error": ""}
+    try:
+        res = updater.update_kit(kit_dir, studio_url)
+        report.update(to_commit=res.get("server_commit_full", "")[:40], updated=res["updated"][:300],
+                      skipped=res["skipped_modified"][:300], backed_up=res.get("backed_up", [])[:300], ok=True)
+        if wanted and report["to_commit"] and not (report["to_commit"].startswith(wanted[:12])
+                                                    or wanted.startswith(report["to_commit"][:12])):
+            report["error"] = f"Server sent kit {report['to_commit'][:12]}, expected {wanted[:12]}; it changed during the update."
+        if updater.needs_install(res):
+            ok, tail = updater.run_install(kit_dir)
+            report["install_ok"] = ok
+            if not ok:
+                report["error"] = ("Relinking skills failed: " + tail)[:1000]
+    except Exception as exc:
+        report["error"] = f"{type(exc).__name__}: {exc}"[:1000]
+    print("Kit update:", "done" if report["ok"] else "failed",
+          f"{len(report['updated'])} updated, {len(report['skipped'])} skipped (edited here)",
+          report["error"], flush=True)
+    try:
+        post("/kit-update", **report)
+    except Exception as exc:
+        print("Could not report the kit update:", type(exc).__name__, str(exc)[:200], file=sys.stderr)
+    return report["ok"] and bool(report["updated"])
+
+
+def restart_listener():
+    """Start this listener again from the updated files, with the same arguments."""
+    print("Restarting the listener to use the updated kit.", flush=True)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os.execv(sys.executable, [sys.executable, os.path.abspath(sys.argv[0]), *sys.argv[1:]])
+
+
 def _read_tail(fileobj, max_bytes: int = 16384, max_lines: int = 35) -> str:
     try:
         fileobj.flush()
@@ -159,11 +204,16 @@ def tick(args):
         with urlopen(req, timeout=15) as response:
             return json.load(response)
     commit = local_kit_commit()
-    result = post("/poll", client=args.client, key_id=args.key_id, kit_commit=commit)
+    result = post("/poll", client=args.client, key_id=args.key_id, kit_commit=commit, features=kit_features())
+    if result.get("kit_update") and not result.get("job"):
+        if update_kit_now(post, studio_url, result["kit_update"].get("commit", "")) and not args.once:
+            restart_listener()
+        return
     if result.get("update_available") and not _WARNED_UPDATE:
         _WARNED_UPDATE = True
         print(f"Kit update available (local {commit[:12] or 'unknown'}, server {result.get('server_kit_commit', '')}). "
-              "Run tools/update_kit.py and restart the listener.", flush=True)
+              "Press Update kit in ReviewStudio's Agent setup, or run tools/update_kit.py and restart the listener.",
+              flush=True)
     job = result["job"]
     if not job:
         return

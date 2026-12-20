@@ -1754,3 +1754,8 @@ h1 { font-size: 24px; font-weight: 650; letter-spacing: -.035em; margin: 4px 0 6
 .diff-add { color: #7ee787; background: rgba(46, 160, 67, 0.14); }
 .diff-del { color: #ffa198; background: rgba(248, 81, 73, 0.14); }
 .diff-ctx { color: var(--text); opacity: 0.85; }
+
+/* One-click kit updates (header badge and the Agent setup result) */
+.kit-update-badge { border-color: var(--orange); color: var(--orange); }
+.kit-update-result { margin: 8px 0; font-size: 13px; }
+.kit-update-result ul { margin: 4px 0 8px; padding-left: 18px; max-height: 160px; overflow: auto; }

@@ -72,6 +72,7 @@ import { PasswordModal } from './components/PasswordModal'
 import { DevicesModal } from './components/DevicesModal'
 import { ReplyThread } from './components/ReplyThread'
 import { NotificationBell } from './components/NotificationBell'
+import { KitUpdateBadge } from './components/KitUpdateBadge'
 
 type ViewId = 'needs' | 'reviews' | 'board' | 'team' | 'tickets' | 'admin' | 'community'
 type SortId = 'newest' | 'attention' | 'updated' | 'work_order' | 'redlines' | 'holder'
@@ -1284,6 +1285,12 @@ export default function App() {
           </div>
 
           <div className="top-actions">
+            {auth.user && (auth.kind === 'owner' || auth.kind === 'friend') && (
+              <KitUpdateBadge onOpen={(game) => {
+                if (game && projectSlug !== game) setProjectSlug(game)
+                navigateView('admin', true)
+              }} />
+            )}
             {auth.user && (auth.kind === 'owner' || auth.kind === 'friend') && (
               <NotificationBell
                 refreshKey={notifRefreshKey}

@@ -21,7 +21,37 @@ type Status = {
   kit_commit?: string
   server_kit_commit?: string
   update_available?: boolean
+  kit_update_supported?: boolean
+  kit_auto_update?: boolean
+  kit_update_pending?: boolean
+  kit_update_result?: KitUpdateResult | null
   deliveries: Delivery[]
+}
+
+type KitUpdateResult = {
+  ok: boolean
+  from_commit: string
+  to_commit: string
+  updated: string[]
+  skipped: string[]
+  backed_up: string[]
+  install_ok: boolean
+  error: string
+  at: number
+}
+
+function KitResult({r}: {r: KitUpdateResult}) {
+  const when = new Date(r.at*1000).toLocaleString()
+  return <details className="kit-update-result">
+    <summary>
+      {r.ok ? `Last kit update ${when}: ${r.from_commit.slice(0,7) || 'unknown'} → ${r.to_commit.slice(0,7)}, ${r.updated.length} file(s) updated` : `Last kit update failed ${when}`}
+      {r.skipped.length ? `, ${r.skipped.length} skipped because they were edited on that machine` : ''}
+      {r.error ? ` — ${r.error}` : ''}
+    </summary>
+    {r.updated.length > 0 && <><strong>Updated</strong><ul>{r.updated.map(f=><li key={f}><code>{f}</code></li>)}</ul></>}
+    {r.skipped.length > 0 && <><strong>Skipped (edited on that machine; run update_kit.py --force there to replace them, keeping a .bak)</strong><ul>{r.skipped.map(f=><li key={f}><code>{f}</code></li>)}</ul></>}
+    {r.backed_up.length > 0 && <><strong>Replaced, with a .bak copy kept</strong><ul>{r.backed_up.map(f=><li key={f}><code>{f}</code></li>)}</ul></>}
+  </details>
 }
 
 export function AgentDispatch({game, keyId, origin}: {game:string; keyId:number; origin:string}) {
@@ -60,7 +90,7 @@ export function AgentDispatch({game, keyId, origin}: {game:string; keyId:number;
   const remoteFlag = client !== 'notify' && syncRemote ? ` --remote ${safeRemote}` : ''
   const command = `python3 ~/claude-gamedev-kit/tools/review_listener.py --project ${game} --key-id ${keyId} --client ${client}` +
     (client === 'notify' ? '' : ' --repo "$REVIEW_STUDIO_REPO"') + remoteFlag + (client === 'custom' ? ' -- /path/to/agent' : '')
-  const updateCommand = `python3 ~/claude-gamedev-kit/tools/update_kit.py --url ${origin}`
+  const updateCommand = `python3 <your kit folder>/tools/update_kit.py --url ${origin}`
   const prompt = `Help me set up a persistent ReviewStudio listener for ${game}, key #${keyId}. Use REVIEW_STUDIO_URL=${origin} and my private REVIEW_STUDIO_API_KEY` +
     (client !== 'notify' && syncRemote ? `, plus REVIEW_STUDIO_REMOTE=${safeRemote} for multi-machine Git branch sync` : '') +
     `. Never print the key. Check the starter kit's TEAM.md and verify the game and key with get_my_work. Ask before installing a background service or enabling edits. Run this command from my machine with the correct local paths and keep the listener running. ${command}`
@@ -72,9 +102,19 @@ export function AgentDispatch({game, keyId, origin}: {game:string; keyId:number;
     {data?.update_available && (
       <div className="team-alert" role="status">
         <div>
-          <strong>Kit update available</strong> — listener is on <code>{data.kit_commit?.slice(0, 7)}</code>, server is on <code>{data.server_kit_commit?.slice(0, 7)}</code>. Run this on the listener machine and restart:
+          <strong>Kit update available</strong> — listener is on <code>{data.kit_commit?.slice(0, 7)}</code>, server is on <code>{data.server_kit_commit?.slice(0, 7)}</code>.{' '}
+          {data.kit_update_supported
+            ? (data.kit_update_pending
+                ? 'Updating: the listener picks this up within about 15 seconds, updates the files you haven\'t edited, relinks skills and restarts itself.'
+                : 'Update kit downloads the new kit on the listener machine, keeps any files you edited there, relinks skills and restarts the listener.')
+            : 'This listener is too old to update itself. Run this once on the listener machine (in ~/claude-gamedev-kit or ~/reviewstudio/kit), then restart it; later updates are one click:'}
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
+          {data.kit_update_supported && (
+            <button type="button" className="btn sm primary" disabled={busy || !!data.kit_update_pending} onClick={() => change('kit_update')}>
+              {data.kit_update_pending ? 'Updating…' : 'Update kit'}
+            </button>
+          )}
           <code className="agent-prompt" style={{ padding: '6px 10px' }}>{updateCommand}</code>
           <button type="button" className="btn sm" onClick={async () => {
             try { await navigator.clipboard.writeText(updateCommand); setCopiedUpdate(true); window.setTimeout(() => setCopiedUpdate(false), 2000) }
@@ -83,6 +123,17 @@ export function AgentDispatch({game, keyId, origin}: {game:string; keyId:number;
         </div>
       </div>
     )}
+    {data?.kit_update_supported && (
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <input type="checkbox" disabled={busy} checked={!!data.kit_auto_update}
+          onChange={e => {
+            if (e.target.checked && !window.confirm('Install new kit versions on this listener machine as soon as this server has them, without asking? Files you edited there are still kept.')) return
+            change(e.target.checked ? 'kit_auto_on' : 'kit_auto_off')
+          }} />
+        Update this listener's kit automatically
+      </label>
+    )}
+    {data?.kit_update_result && <KitResult r={data.kit_update_result} />}
     <div className="agent-selectors">
       <label>Delivery mode
         <select disabled={busy || !data} value={data?.mode || 'manual'} onChange={e=>change(e.target.value)}>

@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Safely update local ReviewStudio kit tools from the shared hub's /kit.tar.gz.
+"""Safely update a local ReviewStudio kit from the shared hub's /kit.tar.gz.
 
-Never overwrites locally edited files unless --force is passed (and writes a
-.bak copy first). Updates .kit-origin so review_listener.py reports the new
-commit on its next poll.
+Updates every kit file you haven't edited (skills, agents, rules and tools),
+then relinks skills and agents with tools/install.sh (install.ps1 on Windows)
+so new ones appear. Files you edited are skipped and listed; --force
+overwrites them after writing a .bak copy. Updates .kit-origin so
+review_listener.py reports the new commit on its next poll. The listener runs
+this too when you press Update kit on the review site.
 """
 from __future__ import annotations
 
@@ -14,6 +17,7 @@ import io
 import os
 from pathlib import Path, PurePosixPath
 import shutil
+import subprocess
 import sys
 import tarfile
 from urllib.request import Request, urlopen
@@ -125,7 +129,10 @@ def fetch_kit_archive(hub_url: str) -> tuple[dict, dict[str, tuple[bytes, int]]]
     return origin_meta, entries
 
 
-def update_kit(kit_dir: Path, hub_url: str, *, all_safe: bool = False, check_only: bool = False, force: bool = False) -> dict:
+def update_kit(kit_dir: Path, hub_url: str, *, tools_only: bool = False, check_only: bool = False,
+               force: bool = False, all_safe: bool = True) -> dict:
+    """Update the kit in kit_dir. all_safe is kept for old callers; tools_only=True restores the
+    old behaviour of touching only tools/ and TEAM.md."""
     origin_path = kit_dir / ".kit-origin"
     local_meta = parse_origin(origin_path.read_text(encoding="utf-8")) if origin_path.is_file() else {
         "source": "", "version": "", "commit": "", "copied": "", "files": {}
@@ -138,12 +145,13 @@ def update_kit(kit_dir: Path, hub_url: str, *, all_safe: bool = False, check_onl
     local_hashes: dict[str, str] = dict(local_meta.get("files") or {})
     target_rels = sorted(
         rel for rel in remote_entries
-        if all_safe or rel.startswith("tools/") or rel == "TEAM.md"
+        if not tools_only or rel.startswith("tools/") or rel == "TEAM.md"
     )
 
     updated: list[str] = []
     unchanged: list[str] = []
     skipped_modified: list[str] = []
+    backed_up: list[str] = []
 
     for rel in target_rels:
         remote_bytes, mode = remote_entries[rel]
@@ -162,8 +170,10 @@ def update_kit(kit_dir: Path, hub_url: str, *, all_safe: bool = False, check_onl
                 continue
         if not check_only:
             dest.parent.mkdir(parents=True, exist_ok=True)
-            if force and dest.is_file():
+            # Keep a copy of anything we can't prove came from upstream unchanged.
+            if dest.is_file() and (force or not local_hashes.get(rel)):
                 shutil.copy2(dest, dest.with_name(dest.name + ".bak"))
+                backed_up.append(rel)
             dest.write_bytes(remote_bytes)
             if os.name == "posix" and (mode & 0o111):
                 dest.chmod(mode | 0o755)
@@ -183,12 +193,36 @@ def update_kit(kit_dir: Path, hub_url: str, *, all_safe: bool = False, check_onl
     return {
         "local_commit": str(local_meta.get("commit") or "")[:12],
         "server_commit": str(remote_meta.get("commit") or "")[:12],
+        "server_commit_full": str(remote_meta.get("commit") or ""),
         "server_version": str(remote_meta.get("version") or ""),
         "check_only": check_only,
         "updated": updated,
         "unchanged_count": len(unchanged),
         "skipped_modified": skipped_modified,
+        "backed_up": backed_up,
     }
+
+
+def needs_install(result: dict) -> bool:
+    return any(rel.startswith(("skills/", "agents/")) for rel in result.get("updated", []))
+
+
+def run_install(kit_dir: Path, timeout: int = 120) -> tuple[bool, str]:
+    """Relink skills and agents. Returns (ok, last lines of output)."""
+    if os.name == "nt":
+        script = kit_dir / "tools" / "install.ps1"
+        cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)]
+    else:
+        script = kit_dir / "tools" / "install.sh"
+        cmd = ["bash", str(script)]
+    if not script.is_file():
+        return False, f"{script.name} not found"
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, f"{type(exc).__name__}: {exc}"
+    tail = "\n".join((proc.stdout + proc.stderr).strip().splitlines()[-15:])
+    return proc.returncode == 0, tail
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -196,12 +230,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--url", default="", help="ReviewStudio base URL (defaults to REVIEW_STUDIO_URL or .kit-origin).")
     ap.add_argument("--kit-dir", type=Path, default=Path(__file__).resolve().parent.parent,
                     help="Local kit folder to update (defaults to parent of tools/).")
-    ap.add_argument("--all-safe", action="store_true", help="Update all unmodified kit files, not just tools/ and TEAM.md.")
+    ap.add_argument("--tools-only", action="store_true", help="Update only tools/ and TEAM.md (the old default).")
+    ap.add_argument("--all-safe", action="store_true", help=argparse.SUPPRESS)  # now the default; kept for old commands
+    ap.add_argument("--no-install", action="store_true", help="Don't relink skills and agents afterwards.")
     ap.add_argument("--check", action="store_true", help="Dry run: show what would update without writing files.")
     ap.add_argument("--force", action="store_true", help="Overwrite locally modified files (writes .bak first).")
     args = ap.parse_args(argv)
     try:
-        res = update_kit(args.kit_dir.resolve(), args.url, all_safe=args.all_safe,
+        res = update_kit(args.kit_dir.resolve(), args.url, tools_only=args.tools_only,
                          check_only=args.check, force=args.force)
     except Exception as exc:
         print(f"Update failed: {exc}", file=sys.stderr)
@@ -219,8 +255,16 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Skipped {len(res['skipped_modified'])} locally modified file(s) (pass --force to overwrite with .bak):")
         for rel in res["skipped_modified"]:
             print(f"  ! {rel}")
+    if res.get("backed_up"):
+        print(f"Kept a .bak copy of {len(res['backed_up'])} file(s) that weren't recorded as upstream copies.")
+    if not args.check and needs_install(res) and not args.no_install:
+        ok, tail = run_install(args.kit_dir.resolve())
+        print("Relinked skills and agents." if ok else "Relinking skills and agents failed; run tools/install.sh (or install.ps1) by hand:")
+        if not ok and tail:
+            print(tail)
     if not args.check and res["updated"]:
-        print("Restart any running review_listener.py process to use the updated tools.")
+        print("Restart any running review_listener.py process to use the updated tools "
+              "(the Update kit button on the review site does both for you).")
     return 0
 
 

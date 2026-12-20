@@ -20,10 +20,11 @@ from starlette.datastructures import Headers
 from starlette.middleware.gzip import GZipResponder
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from auth import resolve_actor
 from backup import backup_dir, nightly_loop
 import claims
 import community
-from db import env_str, init_db, utc_now
+from db import env_str, get_conn, init_db, utc_now
 import events
 import work_queue
 import dispatch
@@ -257,6 +258,11 @@ def kit_tarball(request: Request) -> Response:
     if not KIT_DIR.is_dir():
         raise HTTPException(404, "This hub has no starter kit (kit/ folder not found)")
     body = _build_kit_tarball(_public_base_url(request))
+    try:
+        with get_conn() as conn:
+            dispatch.record_kit_download(conn, resolve_actor(request, conn))
+    except HTTPException:
+        pass  # a bad key or cookie still gets the public kit, just not recorded
     return Response(
         content=body,
         media_type="application/gzip",
@@ -324,6 +330,7 @@ app.include_router(claims.router)
 app.include_router(mcp_http.router)
 app.include_router(team.router)
 app.include_router(dispatch.router)
+app.include_router(dispatch.kit_router)
 
 
 # ---- Serve built React SPA ----

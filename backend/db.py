@@ -465,6 +465,17 @@ def init_db() -> None:
         _ensure_column(conn, "reviews", "diff_text", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "claims", "submitted_review", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "listeners", "kit_commit", "TEXT NOT NULL DEFAULT ''")
+        # One-click kit updates: what the listener supports, the owner's choices, and the last result.
+        _ensure_column(conn, "listeners", "features", "TEXT NOT NULL DEFAULT ''")
+        _ensure_column(conn, "listeners", "kit_auto_update", "INTEGER NOT NULL DEFAULT 0")
+        _ensure_column(conn, "listeners", "kit_update_requested", "INTEGER NOT NULL DEFAULT 0")
+        _ensure_column(conn, "listeners", "kit_update_sent", "INTEGER NOT NULL DEFAULT 0")
+        _ensure_column(conn, "listeners", "kit_update_target", "TEXT NOT NULL DEFAULT ''")
+        _ensure_column(conn, "listeners", "kit_update_result", "TEXT NOT NULL DEFAULT ''")
+        conn.execute("""CREATE TABLE IF NOT EXISTS kit_downloads (
+            user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            kit_commit TEXT NOT NULL DEFAULT '',
+            downloaded_at INTEGER NOT NULL DEFAULT 0)""")
         _ensure_column(conn, "deliveries", "error_summary", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "deliveries", "error_detail", "TEXT NOT NULL DEFAULT ''")
         conn.execute("""CREATE TABLE IF NOT EXISTS merge_locks (

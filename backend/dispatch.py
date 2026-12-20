@@ -1,4 +1,5 @@
 """Pull-based delivery. The studio never accepts commands or machine paths from the web."""
+import json
 import os
 from pathlib import Path
 import re
@@ -11,7 +12,7 @@ from fastapi import APIRouter, Request, HTTPException
 from pydantic import BaseModel, Field
 
 import claims
-from auth import active_agent_key, can_contribute, permission_for_review, require_browser_user
+from auth import active_agent_key, can_contribute, permission_for_review, require_browser_user, resolve_actor
 from db import env_str, get_conn
 from work_queue import context
 
@@ -54,7 +55,7 @@ def kit_commits_match(listener_commit: str, hub_commit: str) -> bool:
 
 
 class Setting(BaseModel):
-    action: Literal["manual", "notify", "automatic", "test", "retry"]
+    action: Literal["manual", "notify", "automatic", "test", "retry", "kit_update", "kit_auto_on", "kit_auto_off"]
     delivery_id: int | None = None
 
 
@@ -62,6 +63,18 @@ class Poll(BaseModel):
     client: Literal["notify", "codex", "claude", "agy", "custom"]
     key_id: int = Field(gt=0)
     kit_commit: str = Field(default="", max_length=64)
+    features: list[str] = Field(default_factory=list, max_length=10)
+
+
+class KitUpdateResult(BaseModel):
+    ok: bool
+    from_commit: str = Field(default="", max_length=64)
+    to_commit: str = Field(default="", max_length=64)
+    updated: list[str] = Field(default_factory=list, max_length=300)
+    skipped: list[str] = Field(default_factory=list, max_length=300)
+    backed_up: list[str] = Field(default_factory=list, max_length=300)
+    install_ok: bool = True
+    error: str = Field(default="", max_length=1000)
 
 
 class Receipt(BaseModel):
@@ -133,13 +146,65 @@ def discover(conn, actor, game, key, now):
                       "Previous worker did not confirm stop before lease expiry — inspect worktree before retrying." if lost else ""))
 
 
+def _features(row) -> set[str]:
+    return {f for f in (row["features"] or "").split(",") if f}
+
+
+def _clean_commit(value: str) -> str:
+    return re.sub(r"[^0-9a-fA-F]", "", value or "")[:40].lower()
+
+
+def kit_update_pending(row, now) -> bool:
+    """Requested and not yet handed out, or handed out recently and not yet reported back."""
+    if row["kit_update_requested"]:
+        return True
+    if not row["kit_update_sent"] or now - row["kit_update_sent"] >= LEASE:
+        return False
+    try:
+        reported = json.loads(row["kit_update_result"] or "{}").get("at", 0)
+    except ValueError:
+        reported = 0
+    return reported < row["kit_update_sent"]
+
+
+def offer_kit_update(conn, listener, game, key, hub_commit, kit_commit, now):
+    """Decide whether this poll should tell the listener to update its kit. Only when it's idle,
+    supports it, is behind, and its owner asked (or turned on automatic updates for a new commit)."""
+    if hub_commit == "unknown" or "kit_update" not in _features(listener):
+        return None
+    if not kit_commit or kit_commits_match(kit_commit, hub_commit):
+        if listener["kit_update_requested"]:
+            conn.execute("UPDATE listeners SET kit_update_requested=0 WHERE game=? AND key_id=?", (game, key))
+        return None
+    if listener["kit_update_sent"] and now - listener["kit_update_sent"] < LEASE and kit_update_pending(listener, now):
+        return None  # already handed out; wait for the report
+    wanted = bool(listener["kit_update_requested"]) or (
+        bool(listener["kit_auto_update"]) and listener["kit_update_target"] != hub_commit)
+    if not wanted:
+        return None
+    if conn.execute("SELECT 1 FROM deliveries WHERE game=? AND key_id=? AND state IN ('received','working')",
+                    (game, key)).fetchone():
+        return None
+    conn.execute("""UPDATE listeners SET kit_update_requested=0,kit_update_sent=?,kit_update_target=?
+                 WHERE game=? AND key_id=?""", (now, hub_commit, game, key))
+    return {"commit": hub_commit}
+
+
 def snapshot(conn, game, key, now):
-    info = dict(conn.execute("SELECT mode,seen,client,kit_commit FROM listeners WHERE game=? AND key_id=?", (game,key)).fetchone())
+    row = conn.execute("SELECT * FROM listeners WHERE game=? AND key_id=?", (game,key)).fetchone()
+    info = {k: row[k] for k in ("mode", "seen", "client", "kit_commit")}
     info["online"] = now-info["seen"] < LEASE
     hub_commit = server_kit_commit()
     info["server_kit_commit"] = hub_commit[:12] if hub_commit != "unknown" else ""
     info["kit_commit"] = (info.get("kit_commit") or "")[:12]
     info["update_available"] = bool(info["online"] and info["kit_commit"] and not kit_commits_match(info["kit_commit"], hub_commit))
+    info["kit_update_supported"] = "kit_update" in _features(row)
+    info["kit_auto_update"] = bool(row["kit_auto_update"])
+    info["kit_update_pending"] = kit_update_pending(row, now)
+    try:
+        info["kit_update_result"] = json.loads(row["kit_update_result"]) if row["kit_update_result"] else None
+    except ValueError:
+        info["kit_update_result"] = None
     info["deliveries"] = [dict(r) for r in conn.execute("""SELECT id,claim_id,review_id,feedback_id,
         state,updated,attempts,error_summary,error_detail FROM deliveries WHERE game=? AND key_id=? AND state!='cancelled'
         ORDER BY updated DESC,id DESC LIMIT 20""", (game,key))]
@@ -161,6 +226,16 @@ def configure(game: str, key: int, body: Setting, request: Request):
         actor, _, now = session(conn, request, game, key, True)
         if body.action == "test":
             conn.execute("INSERT INTO deliveries(game,key_id,updated) VALUES (?,?,?)", (game,key,now))
+        elif body.action == "kit_update":
+            row = conn.execute("SELECT * FROM listeners WHERE game=? AND key_id=?", (game,key)).fetchone()
+            if "kit_update" not in _features(row):
+                raise HTTPException(409, "This listener can't update itself yet. Run the update command once.")
+            if not row["kit_commit"] or kit_commits_match(row["kit_commit"], server_kit_commit()):
+                raise HTTPException(409, "The listener's kit is already up to date")
+            conn.execute("UPDATE listeners SET kit_update_requested=? WHERE game=? AND key_id=?", (now,game,key))
+        elif body.action in ("kit_auto_on", "kit_auto_off"):
+            conn.execute("UPDATE listeners SET kit_auto_update=? WHERE game=? AND key_id=?",
+                         (int(body.action == "kit_auto_on"),game,key))
         elif body.action == "retry":
             changed = conn.execute("""UPDATE deliveries SET state='queued',attempts=0,updated=?,token=NULL,
                 error_summary='',error_detail=''
@@ -202,9 +277,11 @@ def poll(game: str, key: int, body: Poll, request: Request):
         actor, listener, now = session(conn, request, game, key, False)
         if body.key_id != key:
             raise HTTPException(403, "Wrong key")
-        clean_commit = re.sub(r"[^0-9a-fA-F]", "", body.kit_commit or "")[:40].lower()
-        conn.execute("UPDATE listeners SET seen=?,client=?,kit_commit=? WHERE game=? AND key_id=?",
-                     (now, body.client, clean_commit, game, key))
+        clean_commit = _clean_commit(body.kit_commit)
+        features = ",".join(sorted({f for f in body.features if re.fullmatch(r"[a-z_]{1,32}", f)}))
+        conn.execute("UPDATE listeners SET seen=?,client=?,kit_commit=?,features=? WHERE game=? AND key_id=?",
+                     (now, body.client, clean_commit, features, game, key))
+        listener = conn.execute("SELECT * FROM listeners WHERE game=? AND key_id=?", (game, key)).fetchone()
         mode = listener["mode"]
         if mode != "manual":
             discover(conn, actor, game, key, now)
@@ -220,6 +297,11 @@ def poll(game: str, key: int, body: Poll, request: Request):
             "server_kit_commit": hub_commit[:12] if hub_commit != "unknown" else "",
             "update_available": bool(clean_commit and not kit_commits_match(clean_commit, hub_commit)),
         }
+        if not job:
+            update = offer_kit_update(conn, listener, game, key, hub_commit, clean_commit, now)
+            if update:
+                result["kit_update"] = update
+                return result
         if job:
             execute = executable(conn, actor, job, mode)
             if execute and body.client == "notify":
@@ -262,3 +344,61 @@ def receipt(game: str, key: int, delivery: int, body: Receipt, request: Request)
             conn.execute("UPDATE deliveries SET state=?,updated=?,error_summary='',error_detail='' WHERE id=?",
                          (body.state, now, delivery))
         return {"state":body.state}
+
+
+@router.post("/{key}/kit-update")
+def kit_update_result(game: str, key: int, body: KitUpdateResult, request: Request):
+    """The listener reports how an update went; the Agent setup page shows it."""
+    with get_conn(immediate=True) as conn:
+        actor, listener, now = session(conn, request, game, key, False)
+        report = body.model_dump()
+        report["error"] = scrub_log_text(report["error"], 1000)
+        report["from_commit"] = _clean_commit(report["from_commit"])
+        report["to_commit"] = _clean_commit(report["to_commit"])
+        report["at"] = now
+        conn.execute("UPDATE listeners SET kit_update_result=?,seen=? WHERE game=? AND key_id=?",
+                     (json.dumps(report), now, game, key))
+        return {"ok": True}
+
+
+kit_router = APIRouter(prefix="/api/kit")
+
+
+@kit_router.get("/status")
+def kit_status(request: Request):
+    """For the site header: is any of my listeners, or the kit I last downloaded, behind the server?"""
+    with get_conn() as conn:
+        actor = resolve_actor(request, conn)
+        require_browser_user(actor, "checking kit updates")
+        hub_commit = server_kit_commit()
+        now = int(time.time())
+        behind = []
+        if actor.user_id:
+            rows = conn.execute("""SELECT l.game, l.key_id, l.kit_commit, l.seen, l.features, k.name
+                FROM listeners l JOIN api_keys k ON k.id=l.key_id
+                WHERE k.created_by=? AND k.revoked=0 AND l.kit_commit!=''""", (actor.user_id,)).fetchall()
+            for r in rows:
+                if now - r["seen"] < LEASE and not kit_commits_match(r["kit_commit"], hub_commit):
+                    behind.append({"game": r["game"], "key_id": r["key_id"], "key_name": r["name"],
+                                   "kit_commit": r["kit_commit"][:12],
+                                   "one_click": "kit_update" in _features(r)})
+        download = conn.execute("SELECT kit_commit, downloaded_at FROM kit_downloads WHERE user_id=?",
+                                (actor.user_id,)).fetchone() if actor.user_id else None
+        downloaded = download["kit_commit"] if download else ""
+        return {
+            "server_kit_commit": hub_commit[:12] if hub_commit != "unknown" else "",
+            "listeners_behind": behind,
+            "downloaded_commit": downloaded[:12],
+            "download_behind": bool(downloaded and not kit_commits_match(downloaded, hub_commit)),
+        }
+
+
+def record_kit_download(conn, actor) -> None:
+    """Remember which kit a signed-in person downloaded, so the header can tell them when it's stale."""
+    if actor.kind in ("owner", "friend") and actor.user_id:
+        commit = _clean_commit(server_kit_commit())
+        if commit:
+            conn.execute("""INSERT INTO kit_downloads(user_id,kit_commit,downloaded_at) VALUES (?,?,?)
+                ON CONFLICT(user_id) DO UPDATE SET kit_commit=excluded.kit_commit,
+                downloaded_at=excluded.downloaded_at""", (actor.user_id, commit, int(time.time())))
+
