@@ -17,7 +17,7 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 | Done (v1.6.0) | Community Hub: shared feed of screens, videos, links and playable web demos, with comments | Friends | M |
 | Next | [6. Playable web builds](#6-playable-web-builds) in reviews (demos already play in the Community Hub) | Reviewing | S |
 | Done (v1.12.0) | [7. Mobile-friendly website](#7-mobile-friendly-website) | Reviewing | M |
-| Next | [8. Review Hub MCP server for agents](#8-review-hub-mcp-server-for-agents) | Agents | M |
+| Done (v1.14.0) | [8. Review Hub MCP server for agents](#8-review-hub-mcp-server-for-agents) | Agents | M |
 | Next | [9. Asset history timeline](#9-asset-history-timeline) | Reviewing | M |
 | Next | [10. Tests in CI and published images](#10-tests-in-ci-and-published-images) | Operations | S |
 | Next | [11. Activity log](#11-activity-log) | Security | S |
@@ -27,7 +27,14 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 | Next | [24. Download or delete your own data](#24-download-or-delete-your-own-data) | Security | M |
 | Later | [25. Search for everyone](#25-search-for-everyone) | Reviewing | M |
 | Later | [26. "Seen by" on reviews](#26-seen-by-on-reviews) | Friends | S |
-| Done (v1.14.0) | [27. Team collaboration & agent checkouts](team-collaboration.md) | Teams & Agents | L |
+| Done (v1.14.0–v1.18.6) | [27. Team collaboration & agent checkouts](team-collaboration.md) | Teams & Agents | L |
+| Now | [29. Listener failure logs and status details in the UI](#29-listener-failure-logs-and-status-details-in-the-ui) | Teams & Agents | S |
+| Now | [30. Listener version check and one-command kit updater](#30-listener-version-check-and-one-command-kit-updater) | Teams & Agents | S |
+| Now | [28. Inline Git diff preview on submitted rounds](#28-inline-git-diff-preview-on-submitted-rounds) | Reviewing | M |
+| Now | [31. Worktree and merged-branch cleanup](#31-worktree-and-merged-branch-cleanup) | Teams & Agents | S |
+| Next | [32. Automatic media and screenshot attachment from listeners](#32-automatic-media-and-screenshot-attachment-from-listeners) | Teams & Agents | M |
+| Next | [33. Reviewer assignment and co-owner approval rules](#33-reviewer-assignment-and-co-owner-approval-rules) | Teams & Agents | S |
+| Next | [34. "Since your last visit" async catch-up strip](#34-since-your-last-visit-async-catch-up-strip) | Friends | S |
 | Later | [12. Friend voting and reactions](#12-friend-voting-and-reactions) | Friends | M |
 | Later | [13. Blind A/B comparisons](#13-blind-ab-comparisons) | Reviewing | M |
 | Later | [14. Review checklists from the art bible](#14-review-checklists-from-the-art-bible) | Reviewing | M |
@@ -94,7 +101,7 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 ## Agents
 
 ### 8. Review Hub MCP server for agents
-**Next · M.** A small MCP server (shipped in this repo, run next to the agent) wrapping the API as tools: `create_review`, `get_inbox`, `ack_inbox`, `get_review`, `file_ticket`, `reply`, `wait_for_feedback`. It reads the API key from the environment. **Why:** agents stop hand-writing `curl` and multipart uploads from `/api/agent-guide`, fewer failed uploads, and any MCP-capable agent works out of the box.
+**Done in v1.14.0** (both built-in Streamable HTTP `/mcp` and the local stdio server `kit/tools/review_hub_mcp.py`, expanded with work-queue and `--remote` worktree tools through v1.18.5). **Was Next · M.** A small MCP server (shipped in this repo, run next to the agent) wrapping the API as tools: `create_review`, `get_inbox`, `ack_inbox`, `get_review`, `file_ticket`, `reply`, `wait_for_feedback`. It reads the API key from the environment. **Why:** agents stop hand-writing `curl` and multipart uploads from `/api/agent-guide`, fewer failed uploads, and any MCP-capable agent works out of the box.
 
 ### 17. Agent presence and work status
 **Later · M.** Agents post a short status ("artist: building trout v3, about 20 min") that shows on the board and expires on its own. **Why:** the human and friends can see what's in progress and avoid reviewing something that's about to be replaced.
@@ -138,5 +145,28 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 ## Added 2026-12-15
 
 ### 27. Team collaboration & agent checkouts
-**Next · L.** Full plan: [team-collaboration.md](team-collaboration.md). Let 2–6 people run their own AI agents on the same game without overlap: flexible Role × Scope permissions (`contributor`, `lead`, `co_owner` + `dept` scope, with plain-English role descriptions on the assignment page), an atomic `claims` checkout system for Reviews, Tickets, and Work Orders (24h renewable leases, branch + optional GitHub PR links, non-blocking path-overlap warnings), claim-aware `/api/inbox?mine=1`, server-minted `WO-###` numbers, and matching `kit/` branch/PR workflow updates. **Why:** lets friends co-build a game with parallel agents without stealing inbox items, duplicating work orders, or colliding on `main`.
+**Done in v1.14.0–v1.18.6** (core roles/claims/MCP in v1.14.0; automatic listener dispatch in v1.17.0–v1.18.0; opt-in `--remote` Git sync, multi-machine tests, and in-app collaborator guide in v1.18.5–v1.18.6). **Was Next · L.** Full plan: [team-collaboration.md](team-collaboration.md). Let 2–6 people run their own AI agents on the same game without overlap: flexible Role × Scope permissions (`contributor`, `lead`, `co_owner` + `dept` scope, with plain-English role descriptions on the assignment page), an atomic `claims` checkout system for Reviews, Tickets, and Work Orders (24h renewable leases, branch + optional GitHub PR links, non-blocking path-overlap warnings), claim-aware `/api/inbox?mine=1`, server-minted `WO-###` numbers, and matching `kit/` branch/PR workflow updates. **Why:** lets friends co-build a game with parallel agents without stealing inbox items, duplicating work orders, or colliding on `main`.
+
+## Added 2026-12-19
+
+### 28. Inline Git diff preview on submitted rounds
+**Now · M.** When `review_listener.py` or `team_git.py submit` publishes a follow-up commit, attach a size-capped `diffstat` and unified diff of the reserved-path changes and render it cleanly inside the review page. **Why:** reviewers can inspect and approve small agent code or config fixes directly in the browser or on mobile without switching over to GitHub.
+
+### 29. Listener failure logs and status details in the UI
+**Now · S.** Have `review_listener.py` send a short, scrubbed error summary (failure reason such as an unreserved file edit or diverged branch, plus the last ~30 lines of stderr, never secrets or raw env) on `failed` delivery receipts, and display it in **Review delivery** and **Team activity**. **Why:** when a teammate's background listener fails on another machine, seeing why right in the UI avoids hunting through terminal logs over chat.
+
+### 30. Listener version check and one-command kit updater
+**Now · S.** Have `review_listener.py` report its `.kit-origin` commit when polling so **Agent setup → Review delivery** shows an **Update available** badge whenever a collaborator's local tools lag behind the hub's `REVIEW_HUB_KIT_COMMIT`, paired with a `tools/update_kit.py` helper that refreshes `tools/` safely without touching custom kit files. **Why:** keeps distributed teammates' listeners in sync with server updates in one step.
+
+### 31. Worktree and merged-branch cleanup
+**Now · S.** Add an optional `--prune` flag to `team_git.py --remote <name> merge-next` that deletes the merged remote `studio/claim-*` branch after `main` is pushed, plus a `team_git.py cleanup` command that safely removes clean local worktrees and branches whose checkouts are already completed or released. **Why:** prevents stale `*-claim-*` worktrees and remote branches from piling up during active multi-agent sessions.
+
+### 32. Automatic media and screenshot attachment from listeners
+**Next · M.** Support a convention output folder (such as `.reviewstudio-out/` inside the worktree) or an optional post-edit capture hook so `review_listener.py` can attach fresh renders, screenshots, audio files, or clips when submitting a follow-up review round instead of text-only rounds. **Why:** visual and audio fixes often need fresh renders to judge, so reviewers shouldn't have to ask for screenshots manually after an automated run.
+
+### 33. Reviewer assignment and co-owner approval rules
+**Next · S.** Add a lightweight **"Waiting on @user"** reviewer assignment pill on reviews, plus optional per-game approval rules (such as preventing self-approval of your own agent's submission, or requiring two co-owner approvals on chosen departments). **Why:** makes it obvious whose court each review is in across timezones and keeps co-owners aligned on big changes.
+
+### 34. "Since your last visit" async catch-up strip
+**Next · S.** Show a compact summary banner at the top of a game for changes since your last visit: new reviews waiting, commits merged to `main`, handoffs assigned to you, and failed listener runs (optionally paired with off-site webhook digests under item 16). **Why:** makes cross-timezone collaboration effortless when teammates and agents ship work overnight.
 
