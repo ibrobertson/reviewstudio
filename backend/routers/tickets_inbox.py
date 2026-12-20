@@ -16,7 +16,6 @@ from auth import (
     can_contribute,
     can_create_project,
     can_decide,
-    default_agents,
     has_project_team_access,
     max_project_role,
     owns_project,
@@ -430,18 +429,6 @@ def delete_ticket(ticket_id: str, request: Request) -> dict[str, Any]:
     return {"deleted": ticket_id}
 
 
-def _review_routed_target(conn: sqlite3.Connection, rev: sqlite3.Row) -> tuple[int | None, int | None]:
-    """Return (routed_user_id, routed_key_id) for claim/harness-aware inbox routing."""
-    act = claims.active_claim_for_review(conn, rev)
-    if act:
-        da = dict(act)
-        return da["claimed_by_user_id"], da.get("claimed_by_key_id")
-    d = dict(rev)
-    if d.get("created_by_user_id") is not None:
-        return d["created_by_user_id"], d.get("created_by_key_id")
-    return project_owner_id(conn, rev["project_slug"]), None
-
-
 def _matches_actor_route(actor: Actor, routed_uid: int | None, routed_key_id: int | None) -> bool:
     if routed_uid != actor.user_id:
         return False
@@ -451,21 +438,7 @@ def _matches_actor_route(actor: Actor, routed_uid: int | None, routed_key_id: in
 
 
 def _matches_review_route(actor: Actor, conn: sqlite3.Connection, rev: sqlite3.Row) -> bool:
-    """Like _matches_actor_route on the review's routed target, plus a fallback for keyless reviews.
-
-    A review posted without an agent key (a browser upload, an old CLI, a setup-mode post) and
-    not checked out routes to a person but no agent, so before this nothing could collect its
-    answers except a signed-in browser. Those answers now go to that person's default agent for
-    the game, or, if they have none, to any of their own agent keys. A checkout still routes
-    strictly: a claim held without a key stays out of every agent's inbox.
-    """
-    uid, key_id = _review_routed_target(conn, rev)
-    if key_id is not None or actor.kind != "agent" or claims.active_claim_for_review(conn, rev):
-        return _matches_actor_route(actor, uid, key_id)
-    if uid != actor.user_id:
-        return False
-    default_key = default_agents(conn, uid).get(rev["project_slug"])
-    return default_key is None or default_key == actor.api_key_id
+    return _matches_actor_route(actor, *claims.review_recipient(conn, rev))
 
 
 def _matches_claim_route(actor: Actor, claim_row: sqlite3.Row | None) -> bool:

@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 import claims
 import notifications
+import production
 from auth import (can_contribute, permission_for_dept, permission_for_project,
                   permission_for_review, require_authenticated, resolve_actor, team_project_slugs)
 from db import get_conn
@@ -116,14 +117,15 @@ def orders(game):
 
 def candidates(conn, actor, game, args):
     project = args.project
-    board = list(orders(game))
-    milestones = {claims.normalize_wo(o["id"]): ms for _, o, ms in board}
+    live = production.order_states(conn, project)
+    managed = production.status_owner(conn, project) == "reviewstudio"
+    milestones = {wo: o["milestone"] for wo, o in live.items()}
     history = conn.execute("""SELECT target_type, target_id, work_order, state FROM claims
                               WHERE project_slug = ? AND state IN ('active','in_review','completed')""", (project,))
     taken, busy_orders = set(), set()
     for c in history:
         taken.add((c["target_type"], c["target_id"]))
-        if c["work_order"]:
+        if c["work_order"] and (c["state"] != "completed" or not managed):
             busy_orders.add(c["work_order"])
 
     # Only the newest round in a thread can create an assignment. A stale ready
@@ -141,6 +143,11 @@ def candidates(conn, actor, game, args):
         seen_threads.add(thread)
         if args.target_type not in ("all", "review") or r["status"] != "changes_requested":
             continue
+        order = live.get(wo)
+        if order and order["stage"] not in ("awaiting_producer", "untracked"):
+            continue
+        if managed and order and not any(f["review_id"] == r["id"] for f in order["pending_replies"]):
+            continue
         ms = milestones.get(wo, "")
         if (("review", r["id"]) in taken or not matches(args, r["dept"], ms)
                 or not can_contribute(permission_for_review(actor, r))
@@ -157,6 +164,11 @@ def candidates(conn, actor, game, args):
                      created_at, id""", (project,))
         for t in rows:
             area = t["area"] or "unsure"
+            if t["review_id"]:
+                linked = conn.execute("SELECT work_order FROM reviews WHERE project_slug=? AND id=?",
+                                      (project, t["review_id"])).fetchone()
+                if linked and live.get(claims.normalize_wo(linked["work_order"]), {}).get("stage") in ("blocked", "done"):
+                    continue
             if (("ticket", t["id"]) in taken or not matches(args, area, t["milestone"])
                     or not ticket_team_allowed(actor, project, area, "contributor")
                     or claims.active_claim_for_ticket(conn, project, t["id"])):
@@ -165,14 +177,19 @@ def candidates(conn, actor, game, args):
                        author_name=t["author_name"], author_user_id=t["author_user_id"], priority=t["priority"], milestone=t["milestone"], review_id=t["review_id"], status=t["status"])
 
     if args.target_type in ("all", "wo"):
-        for dept, order, ms in board:
-            wo = claims.normalize_wo(order["id"])
-            if (str(order.get("status")).lower() != "ready" or wo in reviewed_orders or wo in busy_orders
-                    or not matches(args, dept, ms) or not can_contribute(permission_for_dept(actor, project, dept))):
+        # Preserve board priority, then consider newly imported orders absent from the board.
+        priority = [claims.normalize_wo(o["id"]) for _, o, _ in orders(game)]
+        for wo in dict.fromkeys([*priority, *live]):
+            if wo not in live:
                 continue
-            busy_orders.add(wo)
+            order = live[wo]
+            dept, ms = order["dept"], order["milestone"]
+            if (not claims.WO_NUM_RE.fullmatch(wo) or order["stage"] != "ready" or wo in busy_orders or order["claims"]
+                    or (not managed and wo in reviewed_orders) or not matches(args, dept, ms)
+                    or not can_contribute(permission_for_dept(actor, project, dept))):
+                continue
             yield dict(target_type="wo", target_id=wo, work_order=wo, dept=dept, milestone=ms,
-                       title=order.get("title") or wo, status="ready")
+                       title=order["title"], status="ready")
 
 
 @tool(Available)

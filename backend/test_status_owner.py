@@ -35,6 +35,8 @@ def run() -> None:
         lee = login(app, "lee")
         r = owner.post("/api/admin/api-keys", json=dict(name="Producer", project_slug=GAME))
         agent = TestClient(app, headers={"X-API-Key": r.json()["key"]})
+        assert owner.put(f"/api/projects/{GAME}/default-agent",
+                         json=dict(key_id=r.json()["api_key"]["id"])).is_success
         base = f"/api/projects/{GAME}/production"
 
         def tool(name, **args):

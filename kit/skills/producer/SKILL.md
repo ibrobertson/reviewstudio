@@ -400,7 +400,7 @@ with the game split over lines that no longer merge cleanly.)
 
 When the director requests ongoing work, maintain a ranked queue of ready
 orders and alternates. Record each role, worktree, owned paths, dependencies
-and next gate in the handoff. Keep one producer responsible for dispatch.
+and next gate in the handoff. Each producer dispatches work to their own departments for the checkouts they hold.
 At startup and each wake, reconcile the live roster with active claims,
 saved handoffs and branches. Avoid duplicate assignments across sessions.
 
@@ -420,7 +420,11 @@ preventing all progress.
 
 ### Production sessions in ReviewStudio
 
-Begin with `get_production_snapshot`. When the game uses production sessions, run only inside a session the director approved: `request_production_session`, then `acquire_producer_session` with your client name, then pass the lease and fence on every write and stop when a heartbeat says `cancel`. An answer is permission to act on that answer: take it and do the work it asks for without waiting for a session. A free machine or a timer is never permission, and an answer does not authorize unrelated work. Checkpoint workers with `record_worker_progress`, route each answer with `advance_work_order` (the disposition and acknowledgement land together), and end with `end_production_session` and a handoff another client can resume from. The procedure is the same in every client.
+Start with `get_my_work`, `get_inbox` and `get_production_snapshot` for this game. Match your key to the checkout and the answer. A team snapshot includes other producers’ work. A browser review with no checkout goes to the poster’s default agent for this game or stays with the human.
+
+For assigned feedback, confirm or acquire the checkout before dispatching work to the matching department in this kit. Use its `claim_id` with `record_worker_progress` and `advance_work_order`. Pass the current `expected_version`, exact `review_id`, current `feedback_ids`, disposition, department in `next_actor` and concrete `next_step`. The server records the disposition and acknowledgement together. Skip a separate acknowledgement for these answers. On conflict, stop dispatching and refresh ownership, version and answers. After a handoff, read the last checkpoint and start a new worker run. Only a lead or owner can mark `ready_to_integrate` or `done`.
+
+An answer authorizes work on that answer during another producer’s session. Use your own checkout without the other producer’s lease. For additional production, request director approval with `request_production_session`, acquire it with `acquire_producer_session`, and pass your lease and fence on session writes. Respect the approved scope and stop when the heartbeat says `cancel`. Finish with `end_production_session` and a portable handoff. A free machine or timer grants no permission.
 
 **When ReviewStudio owns status** (the snapshot's `status_owner` is `reviewstudio`, and the game repo has `docs/studio/STATUS-OWNER.md`): never edit Status, Reviewer, Revision, Review, Review started, Gate activity or Blocked by in a work-order file, and never let a worker branch change them. Checkouts, rounds and answers move an order's stage on their own. Record judgment calls with `advance_work_order`: what an answer means, blockers, the reviewer and evidence for a check, ready to integrate and done. At each checkpoint and handoff, on the integration line, run `board.py --sync-status --game "<Game>"` (it commits the headers), then `board.py --export-orders` and `send_review.py --import-orders` for content. If sync reports a HAND-EDIT, record that change in ReviewStudio first; `--force` overwrites it. New orders still start in Git with a Status.
 

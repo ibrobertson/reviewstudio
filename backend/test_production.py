@@ -69,6 +69,7 @@ def run() -> None:
 
         codex_id, codex = key(owner, "Codex producer")
         claude_id, claude = key(owner, "Claude producer")
+        assert owner.put(f"/api/projects/{GAME}/default-agent", json=dict(key_id=codex_id)).is_success
         lee_key_id, lee_agent = key(lee, "Lee agent")
         owner_api = TestClient(app, headers={"X-API-Key": owner_key})
 
@@ -250,7 +251,7 @@ def run() -> None:
         assert "integration" in tool(codex, "advance_work_order", expect_error=True, project=GAME, wo="WO-006",
                                      expected_version=1, to_stage="done", next_step="closed",
                                      evidence=["tests"], idempotency_key="adv-006-d")
-        # Contributors cannot advance orders; that is the producer's (lead's) call.
+        # A contributor without a checkout cannot advance another producer's order.
         robin_id = owner.post("/api/admin/users", json=dict(username="robin", display_name="Robin", password=PW)).json()["user"]["id"]
         owner.post(f"/api/admin/users/{robin_id}/grants", json=dict(scope_type="project", scope_value=GAME,
                    project_slug=GAME, permission="contributor"))
@@ -315,7 +316,7 @@ def run() -> None:
         assert beat["cancel"] is False and beat["expires_at"] == lease_a["expires_at"]
         assert beat["authorization_extended"] is False
 
-        # While Codex holds the game, nobody else writes production state without its lease.
+        # An unrelated key cannot write to the leased order without a checkout.
         assert "Another producer" in tool(lee_agent, "record_worker_progress", expect_error=True, project=GAME,
                                           wo="WO-007", next_step="x", idempotency_key="lee-progress-1")
         progress = dict(project=GAME, wo="WO-007", client="codex", role="gameplay-engineer", agent_name="engineer",

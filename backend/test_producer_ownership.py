@@ -1,0 +1,145 @@
+"""End-to-end checkout ownership with a scoped director session and two producers."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import json
+
+from fastapi.testclient import TestClient
+from test_multi_creator import make_client
+from test_team_collaboration import PW, login, mcp_call
+
+
+def run():
+    with TemporaryDirectory() as td:
+        owner = make_client(Path(td))
+        game = "stream"
+        base = f"/api/projects/{game}/production"
+
+        def post(browser, path, **args):
+            response = browser.post(path, json=args)
+            assert response.is_success, response.text
+            return response.json()
+
+        post(owner, "/api/auth/setup", username="studio", display_name="Studio", password=PW)
+        post(owner, "/api/projects", slug=game, name="Stream")
+        uid = post(owner, "/api/admin/users", username="robin", display_name="Robin", password=PW)["user"]["id"]
+        post(owner, f"/api/admin/users/{uid}/grants", scope_type="project", scope_value=game,
+             project_slug=game, permission="contributor")
+        robin = login(owner.app, "robin")
+
+        def key(browser, name):
+            r = post(browser, "/api/admin/api-keys", name=name, project_slug=game)
+            return r["api_key"]["id"], TestClient(owner.app, headers={"X-API-Key": r["key"]})
+
+        _, lead = key(owner, "Producer A")
+        bid, b = key(robin, "Producer B")
+        cid, c = key(robin, "Producer C")
+
+        def tool(agent, name, error=None, **args):
+            result = mcp_call(agent, "tools/call", dict(name=name, arguments=dict(project=game, **args))).json()["result"]
+            if error:
+                assert result["isError"] and f"HTTP {error}" in result["content"][0]["text"], result
+                return
+            assert not result["isError"], result
+            return result["structuredContent"]
+
+        def order(wo):
+            return next(o for o in tool(lead, "get_production_snapshot")["orders"] if o["wo"] == wo)
+
+        def advance(agent, wo, stage, token, error=None, **args):
+            return tool(agent, "advance_work_order", error, wo=wo, expected_version=order(wo)["version"],
+                        to_stage=stage, next_actor="artist", next_step="Check the foam",
+                        idempotency_key=token, **args)
+
+        # The published board lags the authoritative stage in both directions.
+        orders = [dict(id=f"WO-{n:03}", title=f"Pines {n}", status="ready", owner="artist", dept="art")
+                  for n in range(1, 5)]
+        post(owner, f"/api/projects/{game}/board", name="Stream", board=dict(depts=dict(art=dict(orders=orders))))
+        post(lead, base+"/orders/import", format="reviewstudio.work-orders", version=1, idempotency_key="import-1000",
+             source=dict(commit="1"*40, committed_at="2026-12-20T10:00:00Z"), orders=orders)
+        post(owner, base+"/status-owner", status_owner="reviewstudio")
+        advance(lead, "WO-001", "blocked", "block-001")
+        board = owner.get(f"/api/projects/{game}/board").json()["board"]["depts"]["art"]["orders"]
+        assert board[0]["status"] == "blocked" and board[0]["checkout_blocked"]
+        assert all(r["target_id"] != "WO-001" for r in tool(b, "list_available_work")["items"])
+        assert b.post("/api/claims", json=dict(project_slug=game, target_type="wo", target_id="WO-001")).status_code == 409
+        claim = tool(b, "claim_next_work", target_type="wo")["claim"]
+        assert claim["target_id"] == "WO-002"
+        advance(lead, "WO-001", "ready", "unblock-001")
+        assert tool(b, "list_available_work")["items"][0]["target_id"] == "WO-001"
+
+        request = tool(lead, "request_production_session", client="codex", scope=["WO-004"],
+                       reason="Check an unrelated order", idempotency_key="request-lease")
+        grant = post(owner, f"{base}/requests/{request['request_id']}/decide", approve=True)
+        lease = tool(lead, "acquire_producer_session", grant_id=grant["grant_id"],
+                     client="codex", idempotency_key="acquire-lease")
+        tool(lead, "record_worker_progress", 403, wo="WO-003", lease_id=lease["lease_id"], fence=lease["fence"],
+             next_step="Outside scope", idempotency_key="wrong-scope")
+        work = dict(wo="WO-002", next_step="Check foam", claim_id=claim["id"])
+        run = tool(b, "record_worker_progress", **work, idempotency_key="worker-0001")
+        tool(c, "record_worker_progress", 409, **work, idempotency_key="wrong-agent")
+        tool(b, "record_worker_progress", 403, **{**work, "wo": "WO-003"}, idempotency_key="wrong-order")
+        advance(b, "WO-002", "done", "no-finish", 403, evidence=["ok"], integration_commit="abcde")
+
+        meta = dict(project_slug=game, project="Stream", dept="art", title="Water", work_order="WO-002")
+        rid = owner.post("/api/reviews", data={"metadata": json.dumps(meta)}).json()["review"]["id"]
+
+        def answer(words):
+            return post(owner, f"/api/reviews/{rid}/feedback", decision="changes_requested",
+                        general_comment=words)["feedback"]["id"]
+
+        def inbox(agent):
+            return [r["id"] for r in tool(agent, "get_inbox")["feedback"]]
+
+        collected = answer("Bring the rocks forward")
+        post(b, "/api/inbox/ack", feedback_ids=[collected])
+        old = answer("Raise the rocks")
+        latest = answer("Correction: lower the rocks")
+        assert inbox(b) == [latest] and not inbox(c) and not inbox(lead)
+        pending = order("WO-002")["pending_replies"]
+        assert [(f["id"], f["assigned_key_id"]) for f in pending] == [(latest, bid)]
+        assert pending[0]["assigned_agent"] == "Producer B"
+        args = dict(review_id=rid, claim_id=claim["id"], disposition="revise", feedback_ids=[latest])
+        advance(b, "WO-002", "running", "old-collected", 409, **{**args, "feedback_ids": [collected]})
+        advance(b, "WO-002", "running", "stale-answer", 409, **{**args, "feedback_ids": [latest, old]})
+        assert inbox(b) == [latest]  # The mixed batch rolled back.
+        advance(lead, "WO-002", "running", "wrong-holder", 409, **args)
+        assert inbox(b) == [latest] and order("WO-002")["pending_replies"]
+        result = advance(b, "WO-002", "running", "right-holder", **args)
+        assert result["acked"] == [latest] and not inbox(b)
+        assert not order("WO-002")["pending_replies"] and order("WO-002")["stage"] == "running"
+
+        # Handing off moves both pending feedback and write authority.
+        newest = answer("More foam")
+        assert order("WO-002")["worker_state"] == "live"
+        post(robin, f"/api/claims/{claim['id']}/reassign", user_id=uid, key_id=cid)
+        assert inbox(c) == [newest] and not inbox(b)
+        assert order("WO-002")["worker_state"] == "unknown"
+        tool(c, "record_worker_progress", 409, **work, worker_run_id=run["worker_run_id"],
+             expected_version=1, idempotency_key="reuse-old-run")
+        tool(c, "record_worker_progress", **work, idempotency_key="new-run-1")
+        assert order("WO-002")["worker_state"] == "live"
+        tool(b, "record_worker_progress", 409, **work, worker_run_id=run["worker_run_id"],
+             expected_version=1, idempotency_key="late-progress")
+        advance(b, "WO-002", "running", "late-write", 409, **{**args, "feedback_ids": [newest]})
+        assert advance(c, "WO-002", "running", "new-owner", **{**args, "feedback_ids": [newest]})["acked"] == [newest]
+        post(c, f"/api/claims/{claim['id']}/release")
+        tool(c, "record_worker_progress", 403, **work, idempotency_key="after-release")
+        assert order("WO-002")["worker_state"] != "live"
+        available = tool(c, "list_available_work")["items"]
+        assert [r["target_id"] for r in available if r["work_order"] == "WO-002"] == ["WO-002"]
+        tool(lead, "end_production_session", lease_id=lease["lease_id"], fence=lease["fence"],
+             summary="Finished", idempotency_key="end-session")
+        advance(lead, "WO-002", "running", "released-id", 409, claim_id=claim["id"])
+
+        # A lead may coordinate an unclaimed order, but cannot consume another key's response.
+        meta["work_order"] = "WO-003"
+        rid = b.post("/api/reviews", data={"metadata": json.dumps(meta)}).json()["review"]["id"]
+        final = answer("Change the flow")
+        advance(lead, "WO-003", "running", "wrong-inbox", 403,
+                review_id=rid, feedback_ids=[final], disposition="revise")
+        assert inbox(b) == [final] and order("WO-003")["pending_replies"][0]["id"] == final
+        print("PASS producer ownership, corrections, live availability and handoffs")
+
+
+if __name__ == "__main__":
+    run()

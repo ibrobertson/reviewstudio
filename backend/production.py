@@ -461,32 +461,47 @@ def _lease_live(row: sqlite3.Row | None, now_iso: str) -> bool:
     return bool(row and row["state"] == "active" and row["expires_at"] > now_iso)
 
 
-def _check_writer(conn: sqlite3.Connection, game: str, actor: Actor, lease_id: int | None,
-                  fence: int | None) -> sqlite3.Row | None:
-    """Fence writes while a producer session is active.
-
-    With a lease id the caller must hold that exact live lease and fence. With
-    none, writes are allowed only while no live session holds the game, which
-    keeps today's manual producer workflow unchanged.
-    """
-    now_iso = utc_now()
-    active = conn.execute("SELECT * FROM production_leases WHERE project_slug=? AND state='active'",
-                          (game,)).fetchone()
+def _order_writer(conn, game, wo, actor, lease_id, fence, *, integration=False):
+    """A checkout owns its order. A director grant coordinates otherwise unclaimed work."""
+    now = utc_now()
+    lead = can_decide(permission_for_project(actor, game))
+    claim = conn.execute("""SELECT * FROM claims WHERE project_slug=? AND work_order=?
+                            AND (state='in_review' OR (state='active' AND expires_at>?))""",
+                         (game, wo, now)).fetchone()
+    held = claim is not None and claims.can_act_on_claim(actor, claim)[0]
+    if integration and not lead:
+        raise HTTPException(403, "Only a lead or owner can integrate or finish work")
+    if claim and not held and not integration:
+        raise HTTPException(409, "Another producer holds this checkout. Request a handoff first.")
+    if not held and not lead:
+        raise HTTPException(403, "An active checkout for this work order is required")
     if lease_id is None:
-        if _lease_live(active, now_iso) and not (active["holder_user_id"] == actor.user_id
-                                                and active["holder_key_id"] == actor.api_key_id):
-            raise HTTPException(409, "Another producer session holds this game. Use its lease or wait for it to end.")
-        return None
-    lease = conn.execute("SELECT * FROM production_leases WHERE project_slug=? AND id=?", (game, lease_id)).fetchone()
-    if not lease:
-        raise HTTPException(404, "Producer session not found")
-    if lease["holder_user_id"] != actor.user_id or lease["holder_key_id"] != actor.api_key_id:
-        raise HTTPException(403, "This producer session belongs to another key")
-    if not _lease_live(lease, now_iso):
-        raise HTTPException(409, "This producer session has ended or expired. Ask the director for a new session.")
-    if fence is not None and fence != lease["fence"]:
-        raise HTTPException(409, "Stale producer fence")
-    return lease
+        if fence is not None:
+            raise HTTPException(409, "A producer fence needs its lease")
+        if held and not integration:
+            return None, claim
+        active = conn.execute("SELECT * FROM production_leases WHERE project_slug=? AND state='active'",
+                              (game,)).fetchone()
+        if not _lease_live(active, now):
+            return None, claim
+        if active["holder_user_id"] != actor.user_id or active["holder_key_id"] != actor.api_key_id:
+            raise HTTPException(409, "Another producer session holds this game. Check out independent work first.")
+        lease = active
+    else:
+        lease = conn.execute("SELECT * FROM production_leases WHERE project_slug=? AND id=?", (game, lease_id)).fetchone()
+        if not lease:
+            raise HTTPException(404, "Producer session not found")
+        if lease["holder_user_id"] != actor.user_id or lease["holder_key_id"] != actor.api_key_id:
+            raise HTTPException(403, "This producer session belongs to another key")
+        if not _lease_live(lease, now):
+            raise HTTPException(409, "This producer session has ended or expired. Ask the director for a new session.")
+        if fence is not None and fence != lease["fence"]:
+            raise HTTPException(409, "Stale producer fence")
+    grant = conn.execute("SELECT scope_json FROM production_grants WHERE id=?", (lease["grant_id"],)).fetchone()
+    scope = _loads(grant["scope_json"], [])
+    if scope and wo not in scope:
+        raise HTTPException(403, "Work order outside this session's approved scope")
+    return lease, claim
 
 
 # ---------------------------------------------------------------------------
@@ -522,11 +537,26 @@ def _round_view(r: sqlite3.Row) -> dict:
             "questions": len(_loads(r["questions_json"], [])), "work_order": claims.normalize_wo(r["work_order"])}
 
 
+# A correction replaces the earlier official answer even if a client already collected it.
+# Forwarded advisory comments remain independent. Keep every entry in the review history.
+_CURRENT_ANSWER = """(f.advisory=1 OR NOT EXISTS (
+    SELECT 1 FROM feedback_entries newer WHERE newer.review_id=f.review_id
+    AND newer.id>f.id AND COALESCE(newer.advisory,0)=0))"""
+
+
 def _feedback_view(f: sqlite3.Row) -> dict:
     return {"id": f["id"], "review_id": f["review_id"], "decision": f["decision"],
             "answers": _loads(f["answers_json"], []), "comment": f["general_comment"],
             "author": f["author_name"], "created_at": f["created_at"], "collected_at": f["collected_at"],
             "collected_by": f["collected_by"]}
+
+
+def _run_matches_claim(run, claim):
+    if not claim or not run["claim_id"]:
+        return not claim and not run["claim_id"]
+    return (run["claim_id"] == claim["id"]
+            and run["created_by_user_id"] == claim["claimed_by_user_id"]
+            and run["created_by_key_id"] == claim["claimed_by_key_id"])
 
 
 def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = None,
@@ -548,13 +578,15 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
         return actor is None or can_contribute(permission_for_review(actor, r))
 
     # Rounds, newest first. A thread's live round is its newest round that was not superseded.
+    review_rows = {}
     rounds: dict[str, dict] = {}
     threads: dict[str, list[dict]] = {}
     for r in conn.execute("""SELECT id,project_slug,thread_key,round_label,title,dept,work_order,status,
-                             questions_json,created_at,commit_sha,branch FROM reviews WHERE project_slug=?
+                             created_by_user_id,created_by_key_id,questions_json,created_at,commit_sha,branch FROM reviews WHERE project_slug=?
                              ORDER BY created_at DESC, rowid DESC""", (game,)):
         if not visible_review(r):
             continue
+        review_rows[r["id"]] = r
         view = _round_view(r)
         rounds[view["id"]] = view
         threads.setdefault(view["thread"], []).append(view)
@@ -565,9 +597,10 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
             live_round[x["id"]] = live["id"]
 
     feedback: dict[str, list[dict]] = {}
-    for f in conn.execute("""SELECT f.* FROM feedback_entries f JOIN reviews r ON r.id=f.review_id
+    for f in conn.execute(f"""SELECT f.* FROM feedback_entries f JOIN reviews r ON r.id=f.review_id
                              WHERE r.project_slug=? AND (COALESCE(f.advisory,0)=0 OR f.forwarded_at IS NOT NULL)
-                             ORDER BY f.created_at, f.id""", (game,)):
+                             AND {_CURRENT_ANSWER} ORDER BY f.created_at, f.id""", (game,)):
+        # Keep replaced answers in review history, never in pending work or a handoff.
         if f["review_id"] in rounds:
             feedback.setdefault(f["review_id"], []).append(_feedback_view(f))
     dispositions = {d["feedback_id"]: dict(d) for d in conn.execute(
@@ -655,8 +688,9 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
         later = [f for x in my_rounds for f in feedback.get(x["id"], []) if source_at and f["created_at"] > source_at]
         wo_claims = [c for c in claim_rows if claims.normalize_wo(c["work_order"]) == wo
                      or (c["target_type"] == "review" and c["target_id"] in {x["id"] for x in my_rounds})]
-        claim_ids = {c["id"] for c in wo_claims}
-        wo_deliveries = [d for d in deliveries if d["claim_id"] in claim_ids]
+        holders = {c["id"]: c for c in wo_claims}
+        wo_deliveries = [d for d in deliveries if d["claim_id"] in holders
+                         and d["key_id"] == holders[d["claim_id"]]["claimed_by_key_id"]]
         wo_runs = runs.get(wo, [])
         run = wo_runs[-1] if wo_runs else None
         checkpoint = checkpoints.get(wo)
@@ -669,7 +703,9 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
                         and now - d["updated"] < LISTENER_LEASE for d in working)
             worker_state = "live" if fresh else "unknown"
             worker_note = "listener confirmed work" if fresh else "delivery recorded without a current worker heartbeat"
-        elif run and run["state"] in ("running", "checkpointed"):
+        elif (run and run["state"] in ("running", "checkpointed")
+              and (any(_run_matches_claim(run, c) for c in wo_claims)
+                   if wo_claims else run["claim_id"] is None)):
             age = _age_seconds(run["last_progress_at"], now)
             worker_state = "live" if age is not None and age < WORKER_STALE else "stale"
             worker_note = f"{run['client'] or 'worker'} run #{run['id']} last progress {run['last_progress_at']}"
@@ -779,9 +815,9 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
                     else "queue" if stage in ("ready", "proposed") else "internal")
         rows.append({
             "wo": wo, "title": (op["title"] if op else "") or git.get("title") or wo,
-            "dept": (op["dept"] if op else "") or git.get("dept", ""),
+            "dept": (op["dept"] if op else "") or git.get("dept") or published.get(wo, {}).get("dept", ""),
             "owner": (op["owner"] if op else "") or git.get("owner", ""),
-            "milestone": (op["milestone"] if op else "") or git.get("milestone", ""),
+            "milestone": (op["milestone"] if op else "") or git.get("milestone") or published.get(wo, {}).get("milestone", ""),
             "git_status": git.get("status", ""), "stage": stage, "category": category,
             "next_actor": actor_next, "next_step": step, "since": since,
             "worker_state": worker_state, "worker_note": worker_note,
@@ -816,6 +852,17 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
     unlinked_pending = [f for rid, items in feedback.items() for f in items
                         if not rounds[rid]["work_order"] or rounds[rid]["work_order"] not in order_wos
                         if f["id"] not in dispositions and not f["collected_at"]]
+
+    # Use the inbox's routing rule, without expiring checkouts on a read-only connection.
+    recipients = {}
+    for item in unlinked_pending + [f for o in rows for f in o["pending_replies"]]:
+        rid = item["review_id"]
+        if rid not in recipients:
+            key = claims.review_recipient(conn, review_rows[rid], as_of=now_iso)[1]
+            agent = conn.execute("""SELECT name FROM api_keys WHERE id=? AND revoked=0
+                AND (COALESCE(expires_at,'')='' OR expires_at>?)""", (key, now_iso)).fetchone() if key else None
+            recipients[rid] = (key if agent else None, agent["name"] if agent else "")
+        item["assigned_key_id"], item["assigned_agent"] = recipients[rid]
 
     session = _session_view(conn, game, now_iso)
     busy = {d["key_id"] for d in deliveries if d["state"] in ("received", "working")}
@@ -852,6 +899,12 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
                     "import_commit": max(((r["source_at"], r["source_commit"]) for r in imported.values()),
                                          default=("", ""))[1]},
     }
+
+
+def order_states(conn, game):
+    """Use the same stages as Production, including completed orders missing from the board."""
+    snapshot = build_snapshot(conn, game, None, include_done=True)
+    return {o["wo"]: o for o in snapshot["orders"]}
 
 
 def _handoff(op, run, checkpoint, live, feedback) -> dict:
@@ -1221,6 +1274,7 @@ class Advance(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     project: str = Field(min_length=1)
     wo: str = Field(min_length=1, max_length=40)
+    claim_id: int | None = Field(None, description="Current checkout from get_my_work. Reject a stale checkout after release.")
     expected_version: int = Field(ge=0, description="The order's version from the snapshot; 0 for an order not yet recorded")
     to_stage: Literal["proposed", "ready", "claimed", "running", "awaiting_check", "awaiting_director",
                       "awaiting_producer", "ready_to_integrate", "blocked", "done"]
@@ -1248,7 +1302,10 @@ def advance(conn: sqlite3.Connection, actor: Actor, body: Advance) -> dict:
     game, wo = body.project, claims.normalize_wo(body.wo)
     if not claims.WO_NUM_RE.fullmatch(wo):
         raise HTTPException(422, "Use a WO-### id")
-    lease = _check_writer(conn, game, actor, body.lease_id, body.fence)
+    integration = body.to_stage in ("ready_to_integrate", "done")
+    lease, claim = _order_writer(conn, game, wo, actor, body.lease_id, body.fence, integration=integration)
+    if body.claim_id is not None and (not claim or body.claim_id != claim["id"]):
+        raise HTTPException(409, "Checkout is no longer active for this work order")
     row = conn.execute("SELECT * FROM production_orders WHERE project_slug=? AND wo=?", (game, wo)).fetchone()
     version = row["version"] if row else 0
     if body.expected_version != version:
@@ -1270,6 +1327,10 @@ def advance(conn: sqlite3.Connection, actor: Actor, body: Advance) -> dict:
         review = conn.execute("SELECT * FROM reviews WHERE id=? AND project_slug=?", (rid, game)).fetchone()
         if not review or not can_contribute(permission_for_review(actor, review)):
             raise HTTPException(404, "Review not found")
+        if not review["work_order"] and not can_decide(permission_for_project(actor, game)):
+            linked = claims.active_claim_for_review(conn, review)
+            if not linked or linked["id"] != claim["id"]:
+                raise HTTPException(409, "Review is not linked to this checkout")
         if claims.normalize_wo(review["work_order"]) not in ("", wo):
             raise HTTPException(409, f"Review {rid} belongs to {review['work_order']}")
     if review is not None:
@@ -1305,14 +1366,18 @@ def advance(conn: sqlite3.Connection, actor: Actor, body: Advance) -> dict:
         from routers.tickets_inbox import can_ack_review
         team = set(team_project_slugs(actor, "contributor", conn))
         for fid in body.feedback_ids:
-            f = conn.execute("SELECT * FROM feedback_entries WHERE id=?", (fid,)).fetchone()
+            f = conn.execute(f"SELECT f.*, {_CURRENT_ANSWER} AS current_answer FROM feedback_entries f WHERE f.id=?",
+                             (fid,)).fetchone()
             if not f or f["review_id"] != review["id"]:
                 raise HTTPException(409, f"Answer {fid} is not on round {review['id']}")
+            if not f["current_answer"]:
+                raise HTTPException(409, "This answer was replaced. Refresh the inbox before routing.")
             if f["advisory"] and not f["forwarded_at"]:
                 raise HTTPException(409, f"Answer {fid} is advisory and was not forwarded")
             if conn.execute("SELECT 1 FROM production_dispositions WHERE feedback_id=?", (fid,)).fetchone():
                 raise HTTPException(409, f"Answer {fid} already has a disposition")
-            may_ack = can_ack_review(conn, actor, review, team)
+            if not can_ack_review(conn, actor, review, team):
+                raise HTTPException(403, "Only the assigned producer can route this answer. Check the current checkout.")
             conn.execute("""INSERT INTO production_dispositions(project_slug,wo,review_id,feedback_id,thread_key,
                 round_label,review_commit_sha,answer_json,disposition,next_actor,next_step,acked,actor_name,created_at)
                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
@@ -1320,14 +1385,14 @@ def advance(conn: sqlite3.Connection, actor: Actor, body: Advance) -> dict:
                  json.dumps({"decision": f["decision"], "answers": _loads(f["answers_json"], []),
                              "comment": f["general_comment"], "author": f["author_name"],
                              "created_at": f["created_at"]}),
-                 body.disposition, body.next_actor, body.next_step, int(may_ack), _actor_name(actor), utc_now()))
+                 body.disposition, body.next_actor, body.next_step, 1, _actor_name(actor), utc_now()))
             disposed.append(fid)
             # The routed answer and its next action are written in this same transaction, so an
             # acknowledgement can never exist without them. Acknowledge only what this key could ack anyway.
-            if may_ack and not f["collected_at"]:
+            if not f["collected_at"]:
                 conn.execute("UPDATE feedback_entries SET collected_at=?,collected_by=? WHERE id=? AND collected_at IS NULL",
                              (utc_now(), f"production:{_actor_name(actor)[:60]}", fid))
-                acked.append(fid)
+            acked.append(fid)
 
     now = utc_now()
     new_version = version + 1
@@ -1355,7 +1420,7 @@ def advance(conn: sqlite3.Connection, actor: Actor, body: Advance) -> dict:
 
 def advance_work_order(body: Advance, request: Request) -> dict:
     with get_conn(immediate=True) as conn:
-        actor = _write_context(conn, request, body.project, "lead")
+        actor = _write_context(conn, request, body.project)
         done = replay(conn, body.project, actor, "advance_work_order", body)
         if done:
             return done
@@ -1403,14 +1468,11 @@ def progress(conn: sqlite3.Connection, actor: Actor, body: Progress) -> dict:
     game, wo = body.project, claims.normalize_wo(body.wo)
     if not claims.WO_NUM_RE.fullmatch(wo):
         raise HTTPException(422, "Use a WO-### id")
-    lease = _check_writer(conn, game, actor, body.lease_id, body.fence)
+    lease, claim = _order_writer(conn, game, wo, actor, body.lease_id, body.fence)
+    claim_id = claim["id"] if claim else None
+    if body.claim_id is not None and body.claim_id != claim_id:
+        raise HTTPException(409, "Checkout is no longer active for this work order")
     paths = claims.normalize_paths(body.paths, validate=bool(body.paths))
-    if body.claim_id is not None:
-        c = conn.execute("SELECT * FROM claims WHERE id=? AND project_slug=?", (body.claim_id, game)).fetchone()
-        if not c:
-            raise HTTPException(404, "Checkout not found")
-        if c["claimed_by_user_id"] != actor.user_id or (actor.kind == "agent" and c["claimed_by_key_id"] != actor.api_key_id):
-            raise HTTPException(403, "Record progress from the key holding the checkout, or use the human reassignment flow")
     now = utc_now()
     lease_id = lease["id"] if lease else None
     if body.worker_run_id is None:
@@ -1418,7 +1480,7 @@ def progress(conn: sqlite3.Connection, actor: Actor, body: Progress) -> dict:
             branch,revision,paths_json,state,gate,next_step,incomplete_checks_json,evidence_json,interruption,
             native_resume_id,last_progress_at,version,created_by_user_id,created_by_key_id,created_at,updated_at)
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?)""",
-            (game, wo, lease_id, body.claim_id, body.role, body.client, body.agent_name, body.branch, body.revision,
+            (game, wo, lease_id, claim_id, body.role, body.client, body.agent_name, body.branch, body.revision,
              json.dumps(paths), body.state, body.gate, body.next_step, json.dumps(body.incomplete_checks),
              json.dumps(body.evidence), body.interruption, body.native_resume_id, now, actor.user_id,
              actor.api_key_id, now, now))
@@ -1428,6 +1490,8 @@ def progress(conn: sqlite3.Connection, actor: Actor, body: Progress) -> dict:
                            (body.worker_run_id, game, wo)).fetchone()
         if not run:
             raise HTTPException(404, "Worker run not found")
+        if not _run_matches_claim(run, claim):
+            raise HTTPException(409, "Checkout or holder changed. Start a new worker run from the handoff.")
         if body.expected_version is None or body.expected_version != run["version"]:
             raise HTTPException(409, {"error": "version_conflict", "worker_run_id": run["id"],
                                       "expected": body.expected_version, "current": run["version"]})
@@ -1440,7 +1504,7 @@ def progress(conn: sqlite3.Connection, actor: Actor, body: Progress) -> dict:
             next_step=?,incomplete_checks_json=?,evidence_json=?,interruption=?,
             native_resume_id=COALESCE(NULLIF(?,''),native_resume_id),last_progress_at=?,version=?,updated_at=?
             WHERE id=?""",
-            (lease_id, body.claim_id, body.role, body.client, body.agent_name, body.branch, body.revision,
+            (lease_id, claim_id, body.role, body.client, body.agent_name, body.branch, body.revision,
              json.dumps(paths) if body.paths else run["paths_json"], body.state, body.gate, body.next_step,
              json.dumps(body.incomplete_checks), json.dumps(body.evidence), body.interruption, body.native_resume_id,
              now, version, now, run_id))
@@ -1785,10 +1849,10 @@ _tool("acquire_producer_session", Acquire, acquire_producer_session,
 _tool("heartbeat_producer_session", LeaseRef, heartbeat_producer_session,
       "Renew session liveness and learn whether to stop. Never extends the authorization window.")
 _tool("record_worker_progress", Progress, record_worker_progress,
-      "Record a worker checkpoint: branch, revision, gate, next step, incomplete checks, evidence and any "
+      "Record progress on your checkout with claim_id. Start a new run after handoff. Include branch, revision, gate, next step, evidence and any "
       "interruption, so any client can resume. Does not extend a session.")
 _tool("advance_work_order", Advance, advance_work_order,
-      "Move a work order to its next stage at its expected version. Disposes of the listed answers on the exact "
-      "round and acknowledges them in the same commit. Approval and done require their evidence.")
+      "Advance your checkout at its expected version. Routes assigned answers on the exact "
+      "round and acknowledges them in the same commit. Only a lead or owner can mark ready_to_integrate or done, with evidence.")
 _tool("end_production_session", EndSession, end_production_session,
       "Stop issuing work, record the handoff summary and open worker runs, and release the producer lease.")

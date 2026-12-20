@@ -201,9 +201,11 @@ def find_path_warnings(
     return warnings
 
 
-def active_claim_for_review(conn: sqlite3.Connection, review_row: sqlite3.Row | dict[str, Any]) -> sqlite3.Row | None:
+def active_claim_for_review(conn: sqlite3.Connection, review_row: sqlite3.Row | dict[str, Any],
+                            *, as_of: str | None = None) -> sqlite3.Row | None:
     proj = review_row["project_slug"]
-    expire_stale_claims(conn, proj)
+    if as_of is None:
+        expire_stale_claims(conn, proj)
     rid = review_row["id"]
     wo = normalize_wo(review_row["work_order"] or "")
     thread = review_row["thread_key"] or ""
@@ -215,14 +217,28 @@ def active_claim_for_review(conn: sqlite3.Connection, review_row: sqlite3.Row | 
            SELECT claims.*, users.username AS claimed_by_username
            FROM claims JOIN users ON users.id = claims.claimed_by_user_id
            WHERE project_slug = :project AND state IN ('active', 'in_review')
+           AND (state='in_review' OR expires_at > :now)
            AND ((:wo != '' AND work_order = :wo)
                 OR (target_type = 'review' AND target_id IN (SELECT id FROM rounds))
                 OR (target_type = 'ticket' AND target_id IN (
                     SELECT id FROM tickets WHERE project_slug = :project
                     AND review_id IN (SELECT id FROM rounds))))
            ORDER BY (target_type = 'review' AND target_id = :rid) DESC, claims.id DESC LIMIT 1""",
-        {"project": proj, "rid": rid, "thread": thread, "wo": wo},
+        {"project": proj, "rid": rid, "thread": thread, "wo": wo, "now": as_of or utc_now()},
     ).fetchone()
+
+
+def review_recipient(conn, review, *, as_of=None):
+    """An explicit checkout always wins, including one assigned to a human alone."""
+    claim = active_claim_for_review(conn, review, as_of=as_of)
+    if claim:
+        return claim["claimed_by_user_id"], claim["claimed_by_key_id"]
+    game = review["project_slug"]
+    uid = review["created_by_user_id"] or project_owner_id(conn, game)
+    key = review["created_by_key_id"]
+    if uid and key is None:
+        key = default_agents(conn, uid).get(game)
+    return uid, key
 
 
 def active_claim_for_ticket(conn: sqlite3.Connection, project_slug: str, ticket_id: str) -> sqlite3.Row | None:
@@ -549,6 +565,21 @@ def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn) ->
                 "message": "This review thread or work order is already checked out",
                 "existing_claim": serialize_claim(existing),
             })
+
+    # Recheck a direct or stale board checkout under the same write lock as insertion.
+    if wo:
+        from production import order_states, status_owner
+        if status_owner(conn, proj) == "reviewstudio":
+            order = order_states(conn, proj).get(wo)
+            if order and order["stage"] in ("blocked", "done"):
+                raise HTTPException(409, f"{wo} is {order['stage']}. Refresh the board before checkout.")
+            # A caller-supplied WO on an unrelated review or ticket must not grant
+            # authority over a different department's work.
+            if order and order["dept"] and (ttype == "wo" or not rev or not rev["work_order"]):
+                if not can_contribute(permission_for_dept(actor, proj, order["dept"])):
+                    raise HTTPException(403, "Contributor access required for this department")
+                if ttype == "wo":
+                    dept = order["dept"]
 
     paths = normalize_paths(body.paths, validate=True)
     warnings = find_path_warnings(conn, proj, paths)

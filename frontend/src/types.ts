@@ -314,6 +314,7 @@ export interface ReviewDetailPayload {
 }
 
 export interface BoardOrder {
+  checkout_blocked?: boolean
   id: string
   title: string
   status: string

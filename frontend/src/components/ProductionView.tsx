@@ -7,7 +7,7 @@ import { errorMessage } from '../utils'
  *  plus the director's controls for production sessions. Nothing here starts work by
  *  itself; approving a request lets one named agent key start one session. */
 
-type Reply = { id: number; review_id: string; decision: string; comment: string; author: string; created_at: string;
+type Reply = { assigned_agent?: string; assigned_key_id?: number | null; id: number; review_id: string; decision: string; comment: string; author: string; created_at: string;
   collected_at: string | null; answers: { answer?: string }[]; round_live?: boolean }
 type Order = {
   wo: string; title: string; dept: string; owner: string; milestone: string; git_status: string
@@ -45,6 +45,7 @@ const STAGE_LABEL: Record<string, string> = {
   ready_to_integrate: 'Ready to integrate', running: 'Running', claimed: 'Claimed', in_progress: 'In progress?',
   blocked: 'Blocked', ready: 'Ready', proposed: 'Proposed', done: 'Done', untracked: 'No Git record', unknown: 'Unknown',
 }
+const recipient = (r: Reply) => r.assigned_key_id ? `${r.assigned_agent || "Agent"} (#${r.assigned_key_id})` : 'No agent assigned'
 const when = (t?: string | null) => (t ? new Date(t).toLocaleString() : '—')
 const replyText = (r: Reply) =>
   [...(r.answers || []).map((a) => a.answer).filter(Boolean), r.comment].filter(Boolean).join(' · ') || r.decision
@@ -122,7 +123,7 @@ export function ProductionView({ project, isDirector, open }: { project: string;
       {o.handoff.incomplete_checks.length > 0 && (
         <div className="team-line"><span>Incomplete checks:</span>{o.handoff.incomplete_checks.map((c) => <code key={c}>{c}</code>)}</div>)}
       {o.pending_replies.map((r) => (
-        <p key={r.id}>Answer {when(r.created_at)} · {r.decision.replaceAll('_', ' ')}{r.collected_at ? '' : ' · not collected'}
+        <p key={r.id}><strong>{recipient(r)}</strong> · Answer {when(r.created_at)} · {r.decision.replaceAll('_', ' ')}{r.collected_at ? '' : ' · not collected'}
           {r.round_live === false ? ' · older round' : ''}: {replyText(r)}</p>))}
       {o.findings.length > 0 && (
         <details><summary>{o.findings.length} producer finding(s)</summary>
@@ -234,7 +235,7 @@ export function ProductionView({ project, isDirector, open }: { project: string;
         <h2>Answers not linked to a work order</h2>
         {data.unlinked_pending_replies.map((r) => (
           <div key={r.id} className="team-line"><button className="btn ghost" onClick={() => open(r.review_id)}>{r.review_id}</button>
-            <span>{r.decision.replaceAll('_', ' ')}</span><span className="muted">{replyText(r)}</span></div>))}
+            <strong>{recipient(r)}</strong><span>{r.decision.replaceAll('_', ' ')}</span><span className="muted">{replyText(r)}</span></div>))}
       </>}
 
       <h2>Runners</h2>

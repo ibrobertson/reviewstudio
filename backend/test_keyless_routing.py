@@ -1,4 +1,4 @@
-"""Answers on a review posted without an agent key reach the poster's agents (default agent first)."""
+"""Answers on a review posted without an agent key stay with the poster until uniquely assigned."""
 import json
 import tempfile
 from pathlib import Path
@@ -33,13 +33,20 @@ def run():
 
         keyless = review(owner, "Posted from the browser")
         by_first = review(first, "Posted by the first agent")
-        # No default agent: any of the poster's keys sees the keyless review; keyed reviews stay strict.
-        assert inbox(first) == {keyless, by_first}
-        assert inbox(second) == {keyless}
+        # No default agent: human-only until the poster assigns an agent.
+        assert inbox(first) == {by_first}
+        assert not inbox(second)
+        assert keyless in inbox(owner)
+
+        def route():
+            pending = owner.get("/api/projects/lake/production").json()["unlinked_pending_replies"]
+            return next(f["assigned_key_id"] for f in pending if f["review_id"] == keyless)
+
+        assert route() is None
         # A default agent takes the keyless review alone.
         assert owner.put("/api/projects/lake/default-agent", json=dict(key_id=b)).status_code == 200
         assert inbox(first) == {by_first}
-        assert inbox(second) == {keyless}
+        assert inbox(second) == {keyless} and route() == b
         fb = second.get("/api/inbox?project=lake").json()["feedback"][0]["id"]
         assert first.post("/api/inbox/ack", json=dict(feedback_ids=[fb])).status_code == 200
         assert inbox(second) == {keyless}  # the non-default key can't mark it picked up

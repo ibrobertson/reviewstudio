@@ -461,7 +461,8 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
                       ) : (
                         <button
                           className="btn ghost sm"
-                          disabled={busyClaimKey === `wo:${o.id}`}
+                          disabled={o.checkout_blocked || busyClaimKey === `wo:${o.id}`}
+                          title={o.checkout_blocked ? `Checkout unavailable while ${o.status}` : undefined}
                           onClick={() => quickCheckout('wo', o.id, o.dept)}
                         >
                           <Lock size={11} /> Check Out

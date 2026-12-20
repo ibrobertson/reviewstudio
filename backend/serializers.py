@@ -111,6 +111,8 @@ def reconcile_board_with_live_hub(conn: sqlite3.Connection, slug: str, board: di
                 return True
         return False
 
+    from production import GIT_STATUS, order_states, status_owner
+    live = order_states(conn, slug) if status_owner(conn, slug) == "reviewstudio" else {}
     depts = board.get("depts")
     if isinstance(depts, dict):
         for bd in depts.values():
@@ -119,7 +121,14 @@ def reconcile_board_with_live_hub(conn: sqlite3.Connection, slug: str, board: di
             orders = bd.get("orders")
             if isinstance(orders, list):
                 for o in orders:
-                    if isinstance(o, dict) and _order_answered_on_hub(o):
+                    if not isinstance(o, dict):
+                        continue
+                    current = live.get(claims.normalize_wo(str(o.get("id", ""))))
+                    if current:
+                        stage = current["stage"]
+                        o["status"] = "queued for agent" if stage == "awaiting_producer" else GIT_STATUS.get(stage, stage)
+                        o["checkout_blocked"] = stage in ("blocked", "done")
+                    elif _order_answered_on_hub(o):
                         o["status"] = "queued for agent"
                 bd["waiting"] = sum(
                     1 for o in orders if isinstance(o, dict) and o.get("status") == "waiting on user"
