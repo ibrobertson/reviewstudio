@@ -63,6 +63,7 @@ import { communitySeedFor, shareablesFor } from './communityShare'
 import { CommunityComposer, CommunityView } from './components/CommunityView'
 import { CheckoutTag, holderLabel } from './components/CheckoutTag'
 import { TeamView } from './components/TeamView'
+import { stuckReviewId } from './stuck'
 import { BoardView } from './components/BoardView'
 import { TicketModal } from './components/TicketModal'
 import { CommandPalette } from './components/CommandPalette'
@@ -108,31 +109,44 @@ function buildUrlFromRoute(r: RouteState): string {
   return qs.toString() ? `/?${qs.toString()}` : '/'
 }
 
-// Everything the human answers is a review. The board's "review" and "stuck" items are
-// plain rows (no answer box): a review row opens the review, a stuck row is a warning.
-// Older "decision"/"proposal" items already stored still render as QuickDecisionCard.
 const ROW_KINDS: DecisionItem['kind'][] = ['review', 'stuck']
 
-function NeedsYouRow({ item, onOpenReview }: { item: DecisionItem; onOpenReview: (reviewId: string) => void }) {
+export function NeedsYouRow({ item, onOpenReview, onAnswered }: {
+  item: DecisionItem
+  onOpenReview: (reviewId: string) => void
+  onAnswered: (msg: string) => void
+}) {
   const stuck = item.kind === 'stuck'
+  const [expanded, setExpanded] = useState(false)
+  const panel = 'stuck-' + item.id
   return (
-    <div className="queue-row">
-      <div className={`queue-icon${stuck ? ' stuck' : ''}`}>{stuck ? <CircleHelp size={15} /> : <Inbox size={15} />}</div>
-      <div style={{ minWidth: 0, flex: 1 }}>
-        <div className="row-title">{item.title}</div>
-        <div className="row-meta">
-          <span className={`pill ${stuck ? 'red' : 'amber'}`}>{stuck ? 'Stuck' : 'Review'}</span>
-          {item.ref_id && <span className="mono">{item.ref_id}</span>}
-          {item.why && <span>{item.why}</span>}
-        </div>
-      </div>
-      {item.review_id && (
-        <div className="row-actions">
+    <div className="attention-entry">
+      <div className="queue-row">
+        <button type="button" className="attention-trigger"
+          disabled={!stuck && !item.review_id}
+          aria-expanded={stuck ? expanded : undefined}
+          aria-controls={stuck ? panel : undefined}
+          onClick={() => stuck ? setExpanded(!expanded) : onOpenReview(item.review_id)}>
+          <span className={`queue-icon${stuck ? ' stuck' : ''}`}>{stuck ? <CircleHelp size={15} /> : <Inbox size={15} />}</span>
+          <span style={{ minWidth: 0, flex: 1 }}>
+            <span className="row-title">{item.title}</span>
+            <span className="row-meta">
+              <span className={`pill ${stuck ? 'red' : 'amber'}`}>{stuck ? 'Stuck' : 'Review'}</span>
+              {item.ref_id && <span className="mono">{item.ref_id}</span>}
+              {item.why && <span>{item.why}</span>}
+            </span>
+          </span>
+          {stuck && <span className="btn sm">{expanded ? 'Close' : 'Resolve'}{expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}</span>}
+        </button>
+        {item.review_id && (
           <button className="btn sm" onClick={() => onOpenReview(item.review_id)}>
             Open review <ArrowRight size={12} />
           </button>
-        </div>
-      )}
+        )}
+      </div>
+      {stuck && <div id={panel} hidden={!expanded}>
+        <QuickDecisionCard item={item} onAnswered={onAnswered} onOpenReview={onOpenReview} />
+      </div>}
     </div>
   )
 }
@@ -174,14 +188,14 @@ function QuickDecisionCard({
     setErr('')
   }, [item.id, initChoice])
 
-  const submit = async () => {
+  const submit = async (resolve = false) => {
     const ans = powWow ? 'POW WOW' : choice === '__other' ? other.trim() : choice
-    if (!powWow && !ans) return
+    if (saving || (!resolve && !powWow && !ans)) return
     setSaving(true)
     setErr('')
     try {
-      await api.answerDecision(item.id, { answer: ans, comment: comment.trim(), pow_wow: powWow })
-      onAnswered(powWow ? 'Moved to Pow Wow queue' : 'Decision saved')
+      await api.answerDecision(item.id, { answer: ans, comment: comment.trim(), pow_wow: powWow, resolve })
+      onAnswered(resolve ? 'Stuck warning resolved' : powWow ? 'Moved to Pow Wow queue' : 'Decision saved')
     } catch (ex) {
       setErr(errorMessage(ex, 'Could not save decision.'))
     } finally {
@@ -191,20 +205,26 @@ function QuickDecisionCard({
 
   return (
     <div className="decision-card">
-      <div className="row-meta" style={{ marginBottom: 6 }}>
-        <span className={`pill ${item.kind === 'stuck' ? 'red' : item.kind === 'proposal' ? 'blue' : 'amber'}`}>
-          {item.kind === 'proposal' ? 'Toolkit Proposal' : item.kind === 'stuck' ? 'Stuck' : 'Decision'}
-        </span>
-        {item.ref_id && <span className="pill mono">{item.ref_id}</span>}
-        {item.why && <span>{item.why}</span>}
-        {item.review_id && (
-          <button className="btn ghost sm" style={{ marginLeft: 'auto' }} onClick={() => onOpenReview(item.review_id)}>
-            Open review <ArrowRight size={11} />
-          </button>
-        )}
-      </div>
-      <div className="row-title">{item.title}</div>
+      {item.kind === 'stuck' ? (
+        <p className="muted" style={{ marginTop: 0 }}>
+          Send instructions to the producer or mark this warning resolved. Resolving it leaves the work order and any review unchanged.
+        </p>
+      ) : <>
+        <div className="row-meta" style={{ marginBottom: 6 }}>
+          <span className={`pill ${item.kind === 'proposal' ? 'blue' : 'amber'}`}>
+            {item.kind === 'proposal' ? 'Toolkit Proposal' : 'Decision'}
+          </span>
+          {item.ref_id && <span className="pill mono">{item.ref_id}</span>}
+          {item.why && <span>{item.why}</span>}
+          {item.review_id && (
+            <button className="btn ghost sm" style={{ marginLeft: 'auto' }} onClick={() => onOpenReview(item.review_id)}>
+              Open review <ArrowRight size={11} />
+            </button>
+          )}
+        </div>
+        <div className="row-title">{item.title}</div>
 
+      </>}
       <div className="decision-opts" style={{ opacity: powWow ? 0.35 : 1, pointerEvents: powWow ? 'none' : 'auto' }}>
         {defaultOpts.map((opt, idx) => (
           <label className="option" key={idx}>
@@ -285,10 +305,15 @@ function QuickDecisionCard({
         <button
           className="btn primary sm"
           disabled={saving || (!powWow && (choice === '__other' ? !other.trim() : !choice))}
-          onClick={submit}
+          onClick={() => submit()}
         >
-          {saving ? 'Saving…' : 'Save'} <ArrowRight size={12} />
+          {saving ? 'Saving…' : item.kind === 'stuck' ? 'Send reply' : 'Save'} <ArrowRight size={12} />
         </button>
+        {item.kind === 'stuck' && (
+          <button className="btn sm" disabled={saving || powWow} onClick={() => submit(true)}>
+            Mark resolved
+          </button>
+        )}
       </div>
       {err && <div style={{ color: 'var(--red)', fontSize: 11.5, marginTop: 6 }}>Save failed: {err}</div>}
     </div>
@@ -1585,7 +1610,7 @@ export default function App() {
                   </>
                 )}
 
-                {/* Review / stuck rows from the board (no answer box; reviews already listed above are skipped) */}
+                {/* Board warnings can be resolved independently of linked reviews. */}
                 {otherRows.length > 0 && (
                   <>
                     <div className="section-head">
@@ -1595,7 +1620,9 @@ export default function App() {
                     </div>
                     <div className="queue">
                       {otherRows.map((d) => (
-                        <NeedsYouRow key={d.id} item={d} onOpenReview={(rid) => openReview(rid)} />
+                        <NeedsYouRow key={d.id}
+                          item={d.kind === 'stuck' ? { ...d, review_id: stuckReviewId(d, reviews) } : d}
+                          onOpenReview={(rid) => openReview(rid)} onAnswered={(msg) => refreshAll(msg)} />
                       ))}
                     </div>
                   </>

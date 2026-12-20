@@ -191,16 +191,16 @@ def attention(root: Path, orders: list[dict]) -> list[dict]:
                                + (f" (waiting {age:.0f} days)" if age >= 1 else ""), "review": review})
         if st == "blocked":
             out.append({"kind": "stuck", "id": o["id"], "title": o["title"],
-                        "why": "blocked: " + (o.get("status", "").split("(", 1)[-1].rstrip(")") or "see the work order"), "review": ""})
+                        "why": "blocked: " + (o.get("status", "").split("(", 1)[-1].rstrip(")") or "see the work order"), "review": review})
         elif st in ("in progress", "in review") and age >= STUCK_DAYS:
             out.append({"kind": "stuck", "id": o["id"], "title": o["title"],
-                        "why": f"{st} with no change for {age:.0f} days", "review": ""})
+                        "why": f"{st} with no change for {age:.0f} days", "review": review})
         gates = re.findall(r"(?im)^(?:#+\s*)?gate\b.*\b(PASS|FAIL)", text)
         last_pass = max((k for k, g in enumerate(gates) if g.upper() == "PASS"), default=-1)
         fails = sum(1 for g in gates[last_pass + 1:] if g.upper() == "FAIL")   # only fails since the last pass
         if fails >= 2 and st != "done":
             out.append({"kind": "stuck", "id": o["id"], "title": o["title"],
-                        "why": f"failed its gate {fails} times: the producer should ask you how to proceed", "review": ""})
+                        "why": f"failed its gate {fails} times: the producer should ask you how to proceed", "review": review})
         for m in re.finditer(r"(?im)^Toolkit proposal:(?![ \t]*none\b)[ \t]*(.*)$", text):
             title = m.group(1).strip() or next((re.sub(r"^[-*\s]*(\*\*)?What:(\*\*)?\s*", "", l).strip()
                                                 for l in text[m.end():].splitlines() if l.strip()), "")
