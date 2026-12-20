@@ -48,3 +48,7 @@ Publish checked models early, refresh them during refinement, combine models and
 ## 2026-12-20 · Review queue and dispatch
 
 WO-382 implements the director’s request to reconcile review records and remove the fixed worker count. See [queue procedure](REVIEW-QUEUE.md). Internal alerts remain available to producers outside the director decision feed. Local Git merge checks are opt-in and preserve custom hooks. Standard library only.
+
+## 2026-12-20 · Consistent work order titles
+
+Keep the [work order title](../REVIEW-SITE.md#work-order-titles-and-review-rounds) through acceptance. The round identifies the iteration. The description explains what changed and what to evaluate. Text and worktree submissions now accept a separate round label.

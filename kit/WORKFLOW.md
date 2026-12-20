@@ -219,8 +219,8 @@ audio files for sound), captions, and plain-English question drafts in their
 report; the **producer** publishes and collects them inside the game repo:
 ```bash
 python3 <kit>/tools/send_review.py --game "<Game>" --dept <department> --agent <role> --work-order WO-### \
-    --topic "<what>" --note "<what was done; the decision needed>" --ask "Question || opt A || *proposed opt B" \
-    --attach <files shown> a.png:"Subject > view" ...
+    --topic "<exact work order title>" --round "Round <N>" --note "<what changed and what to evaluate>" --ask "Question || opt A || *proposed opt B" \
+    a.png:"Subject > view" ... --attach <files shown>
 python3 <kit>/tools/send_review.py --game "<Game>" --collect   # answers, decisions, redlines and tickets
 python3 <kit>/tools/send_review.py --game "<Game>" --watch     # stream live ReviewStudio events (Producer Monitor)
 python3 <kit>/tools/send_review.py --game "<Game>" --board     # board, roadmap, department numbers, Needs you

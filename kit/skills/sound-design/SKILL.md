@@ -59,8 +59,8 @@ optional and must share the sound's stem (`hammer_1.png` beside
 ```bash
 # Run by the producer:
 python3 <kit>/tools/send_review.py --game "<Game>" --dept audio --agent sound-designer \
-  --work-order WO-### --topic "<what>" \
-  --note "<how they were made and checked>" \
+  --work-order WO-### --topic "<exact work order title>" --round "Round <N>" \
+  --note "<what changed, how it was checked and what to listen for>" \
   --ask "<plain-English question> || <option A> || *<proposed option B>" \
   assets/audio/sfx/hammer_1.wav:"Hammer 1: a dull wooden knock, no ring" \
   /tmp/a/hammer_1.png:"Hammer 1: spectrogram"

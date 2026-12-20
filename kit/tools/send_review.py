@@ -886,14 +886,14 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="send_review", description=__doc__.splitlines()[0])
     p.add_argument("files", nargs="*", action=_FilesAction, default=[], help='path or path:"caption"')
     p.add_argument("--game", required=True)
-    p.add_argument("--topic", default="")
+    p.add_argument("--topic", default="", help="For a work order, reuse its exact title without the WO number")
     p.add_argument("--ask", action="append", default=[], metavar='"QUESTION || option || *proposed option"',
                    help="a question for the human, shown as an answer form on the page (repeat per question; "
                         "options split by ||, * marks the agent's proposal; no options = free answer). "
                         "The human can also tick Pow Wow to talk it through instead")
     p.add_argument("--dept", choices=[d["id"] for d in DEPTS],
                    help="the department whose work this is; the review appears in its area of the site")
-    p.add_argument("--note", default="")
+    p.add_argument("--note", default="", help="What changed and what to evaluate")
     hosts = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "claude-gamedev-kit/hosts.env"
     cfg = {}
     if hosts.exists():  # ENGINE_HOST= / REVIEW_HOST= lines (SETUP.md)
@@ -936,7 +936,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Submitting agent name (e.g. designer, artist, gameplay-engineer)")
     p.add_argument("--work-order", default="", help="Optional work order id (e.g. WO-006)")
     p.add_argument("--thread", default="", help="Optional thread key to group multi-round iterations")
-    p.add_argument("--round", dest="round_label", default="", help="Optional round label (e.g. 'Round 7')")
+    p.add_argument("--round", dest="round_label", default="", help="Review iteration, e.g. Round 2 or Round 2 · Side view")
     p.add_argument("--supersede", action="store_true",
                    help="Mark prior pending reviews in the same --thread as superseded")
     p.add_argument("--dir", default=os.environ.get("REVIEW_DIR", "~/Review"))

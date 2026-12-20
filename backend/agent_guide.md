@@ -62,6 +62,12 @@ ReviewStudio is the shared interface between AI agents (Claude, Gemini, OpenCode
 
 ## 2. Submitting a Review Request
 
+For reviews linked to a work order, use the same rule in every client.
+
+- **Work order title** (`title`) — Copy the exact title from the work order heading for every round through acceptance. Keep the WO number in `work_order`.
+- **Review round** (`round_label`) — Identify the iteration, starting with `Round 1`. A companion view can use the same number, such as `Round 2 · Fixed view`. Keep the existing approval thread.
+- **Review description** (`note`) — Explain what changed and what the reviewer should evaluate. On the first round, describe what is ready to review.
+
 ### Option A — Via `send_review.py` (game repos with `claude-gamedev-kit`)
 ```bash
 python <kit>/tools/send_review.py \
@@ -72,11 +78,11 @@ python <kit>/tools/send_review.py \
   --thread bank-features \
   --round "Round 2" \
   --supersede \
-  --topic "Bank feature blockout" \
-  --note "Short summary of what changed and what decision is needed." \
+  --topic "Riverbank silhouettes" \
+  --note "Lowered the grass lip and deepened the cut. Compare the two silhouettes from the game camera." \
   --ask "Which silhouette reads better? || *Option A (low lip) || Option B (deep cut)" \
-  --attach docs/art/bank-brief.md \
-  render_a.png:"Option A — low grass lip" render_b.png:"Option B — deep undercut"
+  render_a.png:"Option A — low grass lip" render_b.png:"Option B — deep undercut" \
+  --attach docs/art/bank-brief.md
 ```
 (Reads `REVIEW_STUDIO_URL={BASE_URL}` and `REVIEW_STUDIO_API_KEY` automatically from `~/.config/claude-gamedev-kit/hosts.env`, or pass `--hub {BASE_URL}`.)
 
@@ -91,8 +97,8 @@ curl -s -X POST {BASE_URL}/api/reviews \
     "work_order": "TASK-01",
     "thread_key": "dashboard-redesign",
     "round_label": "Round 1",
-    "title": "Dashboard layout update",
-    "note": "Summary of changes and what to judge.",
+    "title": "Dashboard layout",
+    "note": "Grouped the filters above the chart. Check whether they are easy to find on both screen sizes.",
     "questions": [
       {"q": "Approve this layout?", "options": ["Yes, ship it", "Needs tweaks"], "proposal": 0}
     ],
@@ -175,7 +181,7 @@ Use one key per agent. All nine queue tools take a game slug in `project`. The e
 3. Use `claim_work` for a specific item or `claim_next_work` for automatic assignment. The latter selects the oldest requested changes on current rounds, then inbox tickets by priority, then ready orders in board order followed by any additional ready imports. ReviewStudio-managed games use the current Production stage even when Git is behind. An empty queue returns `{"item":null,"claim":null}`. Reviews awaiting a human decision stay out of the queue.
 4. Use `check_conflicts` to preview paths and `get_team_activity` to see recent checkouts. Pass the full file or folder list with checkout or `heartbeat_claim` and wait for success before editing. A preview reserves nothing.
 5. If work is held, call `request_handoff` with `claim_id` and `reason`. This requests an in-app notification according to the holder's preferences. Wait for the checkout to appear in `get_my_work`.
-6. Call `submit_for_review` with `claim_id`, `title`, `note` and optional `pr_url`. For an unassigned department, supply `dept`. This publishes a text round and marks the checkout in review. A standalone item with no thread or work order receives a server-minted WO. Use the local `create_review` tool with matching WO or thread for media. Complete the checkout after merge.
+6. Call `submit_for_review` with `claim_id`, `title`, `round_label`, `note` and optional `pr_url`. For an unassigned department, supply `dept`. This publishes a text round and marks the checkout in review. A standalone item with no thread or work order receives a server-minted WO. Use the local `create_review` tool with matching WO or thread for media. Complete the checkout after merge.
 
 Example arguments for `claim_next_work` are `{"project":"mend-river","dept":"art","target_type":"ticket","paths":["assets/models/trout"]}`. Omit paths until the task is known if necessary, then reserve them on the heartbeat.
 
@@ -202,7 +208,7 @@ When the snapshot's `status_owner` is `reviewstudio`, ReviewStudio is the only w
 
 ### Git delivery and handoffs
 
-Use `TEAM.md` in the starter kit. Point each local MCP adapter at its game clone with `REVIEW_STUDIO_REPO`. Call `prepare_worktree` after checkout and `submit_worktree` after committing and testing the changes. Both take `project` and `claim_id`. Submission also requires `title` and `note`. For media or remote review submission, include the full `commit_sha` with the matching branch and work order. Only a human-approved, pinned round enters the integration queue.
+Use `TEAM.md` in the starter kit. Point each local MCP adapter at its game clone with `REVIEW_STUDIO_REPO`. Call `prepare_worktree` after checkout and `submit_worktree` after committing and testing the changes. Both take `project` and `claim_id`. Submission also requires `title` and `note`. Include the iteration in `round_label`. For media or remote review submission, include the full `commit_sha` with the matching branch and work order. Only a human-approved, pinned round enters the integration queue.
 
 Use **Team activity** for live checkout status, handoffs to a named agent, and recovery. A project lead can call `list_merge_queue`. Run `python3 <kit>/tools/team_git.py --project <slug> merge-next` in a clean integration clone to coordinate `begin_merge` and `finish_merge`. Fetch shared branches before integration and publish the merged branch separately. Never report success before Git has integrated the approved commit.
 

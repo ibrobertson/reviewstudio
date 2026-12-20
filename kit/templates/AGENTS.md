@@ -28,7 +28,7 @@ This repo uses the **ReviewStudio** game dev kit (`http://your-hub:8085`). Any A
    Subagents prepare full-size media (grouped as `Subject > view`), clips, audio files, captions, and plain-English question drafts in their report; the Producer publishes them:
    ```bash
    python3 <kit>/tools/send_review.py --game "<Game>" --dept <dept> --agent <role> --work-order WO-### \
-     --topic "<short title>" --note "<what changed and what to decide>" \
+     --topic "<exact work order title>" --round "Round <N>" --note "<what changed and what to evaluate>" \
      --ask "<question> || <option> || *<proposed option>" \
      file1.png:"Subject > view"
    ```

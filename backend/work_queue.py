@@ -74,8 +74,9 @@ class Handoff(Project):
 
 class Submit(Project):
     claim_id: int
-    title: str = Field(min_length=1, max_length=200)
-    note: str = Field(min_length=1)
+    title: str = Field(min_length=1, max_length=200, description="For a work order, copy its exact title without the WO number. Keep it across rounds.")
+    note: str = Field(min_length=1, description="What changed and what the reviewer should evaluate.")
+    round_label: str = Field("", description="Review iteration, e.g. Round 2 or Round 2 · Side view.")
     commit_sha: str = Field("", description="Full reviewed Git commit ID for the merge queue")
     pr_url: str = ""
     dept: str = Field("", description="Department for a checkout with no specific department")
@@ -348,7 +349,8 @@ async def submit_for_review(args, req):
             if not dept or dept == "unsure":
                 dept = args.dept or "general"
             return json.dumps(dict(project=game["name"], project_slug=args.project, title=args.title,
-                                   note=args.note, dept=dept, agent=row["agent_name"], commit_sha=args.commit_sha,
+                                   note=args.note, round_label=args.round_label, dept=dept,
+                                   agent=row["agent_name"], commit_sha=args.commit_sha,
                                    work_order=row["work_order"], thread_key=thread, branch=row["branch"],
                                    pr_url=args.pr_url or row["pr_url"], diff_stat=args.diff_stat,
                                    diff_text=args.diff_text, supersede_previous=True))

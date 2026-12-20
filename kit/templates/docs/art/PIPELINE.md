@@ -18,8 +18,8 @@ Cameras every render uses (`docs/art/shots.json` or the script), so rounds compa
 
 ## Review
 ```
-python <kit>/tools/send_review.py --game "<Game>" --dept art --topic "<what>" \
-  --attach <textures shown> --note "<decision needed>" a.png:"caption" ...
+python <kit>/tools/send_review.py --game "<Game>" --dept art --work-order WO-### --topic "<exact work order title>" --round "Round <N>" \
+  --note "<what changed and what to evaluate>" a.png:"caption" ... --attach <textures shown>
 ```
 After the user redlines: `python <kit>/tools/send_review.py --game "<Game>" --collect` (inside the repo; the site's repo copy is `reviews/`).
 

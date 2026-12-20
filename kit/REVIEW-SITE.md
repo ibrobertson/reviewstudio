@@ -65,6 +65,20 @@ There are two ways agents connect to ReviewStudio:
 
 ---
 
+## Work order titles and review rounds
+
+Use the same three fields across harnesses, departments and handoffs.
+
+| Field | MCP / HTTP | send_review.py | Rule |
+|---|---|---|---|
+| Work order title | `title` | `--topic` | Copy the title from the work order heading exactly, without the WO number or separator. Keep it through acceptance. |
+| Review round | `round_label` | `--round` | Start at `Round 1`. Advance for each new iteration. A companion view can share the number, e.g. `Round 2 · Fixed view`. |
+| Review description | `note` | `--note` | Say what changed and what needs evaluation. For the first round, describe what is ready to review. |
+
+Keep the WO number in `work_order` and preserve the existing approval thread
+(`thread_key`). If past review titles differ, use the work order heading for
+future submissions. Standalone reviews can use a short descriptive title.
+
 ## Commands (Producer, run inside the game repo)
 
 ```bash
@@ -80,7 +94,7 @@ python3 "$KIT/tools/send_review.py" \
   --round "Round 1" \
   --supersede \
   --commit-sha "$(git rev-parse HEAD)" \
-  --topic "<short plain-English title>" \
+  --topic "<exact work order title>" \
   --note "<what changed and what decision is needed>" \
   --ask "<plain-English question> || <option A> || *<recommended option B>" \
   shot_a.png:"Subject > side view" shot_b.png:"Subject > game camera" \
@@ -133,14 +147,15 @@ the viewer. Put `--attach` last because it consumes subsequent filenames.
 ```bash
 # Early shape review, from the game repository
 python3 "$KIT/tools/send_review.py" --game "Example" --dept art --agent artist \
-  --work-order WO-123 --thread pine --round "Round 1" --topic "Pine shape" \
-  --note "Drag to turn the tree. The needles use plain colours for now." \
+  --work-order WO-123 --thread pine --round "Round 1" --topic "A pine tree for the riverbank" \
+  --note "The crown is blocked in. Rotate the tree to check the gaps between branches." \
   --ask "How full should the crown be? || *Keep the gaps || Add branches" \
   "art/build/pine.glb:Pine > Orbit the tree"
 
 # At final art approval, after the previous shape decisions
 python3 "$KIT/tools/send_review.py" --game "Example" --dept art --agent artist \
-  --work-order WO-123 --thread pine --round "Round 3" --topic "Finished pine" \
+  --work-order WO-123 --thread pine --round "Round 3" --topic "A pine tree for the riverbank" \
+  --note "Added bark and needle colours. Check how the tree fits the riverbank." \
   --ask "Keep this tree for the riverbank? || *Yes || Revise the colours" \
   "art/build/pine.glb:Pine > Orbit the tree" "art/build/bank.png:Pine > Bank view" \
   --attach art/build/pine.zip

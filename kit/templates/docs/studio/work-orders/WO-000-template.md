@@ -24,6 +24,7 @@
 | Verified main | |
 | Stage | <art and VFX only: references / blockout / forms / materials / in-engine; or "locked element"> |
 
+<!-- Choose a short, plain title for the intended outcome. Keep it through acceptance and reuse it verbatim without the WO number in every review. Put the iteration in the round label and the changes and evaluation request in the description. -->
 <!-- When docs/studio/STATUS-OWNER.md exists, ReviewStudio writes Status, Reviewer, Revision, Review, Review started, Gate activity and Blocked by (board.py --sync-status). Set Status only when creating the order. -->
 
 ## Goal

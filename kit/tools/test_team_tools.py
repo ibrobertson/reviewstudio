@@ -5,6 +5,7 @@ import json
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 TOOLS_DIR = Path(__file__).resolve().parent
@@ -15,6 +16,22 @@ import team_git  # noqa: E402
 
 
 class TestTeamCliAndMcp(unittest.TestCase):
+    def test_worktree_round_is_optional_and_forwarded(self) -> None:
+        schemas = {t["name"]: t["inputSchema"] for t in reviewstudio_mcp.WORKTREE_TOOLS}
+        submit = schemas["submit_worktree"]
+        self.assertNotIn("round_label", schemas["prepare_worktree"]["properties"])
+        self.assertIn("round_label", submit["properties"])
+        self.assertNotIn("round_label", submit["required"])
+        args = dict(project="river", claim_id=1, title="Birch", note="Wider crown. Check the silhouette.")
+        with patch.object(team_git, "client"), patch.object(team_git, "prepare", return_value={"worktree": "."}), \
+                patch.object(team_git, "submit") as publish:
+            for label in ("", "Round 2 · Side view"):
+                if label:
+                    args["round_label"] = label
+                reviewstudio_mcp.local_worktree("submit_worktree", args)
+                self.assertEqual(publish.call_args.kwargs["round_label"], label)
+                self.assertEqual(publish.call_args.args[4:6], (args["title"], args["note"]))
+
     def test_parse_claim_target(self) -> None:
         self.assertEqual(send_review._parse_claim_target("WO-130"), ("wo", "WO-130"))
         self.assertEqual(send_review._parse_claim_target("wo-042"), ("wo", "WO-042"))

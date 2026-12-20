@@ -101,8 +101,8 @@ line. The **producer** publishes them to ReviewStudio:
 
 ```bash
 python3 <kit>/tools/send_review.py --game "<Game>" --dept <department> --agent <role> \
-  --work-order WO-### --topic "<what>" \
-  --note "<what to watch for; the decision, as a question>" \
+  --work-order WO-### --topic "<exact work order title>" --round "Round <N>" \
+  --note "<what changed, what to watch for and the decision needed>" \
   --ask "<plain-English question> || <option A> || *<proposed option B>" \
   cast.mp4:"cast at 1x" cast_half.mp4:"half speed" \
   f12.png:"Cast key frames > loop back" f30.png:"Cast key frames > release"

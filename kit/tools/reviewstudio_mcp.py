@@ -132,12 +132,19 @@ def _detect_branch_and_pr(cwd: Path | None = None) -> tuple[str, str]:
     return branch, pr_url
 
 
+REVIEW_FIELDS = {
+    "title": {"type": "string", "description": "For a work order, copy its exact title without the WO number. Keep it across rounds."},
+    "note": {"type": "string", "description": "What changed and what the reviewer should evaluate."},
+    "round_label": {"type": "string", "default": "", "description": "Review iteration, e.g. Round 2 or Round 2 · Side view."},
+}
+
+
 WORKTREE_TOOLS = [
     {"name": name, "description": description, "inputSchema": {
         "type": "object", "required": ["project", "claim_id"] + list(extra),
         "properties": {"project": {"type": "string"}, "claim_id": {"type": "integer", "minimum": 1},
                        "remote": {"type": "string", "description": "Optional Git remote (e.g. origin) to sync work branches across machines. Defaults to REVIEW_STUDIO_REMOTE."},
-                       **{k: {"type": "string"} for k in extra}},
+                       **(REVIEW_FIELDS if name == "submit_worktree" else {})},
         "additionalProperties": False}}
     for name, description, extra in (
         ("prepare_worktree", "Create or resume an isolated Git worktree for your checkout in the configured game clone (fetches remote branch/base when remote is set).", ()),
@@ -155,7 +162,8 @@ def local_worktree(name, args):
     info = team_git.prepare(call, root, args["project"], cid, remote=remote)
     if name == "prepare_worktree":
         return info
-    return team_git.submit(call, Path(info["worktree"]), args["project"], cid, args["title"], args["note"], remote=remote)
+    return team_git.submit(call, Path(info["worktree"]), args["project"], cid, args["title"], args["note"],
+                           remote=remote, round_label=args.get("round_label", ""))
 
 
 LOCAL_CREATE_REVIEW_TOOL: dict[str, Any] = {
@@ -166,13 +174,12 @@ LOCAL_CREATE_REVIEW_TOOL: dict[str, Any] = {
         "required": ["project", "title", "dept"],
         "properties": {
             "project": {"type": "string", "description": "Game name or project slug."},
-            "title": {"type": "string"},
+            **REVIEW_FIELDS,
             "dept": {"type": "string", "description": "Department id (design, engineering, art, audio, qa, etc.)."},
-            "note": {"type": "string", "default": ""},
+            "note": {**REVIEW_FIELDS["note"], "default": ""},
             "agent": {"type": "string", "default": ""},
             "work_order": {"type": "string", "default": ""},
             "thread_key": {"type": "string", "default": ""},
-            "round_label": {"type": "string", "default": ""},
             "supersede_previous": {"type": "boolean", "default": False},
             "branch": {"type": "string", "default": ""},
             "pr_url": {"type": "string", "default": ""},

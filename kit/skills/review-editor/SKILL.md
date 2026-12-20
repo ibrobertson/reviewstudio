@@ -53,9 +53,16 @@ publish, change status, approve a gate or answer on the director's behalf.
 
 ## READY package
 
-Give a short player-facing title and a note explaining what changed, why
-it matters and what to look for. List each media path with a plain caption,
-in viewing order. Write a short numbered list of questions using one
+For a linked work order, copy its title verbatim from the heading, omitting
+the WO number and separator. Ask the producer for the heading if missing.
+Use a short player-facing title for a standalone review.
+
+Identify the iteration in the round label (e.g. `Round 2`). A companion view
+can share the number (e.g. `Round 2 · Fixed view`). In the description
+(`note`), explain what changed or what is shown for the first time, why it
+matters and what the reviewer should evaluate.
+
+List each media path with a plain caption, in viewing order. Write a short numbered list of questions using one
 literal field per choice in the following form.
 
     --ask "Which path should open first? || *The river trail || The cabin path"

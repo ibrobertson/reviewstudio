@@ -71,13 +71,27 @@ def run():
         assert not (paths[1] / "assets/1").exists()
         git.git(work, "add", "assets/1")
         git.git(work, "commit", "-m", "Add art")
-        submitted = git.submit(call, work, project, one, "Birch", "Check this tree")
+        first_round = git.submit(call, work, project, one, "Birch", "Check the crown shape.",
+                                 round_label="Round 1")["review"]
+        first_id = first_round["id"]
+        assert owner.post(f"/api/reviews/{first_id}/feedback", json={"decision":"changes_requested"}).status_code == 200
+        (work / "assets/1").write_text("wider crown")
+        git.git(work, "commit", "-am", "Widen the crown")
+        submitted = git.submit(call, work, project, one, "Birch", "Widened the crown. Check the silhouette.",
+                               round_label="Round 2 · Side view")
         rid = submitted["review"]["id"]
         assert not dashboard()["queue"]
         assert owner.post("/api/projects/rapids/board", json={"name":"Rapids", "board":{"resolved_reviews":[rid]}}).status_code == 200
         assert owner.get(f"/api/reviews/{rid}").json()["review"]["status"] == "needs_review"
         assert owner.post(f"/api/reviews/{rid}/feedback", json={"decision":"approved"}).status_code == 200
         detail = owner.get(f"/api/reviews/{rid}").json()
+        original = owner.get(f"/api/reviews/{first_id}").json()["review"]
+        revised = detail["review"]
+        assert first_id != rid and original["title"] == revised["title"] == "Birch"
+        assert original["work_order"] == revised["work_order"] == "WO-001"
+        assert original["thread_key"] == revised["thread_key"]
+        assert (original["round_label"], original["note"]) == ("Round 1", "Check the crown shape.")
+        assert (revised["round_label"], revised["note"]) == ("Round 2 · Side view", "Widened the crown. Check the silhouette.")
         assert detail["review"]["answered_by_name"] == "River"
         assert detail["review"]["answered_by_user_id"] == ticket["author_user_id"]
         assert detail["feedback_history"][0]["author_name"] == "River"
@@ -94,7 +108,7 @@ def run():
         assert first.post(f"/api/projects/{project}/unlock/{one}").status_code == 403
         assert owner.post(f"/api/projects/{project}/unlock/{one}").status_code == 200
         assert git.merge_next(call, root, project)["merged"]
-        assert (root / "assets/1").read_text() == "art"
+        assert (root / "assets/1").read_text() == "wider crown"
         assert not dashboard()["queue"] and not dashboard()["lock"]
         assert not git.merge_next(call, root, project)["merged"]
 

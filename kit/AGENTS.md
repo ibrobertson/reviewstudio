@@ -17,6 +17,7 @@ Use [the queue procedure](docs/REVIEW-QUEUE.md). Check `tools/board.py --audit` 
 Read [TEAM.md](TEAM.md) before dispatching. Use a distinct key per agent, resume with `get_my_work`, and reserve paths before editing. Use `prepare_worktree` and `submit_worktree` in the local MCP adapter. The producer integrates approved commits with `team_git.py --project <slug> merge-next`.
 
 ## ReviewStudio (Human ↔ Agent Interface)
+- For every linked review, [reuse the exact work order title](REVIEW-SITE.md#work-order-titles-and-review-rounds). Keep the WO number separate. Identify the iteration in `round_label` and explain what changed and what to evaluate in `note`.
 - In producer sessions, dispatch the read-only [review editor](agents/review-editor.md) before each ReviewStudio submission or revision. Publish only packages cleared by the [editor skill](skills/review-editor/SKILL.md).
 - Live server: **`http://your-studio:8085`** (configured via `REVIEW_STUDIO_URL` and `REVIEW_STUDIO_API_KEY` in `~/.config/claude-gamedev-kit/hosts.env` or the environment; never display the key).
 - **MCP access:** connect to `POST <REVIEW_STUDIO_URL>/mcp` (header `X-API-Key`) for remote queue, checkouts, inbox, replies, tickets, and merge-queue tools; run `python3 ~/reviewstudio/kit/tools/reviewstudio_mcp.py` as a local stdio MCP server to add `create_review` (local media uploads), `prepare_worktree`, and `submit_worktree`. Always call `get_my_work` to verify `agent.key_id` before `get_inbox` / `ack_inbox`.

@@ -161,7 +161,7 @@ def build_diff(root, base_ref, sha, max_chars=60000):
     return diff_stat, diff_text
 
 
-def submit(call, root, project, cid, title, note, base="main", dept="", remote=""):
+def submit(call, root, project, cid, title, note, base="main", dept="", remote="", round_label=""):
     remote = validate_remote(root, remote)
     row = my_claim(call, project, cid)
     validate_branch(root, row["branch"], base)
@@ -179,7 +179,8 @@ def submit(call, root, project, cid, title, note, base="main", dept="", remote="
     if remote:
         git(root, "push", "--", remote, f"refs/heads/{row['branch']}:refs/heads/{row['branch']}")
     return call("submit_for_review", project=project, claim_id=cid, title=title, note=note,
-                commit_sha=sha, dept=dept, diff_stat=diff_stat, diff_text=diff_text)
+                commit_sha=sha, dept=dept, diff_stat=diff_stat, diff_text=diff_text,
+                **({"round_label": round_label} if round_label else {}))
 
 
 def merge_next(call, root, project, base="main", remote="", prune=False):
@@ -374,8 +375,9 @@ if __name__ == "__main__":
     sub.add_parser("prepare").add_argument("claim", type=int)
     review = sub.add_parser("submit")
     review.add_argument("claim", type=int)
-    review.add_argument("--title", required=True)
-    review.add_argument("--note", required=True)
+    review.add_argument("--title", required=True, help="Exact work order title without the WO number for every round")
+    review.add_argument("--round", dest="round_label", default="", help="Review iteration, e.g. Round 2")
+    review.add_argument("--note", required=True, help="What changed and what to evaluate")
     review.add_argument("--dept", default="")
     merge = sub.add_parser("merge-next")
     merge.add_argument("--prune", action="store_true",
@@ -389,7 +391,8 @@ if __name__ == "__main__":
         if args.action == "prepare":
             output = prepare(*common, args.claim, args.base, args.remote)
         elif args.action == "submit":
-            output = submit(*common, args.claim, args.title, args.note, args.base, args.dept, args.remote)
+            output = submit(*common, args.claim, args.title, args.note, args.base, args.dept, args.remote,
+                            round_label=args.round_label)
         elif args.action == "merge-next":
             output = merge_next(*common, args.base, args.remote, prune=args.prune)
         else:

@@ -139,7 +139,7 @@ what you approved under "Done" in your report. Only a proposal that directly
 contradicts something documented (brief, STYLE.md, a recorded decision,
 STUDIO.md, a stated preference, e.g. a budget limit) goes to the
 human as a one-question ReviewStudio review (`send_review.py --dept pipeline
---work-order WO-### --topic "Toolkit proposal: <name>" --note "<what it does
+--work-order WO-### --topic "<exact work order title>" --round "Round <N>" --note "<what it does
 and what it contradicts>" --ask "Approve this toolkit change? || *Approve ||
 Decline"`). Record theirs as
 `Toolkit decision: approved|declined (the human, <date>): "<their words>"`. Once
@@ -152,6 +152,8 @@ rerun `tools/install.sh`, commit.
 
 Copy `<kit>/templates/docs/studio/work-orders/WO-000-template.md` to
 `docs/studio/work-orders/WO-###-<slug>.md` and fill it in. Rules:
+- **Give the work one lasting title.** Name the intended outcome in plain
+  language. Keep that heading through revisions, transfers and acceptance.
 - **One agent, one idea, one session.** Split anything bigger.
 - **Acceptance criteria someone else can check** with numbers, files and the
   evidence wanted. Copy them from the design file; if the design file has no
@@ -305,6 +307,19 @@ prepare review media (full-size views grouped by subject, short clips, audio
 files), captions, and plain-English question drafts in their report; they do
 **not** run `send_review.py` or collect the inbox.
 
+For every work order review, give the editor the original order heading and
+check these three fields before publishing through MCP or the CLI.
+
+- **Title** (`title` / `--topic`) — Copy the exact work order title every
+  time. Keep the WO number in `work_order`. If earlier reviews used different
+  wording, use the order heading from now on.
+- **Round** (`round_label` / `--round`) — Start with `Round 1` and advance for
+  a new iteration. A companion view can use `Round 2 · Fixed view` in the
+  same iteration. Preserve the existing approval thread.
+- **Description** (`note` / `--note`) — Say what changed since the previous
+  round and what the reviewer should evaluate. On the first round, describe
+  what is ready to evaluate.
+
 **Dispatch a separate read-only review-editor subagent for each package.**
 Use the native subagent tool and the role in `<kit>/agents/review-editor.md`.
 Supply the absolute skill path, game and worktree, order, report, revision,
@@ -336,7 +351,7 @@ agent slot:
 
 1. **Publish first.** When a work order reaches a human gate (or a 3–4 hour
    check-in), use the cleared package and run `send_review.py` right away with
-   `--dept`, `--agent`, `--work-order`, `--thread`, `--round`, `--supersede`,
+   `--dept`, `--agent`, `--work-order`, `--topic`, `--thread`, `--round`, `--note`, `--supersede`,
    and `--commit-sha` (from the work branch). Set the work order's `Review`
    row to the review ID, set `Status: waiting on user`, publish `--board`,
    and follow the director’s link preference.
