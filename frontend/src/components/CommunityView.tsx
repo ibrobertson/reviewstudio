@@ -158,7 +158,7 @@ export function CommunityView({
     <>
       <div className="page-title">
         <div>
-          <div className="eyebrow">EVERYONE / COMMUNITY</div>
+          <div className="eyebrow">WORKSPACE / COMMUNITY</div>
           <h1>Community Hub</h1>
           <p className="subtitle">
             The latest screens, clips, audio, 3D models, code and playable demos from everyone on the hub, in one

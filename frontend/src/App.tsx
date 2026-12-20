@@ -1211,6 +1211,15 @@ export default function App() {
               )}
             </button>
           ))}
+          {(auth.kind === 'owner' || auth.kind === 'friend') && (
+            <button
+              className={`nav-item ${view === 'community' && !selectedReviewId ? 'active' : ''}`}
+              onClick={() => navigateView('community')}
+            >
+              <Users />
+              <span>Community Hub</span>
+            </button>
+          )}
           {canManageAccess && (
             <button
               className={`nav-item ${view === 'admin' && !selectedReviewId ? 'active' : ''}`}
@@ -1221,19 +1230,6 @@ export default function App() {
             </button>
           )}
         </div>
-
-        {(auth.kind === 'owner' || auth.kind === 'friend') && (
-          <div className="sidebar-section">
-            <div className="sidebar-label">Everyone</div>
-            <button
-              className={`nav-item ${view === 'community' && !selectedReviewId ? 'active' : ''}`}
-              onClick={() => navigateView('community')}
-            >
-              <Users />
-              <span>Community Hub</span>
-            </button>
-          </div>
-        )}
 
         <div className="sidebar-section departments">
           <div className="sidebar-label">Departments</div>
