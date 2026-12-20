@@ -114,6 +114,18 @@ def run() -> None:
                          "WHERE review_id=?", (old,))
         assert owner.post(f"/api/reviews/{r_answered}/feedback",
                           json=dict(decision="changes_requested", general_comment="Lower the rocks")).status_code == 200
+        # WO-003's answer was collected but Git still waits on that round: the producer owes it.
+        r_collected = review("Pick the path edge", "WO-013", questions=["Hard edge?"])
+        assert owner.post(f"/api/reviews/{r_collected}/feedback", json=dict(decision="answered",
+                          general_comment="Soft edge")).status_code == 200
+        with sys.modules["db"].get_conn() as conn:
+            conn.execute("UPDATE feedback_entries SET collected_at='2000-01-01T00:00:00Z', created_at='2000-01-01T00:00:00Z' "
+                         "WHERE review_id=?", (r_collected,))
+        board["depts"]["engineering"]["orders"] += [
+            {"id": "WO-013", "title": "Path edge", "status": "waiting on user", "owner": "designer", "review": r_collected},
+            {"id": "WO-014", "title": "Blocked but held", "status": "blocked (needs WO-013)", "owner": "artist"}]
+        assert owner.post(f"/api/projects/{GAME}/board", json=dict(name="River", board=board)).status_code == 200
+        assert codex.post("/api/claims", json=dict(project_slug=GAME, target_type="wo", target_id="WO-014")).status_code == 200
         claim = codex.post("/api/claims", json=dict(project_slug=GAME, target_type="wo", target_id="WO-008",
                                                      branch="studio/wo-008"))
         assert claim.status_code == 200, claim.text
@@ -144,6 +156,8 @@ def run() -> None:
         assert rows["WO-007"]["pending_replies"][0]["comment"] == "Lower the rocks"
         assert rows["WO-008"]["stage"] == "claimed" and rows["WO-008"]["worker_state"] == "unknown"
         assert rows["WO-009"]["next_actor"] == "producer" and "No reviewer" in rows["WO-009"]["next_step"]
+        assert rows["WO-013"]["stage"] == "awaiting_producer" and rows["WO-013"]["pending_replies"][0]["comment"] == "Soft edge"
+        assert rows["WO-014"]["stage"] == "blocked" and "checkout #" in rows["WO-014"]["next_step"]
         assert "WO-050" not in rows and "unknown" not in {o["stage"] for o in snap["orders"]}
         queue = [q["review_id"] for q in snap["director_queue"]]
         assert sorted(queue) == sorted([r_question, second]), queue      # each live round once; round 1 is gone

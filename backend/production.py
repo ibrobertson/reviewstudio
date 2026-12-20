@@ -560,15 +560,17 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
         if view["work_order"]:
             rounds_by_wo.setdefault(view["work_order"], []).append(view)
 
-    def pending_for(round_ids: list[str], settled_after: str) -> list[dict]:
+    def pending_for(round_ids: list[str], settled_after: str, still_waiting: str = "") -> list[dict]:
         """Official answers without a recorded disposition. Uncollected answers always count. A
-        collected legacy answer counts only while Git has not recorded anything for the order since."""
+        collected legacy answer counts until Git records the order after it, unless Git still
+        says it is waiting on the director for that same round: then the answer was never applied."""
         out = []
         for rid in round_ids:
             for f in feedback.get(rid, []):
                 if f["id"] in dispositions:
                     continue
-                if f["collected_at"] and settled_after and f["created_at"] <= settled_after:
+                if (f["collected_at"] and settled_after and f["created_at"] <= settled_after
+                        and rid != still_waiting):
                     continue
                 out.append({**f, "round_live": live_round.get(rid) == rid})
         return out
@@ -599,7 +601,8 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
             live_ids.append(live_round[linked])
         live = [rounds[i] for i in live_ids]
         pending = pending_for([x["id"] for x in my_rounds] + ([linked] if linked in rounds and linked not in
-                              [x["id"] for x in my_rounds] else []), source_at)
+                              [x["id"] for x in my_rounds] else []), source_at,
+                              linked if status_n == "waiting on user" else "")
         later = [f for x in my_rounds for f in feedback.get(x["id"], []) if source_at and f["created_at"] > source_at]
         wo_claims = [c for c in claim_rows if claims.normalize_wo(c["work_order"]) == wo
                      or (c["target_type"] == "review" and c["target_id"] in {x["id"] for x in my_rounds})]
@@ -663,15 +666,17 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
             elif not stage:
                 if worker_state == "live":
                     stage, actor_next, step = "running", "worker", worker_note
+                elif status_n == "blocked":
+                    stage, actor_next = "blocked", "producer"
+                    step = "Blocked: " + (git.get("status", "").split("(", 1)[-1].rstrip(")") or "see the work order")
+                    if wo_claims:
+                        step += f" (checkout #{wo_claims[0]['id']} is still held)"
                 elif wo_claims:
                     c = wo_claims[0]
                     stage, actor_next = "claimed", "worker"
                     step = f"Checkout #{c['id']} by {c['claimed_by_name'] or 'a teammate'}" + (
                         f" on {c['branch']}" if c["branch"] else "") + "; worker state unknown"
                     since = c["heartbeat_at"]
-                elif status_n == "blocked":
-                    stage, actor_next = "blocked", "producer"
-                    step = "Blocked: " + (git.get("status", "").split("(", 1)[-1].rstrip(")") or "see the work order")
                 elif status_n == "in review":
                     if approved and not merged and approved[-1]["commit_sha"]:
                         stage, actor_next = "ready_to_integrate", "producer"

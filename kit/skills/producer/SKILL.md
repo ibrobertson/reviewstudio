@@ -526,4 +526,4 @@ fixes) when something general was learned. Commit and push both repos
 
 ## Handoff
 
-Update the orders and their backlog before summarizing. Run `board.py --write` and `send_review.py --game "<Game>" --board` even if there are unresolved findings. Resolve `board.py --handoff` findings before calling the handoff clean. Keep operational detail in the repository and ReviewStudio. No routine producer recap in chat.
+Update the orders and their backlog before summarizing. Run `board.py --write` and `send_review.py --game "<Game>" --board` even if there are unresolved findings. If the game's orders are imported into ReviewStudio production (the Production page lists them with a Git source), also run `board.py --export-orders orders.json` and `send_review.py --game "<Game>" --import-orders orders.json` on the integration line, and reconcile any conflict it reports. Resolve `board.py --handoff` findings before calling the handoff clean. Keep operational detail in the repository and ReviewStudio. No routine producer recap in chat.
