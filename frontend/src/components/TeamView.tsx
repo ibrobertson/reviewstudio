@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { GitBranch, GitMerge, Globe, RefreshCw, Users } from 'lucide-react'
-import { api, req } from '../api'
+import { api, ApiError, req } from '../api'
 import type { ClaimItem } from '../types'
 import { errorMessage } from '../utils'
 import { TeamGuide } from './TeamGuide'
@@ -29,7 +29,8 @@ type Team = {
 
 export function TeamView({project, refresh, open}: {project:string; refresh:number; open:(id:string)=>void}) {
   const [data, setData] = useState<Team>()
-  const [error, setError] = useState('')
+  const [loadError, setLoadError] = useState('')
+  const [actionError, setActionError] = useState('')
   const [busy, setBusy] = useState(false)
   const [reload, setReload] = useState(0)
   const [filter, setFilter] = useState('')
@@ -38,18 +39,30 @@ export function TeamView({project, refresh, open}: {project:string; refresh:numb
   const [showGuide, setShowGuide] = useState(false)
   const url = '/api/projects/' + encodeURIComponent(project)
   useEffect(() => {
-    let current = true
-    const load = () => req<Team>(url+'/team').then(d => { if (current) setData(d) })
-      .catch(e => { if (current) setError(errorMessage(e)) })
+    let latest = 0
+    const load = async () => {
+      const request = ++latest
+      try {
+        const next = await req<Team>(url+'/team')
+        if (request !== latest) return
+        setData(next)
+        setLoadError('')
+      } catch (e) {
+        if (request !== latest) return
+        const detail = e instanceof ApiError && e.status >= 500
+          ? `Server returned ${e.status}.` : errorMessage(e, '')
+        setLoadError(`Couldn’t refresh Team activity. ${detail} Retrying automatically.`)
+      }
+    }
     load()
     const timer = window.setInterval(load, 30000)
-    return () => { current = false; clearInterval(timer) }
+    return () => { latest++; clearInterval(timer) }
   }, [url, refresh, reload])
   async function run(fn:()=>Promise<unknown>) {
     setBusy(true)
-    setError('')
+    setActionError('')
     try { await fn(); setHandoff(0); setRecipient('') }
-    catch (e) { setError(errorMessage(e)) }
+    catch (e) { setActionError(errorMessage(e)) }
     finally { setReload(n=>n+1); setBusy(false) }
   }
   const match = (text:string) => text.toLowerCase().includes(filter.trim().toLowerCase())
@@ -61,7 +74,7 @@ export function TeamView({project, refresh, open}: {project:string; refresh:numb
       <div><div className="eyebrow">{project} / Collaboration</div><h1>Team activity</h1></div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button className={`btn${showGuide ? ' selected' : ''}`} onClick={() => setShowGuide(v => !v)}><Globe size={14}/> {showGuide ? 'Hide setup guide' : 'Multi-machine guide'}</button>
-        <button className="btn" onClick={()=>{ setError(''); setReload(n=>n+1) }}><RefreshCw size={14}/> Refresh</button>
+        <button className="btn" onClick={()=>{ setActionError(''); setReload(n=>n+1) }}><RefreshCw size={14}/> Refresh</button>
       </div>
     </div>
     {showGuide && (
@@ -69,8 +82,9 @@ export function TeamView({project, refresh, open}: {project:string; refresh:numb
         <TeamGuide game={project} origin={window.location.origin} heading="Collaborating across machines" />
       </section>
     )}
-    {error && <p role="alert" className="team-alert">{error}</p>}
-    {!data && !error && <p>Loading checkouts…</p>}
+    {loadError && <p role="alert" className="team-alert">{loadError}</p>}
+    {actionError && <p role="alert" className="team-alert">{actionError}</p>}
+    {!data && !loadError && <p>Loading checkouts…</p>}
     {data && <>
       <div className="team-counts">
         {[[active.length,'Open checkouts'],[data.available.length,'Available tasks'],[expiring.length,'Expire within 1h'],[data.queue.length,'Ready to merge']].map(([n,label])=>

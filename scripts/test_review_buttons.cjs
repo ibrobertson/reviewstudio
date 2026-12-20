@@ -75,5 +75,34 @@ const assert = require('node:assert/strict')
     await page.locator('.sidebar.open').waitFor({state:'detached'})
     console.log('Logo returned to the dashboard on desktop and mobile')
     console.log('Review choices and text persisted after submit and re-open')
+
+    // A transient gateway failure must clear on the next automatic team refresh.
+    await page.clock.install()
+    const team = '**/api/projects/river/team'
+    let revision = 0
+    await page.route(team, route => route.fulfill({json:{
+      claims:[], teams:{}, queue:[], lock:null, can_unlock:false,
+      available:[{target_id:'WO-001',target_type:'wo',dept:'art',title:'Task '+(++revision)}]
+    }}))
+    await page.goto(url+'/?project=river&view=team')
+    const alert = page.locator('.team-view [role=alert]')
+    await page.getByText('Task 1',{exact:true}).waitFor()
+    await page.route(team, route => route.fulfill({status:502,body:''}),{times:1})
+    await page.clock.fastForward(30000)
+    await alert.waitFor()
+    assert.match(await alert.innerText(), /502.*Retrying/)
+    assert(await page.getByText('Task 1',{exact:true}).isVisible())
+    await page.clock.fastForward(30000)
+    await page.getByText('Task 2',{exact:true}).waitFor()
+    assert.equal(await alert.count(),0,'Successful polling left a stale Team activity warning')
+
+    // A successful list refresh after a failed checkout must preserve the action error.
+    await page.route('**/api/claims', route => route.fulfill({
+      status:409, json:{detail:'Already checked out'}
+    }),{times:1})
+    await button('Check out').click()
+    await page.getByText('Task 3',{exact:true}).waitFor()
+    assert.equal(await alert.innerText(),'Already checked out')
+    console.log('Team activity recovers from a 502 and preserves checkout errors')
   } finally { await browser.close() }
 })().catch(e=>{console.error(e);process.exitCode=1})
