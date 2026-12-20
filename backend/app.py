@@ -1,4 +1,4 @@
-"""Review Hub — FastAPI + SQLite backend entrypoint for multi-agent creative & engineering reviews."""
+"""ReviewStudio — FastAPI + SQLite backend entrypoint for multi-agent creative & engineering reviews."""
 from __future__ import annotations
 
 import asyncio
@@ -23,7 +23,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from backup import backup_dir, nightly_loop
 import claims
 import community
-from db import init_db, utc_now
+from db import env_str, init_db, utc_now
 import events
 import work_queue
 import dispatch
@@ -35,10 +35,10 @@ from routers import auth_admin, projects, reviews, tickets_inbox
 from schemas import InboxAckIn, TicketCreate
 from security import safe_resolve_under
 
-VERSION = os.environ.get("REVIEW_HUB_VERSION", "1.19.0")
-STATIC_DIR = Path(os.environ.get("REVIEW_HUB_STATIC", Path(__file__).resolve().parent.parent / "frontend" / "dist"))
+VERSION = env_str("REVIEW_STUDIO_VERSION", "1.19.0")
+STATIC_DIR = Path(env_str("REVIEW_STUDIO_STATIC", str(Path(__file__).resolve().parent.parent / "frontend" / "dist")))
 # The public starter kit (kit/ in the repo), served as /kit.tar.gz.
-KIT_DIR = Path(os.environ.get("REVIEW_HUB_KIT", Path(__file__).resolve().parent.parent / "kit"))
+KIT_DIR = Path(env_str("REVIEW_STUDIO_KIT", str(Path(__file__).resolve().parent.parent / "kit")))
 AGENT_GUIDE_PATH = Path(__file__).resolve().parent / "agent_guide.md"
 
 
@@ -61,9 +61,9 @@ async def _lifespan(application: FastAPI):
                 pass
 
 
-app = FastAPI(title="Review Hub", version=VERSION, lifespan=_lifespan)
+app = FastAPI(title="ReviewStudio", version=VERSION, lifespan=_lifespan)
 
-_cors_raw = os.environ.get("REVIEW_HUB_CORS_ORIGINS", "").strip()
+_cors_raw = env_str("REVIEW_STUDIO_CORS_ORIGINS", "").strip()
 if _cors_raw:
     _cors_origins = [o.strip() for o in _cors_raw.split(",") if o.strip()]
     app.add_middleware(
@@ -154,14 +154,14 @@ def health() -> dict[str, Any]:
 
 
 def _public_base_url(request: Request) -> str:
-    return os.environ.get("REVIEW_HUB_PUBLIC_URL", "").strip().rstrip("/") or str(request.base_url).rstrip("/")
+    return env_str("REVIEW_STUDIO_PUBLIC_URL", "").strip().rstrip("/") or str(request.base_url).rstrip("/")
 
 
 def _load_agent_guide() -> str:
     try:
         return AGENT_GUIDE_PATH.read_text(encoding="utf-8")
     except OSError:
-        return "# Review Hub — Agent Entrypoint & API Guide\n\n**Base URL:** `{BASE_URL}`\n"
+        return "# ReviewStudio — Agent Entrypoint & API Guide\n\n**Base URL:** `{BASE_URL}`\n"
 
 
 @app.get("/api/agent-guide", response_class=PlainTextResponse)
@@ -189,7 +189,7 @@ def _kit_files() -> list[Path]:
 
 
 def _kit_commit() -> str:
-    env = os.environ.get("REVIEW_HUB_KIT_COMMIT", "").strip()
+    env = env_str("REVIEW_STUDIO_KIT_COMMIT", "").strip()
     if env:
         return env
     try:
@@ -220,10 +220,10 @@ def _build_kit_tarball(base_url: str) -> bytes:
         manifest.append(f"{hashlib.sha256(data).hexdigest()}  {rel}")
         entries.append((rel, data, int(st.st_mtime), 0o755 if f.suffix == ".sh" else 0o644))
     origin = "\n".join([
-        "# Written by Review Hub's /kit.tar.gz. Keep it: `init.sh --diff` uses it to tell",
+        "# Written by ReviewStudio's /kit.tar.gz. Keep it: `init.sh --diff` uses it to tell",
         "# upstream changes from your own. Your copy is yours; nothing upstream overwrites it.",
         f"source: {base_url}/kit.tar.gz",
-        f"version: Review Hub {VERSION}",
+        f"version: ReviewStudio {VERSION}",
         f"commit: {_kit_commit()}",
         f"copied: {datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}",
         "files:",

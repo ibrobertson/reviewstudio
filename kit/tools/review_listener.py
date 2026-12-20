@@ -60,7 +60,7 @@ def _read_tail(fileobj, max_bytes: int = 16384, max_lines: int = 35) -> str:
 
 def run_agent(command, cwd, prompt, renew):
     # Agent input is data on stdin. Never interpret server strings as commands.
-    env = {k: v for k, v in os.environ.items() if k != "REVIEW_HUB_API_KEY"}
+    env = {k: v for k, v in os.environ.items() if k not in ("REVIEW_STUDIO_API_KEY", "REVIEW_HUB_API_KEY")}
     with tempfile.TemporaryFile() as source, tempfile.TemporaryFile() as log:
         source.write(prompt.encode())
         source.seek(0)
@@ -150,8 +150,9 @@ def execute(args, job, receipt):
 
 def tick(args):
     global _WARNED_UPDATE
-    api_key = os.environ["REVIEW_HUB_API_KEY"]
-    base = os.environ["REVIEW_HUB_URL"].rstrip("/") + "/api/projects/" + quote(args.project, safe="") + f"/dispatch/{args.key_id}"
+    api_key = os.environ.get("REVIEW_STUDIO_API_KEY") or os.environ["REVIEW_HUB_API_KEY"]
+    studio_url = os.environ.get("REVIEW_STUDIO_URL") or os.environ["REVIEW_HUB_URL"]
+    base = studio_url.rstrip("/") + "/api/projects/" + quote(args.project, safe="") + f"/dispatch/{args.key_id}"
     def post(path, **payload):
         req = Request(base+path, json.dumps(payload).encode(),
                       {"X-API-Key": api_key, "Content-Type":"application/json"})
@@ -212,8 +213,10 @@ def main():
             parser.error(str(exc))
     if args.client == "custom" and not args.command:
         parser.error("Supply a local executable after --")
-    if not all(os.environ.get(k) for k in ("REVIEW_HUB_URL","REVIEW_HUB_API_KEY")):
-        parser.error("Set REVIEW_HUB_URL and REVIEW_HUB_API_KEY privately")
+    has_url = bool(os.environ.get("REVIEW_STUDIO_URL") or os.environ.get("REVIEW_HUB_URL"))
+    has_key = bool(os.environ.get("REVIEW_STUDIO_API_KEY") or os.environ.get("REVIEW_HUB_API_KEY"))
+    if not (has_url and has_key):
+        parser.error("Set REVIEW_STUDIO_URL and REVIEW_STUDIO_API_KEY privately")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     print("Listening for", args.project, "key", args.key_id, args.client, flush=True)
     while True:

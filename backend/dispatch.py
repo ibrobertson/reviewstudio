@@ -12,12 +12,12 @@ from pydantic import BaseModel, Field
 
 import claims
 from auth import active_agent_key, can_contribute, permission_for_review, require_browser_user
-from db import get_conn
+from db import env_str, get_conn
 from work_queue import context
 
 router = APIRouter(prefix="/api/projects/{game}/dispatch")
 LEASE = 120
-_KIT_DIR = Path(os.environ.get("REVIEW_HUB_KIT", Path(__file__).resolve().parent.parent / "kit"))
+_KIT_DIR = Path(env_str("REVIEW_STUDIO_KIT", str(Path(__file__).resolve().parent.parent / "kit")))
 _SECRET_RE = re.compile(r"(rhk_[A-Za-z0-9_-]{8,}|Bearer\s+[A-Za-z0-9._-]{12,})")
 _CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
@@ -33,7 +33,7 @@ def scrub_log_text(text: str, limit: int) -> str:
 
 
 def server_kit_commit() -> str:
-    env = os.environ.get("REVIEW_HUB_KIT_COMMIT", "").strip()
+    env = env_str("REVIEW_STUDIO_KIT_COMMIT", "").strip()
     if env:
         return env
     try:

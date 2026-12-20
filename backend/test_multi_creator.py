@@ -1,4 +1,4 @@
-"""End-to-end tests for Review Hub v1.3.0 multi-creator isolation, quotas, and friend triage tickets."""
+"""End-to-end tests for ReviewStudio v1.3.0 multi-creator isolation, quotas, and friend triage tickets."""
 from __future__ import annotations
 
 import importlib
@@ -12,10 +12,10 @@ from fastapi.testclient import TestClient
 
 
 def make_client(tmp_dir: Path, quota_mb: int = 1, max_file_mb: int = 1):
-    os.environ["REVIEW_HUB_DATA"] = str(tmp_dir)
-    os.environ["REVIEW_HUB_DEFAULT_QUOTA_MB"] = str(quota_mb)
-    os.environ["REVIEW_HUB_MAX_FILE_MB"] = str(max_file_mb)
-    os.environ["REVIEW_HUB_STATIC"] = str(tmp_dir / "_no_static")
+    os.environ["REVIEW_STUDIO_DATA"] = str(tmp_dir)
+    os.environ["REVIEW_STUDIO_DEFAULT_QUOTA_MB"] = str(quota_mb)
+    os.environ["REVIEW_STUDIO_MAX_FILE_MB"] = str(max_file_mb)
+    os.environ["REVIEW_STUDIO_STATIC"] = str(tmp_dir / "_no_static")
 
     backend_dir = str(Path(__file__).resolve().parent)
     if backend_dir not in sys.path:

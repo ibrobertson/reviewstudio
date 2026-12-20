@@ -1,4 +1,4 @@
-"""Thread-safe in-process SSE event broker for Review Hub.
+"""Thread-safe in-process SSE event broker for ReviewStudio.
 
 Note: SSE queues live in-process; run uvicorn with a single worker (`--workers 1`).
 """

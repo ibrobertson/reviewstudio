@@ -26,7 +26,7 @@ def old_scrypt_hash(password: str) -> str:
 def run_all_tests() -> None:
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
-        os.environ["REVIEW_HUB_BACKUP_DIR"] = str(tmp / "backups")
+        os.environ["REVIEW_STUDIO_BACKUP_DIR"] = str(tmp / "backups")
         admin = make_client(tmp / "data")
         import db
 
@@ -84,11 +84,11 @@ def run_all_tests() -> None:
         assert TestClient(admin.app).post("/api/auth/login", json={"username": "bob", "password": "bob-own-quiet-meadow"}).status_code == 200
 
         # Plain-HTTP guard
-        os.environ["REVIEW_HUB_PLAIN_HTTP_PASSWORDS"] = "deny"
-        os.environ["REVIEW_HUB_PUBLIC_URL"] = "https://hub.example"
+        os.environ["REVIEW_STUDIO_PLAIN_HTTP_PASSWORDS"] = "deny"
+        os.environ["REVIEW_STUDIO_PUBLIC_URL"] = "https://studio.example"
         try:
             r = TestClient(admin.app).post("/api/auth/login", json={"username": "bob", "password": "bob-own-quiet-meadow"})
-            assert r.status_code == 403 and "https://hub.example" in r.text, r.text
+            assert r.status_code == 403 and "https://studio.example" in r.text, r.text
             # Forged X-Forwarded-Proto from an untrusted peer doesn't help
             r = TestClient(admin.app).post(
                 "/api/auth/login", json={"username": "bob", "password": "bob-own-quiet-meadow"},
@@ -99,7 +99,7 @@ def run_all_tests() -> None:
                 "/api/auth/login", json={"username": "bob", "password": "bob-own-quiet-meadow"}
             )
             assert r.status_code == 200, r.text
-            os.environ["REVIEW_HUB_TRUSTED_NETWORKS"] = "100.64.0.0/10, 172.16.0.0/12"
+            os.environ["REVIEW_STUDIO_TRUSTED_NETWORKS"] = "100.64.0.0/10, 172.16.0.0/12"
             for ip, want in [("100.112.133.53", 200), ("172.26.0.1", 200), ("10.0.0.27", 403), ("127.0.0.1", 200)]:
                 r = TestClient(admin.app, client=(ip, 50000)).post(
                     "/api/auth/login", json={"username": "bob", "password": "bob-own-quiet-meadow"}
@@ -108,7 +108,7 @@ def run_all_tests() -> None:
             # Non-password requests are never blocked
             assert TestClient(admin.app, client=("10.0.0.27", 1)).get("/api/health").status_code == 200
         finally:
-            for k in ("REVIEW_HUB_PLAIN_HTTP_PASSWORDS", "REVIEW_HUB_PUBLIC_URL", "REVIEW_HUB_TRUSTED_NETWORKS"):
+            for k in ("REVIEW_STUDIO_PLAIN_HTTP_PASSWORDS", "REVIEW_STUDIO_PUBLIC_URL", "REVIEW_STUDIO_TRUSTED_NETWORKS"):
                 os.environ.pop(k, None)
 
         # Backups: friends can't, admin can; second backup links unchanged media
@@ -121,7 +121,7 @@ def run_all_tests() -> None:
         first = r.json()["backup"]
         assert first["ok"] and first["files"] == 1 and first["files_linked"] == 0, first
         bdir = Path(first["path"])
-        with sqlite3.connect(bdir / "review_hub.db") as c:
+        with sqlite3.connect(bdir / "reviewstudio.db") as c:
             assert c.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 3
 
         # Make the first backup look a day older so the second one gets its own name
@@ -136,7 +136,7 @@ def run_all_tests() -> None:
 
         # Retention: 7 daily + 4 weekly
         import backup as backup_mod
-        root = Path(os.environ["REVIEW_HUB_BACKUP_DIR"])
+        root = Path(os.environ["REVIEW_STUDIO_BACKUP_DIR"])
         for day in range(1, 29):  # 28 old daily backups in Feb 2020
             (root / f"202002{day:02d}-030000").mkdir()
         backup_mod._prune(root)

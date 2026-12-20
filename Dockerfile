@@ -11,7 +11,7 @@ FROM python:3.12-slim
 ARG VERSION=1.19.0
 # Commit of kit/ recorded in downloaded kits (.kit-origin); optional
 ARG KIT_COMMIT=unknown
-LABEL org.opencontainers.image.title="Review Hub" \
+LABEL org.opencontainers.image.title="ReviewStudio" \
       org.opencontainers.image.version="${VERSION}"
 
 RUN apt-get update && \
@@ -31,10 +31,10 @@ COPY --from=frontend /build/dist ./frontend/dist
 RUN find ./frontend/dist/assets -type f \( -name '*.js' -o -name '*.css' -o -name '*.svg' -o -name '*.json' -o -name '*.wasm' \) \
       -size +1k -exec gzip -9 -k {} \;
 
-ENV REVIEW_HUB_DATA=/data \
-    REVIEW_HUB_STATIC=/app/frontend/dist \
-    REVIEW_HUB_VERSION=${VERSION} \
-    REVIEW_HUB_KIT_COMMIT=${KIT_COMMIT} \
+ENV REVIEW_STUDIO_DATA=/data \
+    REVIEW_STUDIO_STATIC=/app/frontend/dist \
+    REVIEW_STUDIO_VERSION=${VERSION} \
+    REVIEW_STUDIO_KIT_COMMIT=${KIT_COMMIT} \
     PYTHONUNBUFFERED=1
 
 EXPOSE 8085

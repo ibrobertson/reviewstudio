@@ -5,8 +5,8 @@ the studio's agents. Everything the human needs to see, hear, play, decide, or
 redline goes to ReviewStudio — never just a file path in chat. Chat is for
 conversation; ReviewStudio is the record.
 
-Every game has its own project on the ReviewStudio server (`REVIEW_HUB_URL`,
-authenticated with `REVIEW_HUB_API_KEY`, stored privately in
+Every game has its own project on the ReviewStudio server (`REVIEW_STUDIO_URL`,
+authenticated with `REVIEW_STUDIO_API_KEY`, stored privately in
 `~/.config/claude-gamedev-kit/hosts.env` or the environment).
 
 ---
@@ -88,7 +88,7 @@ python3 "$KIT/tools/send_review.py" --game "<Game>" --watch
 python3 "$KIT/tools/send_review.py" --game "<Game>" --board
 ```
 
-Always share the returned ReviewStudio URL (`<REVIEW_HUB_URL>/?project=<slug>&review=<id>`)
+Always share the returned ReviewStudio URL (`<REVIEW_STUDIO_URL>/?project=<slug>&review=<id>`)
 with the human in chat.
 
 ---
@@ -128,8 +128,8 @@ with the human in chat.
 
 ## Team checkouts, MCP & direct API
 
-- **Remote Streamable HTTP MCP** (`POST <REVIEW_HUB_URL>/mcp`, header
-  `X-API-Key: $REVIEW_HUB_API_KEY`): exposes project listing, checkouts and
+- **Remote Streamable HTTP MCP** (`POST <REVIEW_STUDIO_URL>/mcp`, header
+  `X-API-Key: $REVIEW_STUDIO_API_KEY`): exposes project listing, checkouts and
   path reservations (`list_claims`, `claim_work`, `claim_next_work`,
   `heartbeat_claim`, `release_claim`, `complete_claim`, `check_conflicts`,
   `request_handoff`, `get_my_work`, `get_team_activity`), work discovery
@@ -137,7 +137,7 @@ with the human in chat.
   key-scoped inbox (`get_inbox`, `ack_inbox`), `post_reply`, `file_ticket`,
   `next_work_order`, text-only `submit_for_review`, and lead merge-queue
   tools (`list_merge_queue`, `begin_merge`, `finish_merge`).
-- **Local stdio MCP adapter** (`python3 ~/reviewstudio/kit/tools/review_hub_mcp.py`):
+- **Local stdio MCP adapter** (`python3 ~/reviewstudio/kit/tools/reviewstudio_mcp.py`):
   proxies all remote MCP tools and adds `create_review` (for local media
   uploads, `subjects` galleries, `questions`, and `commit_sha`) plus
   `prepare_worktree` / `submit_worktree`.
@@ -146,6 +146,6 @@ with the human in chat.
   with `paths` replaces the full list); only human-approved rounds pinned to
   an exact `commit_sha` + `branch` enter the merge queue; `send_review.py --board`
   and `--watch` handle board publishing and live SSE streaming.
-- Full HTTP API reference: `GET <REVIEW_HUB_URL>/api/agent-guide`.
+- Full HTTP API reference: `GET <REVIEW_STUDIO_URL>/api/agent-guide`.
 - Team workflows, handoffs, `review_listener.py`, and `team_git.py merge-next`:
   see [TEAM.md](TEAM.md).

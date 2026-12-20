@@ -13,13 +13,13 @@ from fastapi.testclient import TestClient
 
 from test_multi_creator import make_client
 
-BIG_JS = ("console.log('review hub');\n" * 4000).encode()
+BIG_JS = ("console.log('reviewstudio');\n" * 4000).encode()
 
 
 def make_static(root: Path) -> Path:
     static = root / "static"
     (static / "assets").mkdir(parents=True)
-    (static / "index.html").write_text("<!doctype html><title>Review Hub</title>" + "<!-- pad -->" * 200)
+    (static / "index.html").write_text("<!doctype html><title>ReviewStudio</title>" + "<!-- pad -->" * 200)
     (static / "assets" / "index-abc123.js").write_bytes(BIG_JS)
     (static / "assets" / "index-abc123.js.gz").write_bytes(gzip.compress(BIG_JS))
     (static / "assets" / "small-def456.css").write_text("body{margin:0}")
@@ -33,7 +33,7 @@ def run_all_tests() -> None:
         root = Path(td)
         admin = make_client(root)
         # make_client points the app at no frontend; reload it with a fake build to test asset serving.
-        os.environ["REVIEW_HUB_STATIC"] = str(make_static(root))
+        os.environ["REVIEW_STUDIO_STATIC"] = str(make_static(root))
         app_mod = importlib.reload(sys.modules["app"])
         admin = TestClient(app_mod.app)
 

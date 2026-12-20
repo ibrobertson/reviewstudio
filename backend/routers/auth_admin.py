@@ -40,7 +40,7 @@ from auth import (
 )
 from backup import backup_dir, backup_overview, run_backup
 import db
-from db import get_conn, utc_now
+from db import env_str, get_conn, utc_now
 from deps import require_project_or_site_admin, resolve_scope_project
 from events import evict_share_subscribers, evict_user_subscribers
 from schemas import (
@@ -707,7 +707,7 @@ def admin_list_api_keys(request: Request, all_keys: bool = Query(False)) -> dict
             "api_keys": [serialize_api_key(r) for r in rows],
             "unused_after_days": API_KEY_UNUSED_DAYS,
             "default_agents": default_agents(conn, actor.user_id),
-            "public_url": os.environ.get("REVIEW_HUB_PUBLIC_URL", "").strip().rstrip("/"),
+            "public_url": env_str("REVIEW_STUDIO_PUBLIC_URL", "").strip().rstrip("/"),
         }
 
 
@@ -782,7 +782,7 @@ async def admin_backup_now(request: Request) -> dict[str, Any]:
 
     await asyncio.to_thread(_check_admin)
     if backup_dir() is None:
-        raise HTTPException(400, "Backups are off: set REVIEW_HUB_BACKUP_DIR.")
+        raise HTTPException(400, "Backups are off: set REVIEW_STUDIO_BACKUP_DIR.")
     try:
         status = await asyncio.to_thread(run_backup, "manual")
     except RuntimeError as exc:

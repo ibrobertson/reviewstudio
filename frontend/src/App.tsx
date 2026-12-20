@@ -470,7 +470,7 @@ export default function App() {
         }
       } catch (ex) {
         if (!active) return
-        setConnectionErr(`Cannot reach Review Hub API: ${ex}`)
+        setConnectionErr(`Cannot reach ReviewStudio API: ${ex}`)
       } finally {
         if (active) setAuthLoading(false)
       }
@@ -576,7 +576,7 @@ export default function App() {
       })
       setConnectionErr('')
     } catch (ex) {
-      setConnectionErr(`Cannot reach Review Hub API: ${errorMessage(ex, 'Connection failed')}`)
+      setConnectionErr(`Cannot reach ReviewStudio API: ${errorMessage(ex, 'Connection failed')}`)
     }
   }, [isSignedIn, isSiteAdmin])
 
@@ -722,7 +722,7 @@ export default function App() {
   }, [previewTicketShot])
 
   const projectName =
-    projectSlug === 'all' ? 'My Games' : activeProject?.name || overview?.project.name || projectSlug || 'Review Hub'
+    projectSlug === 'all' ? 'My Games' : activeProject?.name || overview?.project.name || projectSlug || 'ReviewStudio'
   // Needs You: share a waiting review's pictures and clips to the Community Hub without opening it
   const shareReviewToCommunity = async (rid: string) => {
     try {
@@ -763,7 +763,7 @@ export default function App() {
   // Dynamic browser tab title with live Needs-You count
   useEffect(() => {
     const prefix = needsCount > 0 ? `(${needsCount}) ` : ''
-    document.title = `${prefix}${projectName} · Review Hub`
+    document.title = `${prefix}${projectName} · ReviewStudio`
   }, [needsCount, projectName])
 
   const openReview = (id: string, fromTriage = false) => {
@@ -999,7 +999,7 @@ export default function App() {
   if (authLoading) {
     return (
       <div className="auth-shell">
-        <p className="muted">Loading Review Hub…</p>
+        <p className="muted">Loading ReviewStudio…</p>
       </div>
     )
   }
@@ -1208,7 +1208,7 @@ export default function App() {
           />
           <div style={{ minWidth: 0, flex: 1 }}>
             <div style={{ fontSize: 11.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {auth.user?.display_name || (auth.kind === 'share' ? 'Guest Link' : 'Review Hub')}
+              {auth.user?.display_name || (auth.kind === 'share' ? 'Guest Link' : 'ReviewStudio')}
             </div>
             <span className="muted" style={{ fontSize: 10.5 }}>
               {isSiteAdmin

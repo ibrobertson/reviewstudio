@@ -1,4 +1,4 @@
-"""SQLite schema and helpers for Review Hub."""
+"""SQLite schema and helpers for ReviewStudio."""
 from __future__ import annotations
 
 import json
@@ -10,8 +10,23 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, Iterator
 
+
+def env_str(name: str, default: str = "") -> str:
+    """Read a REVIEW_STUDIO_* env var, falling back to legacy REVIEW_HUB_*."""
+    if name.startswith("REVIEW_STUDIO_"):
+        val = os.environ.get(name)
+        if val is not None:
+            return val
+        legacy = os.environ.get("REVIEW_HUB_" + name[len("REVIEW_STUDIO_"):])
+        if legacy is not None:
+            return legacy
+        return default
+    val = os.environ.get(name)
+    return default if val is None else val
+
+
 def env_int(name: str, default: int, lo: int = 0, hi: int | None = None) -> int:
-    raw = os.environ.get(name, "").strip()
+    raw = env_str(name, "").strip()
     try:
         val = int(raw) if raw else default
     except ValueError:
@@ -23,16 +38,18 @@ def env_int(name: str, default: int, lo: int = 0, hi: int | None = None) -> int:
     return val
 
 
-DATA_DIR = Path(os.environ.get("REVIEW_HUB_DATA", "/data"))
-DB_PATH = DATA_DIR / "review_hub.db"
+DATA_DIR = Path(env_str("REVIEW_STUDIO_DATA", "/data"))
+_NEW_DB_PATH = DATA_DIR / "reviewstudio.db"
+_LEGACY_DB_PATH = DATA_DIR / "review_hub.db"
+DB_PATH = _LEGACY_DB_PATH if (_LEGACY_DB_PATH.exists() and not _NEW_DB_PATH.exists()) else _NEW_DB_PATH
 UPLOADS_DIR = DATA_DIR / "uploads"
 REDLINES_DIR = DATA_DIR / "redlines"
 TICKETS_DIR = DATA_DIR / "tickets"
 
-DEFAULT_QUOTA_MB = env_int("REVIEW_HUB_DEFAULT_QUOTA_MB", 500, lo=0)
-MAX_FILE_MB = env_int("REVIEW_HUB_MAX_FILE_MB", 100, lo=1)
+DEFAULT_QUOTA_MB = env_int("REVIEW_STUDIO_DEFAULT_QUOTA_MB", 500, lo=0)
+MAX_FILE_MB = env_int("REVIEW_STUDIO_MAX_FILE_MB", 100, lo=1)
 MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024
-MAX_DATA_URL_BYTES = env_int("REVIEW_HUB_MAX_DATA_URL_MB", 15, lo=1) * 1024 * 1024
+MAX_DATA_URL_BYTES = env_int("REVIEW_STUDIO_MAX_DATA_URL_MB", 15, lo=1) * 1024 * 1024
 
 DEFAULT_DEPARTMENTS = [
     {"id": "design", "name": "Design", "agents": ["designer"]},

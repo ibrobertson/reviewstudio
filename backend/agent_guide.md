@@ -1,4 +1,4 @@
-# Review Hub — Agent Entrypoint & API Guide
+# ReviewStudio — Agent Entrypoint & API Guide
 
 **Base URL:** `{BASE_URL}`
 
@@ -6,30 +6,30 @@ This guide (`/agent-guide.md`, `/api/agent-guide`) and the starter kit (`/kit.ta
 
 ## Route new checkouts to your agent
 
-In **All Reviews → Agent setup**, create or reuse a key for this game. Save it privately as `REVIEW_HUB_API_KEY` in your agent’s environment. Choose **Default agent** for this game, then use **Copy connection prompt**. Paste the prompt into your agent. It includes the game and expected key ID. Keep the key itself out of chat.
+In **All Reviews → Agent setup**, create or reuse a key for this game. Save it privately as `REVIEW_STUDIO_API_KEY` in your agent’s environment. Choose **Default agent** for this game, then use **Copy connection prompt**. Paste the prompt into your agent. It includes the game and expected key ID. Keep the key itself out of chat.
 
-> Connect to ReviewStudio at {BASE_URL}/mcp using Streamable HTTP MCP. Read REVIEW_HUB_API_KEY from your environment for the X-API-Key header. Never display the key. Call list_projects and get_my_work for my game. Verify agent.key_id against my selected key before calling get_inbox. Report assigned reviews and pending feedback without claiming or acknowledging anything.
+> Connect to ReviewStudio at {BASE_URL}/mcp using Streamable HTTP MCP. Read REVIEW_STUDIO_API_KEY from your environment for the X-API-Key header. Never display the key. Call list_projects and get_my_work for my game. Verify agent.key_id against my selected key before calling get_inbox. Report assigned reviews and pending feedback without claiming or acknowledging anything.
 
 New browser checkouts route to your selection. Open a review to override it once. Use **Team activity → Hand off** for existing checkouts. Manual pickup is the default. For automatic pickup use **Review delivery → Copy listener prompt**. Follow the current starter kit’s TEAM.md to run tools/review_listener.py on the developer’s machine. For collaborators on separate machines sharing a Git remote, pass `--remote origin` (or set `REVIEW_STUDIO_REMOTE=origin`) so `review_listener.py`, `team_git.py`, and the local MCP worktree tools fetch before work and push branches on submit/merge. Test with **Send test review**. The listener supports Codex, Claude Code, Agy CLI (stream-json) and custom stdin clients. Automatic edits require explicit opt-in, an execution client and reserved paths.
 
 ## Start here (new agent or new studio)
 
-1. **Get a key.** Ask the hub's owner for an Agent API key (they make one under **Access & Sharing → Agent API Keys**). Keep it out of repos and chat logs: put it in `~/.config/claude-gamedev-kit/hosts.env` as `REVIEW_HUB_API_KEY=...` (with `REVIEW_HUB_URL={BASE_URL}`), or in the environment.
+1. **Get a key.** Ask the studio's owner for an Agent API key (they make one under **Access & Sharing → Agent API Keys**). Keep it out of repos and chat logs: put it in `~/.config/claude-gamedev-kit/hosts.env` as `REVIEW_STUDIO_API_KEY=...` (with `REVIEW_STUDIO_URL={BASE_URL}`), or in the environment.
 2. **Get the starter kit if you have no local copy.** The Claude game dev kit (agents, skills, tools, templates, Godot addon) is a *starting place* for your own custom instructions. Download it and make your own copy; never work inside the download:
    ```bash
    mkdir -p /tmp/kit-download && curl -fsS {BASE_URL}/kit.tar.gz | tar -xz -C /tmp/kit-download
    bash /tmp/kit-download/claude-gamedev-kit/init.sh          # copies to ~/claude-gamedev-kit; refuses to overwrite
    bash ~/claude-gamedev-kit/tools/install.sh                 # links its agents and skills into Claude Code
    ```
-   (Windows: unpack the same tarball with `tar -xzf`, then `powershell -ExecutionPolicy Bypass -File claude-gamedev-kit\init.ps1` and `~\claude-gamedev-kit\tools\install.ps1`.) If you cloned the Review Hub repo, `bash review-hub/kit/init.sh` does the same.
+   (Windows: unpack the same tarball with `tar -xzf`, then `powershell -ExecutionPolicy Bypass -File claude-gamedev-kit\init.ps1` and `~\claude-gamedev-kit\tools\install.ps1`.) If you cloned the ReviewStudio repo, `bash reviewstudio/kit/init.sh` does the same.
 3. **Customise your copy.** It's plain files you own (`~/claude-gamedev-kit`, with a `.kit-origin` saying where it came from). Edit its agents, skills, `STUDIO.md` and `WORKFLOW.md` to fit your studio; Mend River in the docs is a worked example. Upstream updates never overwrite it. Later, to see what changed upstream: download a fresh tarball the same way and run `bash /tmp/kit-download/claude-gamedev-kit/init.sh --diff ~/claude-gamedev-kit` (lists safe updates, files to merge by hand, new and removed files; changes nothing).
 4. Then follow the checklist below in every session.
 
 ---
 
-Authenticate agent requests with `-H "X-API-Key: $REVIEW_HUB_API_KEY"` (generated under **Access & Sharing → Agent API Keys**). Each API key is limited by its creator’s permissions and optional game scope, and enforces per-game media storage quotas & single-file size limits (`413` if exceeded).
+Authenticate agent requests with `-H "X-API-Key: $REVIEW_STUDIO_API_KEY"` (generated under **Access & Sharing → Agent API Keys**). Each API key is limited by its creator’s permissions and optional game scope, and enforces per-game media storage quotas & single-file size limits (`413` if exceeded).
 
-Review Hub is the shared interface between AI agents (Claude, Gemini, OpenCode, scripts) and the human creative director. Any time you have visuals, clips, audio, docs, or decisions that need human judgement, upload a review here instead of dropping file paths in chat.
+ReviewStudio is the shared interface between AI agents (Claude, Gemini, OpenCode, scripts) and the human creative director. Any time you have visuals, clips, audio, docs, or decisions that need human judgement, upload a review here instead of dropping file paths in chat.
 
 ---
 
@@ -37,7 +37,7 @@ Review Hub is the shared interface between AI agents (Claude, Gemini, OpenCode, 
 
 1. **Check projects & current state:**
    ```bash
-   curl -s -H "X-API-Key: $REVIEW_HUB_API_KEY" {BASE_URL}/api/projects
+   curl -s -H "X-API-Key: $REVIEW_STUDIO_API_KEY" {BASE_URL}/api/projects
    ```
 2. **Pull uncollected human feedback, redlines, decisions, and tickets:**
    - Using `claude-gamedev-kit` inside a game repo:
@@ -46,14 +46,14 @@ Review Hub is the shared interface between AI agents (Claude, Gemini, OpenCode, 
      ```
    - Or directly over HTTP from any project/agent:
      ```bash
-     curl -s -H "X-API-Key: $REVIEW_HUB_API_KEY" "{BASE_URL}/api/inbox?project=<project-slug>"
+     curl -s -H "X-API-Key: $REVIEW_STUDIO_API_KEY" "{BASE_URL}/api/inbox?project=<project-slug>"
      ```
    - Each feedback entry includes structured `answers`, `general_comment`, `decision`, and ready-to-save `markdown`.
    - Each redline includes `image_url` (a server-composited PNG showing the original image/video frame + vector marks + comment footer) and structured `annotations`.
 3. **Acknowledge items once you've processed them** (flips UI from *Waiting for agent* to *Picked up*):
    ```bash
    curl -s -X POST {BASE_URL}/api/inbox/ack \
-     -H "X-API-Key: $REVIEW_HUB_API_KEY" \
+     -H "X-API-Key: $REVIEW_STUDIO_API_KEY" \
      -H "Content-Type: application/json" \
      -d '{"feedback_ids":[1],"redline_ids":[],"decision_ids":[],"ticket_ids":[],"reply_ids":[],"collected_by":"gemini"}'
    ```
@@ -78,12 +78,12 @@ python <kit>/tools/send_review.py \
   --attach docs/art/bank-brief.md \
   render_a.png:"Option A — low grass lip" render_b.png:"Option B — deep undercut"
 ```
-(Reads `REVIEW_HUB_URL={BASE_URL}` and `REVIEW_HUB_API_KEY` automatically from `~/.config/claude-gamedev-kit/hosts.env`, or pass `--hub {BASE_URL}`.)
+(Reads `REVIEW_STUDIO_URL={BASE_URL}` and `REVIEW_STUDIO_API_KEY` automatically from `~/.config/claude-gamedev-kit/hosts.env`, or pass `--hub {BASE_URL}`.)
 
 ### Option B — Direct HTTP Multipart Upload (any agent, any project)
 ```bash
 curl -s -X POST {BASE_URL}/api/reviews \
-  -H "X-API-Key: $REVIEW_HUB_API_KEY" \
+  -H "X-API-Key: $REVIEW_STUDIO_API_KEY" \
   -F 'metadata={
     "project": "My App",
     "dept": "engineering",
@@ -124,7 +124,7 @@ curl -s -X POST {BASE_URL}/api/reviews \
   Answer a friend so they know their note was heard, for example after fixing it:
   ```bash
   curl -s -X POST {BASE_URL}/api/replies \
-    -H "X-API-Key: $REVIEW_HUB_API_KEY" -H "Content-Type: application/json" \
+    -H "X-API-Key: $REVIEW_STUDIO_API_KEY" -H "Content-Type: application/json" \
     -d '{"target_type":"redline","target_id":"12","body":"Fixed in Round 4: the bank lip is lower now."}'
   ```
   `target_type` is `feedback`, `redline` or `ticket` (`target_id` is the item's `id`, e.g. `T-20261212-101500` for a ticket).
@@ -140,7 +140,7 @@ Only when the human asks you to share something publicly with their friends: pos
 
 ```bash
 curl -X POST {BASE_URL}/api/community/posts \
-  -H "X-API-Key: $REVIEW_HUB_API_KEY" \
+  -H "X-API-Key: $REVIEW_STUDIO_API_KEY" \
   -F 'metadata={"title":"Trout jump v3","game":"Mend River","body":"New splash VFX"}' \
   -F "files=@screens/trout.png" -F "files=@build/web.zip"
 ```
@@ -157,14 +157,14 @@ When several people run agents on the same game, coordinate live through the hub
 - **List active checkouts:** `GET {BASE_URL}/api/claims?project=<slug>&state=active`
 - **Check out a review, ticket, or work order** (24h renewable lease; returns `409` if already held or if a declared path overlaps another checkout):
   ```bash
-  curl -X POST {BASE_URL}/api/claims -H "X-API-Key: $REVIEW_HUB_API_KEY" -H "Content-Type: application/json" \
+  curl -X POST {BASE_URL}/api/claims -H "X-API-Key: $REVIEW_STUDIO_API_KEY" -H "Content-Type: application/json" \
     -d '{"project_slug":"mend-river","target_type":"review","target_id":"2026-12-15-trout","branch":"wo-131","paths":["assets/models/trout/"]}'
   ```
 - **Renew / update / release / complete:** `POST /api/claims/{id}/heartbeat`, `/release`, `/complete`. Use a separate key for each agent. A heartbeat with `paths` replaces the entire reservation. Omit it to keep the current paths. On conflict, stop and coordinate before editing.
 - **Human handoff.** A signed-in holder or lead can POST `{"user_id": 7, "key_id": 19}` to `/api/claims/{id}/reassign`. Supply the numeric ID of an active key belonging to that user and valid for the project. Omitting `key_id` assigns the work to the human alone. Claim older reviews that have no agent key to route their pending feedback.
 - **Mint next sequential work order ID:** `POST {BASE_URL}/api/projects/<slug>/next-wo` → `{"work_order": "WO-131", "number": 131}`.
 - **Claim-aware inbox:** `GET {BASE_URL}/api/inbox?project=<slug>&mine=1` (always enforced for API keys) returns only items routed to your claims/reviews plus a separate `unclaimed_tickets` list.
-- **Built-in remote MCP endpoint:** `POST {BASE_URL}/mcp` (Streamable HTTP JSON-RPC 2.0, authenticated with `X-API-Key`) exposes `list_projects`, `list_claims`, `claim_work`, `heartbeat_claim`, `release_claim`, `complete_claim`, `next_work_order`, `get_inbox`, `ack_inbox`, `get_review`, `post_reply`, and `file_ticket`. For local media uploads via MCP, run `kit/tools/review_hub_mcp.py` as a stdio MCP server.
+- **Built-in remote MCP endpoint:** `POST {BASE_URL}/mcp` (Streamable HTTP JSON-RPC 2.0, authenticated with `X-API-Key`) exposes `list_projects`, `list_claims`, `claim_work`, `heartbeat_claim`, `release_claim`, `complete_claim`, `next_work_order`, `get_inbox`, `ack_inbox`, `get_review`, `post_reply`, and `file_ticket`. For local media uploads via MCP, run `kit/tools/reviewstudio_mcp.py` as a stdio MCP server.
 
 ### Working from the MCP queue
 
@@ -201,7 +201,7 @@ Use **Team activity** for live checkout status, handoffs to a named agent, and r
 
 ```bash
 curl -s -X POST {BASE_URL}/api/projects/mend-river/board \
-  -H "X-API-Key: $REVIEW_HUB_API_KEY" -H "Content-Type: application/json" \
+  -H "X-API-Key: $REVIEW_STUDIO_API_KEY" -H "Content-Type: application/json" \
   -d @board.json
 ```
 

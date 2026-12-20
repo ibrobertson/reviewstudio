@@ -10,7 +10,7 @@ looking for them. Game owners share any item of their reviews (media, attachment
   capability URL, with `Content-Security-Policy: sandbox allow-scripts ...`: the demo runs
   in an opaque origin, so it can't read the hub's cookies or call the API as the viewer,
   even if someone opens the URL directly.
-- Uploads count toward a per-person community quota (REVIEW_HUB_COMMUNITY_QUOTA_MB,
+- Uploads count toward a per-person community quota (REVIEW_STUDIO_COMMUNITY_QUOTA_MB,
   default the same as the per-game quota; 0 = unlimited; the site admin is unlimited).
 """
 from __future__ import annotations
@@ -73,7 +73,7 @@ def kind_for_ext(ext: str) -> str | None:
 
 
 DEMO_MAX_FILES = 5000
-DEMO_MAX_UNPACKED = env_int("REVIEW_HUB_DEMO_MAX_MB", 1024, lo=1) * 1024 * 1024
+DEMO_MAX_UNPACKED = env_int("REVIEW_STUDIO_DEMO_MAX_MB", 1024, lo=1) * 1024 * 1024
 MAX_FILES_PER_POST = 12
 
 mimetypes.add_type("application/wasm", ".wasm")
@@ -167,7 +167,7 @@ def _can_moderate(actor: Actor, post: sqlite3.Row) -> bool:
 def _quota_bytes(actor: Actor) -> int | None:
     if actor.is_site_admin or actor.is_admin_agent:
         return None
-    mb = env_int("REVIEW_HUB_COMMUNITY_QUOTA_MB", db.DEFAULT_QUOTA_MB, lo=0)
+    mb = env_int("REVIEW_STUDIO_COMMUNITY_QUOTA_MB", db.DEFAULT_QUOTA_MB, lo=0)
     return None if mb <= 0 else mb * 1024 * 1024
 
 

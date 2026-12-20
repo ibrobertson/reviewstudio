@@ -41,7 +41,7 @@ This exercise used a single host, a shared Git clone and a small fixture. Long-r
 
 ## Multi-machine remote Git sync verification (19 December 2026)
 
-Added opt-in `--remote <name>` / `REVIEW_STUDIO_REMOTE` support to `kit/tools/team_git.py`, `kit/tools/review_listener.py`, and `kit/tools/review_hub_mcp.py`, plus an in-app collaborator & multi-machine setup guide in **Agent setup** and **Team activity**.
+Added opt-in `--remote <name>` / `REVIEW_STUDIO_REMOTE` support to `kit/tools/team_git.py`, `kit/tools/review_listener.py`, and `kit/tools/reviewstudio_mcp.py`, plus an in-app collaborator & multi-machine setup guide in **Agent setup** and **Team activity**.
 
 `backend/test_multi_machine.py` exercises three separate local clones (US contributor, UK contributor, and lead integration clone) sharing a bare Git remote (`origin.git`) against a live loopback ReviewStudio server:
 

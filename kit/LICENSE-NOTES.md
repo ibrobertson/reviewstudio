@@ -1,6 +1,6 @@
 # Licence notes
 
-The starter kit in `kit/` is published under the Review Hub repository's
+The starter kit in `kit/` is published under the ReviewStudio repository's
 **MIT licence** (`../LICENSE`). Your copy (made with `init.sh`) is yours to
 change; keep the MIT notice if you redistribute it.
 

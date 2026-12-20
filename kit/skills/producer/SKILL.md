@@ -221,11 +221,11 @@ it for big isolated work and wasteful for small edits. So:
 
 You talk to ReviewStudio through either the **MCP server** (preferred when
 connected) or `send_review.py` (CLI). Both authenticate with the same private
-API key (`REVIEW_HUB_API_KEY`, sent as `X-API-Key`, loaded from env or
+API key (`REVIEW_STUDIO_API_KEY`, sent as `X-API-Key`, loaded from env or
 `~/.config/claude-gamedev-kit/hosts.env`). **Never print or commit the key.**
 
 ### Two MCP transports (and what still uses CLI)
-- **Remote HTTP MCP** (`POST <REVIEW_HUB_URL>/mcp`): projects, checkouts
+- **Remote HTTP MCP** (`POST <REVIEW_STUDIO_URL>/mcp`): projects, checkouts
   (`list_claims`, `claim_work`, `claim_next_work`, `heartbeat_claim`,
   `release_claim`, `complete_claim`, `check_conflicts`, `request_handoff`,
   `get_my_work`, `get_team_activity`), work discovery (`list_available_work`,
@@ -233,7 +233,7 @@ API key (`REVIEW_HUB_API_KEY`, sent as `X-API-Key`, loaded from env or
   `ack_inbox`), replies/tickets (`post_reply`, `file_ticket`,
   `next_work_order`), text-only review rounds (`submit_for_review`), and
   lead merge queue (`list_merge_queue`, `begin_merge`, `finish_merge`).
-- **Local stdio MCP** (`python3 ~/reviewstudio/kit/tools/review_hub_mcp.py`):
+- **Local stdio MCP** (`python3 ~/reviewstudio/kit/tools/reviewstudio_mcp.py`):
   proxies every remote MCP tool **plus** `create_review` (uploads local
   images/clips/audio/attachments, `subjects` galleries, `--ask` `questions`,
   and `commit_sha`) and local Git worktree tools (`prepare_worktree`,

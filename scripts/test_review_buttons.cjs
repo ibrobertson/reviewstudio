@@ -4,7 +4,7 @@ const assert = require('node:assert/strict')
 ;(async () => {
   const browser = await chromium.launch({executablePath: process.env.CHROME_BIN})
   try {
-    const url = process.env.REVIEW_HUB_URL
+    const url = process.env.REVIEW_STUDIO_URL || process.env.REVIEW_HUB_URL
     const page = await browser.newPage()
     page.setDefaultTimeout(4500)
     await page.request.post(url+'/api/auth/login',{data:{username:'studio',password:'amber-otter-lantern-42'}})

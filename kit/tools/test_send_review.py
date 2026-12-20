@@ -54,6 +54,7 @@ def _make_clean_env(tmp: Path) -> dict[str, str]:
     """Return an isolated env so ~/.config/claude-gamedev-kit/hosts.env is ignored."""
     env = os.environ.copy()
     env["XDG_CONFIG_HOME"] = str(tmp / "empty-xdg")
+    env.pop("REVIEW_STUDIO_URL", None)
     env.pop("REVIEW_HUB_URL", None)
     env.pop("REVIEW_HOST", None)
     env.pop("REVIEW_DIR", None)

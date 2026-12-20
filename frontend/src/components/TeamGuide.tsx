@@ -26,8 +26,8 @@ export function TeamGuide({ game, origin, remote = 'origin', heading }: Props) {
     `3. In ReviewStudio, open **All Reviews → Agent setup**:`,
     `   - **Step 1:** Create a game-locked Agent API key for \`${slug}\`.`,
     `   - Save privately in your environment (never commit or paste in chat):`,
-    `     - \`REVIEW_HUB_URL=${origin}\``,
-    `     - \`REVIEW_HUB_API_KEY=<your-key>\``,
+    `     - \`REVIEW_STUDIO_URL=${origin}\``,
+    `     - \`REVIEW_STUDIO_API_KEY=<your-key>\``,
     `     - \`REVIEW_STUDIO_REPO=/path/to/local/game-clone\``,
     `     - \`REVIEW_STUDIO_REMOTE=${cleanRemote}\``,
     `   - **Step 2:** Choose that key as your **Default agent** for \`${slug}\`.`,
@@ -90,7 +90,7 @@ export function TeamGuide({ game, origin, remote = 'origin', heading }: Props) {
         <ol>
           <li>Sign in at <code>{origin}</code> with the account created by the hub owner and confirm <strong>contributor</strong> access to <code>{slug}</code>.</li>
           <li>Clone the game&apos;s shared Git repo locally and verify <code>git pull</code> and <code>git push</code> work with <code>{cleanRemote}</code>.</li>
-          <li>In <strong>All Reviews → Agent setup</strong>, create a game-locked Agent API key, set <code>REVIEW_HUB_URL</code>, <code>REVIEW_HUB_API_KEY</code>, <code>REVIEW_STUDIO_REPO</code>, and <code>REVIEW_STUDIO_REMOTE={cleanRemote}</code> privately, and choose your <strong>Default agent</strong>.</li>
+          <li>In <strong>All Reviews → Agent setup</strong>, create a game-locked Agent API key, set <code>REVIEW_STUDIO_URL</code>, <code>REVIEW_STUDIO_API_KEY</code>, <code>REVIEW_STUDIO_REPO</code>, and <code>REVIEW_STUDIO_REMOTE={cleanRemote}</code> privately, and choose your <strong>Default agent</strong>.</li>
           <li>Download the starter kit (<code>{origin}/kit.tar.gz</code>) and run <code>init.sh</code> (Linux/macOS) or <code>init.ps1</code> (Windows).</li>
         </ol>
       </details>

@@ -235,7 +235,7 @@ def _hub_json(url: str, payload: dict | None = None, api_key: str = "") -> dict:
 
 
 def watch_hub(a) -> int:
-    """Stream Review Hub SSE events for human feedback/redlines/decisions/tickets (for Producer Monitor).
+    """Stream ReviewStudio SSE events for human feedback/redlines/decisions/tickets (for Producer Monitor).
 
     Prints one plain line per matching event and flushes immediately; reconnects automatically
     if the connection drops. Exits cleanly on Ctrl-C / SIGTERM.
@@ -250,7 +250,7 @@ def watch_hub(a) -> int:
         inbox = _hub_json(f"{hub}/api/inbox?project={proj or 'all'}", api_key=api_key)
         total = inbox.get("counts", {}).get("total", 0)
         if total:
-            print(f"[review-hub] pending in inbox: {inbox['counts']}", flush=True)
+            print(f"[reviewstudio] pending in inbox: {inbox['counts']}", flush=True)
     except Exception:
         pass
 
@@ -275,16 +275,16 @@ def watch_hub(a) -> int:
                     if proj and ev.get("project_slug") and ev.get("project_slug") != proj:
                         continue
                     detail = ev.get("review_id") or ev.get("ticket_id") or ev.get("decision_id") or ""
-                    print(f"[review-hub] {ev_type} project={ev.get('project_slug', proj)} id={detail}", flush=True)
+                    print(f"[reviewstudio] {ev_type} project={ev.get('project_slug', proj)} id={detail}", flush=True)
         except KeyboardInterrupt:
             return 0
         except Exception as exc:
-            print(f"[review-hub] stream reconnecting ({exc})", file=sys.stderr, flush=True)
+            print(f"[reviewstudio] stream reconnecting ({exc})", file=sys.stderr, flush=True)
             time.sleep(5)
 
 
 def collect_hub(a) -> int:
-    """Collect uncollected answers, decisions, redlines, and tickets from Review Hub HTTP API."""
+    """Collect uncollected answers, decisions, redlines, and tickets from ReviewStudio HTTP API."""
     hub = a.hub.rstrip("/")
     api_key = getattr(a, "api_key", "")
     proj = slug(a.game)
@@ -514,13 +514,13 @@ def next_wo_hub(a) -> int:
         except Exception as exc:
             print(f"[send_review] hub next-wo unavailable ({exc})", file=sys.stderr)
             return 1
-    env = {**os.environ, "REVIEW_HUB_URL": ""}
+    env = {**os.environ, "REVIEW_STUDIO_URL": "", "REVIEW_HUB_URL": ""}
     r = subprocess.run([sys.executable, str(Path(__file__).with_name("board.py")), "--next"], env=env)
     return r.returncode
 
 
 def board_hub(a) -> int:
-    """Render board.py --html and publish studio data + roadmap HTML to Review Hub."""
+    """Render board.py --html and publish studio data + roadmap HTML to ReviewStudio."""
     hub = a.hub.rstrip("/")
     proj = slug(a.game)
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -869,10 +869,24 @@ def build_parser() -> argparse.ArgumentParser:
             if v:
                 cfg[k.strip()] = v
     p.add_argument("--host", default=os.environ.get("REVIEW_HOST", cfg.get("REVIEW_HOST", "review-pc")))
-    p.add_argument("--hub", default=os.environ.get("REVIEW_HUB_URL", cfg.get("REVIEW_HUB_URL", "")),
-                   help="Review Hub HTTP base URL (e.g. http://your-hub:8085). When set, uploads & collects over HTTP instead of scp/Downloads")
-    p.add_argument("--api-key", default=os.environ.get("REVIEW_HUB_API_KEY", cfg.get("REVIEW_HUB_API_KEY", "")),
-                   help="Review Hub Agent API key (or set REVIEW_HUB_API_KEY in ~/.config/claude-gamedev-kit/hosts.env)")
+    default_url = (
+        os.environ.get("REVIEW_STUDIO_URL")
+        or os.environ.get("REVIEW_HUB_URL")
+        or cfg.get("REVIEW_STUDIO_URL")
+        or cfg.get("REVIEW_HUB_URL")
+        or ""
+    )
+    default_key = (
+        os.environ.get("REVIEW_STUDIO_API_KEY")
+        or os.environ.get("REVIEW_HUB_API_KEY")
+        or cfg.get("REVIEW_STUDIO_API_KEY")
+        or cfg.get("REVIEW_HUB_API_KEY")
+        or ""
+    )
+    p.add_argument("--hub", default=default_url,
+                   help="ReviewStudio HTTP base URL (e.g. http://your-studio:8085). When set, uploads & collects over HTTP instead of scp/Downloads")
+    p.add_argument("--api-key", default=default_key,
+                   help="ReviewStudio Agent API key (or set REVIEW_STUDIO_API_KEY in ~/.config/claude-gamedev-kit/hosts.env)")
     p.add_argument("--agent", default=os.environ.get("REVIEW_AGENT", ""),
                    help="Submitting agent name (e.g. designer, artist, gameplay-engineer)")
     p.add_argument("--work-order", default="", help="Optional work order id (e.g. WO-006)")
@@ -894,7 +908,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--mine", action="store_true",
                    help="compatibility flag: --collect always requests your own inbox")
     p.add_argument("--watch", action="store_true",
-                   help="stream Review Hub events (SSE) and print one line whenever human feedback, redlines, decisions or tickets arrive")
+                   help="stream ReviewStudio events (SSE) and print one line whenever human feedback, redlines, decisions or tickets arrive")
     p.add_argument("--board", action="store_true",
                    help="instead of sending: publish the studio board (roadmap, backlogs, work orders, tickets) as board.html")
     p.add_argument("--claims", action="store_true", help="list active team checkouts for --game")
@@ -908,7 +922,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--heartbeat", type=int, default=None, metavar="CLAIM_ID", help="extend an active checkout lease by 24h")
     p.add_argument("--release", type=int, default=None, metavar="CLAIM_ID", help="release an active checkout back to the pool")
     p.add_argument("--complete", type=int, default=None, metavar="CLAIM_ID", help="mark a checkout completed/merged")
-    p.add_argument("--next-wo", action="store_true", help="mint the next sequential WO-### from Review Hub")
+    p.add_argument("--next-wo", action="store_true", help="mint the next sequential WO-### from ReviewStudio")
     return p
 
 
@@ -936,27 +950,27 @@ def main(argv: list[str] | None = None) -> int:
         return next_wo_hub(a)
     if a.claims:
         if not a.hub:
-            p.error("--claims requires --hub or REVIEW_HUB_URL")
+            p.error("--claims requires --hub or REVIEW_STUDIO_URL")
         return claims_hub(a)
     if a.claim:
         if not a.hub:
-            p.error("--claim requires --hub or REVIEW_HUB_URL")
+            p.error("--claim requires --hub or REVIEW_STUDIO_URL")
         return claim_hub(a)
     if a.heartbeat is not None:
         if not a.hub:
-            p.error("--heartbeat requires --hub or REVIEW_HUB_URL")
+            p.error("--heartbeat requires --hub or REVIEW_STUDIO_URL")
         return claim_action_hub(a, "heartbeat", a.heartbeat)
     if a.release is not None:
         if not a.hub:
-            p.error("--release requires --hub or REVIEW_HUB_URL")
+            p.error("--release requires --hub or REVIEW_STUDIO_URL")
         return claim_action_hub(a, "release", a.release)
     if a.complete is not None:
         if not a.hub:
-            p.error("--complete requires --hub or REVIEW_HUB_URL")
+            p.error("--complete requires --hub or REVIEW_STUDIO_URL")
         return claim_action_hub(a, "complete", a.complete)
     if a.watch:
         if not a.hub:
-            p.error("--watch requires --hub or REVIEW_HUB_URL")
+            p.error("--watch requires --hub or REVIEW_STUDIO_URL")
         return watch_hub(a)
     if a.collect:
         return collect_hub(a) if a.hub else collect(a)
@@ -965,7 +979,7 @@ def main(argv: list[str] | None = None) -> int:
         return board_hub(a) if a.hub else board(a, game_dir)
     if a.reindex:
         if a.hub:
-            print(f"[send_review] Review Hub ({a.hub}) indexes live; --reindex is not needed.")
+            print(f"[send_review] ReviewStudio ({a.hub}) indexes live; --reindex is not needed.")
             return 0
         reindex(a.host, game_dir)
         if a.archive:

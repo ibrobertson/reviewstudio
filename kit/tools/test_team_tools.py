@@ -1,4 +1,4 @@
-"""Offline unit tests for team checkout CLI parsing in send_review.py and stdio MCP in review_hub_mcp.py."""
+"""Offline unit tests for team checkout CLI parsing in send_review.py and stdio MCP in reviewstudio_mcp.py."""
 from __future__ import annotations
 
 import json
@@ -9,7 +9,7 @@ from pathlib import Path
 
 TOOLS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS_DIR))
-import review_hub_mcp  # noqa: E402
+import reviewstudio_mcp  # noqa: E402
 import send_review  # noqa: E402
 import team_git  # noqa: E402
 
@@ -38,7 +38,7 @@ class TestTeamCliAndMcp(unittest.TestCase):
         self.assertTrue(a.next_wo)
 
     def test_stdio_mcp_initialize_and_ping(self) -> None:
-        mcp_script = TOOLS_DIR / "review_hub_mcp.py"
+        mcp_script = TOOLS_DIR / "reviewstudio_mcp.py"
         msgs = "\n".join([
             json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}),
             json.dumps({"jsonrpc": "2.0", "id": 2, "method": "ping"}),
@@ -63,7 +63,7 @@ class TestTeamCliAndMcp(unittest.TestCase):
             team_git.validate_remote(TOOLS_DIR, "--upload-pack=evil")
         with self.assertRaises(ValueError):
             team_git.validate_remote(TOOLS_DIR, "nonexistent-remote-xyz")
-        for tool in review_hub_mcp.WORKTREE_TOOLS:
+        for tool in reviewstudio_mcp.WORKTREE_TOOLS:
             self.assertIn("remote", tool["inputSchema"]["properties"])
 
 

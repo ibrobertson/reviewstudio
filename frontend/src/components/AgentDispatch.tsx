@@ -61,7 +61,7 @@ export function AgentDispatch({game, keyId, origin}: {game:string; keyId:number;
   const command = `python3 ~/claude-gamedev-kit/tools/review_listener.py --project ${game} --key-id ${keyId} --client ${client}` +
     (client === 'notify' ? '' : ' --repo "$REVIEW_STUDIO_REPO"') + remoteFlag + (client === 'custom' ? ' -- /path/to/agent' : '')
   const updateCommand = `python3 ~/claude-gamedev-kit/tools/update_kit.py --url ${origin}`
-  const prompt = `Help me set up a persistent ReviewStudio listener for ${game}, key #${keyId}. Use REVIEW_HUB_URL=${origin} and my private REVIEW_HUB_API_KEY` +
+  const prompt = `Help me set up a persistent ReviewStudio listener for ${game}, key #${keyId}. Use REVIEW_STUDIO_URL=${origin} and my private REVIEW_STUDIO_API_KEY` +
     (client !== 'notify' && syncRemote ? `, plus REVIEW_STUDIO_REMOTE=${safeRemote} for multi-machine Git branch sync` : '') +
     `. Never print the key. Check the starter kit's TEAM.md and verify the game and key with get_my_work. Ask before installing a background service or enabling edits. Run this command from my machine with the correct local paths and keep the listener running. ${command}`
   return <>

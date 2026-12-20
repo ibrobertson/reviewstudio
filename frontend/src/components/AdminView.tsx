@@ -461,7 +461,7 @@ export function AdminView({ openKeys, initialProject, auth, projects, reviews, o
   const projectArg = JSON.stringify(gameSlug || '<game-slug>')
   const setupPrompt = [
     `Connect to ReviewStudio at ${hubOrigin}/mcp using Streamable HTTP MCP.`,
-    'Use the value of REVIEW_HUB_API_KEY from your environment for the X-API-Key header. If it is missing, stop and tell me where to configure it privately. Never print the key.',
+    'Use the value of REVIEW_STUDIO_API_KEY from your environment for the X-API-Key header. If it is missing, stop and tell me where to configure it privately. Never print the key.',
     'Call list_projects to verify access.',
     gameSlug ? `Call get_my_work with project=${projectArg}.` : 'Ask me which game to use before checking assignments.',
     defaultKey ? `Confirm get_my_work reports agent.key_id ${defaultKey.id}. Stop if it differs.` : '',
@@ -775,7 +775,7 @@ export function AdminView({ openKeys, initialProject, auth, projects, reviews, o
           <form className="panel" style={{ padding: 16, marginBottom: 18 }} onSubmit={handleCreateKey}>
             <div className="eyebrow" style={{ marginBottom: 6 }}>1 · Create or reuse a key</div>
             <p className="muted" style={{ fontSize: 12, marginBottom: 10 }}>
-              Use a different key for each agent. Save the key in that agent’s private environment as <code>REVIEW_HUB_API_KEY</code>.
+              Use a different key for each agent. Save the key in that agent’s private environment as <code>REVIEW_STUDIO_API_KEY</code>.
               Keep it out of chat. If the agent already has a key, skip to step 2.
             </p>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -830,13 +830,13 @@ export function AdminView({ openKeys, initialProject, auth, projects, reviews, o
                   </button>
                 </div>
                 <div className="code-block" style={{ padding: 8, background: '#111315', borderRadius: 5, userSelect: 'all', whiteSpace: 'pre-wrap' }}>
-                  {`REVIEW_HUB_URL=${hubOrigin}\nREVIEW_HUB_API_KEY=${justCreatedKey}`}
+                  {`REVIEW_STUDIO_URL=${hubOrigin}\nREVIEW_STUDIO_API_KEY=${justCreatedKey}`}
                 </div>
                 <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
                   <button
                     type="button"
                     className="btn sm"
-                    onClick={() => copyText('new-key', `REVIEW_HUB_URL=${hubOrigin}\nREVIEW_HUB_API_KEY=${justCreatedKey}`)}
+                    onClick={() => copyText('new-key', `REVIEW_STUDIO_URL=${hubOrigin}\nREVIEW_STUDIO_API_KEY=${justCreatedKey}`)}
                   >
                     {copiedId === 'new-key' ? <Check size={12} /> : <ClipboardCopy size={12} />}
                     {copiedId === 'new-key' ? 'Copied' : 'Copy env snippet'}
@@ -1555,7 +1555,7 @@ function BackupsPanel({ onFlash }: { onFlash: (msg: string) => void }) {
         <p className="muted" style={{ fontSize: 12, margin: 0 }}>{err || 'Loading…'}</p>
       ) : !info.enabled ? (
         <p className="muted" style={{ fontSize: 12, margin: 0 }}>
-          Automatic backups are off. Set <code>REVIEW_HUB_BACKUP_DIR</code> to a folder outside the data folder to turn them on.
+          Automatic backups are off. Set <code>REVIEW_STUDIO_BACKUP_DIR</code> to a folder outside the data folder to turn them on.
         </p>
       ) : (
         <div style={{ display: 'grid', gap: 6, fontSize: 12 }}>

@@ -1,4 +1,4 @@
-"""Authentication, session management, scoped API keys, project ownership & share links for Review Hub."""
+"""Authentication, session management, scoped API keys, project ownership & share links for ReviewStudio."""
 from __future__ import annotations
 
 import hashlib
@@ -13,7 +13,7 @@ from typing import Any
 from fastapi import HTTPException, Request, Response
 
 import db
-from db import utc_now
+from db import env_str, utc_now
 from security import _parse_ip, is_trusted_proxy_peer
 
 SESSION_COOKIE = "rh_session"
@@ -82,10 +82,10 @@ def get_client_ip(request: Request) -> str:
 
     Proxy headers (X-Forwarded-For / CF-Connecting-IP) are only honored when the
     direct TCP peer is a trusted proxy (localhost, private/tailnet, or
-    REVIEW_HUB_TRUSTED_NETWORKS) and REVIEW_HUB_TRUST_PROXY != 'false'.
+    REVIEW_STUDIO_TRUSTED_NETWORKS) and REVIEW_STUDIO_TRUST_PROXY != 'false'.
     """
     peer = request.client.host if request.client else "unknown"
-    trust_proxy = os.environ.get("REVIEW_HUB_TRUST_PROXY", "auto").strip().lower()
+    trust_proxy = env_str("REVIEW_STUDIO_TRUST_PROXY", "auto").strip().lower()
     if trust_proxy != "false" and is_trusted_proxy_peer(peer):
         if trust_proxy == "cloudflare":
             cf_ip = request.headers.get("cf-connecting-ip", "").strip()
@@ -102,7 +102,7 @@ def get_client_ip(request: Request) -> str:
 
 
 def is_https_request(request: Request) -> bool:
-    override = os.environ.get("REVIEW_HUB_COOKIE_SECURE", "auto").strip().lower()
+    override = env_str("REVIEW_STUDIO_COOKIE_SECURE", "auto").strip().lower()
     if override == "true":
         return True
     if override == "false":
@@ -110,7 +110,7 @@ def is_https_request(request: Request) -> bool:
     if request.url.scheme == "https":
         return True
     peer = request.client.host if request.client else ""
-    trust_proxy = os.environ.get("REVIEW_HUB_TRUST_PROXY", "auto").strip().lower()
+    trust_proxy = env_str("REVIEW_STUDIO_TRUST_PROXY", "auto").strip().lower()
     if trust_proxy != "false" and is_trusted_proxy_peer(peer):
         xff_proto = request.headers.get("x-forwarded-proto", "").strip()
         if xff_proto:

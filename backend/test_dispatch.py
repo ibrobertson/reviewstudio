@@ -76,7 +76,7 @@ def run():
         script = Path(td)/"worker.py"
         script.write_text("""import sys, os
 text = sys.stdin.read()
-assert 'REVIEW_HUB_API_KEY' not in os.environ
+assert 'REVIEW_STUDIO_API_KEY' not in os.environ and 'REVIEW_HUB_API_KEY' not in os.environ
 assert 'Add a tree' in text or 'More leaves' in text
 with open('tree.txt','a') as f:
     f.write('leaf\\n')
@@ -90,11 +90,11 @@ with open('tree.txt','a') as f:
                 if server.started:
                     break
                 time.sleep(.02)
-            env = dict(os.environ, REVIEW_HUB_URL="http://127.0.0.1:"+str(sock.getsockname()[1]), REVIEW_HUB_API_KEY=a["key"])
+            env = dict(os.environ, REVIEW_STUDIO_URL="http://127.0.0.1:"+str(sock.getsockname()[1]), REVIEW_STUDIO_API_KEY=a["key"])
             # Use an isolated CLI double. Never call a signed-in agent in the regression suite.
             fake = Path(td)/"agy"
             fake.write_text("#!"+sys.executable+"\n"+"""import json, os, sys
-assert "REVIEW_HUB_API_KEY" not in os.environ
+assert "REVIEW_STUDIO_API_KEY" not in os.environ and "REVIEW_HUB_API_KEY" not in os.environ
 assert sys.argv[1:] == ["--mode","accept-edits","--disable-slash-commands",
                        "--input-format","stream-json","--output-format","stream-json","--print",""]
 turn = json.loads(sys.stdin.read())

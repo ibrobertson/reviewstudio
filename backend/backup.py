@@ -1,19 +1,19 @@
 """Automatic backups with retention (v1.5.0).
 
 Each backup is a folder `<BACKUP_DIR>/<YYYYMMDD-HHMMSS>/` holding:
-- `review_hub.db`: a consistent copy made with SQLite's online backup API (safe while running)
+- `reviewstudio.db` (or legacy `review_hub.db`): a consistent copy made with SQLite's online backup API (safe while running)
 - `uploads/`, `redlines/`, `tickets/`, `community/`: media. A file unchanged since the previous backup
   (same size and nanosecond modification time) is hard-linked to it instead of copied, so each
   backup is a full browsable copy that only costs the space of what changed.
 
-Retention keeps the newest REVIEW_HUB_BACKUP_KEEP_DAILY backups (one per day) and the
-newest of each of the last REVIEW_HUB_BACKUP_KEEP_WEEKLY ISO weeks. Backups made with
+Retention keeps the newest REVIEW_STUDIO_BACKUP_KEEP_DAILY backups (one per day) and the
+newest of each of the last REVIEW_STUDIO_BACKUP_KEEP_WEEKLY ISO weeks. Backups made with
 "Back up now" follow the same rules.
 
-Settings:
-- REVIEW_HUB_BACKUP_DIR: where backups go. Unset = automatic backups off.
-- REVIEW_HUB_BACKUP_HOUR: local hour (0-23) for the nightly run, default 3.
-- REVIEW_HUB_BACKUP_KEEP_DAILY (default 7), REVIEW_HUB_BACKUP_KEEP_WEEKLY (default 4).
+Settings (legacy REVIEW_HUB_* names also accepted):
+- REVIEW_STUDIO_BACKUP_DIR: where backups go. Unset = automatic backups off.
+- REVIEW_STUDIO_BACKUP_HOUR: local hour (0-23) for the nightly run, default 3.
+- REVIEW_STUDIO_BACKUP_KEEP_DAILY (default 7), REVIEW_STUDIO_BACKUP_KEEP_WEEKLY (default 4).
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 import db
-from db import env_int, utc_now
+from db import env_int, env_str, utc_now
 
 MEDIA_DIRS = ("uploads", "redlines", "tickets", "community")
 STATUS_FILE = "last_backup.json"
@@ -39,7 +39,7 @@ _lock = threading.Lock()
 
 
 def backup_dir() -> Path | None:
-    raw = os.environ.get("REVIEW_HUB_BACKUP_DIR", "").strip()
+    raw = env_str("REVIEW_STUDIO_BACKUP_DIR", "").strip()
     return Path(raw) if raw else None
 
 
@@ -99,8 +99,8 @@ def _copy_media(src_root: Path, dest_root: Path, prev_root: Path | None) -> tupl
 
 
 def _prune(root: Path) -> list[str]:
-    keep_daily = _int_env("REVIEW_HUB_BACKUP_KEEP_DAILY", 7, 1, 365)
-    keep_weekly = _int_env("REVIEW_HUB_BACKUP_KEEP_WEEKLY", 4, 0, 520)
+    keep_daily = _int_env("REVIEW_STUDIO_BACKUP_KEEP_DAILY", 7, 1, 365)
+    keep_weekly = _int_env("REVIEW_STUDIO_BACKUP_KEEP_WEEKLY", 4, 0, 520)
     snaps = _snapshots(root)
     keep: set[str] = set()
     days_seen: list[str] = []
@@ -144,12 +144,12 @@ def _dir_size(path: Path) -> int:
 def run_backup(reason: str = "manual") -> dict[str, Any]:
     root = backup_dir()
     if root is None:
-        raise RuntimeError("Backups are off: set REVIEW_HUB_BACKUP_DIR.")
-    # Prevent recursive self-backups when REVIEW_HUB_BACKUP_DIR is placed inside DATA_DIR
+        raise RuntimeError("Backups are off: set REVIEW_STUDIO_BACKUP_DIR.")
+    # Prevent recursive self-backups when REVIEW_STUDIO_BACKUP_DIR is placed inside DATA_DIR
     data_resolved = db.DATA_DIR.resolve()
     root_resolved = root.resolve()
     if root_resolved == data_resolved or data_resolved in root_resolved.parents:
-        raise RuntimeError("REVIEW_HUB_BACKUP_DIR must be outside REVIEW_HUB_DATA.")
+        raise RuntimeError("REVIEW_STUDIO_BACKUP_DIR must be outside REVIEW_STUDIO_DATA.")
     if not _lock.acquire(blocking=False):
         raise RuntimeError("A backup is already running.")
     started = time.time()
@@ -177,7 +177,7 @@ def run_backup(reason: str = "manual") -> dict[str, Any]:
         except OSError:
             pass
 
-        db_copy = tmp / "review_hub.db"
+        db_copy = tmp / db.DB_PATH.name
         src = sqlite3.connect(str(db.DB_PATH), timeout=30)
         dst = sqlite3.connect(str(db_copy))
         try:
@@ -237,9 +237,9 @@ def backup_overview() -> dict[str, Any]:
     return {
         "enabled": True,
         "dir": str(root),
-        "hour": _int_env("REVIEW_HUB_BACKUP_HOUR", 3, 0, 23),
-        "keep_daily": _int_env("REVIEW_HUB_BACKUP_KEEP_DAILY", 7, 1, 365),
-        "keep_weekly": _int_env("REVIEW_HUB_BACKUP_KEEP_WEEKLY", 4, 0, 520),
+        "hour": _int_env("REVIEW_STUDIO_BACKUP_HOUR", 3, 0, 23),
+        "keep_daily": _int_env("REVIEW_STUDIO_BACKUP_KEEP_DAILY", 7, 1, 365),
+        "keep_weekly": _int_env("REVIEW_STUDIO_BACKUP_KEEP_WEEKLY", 4, 0, 520),
         "running": _lock.locked(),
         "last": last,
         "backups": [{"name": p.name} for p in reversed(snaps)],
@@ -248,9 +248,9 @@ def backup_overview() -> dict[str, Any]:
 
 
 async def nightly_loop() -> None:
-    """Run a backup every day at REVIEW_HUB_BACKUP_HOUR local time."""
+    """Run a backup every day at REVIEW_STUDIO_BACKUP_HOUR local time."""
     while backup_dir() is not None:
-        hour = _int_env("REVIEW_HUB_BACKUP_HOUR", 3, 0, 23)
+        hour = _int_env("REVIEW_STUDIO_BACKUP_HOUR", 3, 0, 23)
         now = datetime.now().astimezone()
         nxt = now.replace(hour=hour, minute=0, second=0, microsecond=0)
         if nxt <= now:

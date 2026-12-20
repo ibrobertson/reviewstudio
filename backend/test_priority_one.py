@@ -26,9 +26,9 @@ SERVER_KIT_COMMIT = "aaaa1111bbbb2222cccc3333dddd4444eeee5555"
 
 @contextmanager
 def server(folder: Path, port: int):
-    env = {k: v for k, v in os.environ.items() if not k.startswith("REVIEW_HUB_")}
-    env["REVIEW_HUB_DATA"] = str(folder / "data")
-    env["REVIEW_HUB_KIT_COMMIT"] = SERVER_KIT_COMMIT
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("REVIEW_STUDIO_", "REVIEW_HUB_"))}
+    env["REVIEW_STUDIO_DATA"] = str(folder / "data")
+    env["REVIEW_STUDIO_KIT_COMMIT"] = SERVER_KIT_COMMIT
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "app:app", "--host", "127.0.0.1", "--port", str(port), "--log-level", "error"],
         cwd=ROOT / "backend",
@@ -149,7 +149,7 @@ def run():
             (fake_kit / "tools/review_listener.py").write_bytes(custom_listener)
             (fake_kit / ".kit-origin").write_text(update_kit.format_origin({
                 "source": f"{url}/kit.tar.gz",
-                "version": "Review Hub 1.18.0",
+                "version": "ReviewStudio 1.18.0",
                 "commit": "00009999",
                 "copied": "2026-12-16T00:00:00Z",
                 "files": {
@@ -189,7 +189,7 @@ def run():
                 "print('Leaky token rhk_secret_test_key should be scrubbed', file=sys.stderr)\n"
                 "sys.exit(7)\n"
             )
-            env = dict(os.environ, REVIEW_HUB_URL=url, REVIEW_HUB_API_KEY=dev_key)
+            env = dict(os.environ, REVIEW_STUDIO_URL=url, REVIEW_STUDIO_API_KEY=dev_key)
             proc = subprocess.run(
                 [sys.executable, str(TOOLS / "review_listener.py"), "--once", "--project", GAME,
                  "--key-id", str(dev_kid), "--repo", str(dev_repo), "--remote", "origin",

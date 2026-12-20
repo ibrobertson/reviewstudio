@@ -1,1 +1,1 @@
-"""Domain FastAPI routers for ReviewSTUDIO."""
+"""Domain FastAPI routers for ReviewStudio."""

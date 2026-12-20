@@ -11,9 +11,9 @@ Each person signs in under their own account. A project owner gives them contrib
 
 ## Route new checkouts to your agent
 
-In **All Reviews → Agent setup**, create or reuse a key for this game. Save it privately as `REVIEW_HUB_API_KEY` in your agent’s environment. Choose **Default agent** for this game, then use **Copy connection prompt**. Paste the prompt into your agent. It includes the game and expected key ID. Keep the key itself out of chat.
+In **All Reviews → Agent setup**, create or reuse a key for this game. Save it privately as `REVIEW_STUDIO_API_KEY` in your agent’s environment. Choose **Default agent** for this game, then use **Copy connection prompt**. Paste the prompt into your agent. It includes the game and expected key ID. Keep the key itself out of chat.
 
-> Connect to ReviewStudio at https://your-hub/mcp using Streamable HTTP MCP. Read REVIEW_HUB_API_KEY from your environment for the X-API-Key header. Never display the key. Call list_projects and get_my_work for my game. Verify agent.key_id against my selected key before calling get_inbox. Report assigned reviews and pending feedback without claiming or acknowledging anything.
+> Connect to ReviewStudio at https://your-studio/mcp using Streamable HTTP MCP. Read REVIEW_STUDIO_API_KEY from your environment for the X-API-Key header. Never display the key. Call list_projects and get_my_work for my game. Verify agent.key_id against my selected key before calling get_inbox. Report assigned reviews and pending feedback without claiming or acknowledging anything.
 
 New browser checkouts route to your selection. Open a review to override it once. Use **Team activity → Hand off** for existing checkouts. Manual delivery is the default. Ask the agent to check its queue each session or configure a listener below.
 
@@ -23,18 +23,18 @@ For a remote client use the hub's `/mcp` endpoint with its `X-API-Key` header. F
 
 | Variable | Value |
 |---|---|
-| `REVIEW_HUB_URL` | Your ReviewStudio base URL |
-| `REVIEW_HUB_API_KEY` | The key for this agent |
+| `REVIEW_STUDIO_URL` | Your ReviewStudio base URL |
+| `REVIEW_STUDIO_API_KEY` | The key for this agent |
 | `REVIEW_STUDIO_REPO` | Absolute path to the game's primary Git clone |
 | `REVIEW_STUDIO_REMOTE` | Optional Git remote (e.g. `origin`) for syncing branches across machines |
 
-Run `python3 "$HOME/reviewstudio/kit/tools/review_hub_mcp.py"` as the stdio command. If the repo setting is omitted the server uses its working directory. Use one server configuration per clone. The Git workflow assumes a current local `main` and Git 2.38 or newer. The CLI supports another base branch with `--base`.
+Run `python3 "$HOME/reviewstudio/kit/tools/reviewstudio_mcp.py"` as the stdio command. If the repo setting is omitted the server uses its working directory. Use one server configuration per clone. The Git workflow assumes a current local `main` and Git 2.38 or newer. The CLI supports another base branch with `--base`.
 
 ## Background review delivery
 
 Open **All Reviews → Agent setup → Review delivery** for your default key. Each game and key has its own mode. Switching defaults leaves previous listeners configured. Pause a previous listener by selecting that key again and choosing Manual. Without a listener you can always use the MCP queue directly.
 
-1. Download the current kit. Set `REVIEW_HUB_URL` to the studio base URL, `REVIEW_HUB_API_KEY` privately to your agent key, and `REVIEW_STUDIO_REPO` to the local game clone. Use a trusted machine and game, a separate key per listener, and a private environment. Keep secrets out of commands, prompts and the repository.
+1. Download the current kit. Set `REVIEW_STUDIO_URL` to the studio base URL, `REVIEW_STUDIO_API_KEY` privately to your agent key, and `REVIEW_STUDIO_REPO` to the local game clone. Use a trusted machine and game, a separate key per listener, and a private environment. Keep secrets out of commands, prompts and the repository.
 2. Choose a listener client and **Copy listener prompt**. Start with terminal notifications. The key ID is the public number next to the key. Replace the example game and ID with yours.
 
    ```sh
@@ -113,4 +113,4 @@ Refresh your local tools in one command without overwriting custom edits:
 python3 ~/reviewstudio/kit/tools/update_kit.py
 ```
 
-Use `--check` for a dry run, `--all-safe` to also update unmodified non-tool kit files, or `--url https://your-hub` if `REVIEW_HUB_URL` is not set. Then restart any running `review_listener.py` process.
+Use `--check` for a dry run, `--all-safe` to also update unmodified non-tool kit files, or `--url https://your-studio` if `REVIEW_STUDIO_URL` is not set. Then restart any running `review_listener.py` process.

@@ -25,12 +25,12 @@ def _png_bytes(color=(30, 120, 190)) -> bytes:
 
 
 def _make_app(tmp: str):
-    os.environ["REVIEW_HUB_DATA"] = tmp
-    os.environ["REVIEW_HUB_BACKUP_DIR"] = ""
+    os.environ["REVIEW_STUDIO_DATA"] = tmp
+    os.environ["REVIEW_STUDIO_BACKUP_DIR"] = ""
     static_dir = Path(tmp) / "static"
     static_dir.mkdir(exist_ok=True)
     (static_dir / "index.html").write_text("<html><body>SPA</body></html>", encoding="utf-8")
-    os.environ["REVIEW_HUB_STATIC"] = str(static_dir)
+    os.environ["REVIEW_STUDIO_STATIC"] = str(static_dir)
 
     for mod_name in ("db", "security", "backup", "auth", "community", "app"):
         if mod_name in sys.modules:

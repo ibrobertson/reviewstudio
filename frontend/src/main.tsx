@@ -12,7 +12,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('Review Hub UI error:', error, info)
+    console.error('ReviewStudio UI error:', error, info)
   }
 
   render() {

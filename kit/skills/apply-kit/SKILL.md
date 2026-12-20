@@ -89,7 +89,7 @@ per system) as a separate commit, verified with a Godot check before and after.
 
 Copy `<kit>/templates/AGENTS.md` to `AGENTS.md` (replacing `<Game>` with the
 game name) so non-Claude models (Gemini, OpenCode, Codex) have the same
-entrypoint into `CLAUDE.md`, `board.py`, and Review Hub.
+entrypoint into `CLAUDE.md`, `board.py`, and ReviewStudio.
 
 If the game has `.claude/agents/`, leave its agents alone; the kit's agents
 are installed user-wide by the kit's installer. If the game has a

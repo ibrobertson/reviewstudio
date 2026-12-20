@@ -215,7 +215,7 @@ handles it.
 - **2026-12-05 · The user reviews on a different machine** (the review
   machine) than Claude runs on (control) or where Godot/Blender run
   (engine). → `tools/send_review.py` copies files to the review machine as a
-  gallery page (or uploads them to Review Hub).
+  gallery page (or uploads them to ReviewStudio).
 - **2026-12-05 · Claude in Chrome can't open `file://` URLs** ("Can't interact
   with browser-internal or unparseable URLs"), so Claude can't open the local
   gallery for the user. → Give the path; the user opens it
@@ -311,8 +311,8 @@ MultiMesh: put the per-instance maths in a function and test that.
   (`KNOWN-BUG-INCOMPLETE`, `TESTS: FAIL`, exit 1) and the Mend River suite
   (`TESTS: PASS`).
 
-## Pow Wows never cleared on Review Hub
-Work orders store `Review | reviews/<folder>/ |`, but Review Hub ids are the bare folder name, so `board.py`'s `resolved_reviews` never matched and a discussed Pow Wow stayed on the site (and board-made decisions duplicated). Also the hub only resolved `pending` decisions on board publish, never `pow_wow`. Fixed: `board.py` sends bare ids; Review Hub v1.0.3 normalises ids and resolves collected Pow Wows the board no longer lists. Verify after a Pow Wow with `curl -s <hub>/api/projects/<slug>/overview` (pow_wow lists empty).
+## Pow Wows never cleared on ReviewStudio
+Work orders store `Review | reviews/<folder>/ |`, but ReviewStudio ids are the bare folder name, so `board.py`'s `resolved_reviews` never matched and a discussed Pow Wow stayed on the site (and board-made decisions duplicated). Also the server only resolved `pending` decisions on board publish, never `pow_wow`. Fixed: `board.py` sends bare ids; ReviewStudio v1.0.3 normalises ids and resolves collected Pow Wows the board no longer lists. Verify after a Pow Wow with `curl -s <hub>/api/projects/<slug>/overview` (pow_wow lists empty).
 
 ## work-order header conflicts on every merge
 The producer set Status/Review on main's copy of a work order while the agent edited the same file on its branch (reports, Progress), so WO-005, WO-034, WO-037 and WO-040 each conflicted on the header at merge. Resolution each time: take the branch's file and re-apply the producer's rows. Rule added to the producer skill: while an order has a worktree, edit its work-order file on the branch.

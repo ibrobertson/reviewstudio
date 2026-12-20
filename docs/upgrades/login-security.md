@@ -2,7 +2,7 @@
 
 Status: **Phase 1 done in v1.5.0** (2026-12-12). Phase 2 (passkeys, invite links) not started.
 
-Goal: bring Review Hub's sign-in to current best practice. Passkeys become the main way in; passwords stay as a backup and follow NIST SP 800-63B-4 (final, August 2025) and the OWASP Password Storage Cheat Sheet.
+Goal: bring ReviewStudio's sign-in to current best practice. Passkeys become the main way in; passwords stay as a backup and follow NIST SP 800-63B-4 (final, August 2025) and the OWASP Password Storage Cheat Sheet.
 
 ## Where things stand (v1.4.0)
 
@@ -27,7 +27,7 @@ The current scrypt setting is below OWASP: at N=2^14 OWASP wants p=5, not p=1.
 2. **Length 15–64+.** Enforce in setup, create user, admin reset and change password (backend and the `PasswordModal` / `AuthScreen` / `AdminView` hints). Existing shorter passwords keep working; on next login the user is asked to choose a longer one (or add a passkey once Phase 2 exists).
 3. **Blocklist.** Ship a common/breached password list (for example the top 100k from a public breach corpus) in the image; reject exact matches (whole password, case-folded, not substrings), plus context words such as the username and "reviewhub".
 4. **Per-account limit.** Move `_login_failures` into a SQLite table keyed by IP and by username, so limits survive restarts and an attacker rotating IPs still hits the account limit.
-5. **No passwords over plain HTTP.** New setting `REVIEW_HUB_PASSWORD_HTTP` (default `deny`): login, setup and password change return 403 unless the request is HTTPS (directly or via `X-Forwarded-Proto` from a trusted proxy) or comes from localhost / a configured trusted network (for example a Tailscale range). Deployments can also close the plain-HTTP port at the firewall.
+5. **No passwords over plain HTTP.** New setting `REVIEW_STUDIO_PLAIN_HTTP_PASSWORDS` (default `allow`, set `deny` for public installs): login, setup and password change return 403 unless the request is HTTPS (directly or via `X-Forwarded-Proto` from a trusted proxy) or comes from localhost / a configured trusted network (for example a Tailscale range). Deployments can also close the plain-HTTP port at the firewall.
 6. Tests in `backend/test_multi_creator.py` / `test_password_change.py`: old scrypt hash logs in and is upgraded; short and blocklisted passwords rejected; per-account limit; HTTP refusal.
 
 ## Phase 2: passkeys and invite links (bigger)
@@ -35,7 +35,7 @@ The current scrypt setting is below OWASP: at N=2^14 OWASP wants p=5, not p=1.
 1. **Passkeys (WebAuthn)** with the open-source `webauthn` (py_webauthn) library; no outside service.
    - Table `passkeys` (user_id, credential_id, public_key, sign_count, transports, name, created_at, last_used_at).
    - Endpoints: `/api/auth/passkey/register/begin|finish` (signed-in users), `/api/auth/passkey/login/begin|finish` (discoverable credentials, empty `allowCredentials`, so no username needed).
-   - `rp_id` = the public hostname (setting `REVIEW_HUB_RP_ID`, defaulting to the host of `REVIEW_HUB_PUBLIC_URL`). Passkeys only work on that HTTPS origin; if the hostname ever changes, everyone registers again.
+   - `rp_id` = the public hostname (setting `REVIEW_STUDIO_RP_ID`, defaulting to the host of `REVIEW_STUDIO_PUBLIC_URL`). Passkeys only work on that HTTPS origin; if the hostname ever changes, everyone registers again.
    - UI: "Sign in with a passkey" on the login screen (with form autofill), and a Passkeys section next to Change password (add, rename, remove).
    - Works with Google Password Manager (syncs across Chrome on Linux, Windows, Mac and Android), iCloud Keychain, 1Password, Android/iOS devices.
 2. **Passkey-only accounts.** A per-user switch that turns off password login, with one-time recovery codes (shown once, stored hashed). Recommended for the site admin account.

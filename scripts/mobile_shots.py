@@ -1,4 +1,4 @@
-"""Phone-sized screenshots of Review Hub pages, plus a check for anything wider than the screen.
+"""Phone-sized screenshots of ReviewStudio pages, plus a check for anything wider than the screen.
 
 Drives a local Google Chrome (headless) over the DevTools protocol, using only the
 Python standard library. Signs in by setting the session cookie, so give it a cookie

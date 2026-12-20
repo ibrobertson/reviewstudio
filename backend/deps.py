@@ -1,4 +1,4 @@
-"""Shared route-level authorization and validation helpers for ReviewSTUDIO routers."""
+"""Shared route-level authorization and validation helpers for ReviewStudio routers."""
 from __future__ import annotations
 
 import sqlite3

@@ -1,4 +1,4 @@
-"""Pydantic request schemas for ReviewSTUDIO backend routes."""
+"""Pydantic request schemas for ReviewStudio backend routes."""
 from __future__ import annotations
 
 from typing import Any

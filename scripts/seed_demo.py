@@ -1,11 +1,11 @@
-"""Fill an empty Review Hub with sample data, for screenshots and manual testing.
+"""Fill an empty ReviewStudio with sample data, for screenshots and manual testing.
 
 Run against a throwaway instance only (it creates accounts):
     python scripts/seed_demo.py http://127.0.0.1:18097 <password>
 Creates the owner "olive" and the friend "felix" (both with the given password),
 a game with several reviews (images, questions, rounds), friend feedback, a redline,
 replies with mentions, ideas and a Community Hub post. Prints the review ids.
-Needs httpx and Pillow (both are in the Review Hub image once httpx is installed).
+Needs httpx and Pillow (both are in the ReviewStudio image once httpx is installed).
 """
 from __future__ import annotations
 

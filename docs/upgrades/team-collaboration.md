@@ -1,6 +1,6 @@
 # Upgrade plan: team collaboration & agent checkouts
 
-Status: **Phases 1–3 implemented in v1.14.0** (2026-12-15), including built-in Streamable HTTP `/mcp` and local stdio `kit/tools/review_hub_mcp.py`. Phase 4 (optional GitHub webhook / approval policy toggle) remains future work.
+Status: **Phases 1–3 implemented in v1.14.0** (2026-12-15), including built-in Streamable HTTP `/mcp` and local stdio `kit/tools/reviewstudio_mcp.py`. Phase 4 (optional GitHub webhook / approval policy toggle) remains future work.
 
 Goal: let a small team (2–6 people) each run their own AI agents on the same game without overlapping work, stealing each other's inbox items, minting duplicate work-order numbers, or colliding in Git—while letting every team shape its own permission hierarchy and keeping ReviewStudio's single-container SQLite design.
 
@@ -189,7 +189,7 @@ Add checkout and team-aware flags (stdlib-only, matching existing style):
 - `--claims` — print active checkouts for the game (target, holder, branch, paths, time left).
 - `--claim <target>` (accepts `WO-130`, `ticket:<id>`, or `review:<id>`) with optional `--paths p1 p2 ...`, `--branch <name>`, `--pr <url>`, `--agent <name>`, `--note "..."`. Prints any path-overlap warnings clearly and exits non-zero on `409 Conflict`.
 - `--heartbeat <claim_id>` / `--release <claim_id>` / `--complete <claim_id>`.
-- `--next-wo` — calls `POST /api/projects/{slug}/next-wo`; falls back cleanly to local `board.py --next` if `--hub` / `REVIEW_HUB_URL` isn't configured or is unreachable.
+- `--next-wo` — calls `POST /api/projects/{slug}/next-wo`; falls back cleanly to local `board.py --next` if `--hub` / `REVIEW_STUDIO_URL` isn't configured or is unreachable.
 - `--collect --mine` — collects only feedback/redlines/tickets routed to the current API key's user/claims, and prints a summary of `unclaimed_tickets` without acking them.
 - On review upload (`send_review.py ...`):
   - Auto-detect current git branch (`git rev-parse --abbrev-ref HEAD`, skipped if `main`/`HEAD`) and pass `branch` (overridable via `--branch`).
@@ -199,7 +199,7 @@ Add checkout and team-aware flags (stdlib-only, matching existing style):
 To eliminate guaranteed merge conflicts when multiple people push branches at once:
 - **Feature branches (`wo-###`) only add/edit their own `docs/studio/work-orders/WO-###.md`** and **do not commit edits to `docs/studio/BOARD.md`** (and avoid editing shared `docs/studio/backlog/*.md` until merge/triage on `main`, or keep backlog updates on `main`).
 - Add a guard in `board.py --write`: if the current branch is not `main` (and `--force` isn't passed), warn that `BOARD.md` should only be regenerated on `main` after merging branches.
-- `board.py --next` queries `send_review.py --next-wo` when `REVIEW_HUB_URL` is configured, falling back to local file scanning offline.
+- `board.py --next` queries `send_review.py --next-wo` when `REVIEW_STUDIO_URL` is configured, falling back to local file scanning offline.
 - `send_review.py --board` should normally run from `main`; ReviewStudio overlays live `claims` on top of the published board so everyone sees in-flight branch work in real time.
 
 ### 3.3 Kit docs (`kit/STUDIO.md`, `kit/skills/producer/SKILL.md`, `kit/REVIEW-SITE.md`)
@@ -216,7 +216,7 @@ Add a **Team Mode (multiple people's agents)** section to `STUDIO.md` and `produ
 
 ## Phase 4: Optional Follow-ups (Later)
 
-- **Review Hub MCP server (roadmap item #8):** Expose `claim_work`, `list_claims`, `heartbeat_claim`, `release_claim`, and `next_wo` as native MCP tools so agents don't need CLI boilerplate.
+- **ReviewStudio MCP server (roadmap item #8):** Expose `claim_work`, `list_claims`, `heartbeat_claim`, `release_claim`, and `next_wo` as native MCP tools so agents don't need CLI boilerplate.
 - **Optional GitHub webhook:** When a linked PR is merged on GitHub, automatically mark its ReviewStudio claim `completed` (and optionally post a reply on the review: *"Merged in PR #42"*).
 - **Per-project approval policy toggle** (if a team ever asks for it): let an owner choose between *Any Lead in scope* vs *Owner only* vs *2 Leads required*.
 

@@ -32,8 +32,8 @@ def parallel(f, n=3):
 
 @contextmanager
 def server(folder, port):
-    env = {k:v for k,v in os.environ.items() if not k.startswith('REVIEW_HUB_')}
-    env['REVIEW_HUB_DATA'] = str(folder/'data')
+    env = {k:v for k,v in os.environ.items() if not k.startswith(('REVIEW_STUDIO_', 'REVIEW_HUB_'))}
+    env['REVIEW_STUDIO_DATA'] = str(folder/'data')
     p = subprocess.Popen([sys.executable, '-m', 'uvicorn', 'app:app', '--host','127.0.0.1',
                           '--port',str(port),'--log-level','error'], cwd=ROOT/'backend', env=env)
     try:
@@ -158,7 +158,7 @@ def run(folder, real, races):
                 return subprocess.Popen([sys.executable,str(TOOLS/'review_listener.py'),'--once',
                     '--project',GAME,'--key-id',str(ids[i]),'--repo',str(repo),'--client','custom',
                     '--',sys.executable,'-c',code],cwd=folder,
-                    env=dict(os.environ,REVIEW_HUB_URL=url,REVIEW_HUB_API_KEY=keys[i]),
+                    env=dict(os.environ,REVIEW_STUDIO_URL=url,REVIEW_STUDIO_API_KEY=keys[i]),
                     stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             cid = claim(0,targets[0],'handoff.txt').raise_for_status().json()['claim']['id']
             marker = folder/'running'
@@ -242,7 +242,7 @@ time.sleep(.35)
 p.write_text(json.dumps({sys.argv[2]:int(sys.argv[3])})+'\\n')
 """)
         def tick(i, revision=False):
-            env = dict(os.environ, REVIEW_HUB_URL=url,REVIEW_HUB_API_KEY=keys[i])
+            env = dict(os.environ, REVIEW_STUDIO_URL=url,REVIEW_STUDIO_API_KEY=keys[i])
             cli = CLIENTS[i] if real else 'sim'
             args = [sys.executable,str(TOOLS/'review_listener.py'),'--once','--project',GAME,
                     '--repo',str(repo),'--key-id',str(ids[i]),'--client',cli if cli in CLIENTS else 'custom']

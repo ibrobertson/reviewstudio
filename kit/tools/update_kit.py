@@ -53,7 +53,7 @@ def parse_origin(text: str) -> dict:
 def format_origin(meta: dict) -> str:
     files: dict[str, str] = meta["files"]
     lines = [
-        "# Written by Review Hub's /kit.tar.gz. Keep it: `init.sh --diff` uses it to tell",
+        "# Written by ReviewStudio's /kit.tar.gz. Keep it: `init.sh --diff` uses it to tell",
         "# upstream changes from your own. Your copy is yours; nothing upstream overwrites it.",
         f"source: {meta['source']}",
         f"version: {meta['version']}",
@@ -69,7 +69,7 @@ def format_origin(meta: dict) -> str:
 def resolve_hub_url(explicit: str, local_meta: dict) -> str:
     if explicit.strip():
         return explicit.strip().rstrip("/")
-    env_url = os.environ.get("REVIEW_HUB_URL", "").strip()
+    env_url = (os.environ.get("REVIEW_STUDIO_URL") or os.environ.get("REVIEW_HUB_URL") or "").strip()
     if env_url:
         return env_url.rstrip("/")
     source = str(local_meta.get("source") or "")
@@ -78,14 +78,20 @@ def resolve_hub_url(explicit: str, local_meta: dict) -> str:
             return source[: -len(suffix)].rstrip("/")
     hosts = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "claude-gamedev-kit/hosts.env"
     if hosts.is_file():
+        file_urls: dict[str, str] = {}
         for raw in hosts.read_text(encoding="utf-8", errors="replace").splitlines():
             line = raw.strip()
             if line.startswith("export "):
                 line = line[7:].strip()
-            if line.startswith("REVIEW_HUB_URL="):
-                val = line.split("=", 1)[1].strip().strip("'\"")
-                if val:
-                    return val.rstrip("/")
+            for k in ("REVIEW_STUDIO_URL", "REVIEW_HUB_URL"):
+                if line.startswith(f"{k}="):
+                    val = line.split("=", 1)[1].strip().strip("'\"")
+                    if val:
+                        file_urls[k] = val.rstrip("/")
+        if file_urls.get("REVIEW_STUDIO_URL"):
+            return file_urls["REVIEW_STUDIO_URL"]
+        if file_urls.get("REVIEW_HUB_URL"):
+            return file_urls["REVIEW_HUB_URL"]
     return ""
 
 
@@ -126,7 +132,7 @@ def update_kit(kit_dir: Path, hub_url: str, *, all_safe: bool = False, check_onl
     }
     url = resolve_hub_url(hub_url, local_meta)
     if not url:
-        raise ValueError("Set REVIEW_HUB_URL or pass --url https://your-hub")
+        raise ValueError("Set REVIEW_STUDIO_URL or pass --url https://your-studio")
 
     remote_meta, remote_entries = fetch_kit_archive(url)
     local_hashes: dict[str, str] = dict(local_meta.get("files") or {})
@@ -187,7 +193,7 @@ def update_kit(kit_dir: Path, hub_url: str, *, all_safe: bool = False, check_onl
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--url", default="", help="ReviewStudio base URL (defaults to REVIEW_HUB_URL or .kit-origin).")
+    ap.add_argument("--url", default="", help="ReviewStudio base URL (defaults to REVIEW_STUDIO_URL or .kit-origin).")
     ap.add_argument("--kit-dir", type=Path, default=Path(__file__).resolve().parent.parent,
                     help="Local kit folder to update (defaults to parent of tools/).")
     ap.add_argument("--all-safe", action="store_true", help="Update all unmodified kit files, not just tools/ and TEAM.md.")

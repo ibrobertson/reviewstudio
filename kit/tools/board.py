@@ -475,7 +475,7 @@ def main() -> int:
     p.add_argument("--write", action="store_true")
     p.add_argument("--force", action="store_true", help="allow --write on non-main branches in team repos")
     p.add_argument("--next", action="store_true")
-    p.add_argument("--hub", default="", help="optional Review Hub URL for server-minted --next WO numbers")
+    p.add_argument("--hub", default="", help="optional ReviewStudio URL for server-minted --next WO numbers")
     p.add_argument("--check", action="store_true")
     p.add_argument("--attention", action="store_true")
     p.add_argument("--html", help="write the board as an HTML page here")
@@ -488,7 +488,7 @@ def main() -> int:
         return 2
     orders, backlog = read_orders(root), read_backlog(root)
     if a.next:
-        from review_hub_mcp import _load_config
+        from reviewstudio_mcp import _load_config
         hub_url = (a.hub or _load_config()[0]).strip()
         if hub_url and not a.game:
             p.error("Provide --game for server work-order numbering")

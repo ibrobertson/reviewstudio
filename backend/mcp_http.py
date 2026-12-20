@@ -14,10 +14,10 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
 from auth import require_authenticated, resolve_actor
-from db import get_conn
+from db import env_str, get_conn
 import work_queue
 
-logger = logging.getLogger("review_hub.mcp")
+logger = logging.getLogger("reviewstudio.mcp")
 router = APIRouter()
 
 MCP_PROTOCOL_VERSION = "2025-03-26"
@@ -251,7 +251,7 @@ async def mcp_endpoint(request: Request) -> Response:
             {
                 "protocolVersion": MCP_PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "review-studio", "version": os.environ.get("REVIEW_HUB_VERSION", "1.19.0")},
+                "serverInfo": {"name": "review-studio", "version": env_str("REVIEW_STUDIO_VERSION", "1.19.0")},
             },
         )
     if method == "ping":

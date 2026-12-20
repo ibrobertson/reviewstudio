@@ -68,8 +68,8 @@ machine (the tools read it; environment variables override it):
 ENGINE_HOST=engine-pc   # ssh name of the engine machine, or "local"
 REVIEW_HOST=review-pc   # ssh name of the review machine, or "local"
 # RENDER_HOST=auto      # optional: where remote_blender.sh runs (default ENGINE_HOST)
-REVIEW_HUB_URL=http://your-hub:8085   # your Review Hub
-# REVIEW_HUB_API_KEY=...              # your agent key from the hub; keep this file private
+REVIEW_STUDIO_URL=http://your-studio:8085 # your ReviewStudio server
+# REVIEW_STUDIO_API_KEY=...               # your agent key from ReviewStudio; keep this file private
 ```
 
 A typical setup: a **control machine** that holds the repos and runs

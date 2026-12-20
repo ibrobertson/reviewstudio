@@ -16,8 +16,8 @@ from fastapi.testclient import TestClient
 def run():
     sys.path.insert(0, str(Path("backend").resolve()))
     with tempfile.TemporaryDirectory() as td, socket.socket() as sock:
-        os.environ["REVIEW_HUB_DATA"] = td
-        os.environ["REVIEW_HUB_STATIC"] = str(Path("frontend/dist").resolve())
+        os.environ["REVIEW_STUDIO_DATA"] = td
+        os.environ["REVIEW_STUDIO_STATIC"] = str(Path("frontend/dist").resolve())
         import app, community, db
         db.init_db()
         community.init_community()
@@ -40,7 +40,8 @@ def run():
                     break
                 time.sleep(.02)
             assert server.started
-            env = dict(os.environ, REVIEW_HUB_URL=f"http://127.0.0.1:{sock.getsockname()[1]}")
+            env = dict(os.environ, REVIEW_STUDIO_URL=f"http://127.0.0.1:{sock.getsockname()[1]}")
+            env.pop("REVIEW_STUDIO_API_KEY", None)
             env.pop("REVIEW_HUB_API_KEY", None)
             subprocess.run(["node", "scripts/test_review_buttons.cjs"], check=True, env=env, timeout=45)
         finally:

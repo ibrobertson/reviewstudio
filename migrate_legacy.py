@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Import legacy static ~/Review/<game>/ galleries into a running Review Hub server.
+"""Import legacy static ~/Review/<game>/ galleries into a running ReviewStudio server.
 
 Usage:
     python3 migrate_legacy.py ~/Review/my-game --hub http://localhost:8085 --game "My Game"
@@ -29,7 +29,7 @@ def slugify(s: str) -> str:
 
 
 def encode_multipart(fields: dict[str, str], files: list[tuple[str, str, bytes, str]]) -> tuple[bytes, str]:
-    boundary = f"----ReviewHub{uuid.uuid4().hex}"
+    boundary = f"----ReviewStudio{uuid.uuid4().hex}"
     chunks: list[bytes] = []
     for k, v in fields.items():
         chunks.append(f"--{boundary}\r\n".encode())
@@ -87,12 +87,12 @@ def parse_captions_from_html(index_html: Path) -> dict[str, str]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("source", help="Path to legacy game folder (e.g., ~/Review/my-game)")
-    ap.add_argument("--hub", default="http://localhost:8085", help="Review Hub base URL")
+    ap.add_argument("--hub", default="http://localhost:8085", help="ReviewStudio base URL")
     ap.add_argument("--game", default="", help="Display name (default: title-cased folder name)")
     ap.add_argument(
         "--api-key",
-        default=os.environ.get("REVIEW_HUB_API_KEY", ""),
-        help="Review Hub Agent API key (default: $REVIEW_HUB_API_KEY)",
+        default=os.environ.get("REVIEW_STUDIO_API_KEY") or os.environ.get("REVIEW_HUB_API_KEY", ""),
+        help="ReviewStudio Agent API key (default: $REVIEW_STUDIO_API_KEY)",
     )
     a = ap.parse_args()
 
@@ -110,7 +110,7 @@ def main() -> int:
         res = http_json(f"{hub}/api/reviews?project={urllib.parse.quote(slug)}", api_key=a.api_key)
         existing_ids = {r["id"] for r in res.get("reviews", [])}
     except urllib.error.URLError as exc:
-        sys.exit(f"Could not reach Review Hub at {hub}: {exc}")
+        sys.exit(f"Could not reach ReviewStudio at {hub}: {exc}")
 
     # Load departments if present
     depts = None

@@ -93,8 +93,8 @@ def run_all_tests() -> None:
         assert wasm.headers["access-control-allow-origin"] == "*"
         assert anon.get(f"{base}/assets/data.pck").status_code == 200
         token = demo["demo_url"].split("/")[2]
-        assert anon.get(f"/community-demo/{token}/../../review_hub.db").status_code == 404
-        assert anon.get(f"/community-demo/{token}/%2e%2e/%2e%2e/review_hub.db").status_code == 404
+        assert anon.get(f"/community-demo/{token}/../../reviewstudio.db").status_code == 404
+        assert anon.get(f"/community-demo/{token}/%2e%2e/%2e%2e/reviewstudio.db").status_code == 404
         assert anon.get("/community-demo/not-a-token/export/index.html").status_code == 404
 
         # Unsafe or useless zips are refused
@@ -190,7 +190,7 @@ def run_all_tests() -> None:
         assert r.status_code == 200 and r.json()["post"]["via_agent"] and r.json()["post"]["author_name"] == "alice"
 
         # Per-person quota (1 MB here); the site admin is unlimited
-        os.environ["REVIEW_HUB_COMMUNITY_QUOTA_MB"] = "1"
+        os.environ["REVIEW_STUDIO_COMMUNITY_QUOTA_MB"] = "1"
         try:
             big = (b"\0" * (700 * 1024), "video/mp4")
             assert post(carol, {"title": "Clip 1"}, [("a.mp4", big[0], big[1])]).status_code == 200
@@ -198,7 +198,7 @@ def run_all_tests() -> None:
             assert r.status_code == 413 and "Community Hub space" in r.text, r.text
             assert post(alice, {"title": "Admin clip"}, [("c.mp4", big[0], big[1])]).status_code == 200
         finally:
-            os.environ.pop("REVIEW_HUB_COMMUNITY_QUOTA_MB", None)
+            os.environ.pop("REVIEW_STUDIO_COMMUNITY_QUOTA_MB", None)
 
         # Admin can delete anyone's post; files go with it
         demo_post_dir = community.COMMUNITY_DIR / [p for p in feed["posts"] if p["title"] == "Playable mech"][0]["id"]

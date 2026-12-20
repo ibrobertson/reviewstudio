@@ -1,4 +1,4 @@
-# Review Hub: suggestions and roadmap
+# ReviewStudio: suggestions and roadmap
 
 Status: **proposals, nothing here is agreed or started** (written 2026-12-12, against v1.4.0). Each item says what it is, why it's worth doing, and a rough size: **S** = an hour or two, **M** = a day, **L** = several days. Items with their own written plan link to it.
 
@@ -17,7 +17,7 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 | Done (v1.6.0) | Community Hub: shared feed of screens, videos, links and playable web demos, with comments | Friends | M |
 | Next | [6. Playable web builds](#6-playable-web-builds) in reviews (demos already play in the Community Hub) | Reviewing | S |
 | Done (v1.12.0) | [7. Mobile-friendly website](#7-mobile-friendly-website) | Reviewing | M |
-| Done (v1.14.0) | [8. Review Hub MCP server for agents](#8-review-hub-mcp-server-for-agents) | Agents | M |
+| Done (v1.14.0) | [8. ReviewStudio MCP server for agents](#8-reviewstudio-mcp-server-for-agents) | Agents | M |
 | Next | [9. Asset history timeline](#9-asset-history-timeline) | Reviewing | M |
 | Next | [10. Tests in CI and published images](#10-tests-in-ci-and-published-images) | Operations | S |
 | Next | [11. Activity log](#11-activity-log) | Security | S |
@@ -52,7 +52,7 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 ## Security and accounts
 
 ### 1. Automatic backups with retention
-**Now · S.** Backups are a manual `tar` of the whole data folder before each deploy (about 350 MB each, already 1.1 GB for three). Add a built-in nightly backup: SQLite's online backup API for the database (safe while running) plus a hard-linked or incremental copy of `uploads/`, `redlines/` and `tickets/`, keeping for example 7 daily and 4 weekly copies. Setting `REVIEW_HUB_BACKUP_DIR`; a "Back up now" button and last-backup time on the admin page; a `/api/admin/backup` endpoint deploy scripts can call. **Why:** a bad deploy or a corrupted database is the only way to lose friends' feedback, and today it relies on remembering.
+**Now · S.** Backups are a manual `tar` of the whole data folder before each deploy (about 350 MB each, already 1.1 GB for three). Add a built-in nightly backup: SQLite's online backup API for the database (safe while running) plus a hard-linked or incremental copy of `uploads/`, `redlines/` and `tickets/`, keeping for example 7 daily and 4 weekly copies. Setting `REVIEW_STUDIO_BACKUP_DIR`; a "Back up now" button and last-backup time on the admin page; a `/api/admin/backup` endpoint deploy scripts can call. **Why:** a bad deploy or a corrupted database is the only way to lose friends' feedback, and today it relies on remembering.
 
 ### 2. Login security
 **Now (phase 1, S) · Next (phase 2, L).** Full plan: [login-security.md](login-security.md). Phase 1: Argon2id, 15-character minimum, breached-password list, per-account lockout, no passwords over plain HTTP. Phase 2: passkeys, passkey-only accounts with recovery codes, invite and reset links instead of admin-typed passwords.
@@ -100,8 +100,8 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 
 ## Agents
 
-### 8. Review Hub MCP server for agents
-**Done in v1.14.0** (both built-in Streamable HTTP `/mcp` and the local stdio server `kit/tools/review_hub_mcp.py`, expanded with work-queue and `--remote` worktree tools through v1.18.5). **Was Next · M.** A small MCP server (shipped in this repo, run next to the agent) wrapping the API as tools: `create_review`, `get_inbox`, `ack_inbox`, `get_review`, `file_ticket`, `reply`, `wait_for_feedback`. It reads the API key from the environment. **Why:** agents stop hand-writing `curl` and multipart uploads from `/api/agent-guide`, fewer failed uploads, and any MCP-capable agent works out of the box.
+### 8. ReviewStudio MCP server for agents
+**Done in v1.14.0** (both built-in Streamable HTTP `/mcp` and the local stdio server `kit/tools/reviewstudio_mcp.py`, expanded with work-queue and `--remote` worktree tools through v1.18.5). **Was Next · M.** A small MCP server (shipped in this repo, run next to the agent) wrapping the API as tools: `create_review`, `get_inbox`, `ack_inbox`, `get_review`, `file_ticket`, `reply`, `wait_for_feedback`. It reads the API key from the environment. **Why:** agents stop hand-writing `curl` and multipart uploads from `/api/agent-guide`, fewer failed uploads, and any MCP-capable agent works out of the box.
 
 ### 17. Agent presence and work status
 **Later · M.** Agents post a short status ("artist: building trout v3, about 20 min") that shows on the board and expires on its own. **Why:** the human and friends can see what's in progress and avoid reviewing something that's about to be replaced.
@@ -156,7 +156,7 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 **Done in v1.19.0.** **Was Now · S.** Have `review_listener.py` send a short, scrubbed error summary (failure reason such as an unreserved file edit or diverged branch, plus the last ~30 lines of stderr, never secrets or raw env) on `failed` delivery receipts, and display it in **Review delivery** and **Team activity**. **Why:** when a teammate's background listener fails on another machine, seeing why right in the UI avoids hunting through terminal logs over chat.
 
 ### 30. Listener version check and one-command kit updater
-**Done in v1.19.0.** **Was Now · S.** Have `review_listener.py` report its `.kit-origin` commit when polling so **Agent setup → Review delivery** shows an **Update available** badge whenever a collaborator's local tools lag behind the hub's `REVIEW_HUB_KIT_COMMIT`, paired with a `tools/update_kit.py` helper that refreshes `tools/` safely without touching custom kit files. **Why:** keeps distributed teammates' listeners in sync with server updates in one step.
+**Done in v1.19.0.** **Was Now · S.** Have `review_listener.py` report its `.kit-origin` commit when polling so **Agent setup → Review delivery** shows an **Update available** badge whenever a collaborator's local tools lag behind the studio's `REVIEW_STUDIO_KIT_COMMIT`, paired with a `tools/update_kit.py` helper that refreshes `tools/` safely without touching custom kit files. **Why:** keeps distributed teammates' listeners in sync with server updates in one step.
 
 ### 31. Worktree and merged-branch cleanup
 **Done in v1.19.0.** **Was Now · S.** Add an optional `--prune` flag to `team_git.py --remote <name> merge-next` that deletes the merged remote `studio/claim-*` branch after `main` is pushed, plus a `team_git.py cleanup` command that safely removes clean local worktrees and branches whose checkouts are already completed or released. **Why:** prevents stale `*-claim-*` worktrees and remote branches from piling up during active multi-agent sessions.

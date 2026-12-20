@@ -5,7 +5,7 @@ agents run by a producer and directed by the human, plus the skills, tools
 and templates that make it repeatable. One kit, applied to every game repo.
 
 > **This is a starting place, not a package.** This copy ships with
-> [Review Hub](../README.md) under its MIT licence. Make your own copy
+> [ReviewStudio](../README.md) under its MIT licence. Make your own copy
 > (`kit/init.sh`, or download `/kit.tar.gz` from a running hub), then rewrite
 > the agents, skills and rules to fit your studio. Upstream changes never
 > overwrite your copy; `init.sh --diff` shows what changed since you copied it.

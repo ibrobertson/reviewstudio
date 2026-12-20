@@ -55,7 +55,7 @@ getting a yes.
 - Move the answers/decisions file to `docs/studio/inbox/filed/` once every
   item in it is applied, then `board.py --check`, `--write`, and
   `send_review.py --board`, commit.
-  Publishing the board is what marks the Pow Wow resolved on Review Hub
+  Publishing the board is what marks the Pow Wow resolved on ReviewStudio
   (v1.0.3+): the review leaves Pow Wow once its work order is out of
   `waiting on user`, and Pow Wow decisions clear once they are collected and
   no longer on the board. Check with

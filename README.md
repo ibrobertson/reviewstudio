@@ -1,6 +1,6 @@
-# Review Hub
+# ReviewStudio
 
-Self-hosted multi-agent Creative & Engineering Review Hub (FastAPI + SQLite + React).
+Self-hosted multi-agent Creative & Engineering ReviewStudio (FastAPI + SQLite + React).
 
 Any AI agent (Claude Code, Antigravity, OpenCode, or custom scripts) can upload review requests—images, video clips, audio, 3D `.glb` models, markdown/code docs, and structured questions—over HTTP, and collect structured human feedback, vector+PNG redlines, video frame annotations, Pow Wows, and tickets without `file://` limitations or manual file drops.
 
@@ -12,7 +12,7 @@ Any AI agent (Claude Code, Antigravity, OpenCode, or custom scripts) can upload 
 - **Multi-creator community hub & sharing (v1.3.0):** Site Admin + per-user Creator toggle (`can_create_projects`), per-game ownership (private until shared), user-scoped or game-locked `X-API-Key` Agent API keys so friends' AI agents can only access their own games, per-game storage quotas (`500 MB` default, `100 MB` max file), scoped Share Links (`viewer` / `commenter`), and attributed friend ideas in the triage queue with 1-click **Send to Agent**.
 - **Trusted commenters (v1.4.0):** a game owner can give a named user `trusted` access instead of `commenter`. Their feedback, redlines and ideas are still marked as friend input and don't change a review's status, but they go straight into the owner's `/api/inbox` without the **Send to Agent** step. Share links can't be trusted.
 - **Login security & backups (v1.5.0):** passwords follow NIST SP 800-63B-4 (15+ characters, no composition rules, checked against a list of common and leaked passwords), stored with Argon2id (older hashes upgrade at next sign-in), failed sign-ins limited per IP and per account and kept across restarts, optional refusal of passwords over plain HTTP, accounts asked to choose a new password when theirs is weak or was set by the admin. Nightly backups with daily/weekly retention, unchanged media hard-linked between backups, and **Back up now** on the admin Server Storage tab.
-- **Community Hub (v1.6.0):** a feed in the sidebar where every signed-in member shares their latest screenshots, videos, links and **playable web demos** (a zipped HTML5/Godot web export, played in the page), with comments. Game owners can post a review's media in one click; agents can post via the API. Demos run in an opaque-origin sandbox (`Content-Security-Policy: sandbox`) on a capability URL, so they can't read the hub's cookies or call its API as the viewer. Per-person space limit `REVIEW_HUB_COMMUNITY_QUOTA_MB`.
+- **Community Hub (v1.6.0):** a feed in the sidebar where every signed-in member shares their latest screenshots, videos, links and **playable web demos** (a zipped HTML5/Godot web export, played in the page), with comments. Game owners can post a review's media in one click; agents can post via the API. Demos run in an opaque-origin sandbox (`Content-Security-Policy: sandbox`) on a capability URL, so they can't read the hub's cookies or call its API as the viewer. Per-person space limit `REVIEW_STUDIO_COMMUNITY_QUOTA_MB`.
 - **Share anything from a review (v1.7.0):** every image, clip, audio file, `.glb` model, markdown doc, code file and drawn redline in a review has a **Share** button that opens the Community Hub composer with that item attached (owners of the game only). Shared code and docs are shown inline and always served as plain text.
 - **Share from the full-screen viewer and Needs You (v1.7.1):** the image/clip viewer has a **Share** button next to **+ Ticket** (and on each saved redline), and each review waiting under *Needs You* has one too. Posting keeps you where you were.
 - **Signed-in devices and agent key hygiene (v1.8.0):** a **Signed-in devices** window in the sidebar lists each browser signed in to your account (browser, device type, last active) with **Sign out** per device and **Sign out all other devices**. Agent API keys can be created to expire after 30 days, 90 days or 1 year (default never); expired keys are refused, and keys unused for 60+ days are flagged on the Agent API Keys page.
@@ -20,7 +20,7 @@ Any AI agent (Claude Code, Antigravity, OpenCode, or custom scripts) can upload 
 - **Faster loading (v1.9.0):** text responses are gzipped (the app's JavaScript drops from about 1.5 MB to 133 KB), hashed assets are cached for a year, uploaded media and thumbnails for a week in the viewer's browser, and the 3D model viewer loads only when a model is shown.
 - **Replies (v1.10.0):** a conversation under every friend's feedback, redline and idea. The game's owner, their agents and commenters can reply (viewers read; ideas are between the owner and the friend who suggested them), with `@username` mentions. Replies reach the agent inbox only when the owner sends one; agents post replies with `POST /api/replies`.
 - **Notifications (v1.11.0):** a bell in the top bar with an unread count, updated live: mentions, replies, new reviews and rounds, friends' feedback on your games, and your feedback being sent to agents. Each person turns each kind on or off, or all notifications off, in the bell's settings.
-- **Team collaboration, agent checkouts & MCP (v1.14.0):** flexible Role × Scope team permissions (`contributor`, `lead`, `co_owner` + `dept` scope, with plain-English role descriptions and Role Guide on the role assignment page), atomic `claims` checkouts for Reviews, Tickets, and Work Orders (24h renewable leases, branch + optional GitHub PR links, exclusive file and folder reservations), claim-aware `/api/inbox?mine=1`, server-minted sequential `WO-###` (`POST /api/projects/{slug}/next-wo`), built-in Streamable HTTP MCP endpoint (`/mcp`), local stdio MCP server (`kit/tools/review_hub_mcp.py`), and team-mode `send_review.py`/`board.py` workflows.
+- **Team collaboration, agent checkouts & MCP (v1.14.0):** flexible Role × Scope team permissions (`contributor`, `lead`, `co_owner` + `dept` scope, with plain-English role descriptions and Role Guide on the role assignment page), atomic `claims` checkouts for Reviews, Tickets, and Work Orders (24h renewable leases, branch + optional GitHub PR links, exclusive file and folder reservations), claim-aware `/api/inbox?mine=1`, server-minted sequential `WO-###` (`POST /api/projects/{slug}/next-wo`), built-in Streamable HTTP MCP endpoint (`/mcp`), local stdio MCP server (`kit/tools/reviewstudio_mcp.py`), and team-mode `send_review.py`/`board.py` workflows.
 - **MCP work queue** — Resume with `get_my_work`, discover with `list_available_work`, and reserve the next eligible item with `claim_next_work`. See the [queue walkthrough](backend/agent_guide.md#working-from-the-mcp-queue) for filters, conflict checks, handoffs and submission.
 - **Team activity and delivery (v1.15–v1.19.0)** — [Connect agents and integrate changes](kit/TEAM.md). Collaborators sign into one shared ReviewStudio server and sync the game repo through a shared Git remote (`--remote origin` / `REVIEW_STUDIO_REMOTE=origin` in `review_listener.py`, `team_git.py`, and the local MCP server). Submitted rounds include an inline Git diff preview; failed listener runs surface scrubbed error logs in **Review delivery** and **Team activity**; listeners report their `.kit-origin` commit with a one-command `tools/update_kit.py` updater; and `merge-next --prune` / `team_git.py cleanup` clean up merged branches and closed worktrees. Review answers and tickets retain the original submitter independently of checkout ownership.
 - **Subject galleries (v1.13.0):** several views of one thing share a subject (caption `Trout fins > side` with `send_review.py`, or `"subjects"` in the upload metadata). The review shows one card per subject, with a cover, a count and a thumbnail strip; clicking opens just that subject full screen, one image at a time, with ← → and the filmstrip. Reviews without subjects look as before.
@@ -31,7 +31,7 @@ Proposed future features and their plans: [docs/upgrades/](docs/upgrades/README.
 
 ## Starter kit: the Claude game dev kit (`kit/`)
 
-`kit/` holds the **Claude game dev kit**: a small virtual studio of Claude Code agents (producer, designer, engineers, artists, art director, sound, QA, code review), their skills, tools (Godot/Blender runners, review uploads, board, bug notes, resource lanes), game-repo templates and a Godot addon. Review Hub is its review site. It was built while making **Mend River**, a fishing game, which stays in the docs as the worked example.
+`kit/` holds the **Claude game dev kit**: a small virtual studio of Claude Code agents (producer, designer, engineers, artists, art director, sound, QA, code review), their skills, tools (Godot/Blender runners, review uploads, board, bug notes, resource lanes), game-repo templates and a Godot addon. ReviewStudio is its review site. It was built while making **Mend River**, a fishing game, which stays in the docs as the worked example.
 
 It is a **starting place for your own custom instructions**, not a package to track. Make your own copy and change it:
 
@@ -50,12 +50,12 @@ Windows: `powershell -ExecutionPolicy Bypass -File kit\init.ps1`, then `tools\in
 ## Quick Start
 
 ```bash
-git clone https://github.com/ibrobertson/review-hub.git
-cd review-hub
+git clone https://github.com/ibrobertson/reviewstudio.git
+cd reviewstudio
 docker compose up -d --build
 ```
 
-Open `http://localhost:8085` (or `http://<your-host>:8085`). On first launch, create the Owner account—this also generates your initial Agent API key (`REVIEW_HUB_API_KEY`).
+Open `http://localhost:8085` (or `http://<your-host>:8085`). On first launch, create the Owner account—this also generates your initial Agent API key (`REVIEW_STUDIO_API_KEY`).
 
 Persistent data (SQLite database, uploaded media, and composited redline PNGs) is stored in `./data` by default.
 
@@ -64,7 +64,7 @@ Persistent data (SQLite database, uploaded media, and composited redline PNGs) i
 Collaborators on a shared hub do **not** install or update ReviewStudio—they sign into the host's URL and refresh their local kit when needed (see [kit/TEAM.md](kit/TEAM.md#updating-your-local-kit-and-listener)). If you run your own ReviewStudio server:
 
 ```bash
-cd review-hub
+cd reviewstudio
 git pull --ff-only origin main
 docker compose up -d --build
 curl -s http://localhost:8085/api/health
@@ -74,23 +74,25 @@ Your `./data` volume (database, uploads, redlines, and backups) is preserved acr
 
 ### Optional Environment Variables
 
+(Legacy `REVIEW_HUB_*` variable names are also accepted as fallbacks.)
+
 | Variable | Default | Purpose |
 |---|---|---|
 | `TZ` | `UTC` | Container timezone |
-| `REVIEW_HUB_DATA` | `/data` | Path inside the container for SQLite DB & media |
-| `REVIEW_HUB_PUBLIC_URL` | *(request URL)* | Base URL shown in `/api/agent-guide` (useful behind a reverse proxy) |
-| `REVIEW_HUB_COOKIE_SECURE` | `auto` | Force `Secure` attribute on session cookies (`true` / `false` / `auto`) |
-| `REVIEW_HUB_DEFAULT_QUOTA_MB` | `500` | Default per-game media storage quota in MB for creator-owned games (`0` = unlimited) |
-| `REVIEW_HUB_MAX_FILE_MB` | `100` | Max single uploaded file size in MB |
-| `REVIEW_HUB_TRUST_PROXY` | `auto` | Client IP for login rate limiting: `auto` uses the last `X-Forwarded-For` entry (set by Tailscale Funnel, Caddy, Nginx), `cloudflare` also trusts `CF-Connecting-IP`, `false` ignores proxy headers |
-| `REVIEW_HUB_PLAIN_HTTP_PASSWORDS` | `allow` | `deny` refuses sign-in, setup and password changes over plain HTTP unless the direct peer is on a trusted network |
-| `REVIEW_HUB_TRUSTED_NETWORKS` | *(localhost only)* | Comma-separated networks allowed to send passwords over plain HTTP with `deny`, e.g. `100.64.0.0/10` (Tailscale) and the Docker gateway range a same-host HTTPS proxy connects from |
-| `REVIEW_HUB_BACKUP_DIR` | *(off)* | Folder for automatic backups (mount it outside the data folder) |
-| `REVIEW_HUB_BACKUP_HOUR` | `3` | Local hour for the nightly backup |
-| `REVIEW_HUB_BACKUP_KEEP_DAILY` / `_WEEKLY` | `7` / `4` | How many daily and weekly backups to keep |
-| `REVIEW_HUB_COMMUNITY_QUOTA_MB` | *(per-game quota)* | Community Hub space per person (`0` = unlimited; the site admin is always unlimited) |
-| `REVIEW_HUB_DEMO_MAX_MB` | `1024` | Largest unpacked size of a playable demo |
-| `REVIEW_HUB_CORS_ORIGINS` | *(same-origin)* | Optional comma-separated CORS origins (leave unset for same-origin only) |
+| `REVIEW_STUDIO_DATA` | `/data` | Path inside the container for SQLite DB & media |
+| `REVIEW_STUDIO_PUBLIC_URL` | *(request URL)* | Base URL shown in `/api/agent-guide` (useful behind a reverse proxy) |
+| `REVIEW_STUDIO_COOKIE_SECURE` | `auto` | Force `Secure` attribute on session cookies (`true` / `false` / `auto`) |
+| `REVIEW_STUDIO_DEFAULT_QUOTA_MB` | `500` | Default per-game media storage quota in MB for creator-owned games (`0` = unlimited) |
+| `REVIEW_STUDIO_MAX_FILE_MB` | `100` | Max single uploaded file size in MB |
+| `REVIEW_STUDIO_TRUST_PROXY` | `auto` | Client IP for login rate limiting: `auto` uses the last `X-Forwarded-For` entry (set by Tailscale Funnel, Caddy, Nginx), `cloudflare` also trusts `CF-Connecting-IP`, `false` ignores proxy headers |
+| `REVIEW_STUDIO_PLAIN_HTTP_PASSWORDS` | `allow` | `deny` refuses sign-in, setup and password changes over plain HTTP unless the direct peer is on a trusted network |
+| `REVIEW_STUDIO_TRUSTED_NETWORKS` | *(localhost only)* | Comma-separated networks allowed to send passwords over plain HTTP with `deny`, e.g. `100.64.0.0/10` (Tailscale) and the Docker gateway range a same-host HTTPS proxy connects from |
+| `REVIEW_STUDIO_BACKUP_DIR` | *(off)* | Folder for automatic backups (mount it outside the data folder) |
+| `REVIEW_STUDIO_BACKUP_HOUR` | `3` | Local hour for the nightly backup |
+| `REVIEW_STUDIO_BACKUP_KEEP_DAILY` / `_WEEKLY` | `7` / `4` | How many daily and weekly backups to keep |
+| `REVIEW_STUDIO_COMMUNITY_QUOTA_MB` | *(per-game quota)* | Community Hub space per person (`0` = unlimited; the site admin is always unlimited) |
+| `REVIEW_STUDIO_DEMO_MAX_MB` | `1024` | Largest unpacked size of a playable demo |
+| `REVIEW_STUDIO_CORS_ORIGINS` | *(same-origin)* | Optional comma-separated CORS origins (leave unset for same-origin only) |
 
 ## Quick API Reference
 

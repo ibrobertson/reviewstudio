@@ -33,9 +33,9 @@ from argon2 import PasswordHasher
 from argon2 import exceptions as argon2_exceptions
 from fastapi import HTTPException, Request
 
-from db import get_conn
+from db import env_str, get_conn
 
-logger = logging.getLogger("review_hub.security")
+logger = logging.getLogger("reviewstudio.security")
 
 MIN_PASSWORD_LEN = 15
 MAX_PASSWORD_LEN = 256
@@ -213,13 +213,13 @@ def _parse_ip(raw: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
 
 def _trusted_networks() -> list[ipaddress._BaseNetwork]:
     nets: list[ipaddress._BaseNetwork] = [ipaddress.ip_network("127.0.0.0/8"), ipaddress.ip_network("::1/128")]
-    for part in os.environ.get("REVIEW_HUB_TRUSTED_NETWORKS", "").split(","):
+    for part in env_str("REVIEW_STUDIO_TRUSTED_NETWORKS", "").split(","):
         part = part.strip()
         if part:
             try:
                 nets.append(ipaddress.ip_network(part, strict=False))
             except ValueError:
-                logger.warning("Ignoring invalid CIDR in REVIEW_HUB_TRUSTED_NETWORKS: %r", part)
+                logger.warning("Ignoring invalid CIDR in REVIEW_STUDIO_TRUSTED_NETWORKS: %r", part)
     return nets
 
 
@@ -251,14 +251,14 @@ def is_trusted_proxy_peer(peer: str) -> bool:
 def require_protected_channel(request: Request) -> None:
     """Refuse passwords sent over plain HTTP from untrusted networks.
 
-    REVIEW_HUB_PLAIN_HTTP_PASSWORDS=allow (default, for local installs) or deny.
+    REVIEW_STUDIO_PLAIN_HTTP_PASSWORDS=allow (default, for local installs) or deny.
     With deny, a password request is accepted only if it arrived over HTTPS, or the
-    direct peer is on a trusted network: localhost, plus REVIEW_HUB_TRUSTED_NETWORKS
+    direct peer is on a trusted network: localhost, plus REVIEW_STUDIO_TRUSTED_NETWORKS
     (for example a Tailscale range, whose tunnel is encrypted, or the Docker gateway
     a same-host HTTPS proxy such as Tailscale Funnel connects from). Only the direct
     peer address is used, never X-Forwarded-* headers, which clients can forge.
     """
-    mode = os.environ.get("REVIEW_HUB_PLAIN_HTTP_PASSWORDS", "allow").strip().lower()
+    mode = env_str("REVIEW_STUDIO_PLAIN_HTTP_PASSWORDS", "allow").strip().lower()
     if mode != "deny":
         return
     if request.url.scheme == "https":
@@ -267,7 +267,7 @@ def require_protected_channel(request: Request) -> None:
     addr = _parse_ip(peer)
     if addr is not None and any(addr in net for net in _trusted_networks()):
         return
-    public = os.environ.get("REVIEW_HUB_PUBLIC_URL", "").strip().rstrip("/")
+    public = env_str("REVIEW_STUDIO_PUBLIC_URL", "").strip().rstrip("/")
     where = f" Please use {public} instead." if public else " Please use the site's https:// address instead."
     raise HTTPException(403, "Passwords can't be sent over an unencrypted connection." + where)
 

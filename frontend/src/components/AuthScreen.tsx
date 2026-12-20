@@ -67,7 +67,7 @@ export function AuthScreen({ needsSetup, shareError, onAuthenticated }: AuthScre
   }
 
   if (createdResult) {
-    const envSnippet = `REVIEW_HUB_API_KEY=${createdResult.apiKey}`
+    const envSnippet = `REVIEW_STUDIO_API_KEY=${createdResult.apiKey}`
     return (
       <div className="auth-shell">
         <div className="auth-card" style={{ maxWidth: 520 }}>
@@ -109,7 +109,7 @@ export function AuthScreen({ needsSetup, shareError, onAuthenticated }: AuthScre
           </div>
 
           <button className="btn primary" style={{ width: '100%', height: 38 }} onClick={() => onAuthenticated(createdResult.actor)}>
-            Continue to Review Hub →
+            Continue to ReviewStudio →
           </button>
         </div>
       </div>
@@ -122,7 +122,7 @@ export function AuthScreen({ needsSetup, shareError, onAuthenticated }: AuthScre
         <div className="auth-brand">
           <span className="brand-mark">R</span>
           <div>
-            <strong>{needsSetup ? 'Set Up Review Hub' : 'Review Hub'}</strong>
+            <strong>{needsSetup ? 'Set Up ReviewStudio' : 'ReviewStudio'}</strong>
             <div className="muted" style={{ fontSize: 12 }}>
               {needsSetup
                 ? 'Create your Owner account to enable login, sharing, and permissions.'

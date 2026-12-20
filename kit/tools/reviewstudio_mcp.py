@@ -6,15 +6,15 @@ tools to coordinate team checkouts, read/ack inbox items, mint WO numbers,
 reply, file tickets, and upload reviews with local media files.
 
 Config (env or ~/.config/claude-gamedev-kit/hosts.env):
-    REVIEW_HUB_URL=https://your-hub.example.com
-    REVIEW_HUB_API_KEY=rhk_...
+    REVIEW_STUDIO_URL=https://your-studio.example.com
+    REVIEW_STUDIO_API_KEY=rhk_...
 
 MCP client config example:
     {
       "mcpServers": {
         "review-studio": {
           "command": "python3",
-          "args": ["/path/to/reviewstudio/kit/tools/review_hub_mcp.py"]
+          "args": ["/path/to/reviewstudio/kit/tools/reviewstudio_mcp.py"]
         }
       }
     }
@@ -37,11 +37,12 @@ MCP_PROTOCOL_VERSION = "2025-03-26"
 
 
 def _load_config() -> tuple[str, str]:
-    url = os.environ.get("REVIEW_HUB_URL", "").strip()
-    key = os.environ.get("REVIEW_HUB_API_KEY", "").strip()
+    url = (os.environ.get("REVIEW_STUDIO_URL") or os.environ.get("REVIEW_HUB_URL") or "").strip()
+    key = (os.environ.get("REVIEW_STUDIO_API_KEY") or os.environ.get("REVIEW_HUB_API_KEY") or "").strip()
     if not url or not key:
         hosts = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "claude-gamedev-kit/hosts.env"
         if hosts.is_file():
+            file_cfg: dict[str, str] = {}
             for raw in hosts.read_text(encoding="utf-8").splitlines():
                 line = raw.strip()
                 if not line or line.startswith("#"):
@@ -57,10 +58,12 @@ def _load_config() -> tuple[str, str]:
                     v = v[1:-1]
                 else:
                     v = v.split("#", 1)[0].strip()
-                if k == "REVIEW_HUB_URL" and not url:
-                    url = v
-                elif k == "REVIEW_HUB_API_KEY" and not key:
-                    key = v
+                if v:
+                    file_cfg[k] = v
+            if not url:
+                url = file_cfg.get("REVIEW_STUDIO_URL") or file_cfg.get("REVIEW_HUB_URL") or ""
+            if not key:
+                key = file_cfg.get("REVIEW_STUDIO_API_KEY") or file_cfg.get("REVIEW_HUB_API_KEY") or ""
     return url.rstrip("/"), key
 
 
@@ -290,7 +293,7 @@ def main() -> int:
             _write_msg({
                 "jsonrpc": "2.0",
                 "id": req_id,
-                "error": {"code": -32000, "message": "REVIEW_HUB_URL is not configured (set env or ~/.config/claude-gamedev-kit/hosts.env)"},
+                "error": {"code": -32000, "message": "REVIEW_STUDIO_URL is not configured (set env or ~/.config/claude-gamedev-kit/hosts.env)"},
             })
             continue
 

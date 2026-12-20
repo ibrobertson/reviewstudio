@@ -26,8 +26,8 @@ GAME = "cross-pond"
 
 @contextmanager
 def server(folder: Path, port: int):
-    env = {k: v for k, v in os.environ.items() if not k.startswith("REVIEW_HUB_")}
-    env["REVIEW_HUB_DATA"] = str(folder / "data")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("REVIEW_STUDIO_", "REVIEW_HUB_"))}
+    env["REVIEW_STUDIO_DATA"] = str(folder / "data")
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "app:app", "--host", "127.0.0.1", "--port", str(port), "--log-level", "error"],
         cwd=ROOT / "backend",
@@ -153,7 +153,7 @@ def run():
 
             def run_listener(uname: str, filename: str, field: str, value: int, remote: str = "origin"):
                 d = devs[uname]
-                env = dict(os.environ, REVIEW_HUB_URL=url, REVIEW_HUB_API_KEY=d["key"])
+                env = dict(os.environ, REVIEW_STUDIO_URL=url, REVIEW_STUDIO_API_KEY=d["key"])
                 cmd = [
                     sys.executable, str(TOOLS / "review_listener.py"),
                     "--once", "--project", GAME, "--key-id", str(d["key_id"]),
