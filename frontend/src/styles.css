@@ -344,6 +344,31 @@ h1 { font-size: 24px; font-weight: 650; letter-spacing: -.035em; margin: 4px 0 6
 .hero p { font-size: 12px; color: #a8aaa6; }
 .hero .btn { margin-left: auto; }
 
+/* "Since your last visit" strip */
+.catchup {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 11px 14px;
+  margin-bottom: 18px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--blue);
+  border-radius: 6px;
+  background: var(--panel);
+  font-size: 12.5px;
+}
+.catchup-body { flex: 1; min-width: 0; }
+.catchup-title { font-weight: 650; margin-bottom: 5px; }
+.catchup-title .muted { font-weight: 400; margin-left: 6px; }
+.catchup-items { display: flex; flex-wrap: wrap; gap: 6px 14px; color: #b7bbc0; }
+.catchup-item { display: inline-flex; align-items: center; gap: 5px; }
+.catchup-item.warn { color: var(--amber); }
+.catchup-item button.linkish {
+  background: none; border: 0; padding: 0; color: inherit; cursor: pointer;
+  text-decoration: underline; text-decoration-color: #555; font: inherit;
+}
+.catchup-item button.linkish:hover { color: var(--text); }
+
 .section-head { display: flex; align-items: center; gap: 8px; margin: 0 0 11px; }
 .section-head h2 { font-size: 13.5px; font-weight: 650; }
 .section-head .subcount { color: var(--muted); font-size: 11.5px; }

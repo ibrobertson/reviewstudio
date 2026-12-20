@@ -468,6 +468,16 @@ def init_db() -> None:
         # One-click kit updates: what the listener supports, the owner's choices, and the last result.
         _ensure_column(conn, "listeners", "features", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "listeners", "kit_auto_update", "INTEGER NOT NULL DEFAULT 0")
+        # v1.22.0: "Since your last visit" strip (see catchup.py). seen_at is the latest
+        # activity on the game; since is where the current visit's catch-up starts.
+        conn.execute("""CREATE TABLE IF NOT EXISTS project_visits (
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            project_slug TEXT NOT NULL REFERENCES projects(slug) ON DELETE CASCADE,
+            seen_at TEXT NOT NULL,
+            since TEXT NOT NULL,
+            PRIMARY KEY(user_id, project_slug))""")
+        # When a checkout was last handed to its current holder ('' = never handed over).
+        _ensure_column(conn, "claims", "assigned_at", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "listeners", "kit_update_requested", "INTEGER NOT NULL DEFAULT 0")
         _ensure_column(conn, "listeners", "kit_update_sent", "INTEGER NOT NULL DEFAULT 0")
         _ensure_column(conn, "listeners", "kit_update_target", "TEXT NOT NULL DEFAULT ''")

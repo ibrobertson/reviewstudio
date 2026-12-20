@@ -632,3 +632,21 @@ export interface NotificationPrefs {
   enabled: boolean
   kinds: { key: string; label: string; description: string; on: boolean }[]
 }
+
+// "Since your last visit" strip (GET /api/projects/{slug}/catchup)
+export interface CatchupChanges {
+  new_reviews: { count: number; items: { id: string; title: string; dept: string }[] }
+  feedback: { count: number; authors: string[]; review_id: string }
+  finished: { count: number; items: { label: string; by: string }[] }
+  handed_to_you: { count: number; items: { label: string; review_id: string }[] }
+  failed_runs: { count: number }
+  new_tickets: { count: number }
+}
+
+export interface CatchupPayload {
+  enabled: boolean
+  since?: string
+  first_visit?: boolean
+  total?: number
+  changes?: Partial<CatchupChanges>
+}

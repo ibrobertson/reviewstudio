@@ -32,6 +32,7 @@ import team
 import mcp_http
 import notifications
 import replies
+import catchup
 from routers import auth_admin, projects, reviews, tickets_inbox
 from schemas import InboxAckIn, TicketCreate
 from security import safe_resolve_under
@@ -325,6 +326,7 @@ app.include_router(tickets_inbox.router)
 app.include_router(events.router)
 app.include_router(community.router)
 app.include_router(replies.router)
+app.include_router(catchup.router)
 app.include_router(notifications.router)
 app.include_router(claims.router)
 app.include_router(mcp_http.router)

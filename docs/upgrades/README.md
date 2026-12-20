@@ -13,12 +13,12 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 | Done (v1.8.0) | [3. Signed-in devices and key hygiene](#3-signed-in-devices-and-key-hygiene) | Security | S |
 | Done (v1.10.0) | [4. Conversation on feedback](#4-conversation-on-feedback) | Friends | M |
 | Done (v1.11.0) | [5. In-app notifications](#5-in-app-notifications) | Friends | M |
-| Next | [2. Login security, phase 2: passkeys and invite links](#2-login-security) | Security | L |
+| Next (near term) | [2. Login security, phase 2: passkeys and invite links](#2-login-security) | Security | L |
 | Done (v1.6.0) | Community Hub: shared feed of screens, videos, links and playable web demos, with comments | Friends | M |
 | Next | [6. Playable web builds](#6-playable-web-builds) in reviews (demos already play in the Community Hub) | Reviewing | S |
 | Done (v1.12.0) | [7. Mobile-friendly website](#7-mobile-friendly-website) | Reviewing | M |
 | Done (v1.14.0) | [8. ReviewStudio MCP server for agents](#8-reviewstudio-mcp-server-for-agents) | Agents | M |
-| Next | [9. Asset history timeline](#9-asset-history-timeline) | Reviewing | M |
+| Later | [9. Asset history timeline](#9-asset-history-timeline) | Reviewing | M |
 | Next | [10. Tests in CI and published images](#10-tests-in-ci-and-published-images) | Operations | S |
 | Next | [11. Activity log](#11-activity-log) | Security | S |
 | Done (v1.9.0) | [21. Faster loading for friends abroad](#21-faster-loading-for-friends-abroad) | Operations | S |
@@ -34,9 +34,9 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 | Done (v1.20.0) | [35. One-click kit updates for remote listeners](#35-one-click-kit-updates-for-remote-listeners) | Teams & Agents | M |
 | Done (v1.21.0) | [36. Animated 3D models and a slow turntable](#36-animated-3d-models-and-a-slow-turntable) | Reviewing | S |
 | Done (v1.19.0) | [31. Worktree and merged-branch cleanup](#31-worktree-and-merged-branch-cleanup) | Teams & Agents | S |
-| Next | [32. Automatic media and screenshot attachment from listeners](#32-automatic-media-and-screenshot-attachment-from-listeners) | Teams & Agents | M |
+| Later | [32. Automatic media and screenshot attachment from listeners](#32-automatic-media-and-screenshot-attachment-from-listeners) | Teams & Agents | M |
 | Next | [33. Reviewer assignment and co-owner approval rules](#33-reviewer-assignment-and-co-owner-approval-rules) | Teams & Agents | S |
-| Next | [34. "Since your last visit" async catch-up strip](#34-since-your-last-visit-async-catch-up-strip) | Friends | S |
+| Built (branch `catchup-strip`) | [34. "Since your last visit" async catch-up strip](#34-since-your-last-visit-async-catch-up-strip) | Friends | S |
 | Later | [12. Friend voting and reactions](#12-friend-voting-and-reactions) | Friends | M |
 | Later | [13. Blind A/B comparisons](#13-blind-ab-comparisons) | Reviewing | M |
 | Later | [14. Review checklists from the art bible](#14-review-checklists-from-the-art-bible) | Reviewing | M |
@@ -92,6 +92,7 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 **Done in v1.12.0.** Checked at 375 and 414 px with `scripts/seed_demo.py` and `scripts/mobile_shots.py` (headless Chrome, flags anything wider than the screen). Drawing with a finger already worked (pointer events); swipe between pictures works in the redline editor with Pan picked. **Was Next · M.** Changed 2026-12-12: no installable app (no manifest, service worker or offline copies) and no separate mobile site: the one website rearranges itself to work well on a phone (responsive). Every page usable at phone width: sidebar, top bar, review page, Needs You, Ideas, Community Hub and admin pages with no sideways scrolling or cut-off buttons; touch-sized buttons and answer choices; swipe between media in a review; redlines drawn with a finger; tables (Ideas, keys, users) shown as cards on narrow screens. Check each page at 375 px and 414 px wide. **Why:** a lot of reviewing happens away from the desk, on Terminus and friends' phones.
 
 ### 9. Asset history timeline
+**Moved to Later (2026-12-20):** the director judged it a large change that could break existing views.
 **Next · M.** One page per asset or thread showing every round in order (thumbnails, decision, key feedback) with a scrubber to compare any two rounds; the side-by-side compare already exists for neighbours. **Why:** "how did the trout get here, and why?" in one view, useful for the user and for agents picking up old work.
 
 ### 13. Blind A/B comparisons
@@ -164,13 +165,13 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 **Done in v1.19.0.** **Was Now · S.** Add an optional `--prune` flag to `team_git.py --remote <name> merge-next` that deletes the merged remote `studio/claim-*` branch after `main` is pushed, plus a `team_git.py cleanup` command that safely removes clean local worktrees and branches whose checkouts are already completed or released. **Why:** prevents stale `*-claim-*` worktrees and remote branches from piling up during active multi-agent sessions.
 
 ### 32. Automatic media and screenshot attachment from listeners
-**Next · M.** Support a convention output folder (such as `.reviewstudio-out/` inside the worktree) or an optional post-edit capture hook so `review_listener.py` can attach fresh renders, screenshots, audio files, or clips when submitting a follow-up review round instead of text-only rounds. **Why:** visual and audio fixes often need fresh renders to judge, so reviewers shouldn't have to ask for screenshots manually after an automated run.
+**Moved to Later (2026-12-20):** the director judged it a large change that could break existing flows. **Was Next · M.** Support a convention output folder (such as `.reviewstudio-out/` inside the worktree) or an optional post-edit capture hook so `review_listener.py` can attach fresh renders, screenshots, audio files, or clips when submitting a follow-up review round instead of text-only rounds. **Why:** visual and audio fixes often need fresh renders to judge, so reviewers shouldn't have to ask for screenshots manually after an automated run.
 
 ### 33. Reviewer assignment and co-owner approval rules
-**Next · S.** Add a lightweight **"Waiting on @user"** reviewer assignment pill on reviews, plus optional per-game approval rules (such as preventing self-approval of your own agent's submission, or requiring two co-owner approvals on chosen departments). **Why:** makes it obvious whose court each review is in across timezones and keeps co-owners aligned on big changes.
+**Next, approved by the director 2026-12-20, not started.** Decisions needed before building: who can set "Waiting on" (owner/leads only, or anyone on the team); whether self-approval of your own agent's work is blocked or only warned; which departments, if any, need two co-owner approvals. **Original plan:** **S.** Add a lightweight **"Waiting on @user"** reviewer assignment pill on reviews, plus optional per-game approval rules (such as preventing self-approval of your own agent's submission, or requiring two co-owner approvals on chosen departments). **Why:** makes it obvious whose court each review is in across timezones and keeps co-owners aligned on big changes.
 
 ### 34. "Since your last visit" async catch-up strip
-**Next · S.** Show a compact summary banner at the top of a game for changes since your last visit: new reviews waiting, commits merged to `main`, handoffs assigned to you, and failed listener runs (optionally paired with off-site webhook digests under item 16). **Why:** makes cross-timezone collaboration effortless when teammates and agents ship work overnight.
+**Built on branch `catchup-strip`, not released (2026-12-20).** Done: `backend/catchup.py` (`GET /api/projects/{slug}/catchup`, `POST …/catchup/dismiss`), a `project_visits` table, `claims.assigned_at` set on handoff, `backend/test_catchup.py` (passes, and all 20 backend test files pass), and `frontend/src/components/CatchupStrip.tsx` shown on the game's home page (Needs You, or All Reviews for people outside the team). It counts new reviews waiting, feedback from other people, jobs handed to you, finished checkouts, new tickets and failed agent runs; a gap of 30 minutes starts a new visit, and ✕ hides it until something new happens. Agents and guest links get nothing. Frontend type-checks and builds. **Left to do:** look at the strip in a browser (signed in as owner and as a friend), then release as 1.22.0. "Commits merged to main" is shown as finished checkouts; there is no separate merge record. **Original plan:** **S.** Show a compact summary banner at the top of a game for changes since your last visit: new reviews waiting, commits merged to `main`, handoffs assigned to you, and failed listener runs (optionally paired with off-site webhook digests under item 16). **Why:** makes cross-timezone collaboration effortless when teammates and agents ship work overnight.
 
 ## Added 2026-12-20
 
@@ -178,5 +179,4 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 **Done in v1.20.0.** **M.** Remote collaborators only learned about kit updates from a banner on one page, then had to run a command and restart the listener, and the updater skipped skills and rules by default. Now: a **Kit update** badge in the header (for any listener of mine that's behind, or a kit I downloaded while signed in), an **Update kit** button in Agent setup that the listener carries out while idle (update unedited files, keep edited ones, relink skills, restart), an optional per-listener **automatic** setting (off by default, offered once per server commit, not retried after a failure), and the result listed on the page. `update_kit.py` now updates every unedited file by default (`--tools-only` keeps the old behaviour). Not yet tried on a Windows listener.
 
 ### 36. Animated 3D models and a slow turntable
-
 **Done in v1.21.0.** **S.** The 3D viewer showed animated GLBs frozen in their rest pose, and its Spin button turned models fast. Now animation clips in a GLB play on their own, with Play/Pause, restart and a clip list when there are several; the turntable is an **Auto-rotate** checkbox, on by default and remembered per browser, turning 12° a second and resuming 2.5 s after the reviewer drags. Community Hub models also play their animations and turn at the slower speed.
