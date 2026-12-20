@@ -35,7 +35,7 @@ Read [TEAM.md](TEAM.md) before dispatching. Use a distinct key per agent, resume
 - Run `bash tools/install.sh` (or `tools/install.ps1` on Windows) after `git pull` to link skills and agents into `~/.claude`, `~/.gemini/config`, `~/.config/opencode`, and `~/.agents`.
 
 ## Spawning Department Subagents (Any AI Harness)
-When acting as **Producer**, do not implement department work orders yourself — spin up **2–3 department subagents in parallel**, each in its own isolated `git worktree` (`git worktree add ../<game>-wo### -b wo-###`), never two touching the same ownership folder, and never nested (subagents report back to the Producer):
+When acting as **Producer**, do not implement department work orders yourself — spin up **as many independent registered agents as capacity permits**, each in its own isolated `git worktree` (`git worktree add ../<game>-wo### -b wo-###`), never two touching the same ownership folder, and never nested (subagents report back to the Producer):
 
 Use only [registered studio roles](STUDIO.md#registered-studio-roles) for every subagent, including read-only tasks. Follow the [producer dispatch rules](skills/producer/SKILL.md#dispatch). Put assignments in prompts and report agents by registered role. Creating a new role requires explicit creative director approval.
 

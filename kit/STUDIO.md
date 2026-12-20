@@ -81,7 +81,7 @@ code-reviewer that knows that codebase's bug history); the project one wins.
 ## Limits that shape everything
 
 - **No nesting**: only the producer dispatches; agents report back to it.
-- **2-3 agents at a time** (Mend River's decision). One engine
+- **Scale to available independent work.** Use the live session limit, resource lanes and project ownership rules. One engine
   machine is shared, plus the control machine as a second Blender machine
   (`remote_blender.sh`, `RENDER_HOST=auto`): Blender jobs queue through `tools/lanes.py`,
   Godot runs through `godot_check`'s per-project lock.
@@ -116,7 +116,7 @@ code-reviewer that knows that codebase's bug history); the project one wins.
    `subagent_type: <agent>`; Gemini/Antigravity: `define_subagent` from
    `.claude/agents/<agent>.md` or `<kit>/agents/<agent>.md`, then
    `invoke_subagent`; OpenCode: `task` with `subagent_type: <agent>`; see
-   `AGENTS.md`). Independent orders run in parallel, up to 3.
+   `AGENTS.md`). Refill free slots from independent ready work after each completion.
 5. **Report**: the agent writes its report to
    `docs/studio/work-orders/reports/WO-###-r<round>-<agent>.md`, adds a
    one-line link under `## Reports` in the work order (including any prepared

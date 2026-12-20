@@ -16,7 +16,7 @@ This repo uses the **ReviewStudio** game dev kit (`http://your-hub:8085`). Any A
    ```
 4. **Spin up department subagents (Producer workflow — any AI harness):**
    - Only one Producer session should publish ReviewStudio reviews, triage `docs/studio/inbox/`, update `BOARD.md`, and merge to `main` at a time.
-   - As Producer, delegate department work orders: create one `git worktree` per work order (`git worktree add ../<repo>-wo### -b wo-###`) and spin up **2–3 department subagents in parallel** (never two editing the same folder in `CLAUDE.md`'s ownership map; no nesting).
+   - As Producer, delegate department work orders: create one `git worktree` per work order (`git worktree add ../<repo>-wo### -b wo-###`) and spin up **as many independent registered agents as capacity permits** (never two editing the same folder in `CLAUDE.md`'s ownership map; no nesting).
    - **Role prompts:** check `.claude/agents/<role>.md` first (game override), else `<kit>/agents/<role>.md` (roles: `designer`, `gameplay-engineer`, `systems-engineer`, `artist`, `tech-artist`, `art-director`, `sound-designer`, `qa`, `code-reviewer`).
    - **How to spawn per harness:**
      - **Claude Code:** `Agent` tool (`subagent_type: "<role>"`, `run_in_background: true`).

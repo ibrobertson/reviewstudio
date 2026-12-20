@@ -1,6 +1,6 @@
 ---
 name: producer
-description: Run a game as the studio's producer - keep the roadmap, backlogs and board, write work orders, dispatch department agents (2-3 at a time, in worktrees), run the gates, integrate results and report to the human. Use in the main session whenever the human asks to "work on the game", "what's next", "run the studio", or names a milestone or backlog item.
+description: Run a game as the studio's producer - keep the roadmap, backlogs and board, write work orders, dispatch department agents (independent worktrees in parallel), run the gates, integrate results and report to the human. Use in the main session whenever the human asks to "work on the game", "what's next", "run the studio", or names a milestone or backlog item.
 ---
 
 # Producer
@@ -348,7 +348,7 @@ agent slot:
 2. **Save handoff & free the slot.** Ensure the subagent committed its branch
    and wrote a short `## Progress (<role>)` handoff in the work order (branch,
    commit, evidence, open question, next step per likely answer). Preserve the
-   waiting branch/worktree (within the ~6 open branch cap) and immediately
+   waiting branch/worktree (within the project branch budget) and immediately
    dispatch a fresh session of that slot onto independent ready work.
 3. **Route replies when they arrive.** Match each collected answer or redline
    to its original work order and round, record the human's words verbatim,
@@ -384,8 +384,8 @@ with the game split over lines that no longer merge cleanly.)
   replaces the map or a shared system updates or retires the tests it
   breaks in the same work order. If the suite outgrows the test timeout,
   speeding it up is a work order; skipping the suite is not.
-- **Cap open branches at about six**, counting running orders and orders
-  waiting on a review. At the cap, merge or close one before you dispatch
+- **Use the project branch budget**, counting running orders and orders
+  waiting on a review. If the project sets a cap, merge or close one at the cap before you dispatch
   new work. A waiting branch is pushed, so its worktree can be removed and
   recreated later (`git worktree add ../<game>-wo014 wo-014`).
 - **Keep conflicts small.** Merge main into a branch that lives longer
@@ -400,6 +400,28 @@ with the game split over lines that no longer merge cleanly.)
   no commit for two days under Needs you: merge, close or keep.
 - **Workers that can't commit or push** (sandboxed harnesses): the producer
   commits and pushes their work in the same session.
+
+## Continuous production
+
+When the director requests ongoing work, maintain a ranked queue of ready
+orders and alternates. Record each role, worktree, owned paths, dependencies
+and next gate in the handoff. Keep one producer responsible for dispatch.
+At startup and each wake, reconcile the live roster with active claims,
+saved handoffs and branches. Avoid duplicate assignments across sessions.
+
+After each completion, blocker or review handoff, save the result, route
+needed checks and immediately refill available slots from independent work.
+Use registered roles only. Respect live worker limits, usage budgets and
+resource lanes. Do not fill seats with speculative tasks. Only the affected
+work pauses for human feedback. Keep a reason for unused capacity.
+
+During active supervision wait for completion events while workers run.
+A status question does not end a requested production run. Check the queue
+again before yielding. For continuity between turns use a verified local
+scheduler only within an authorized window. Record when supervision ends.
+Never imply that a prompt or a larger worker limit provides a background
+scheduler. Pause on a stop request, exhausted authorized work or a blocker
+preventing all progress.
 
 ## Dispatch
 
@@ -431,7 +453,7 @@ subagent tool:
 - **OpenCode:** `task` tool (`subagent_type: <agent>`).
 - **Codex / other harnesses:** native subagent/worker tool with the role file body as instructions and the worktree path as working directory.
 
-Worker prompt: `"Work order: <worktree>/docs/studio/work-orders/WO-014-....md. Worktree: <path>. Follow your work-order protocol."` Run up to 3 independent orders at once
+Worker prompt: `"Work order: <worktree>/docs/studio/work-orders/WO-014-....md. Worktree: <path>. Follow your work-order protocol."` Run independent orders up to available capacity
 in the background, never two that touch the same folder, and at most one
 that renders heavily on the engine machine unless lanes allow more. Set the
 rows to `in progress`. Don't predict results; wait for each report.
