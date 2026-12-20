@@ -31,7 +31,7 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 | Done (v1.19.0) | [29. Listener failure logs and status details in the UI](#29-listener-failure-logs-and-status-details-in-the-ui) | Teams & Agents | S |
 | Done (v1.19.0) | [30. Listener version check and one-command kit updater](#30-listener-version-check-and-one-command-kit-updater) | Teams & Agents | S |
 | Done (v1.19.0) | [28. Inline Git diff preview on submitted rounds](#28-inline-git-diff-preview-on-submitted-rounds) | Reviewing | M |
-| Built (branch `kit-remote-update`) | [35. One-click kit updates for remote listeners](#35-one-click-kit-updates-for-remote-listeners) | Teams & Agents | M |
+| Done (v1.20.0) | [35. One-click kit updates for remote listeners](#35-one-click-kit-updates-for-remote-listeners) | Teams & Agents | M |
 | Done (v1.19.0) | [31. Worktree and merged-branch cleanup](#31-worktree-and-merged-branch-cleanup) | Teams & Agents | S |
 | Next | [32. Automatic media and screenshot attachment from listeners](#32-automatic-media-and-screenshot-attachment-from-listeners) | Teams & Agents | M |
 | Next | [33. Reviewer assignment and co-owner approval rules](#33-reviewer-assignment-and-co-owner-approval-rules) | Teams & Agents | S |
@@ -174,5 +174,5 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 ## Added 2026-12-20
 
 ### 35. One-click kit updates for remote listeners
-**Built on branch `kit-remote-update`, not released.** **M.** Remote collaborators only learned about kit updates from a banner on one page, then had to run a command and restart the listener, and the updater skipped skills and rules by default. Now: a **Kit update** badge in the header (for any listener of mine that's behind, or a kit I downloaded while signed in), an **Update kit** button in Agent setup that the listener carries out while idle (update unedited files, keep edited ones, relink skills, restart), an optional per-listener **automatic** setting (off by default, offered once per server commit, not retried after a failure), and the result listed on the page. `update_kit.py` now updates every unedited file by default (`--tools-only` keeps the old behaviour). Not yet tried on a Windows listener.
+**Done in v1.20.0.** **M.** Remote collaborators only learned about kit updates from a banner on one page, then had to run a command and restart the listener, and the updater skipped skills and rules by default. Now: a **Kit update** badge in the header (for any listener of mine that's behind, or a kit I downloaded while signed in), an **Update kit** button in Agent setup that the listener carries out while idle (update unedited files, keep edited ones, relink skills, restart), an optional per-listener **automatic** setting (off by default, offered once per server commit, not retried after a failure), and the result listed on the page. `update_kit.py` now updates every unedited file by default (`--tools-only` keeps the old behaviour). Not yet tried on a Windows listener.
 
