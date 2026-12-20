@@ -798,9 +798,9 @@ def reassign_claim(claim_id: int, body: ClaimReassignIn, request: Request) -> di
         conn.execute(
             """UPDATE claims
                SET claimed_by_user_id = ?, claimed_by_key_id = ?, claimed_by_name = ?, agent_name = ?,
-                   note = ?, heartbeat_at = ?, expires_at = ?
+                   note = ?, heartbeat_at = ?, expires_at = ?, assigned_at = ?
                WHERE id = ?""",
-            (target_user["id"], body.key_id, new_name, agent_name, new_note, now, exp, claim_id),
+            (target_user["id"], body.key_id, new_name, agent_name, new_note, now, exp, now, claim_id),
         )
         updated = conn.execute("SELECT * FROM claims WHERE id = ?", (claim_id,)).fetchone()
         claim = serialize_claim(updated)

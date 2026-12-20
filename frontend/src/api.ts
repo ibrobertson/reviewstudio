@@ -1,4 +1,5 @@
 import type {
+  CatchupPayload,
   NotificationItem,
   NotificationPrefs,
   ReplyItem,
@@ -320,6 +321,9 @@ export const api = {
       `/api/reviews/${encodeURIComponent(reviewId)}/feedback`,
       { method: 'POST', body: JSON.stringify(payload) },
     ),
+  getCatchup: (slug: string) => req<CatchupPayload>(`/api/projects/${encodeURIComponent(slug)}/catchup`),
+  dismissCatchup: (slug: string) =>
+    req<{ ok: boolean; since: string }>(`/api/projects/${encodeURIComponent(slug)}/catchup/dismiss`, { method: 'POST' }),
   listNotifications: () =>
     req<{ notifications: NotificationItem[]; unread: number; enabled: boolean }>('/api/notifications'),
   markNotificationsRead: (payload: { ids?: number[]; all?: boolean }) =>

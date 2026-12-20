@@ -75,6 +75,7 @@ import { DevicesModal } from './components/DevicesModal'
 import { ReplyThread } from './components/ReplyThread'
 import { NotificationBell } from './components/NotificationBell'
 import { KitUpdateBadge } from './components/KitUpdateBadge'
+import { CatchupStrip } from './components/CatchupStrip'
 
 type ViewId = 'needs' | 'reviews' | 'board' | 'team' | 'tickets' | 'admin' | 'community'
 type SortId = 'newest' | 'attention' | 'updated' | 'work_order' | 'redlines' | 'holder'
@@ -1452,6 +1453,15 @@ export default function App() {
                   )}
                 </div>
 
+                {projectSlug !== 'all' && (
+                  <CatchupStrip
+                    key={projectSlug}
+                    projectSlug={projectSlug}
+                    onOpenReview={(id) => openReview(id)}
+                    onOpenView={(v) => navigateView(v)}
+                  />
+                )}
+
                 {waitingReviews.length > 0 ? (
                   <div className="hero">
                     <div className="hero-icon"><Sparkles size={18} /></div>
@@ -1815,6 +1825,15 @@ export default function App() {
                     </button>
                   )}
                 </div>
+
+                {homeView === 'reviews' && projectSlug !== 'all' && !deptFilter && (
+                  <CatchupStrip
+                    key={projectSlug}
+                    projectSlug={projectSlug}
+                    onOpenReview={(id) => openReview(id)}
+                    onOpenView={(v) => navigateView(v)}
+                  />
+                )}
 
                 <div className="filters">
                   <input
