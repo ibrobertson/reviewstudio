@@ -54,7 +54,8 @@ export function TeamGuide({ game, origin, remote = 'origin', heading }: Props) {
     '',
     '## 4. Updating your local kit & listener later',
     `- ReviewStudio itself updates automatically on ${origin} when the host upgrades.`,
-    `- When **Agent setup** shows an **Update available** banner, run one command to refresh local tools without overwriting custom edits:`,
+    `- When the header shows **Kit update**, open **Agent setup** and press **Update kit**: your listener downloads the new kit, keeps files you edited, relinks skills and restarts itself. Tick **Update this listener's kit automatically** to skip the click.`,
+    `- Without a listener (or with one older than this feature), run this once in your kit folder instead:`,
     '  ```bash',
     `  python3 ~/claude-gamedev-kit/tools/update_kit.py --url ${origin}`,
     '  ```',
@@ -118,10 +119,11 @@ export function TeamGuide({ game, origin, remote = 'origin', heading }: Props) {
         <summary><strong>Updating your local kit &amp; listener when ReviewStudio upgrades</strong></summary>
         <p className="muted">
           You never need to update ReviewStudio itself—when the host updates <code>{origin}</code>, everyone gets the new web app immediately.
-          When <strong>Agent setup</strong> shows an <strong>Update available</strong> banner, refresh your local tools in one command without overwriting custom edits:
+          When the header shows <strong>Kit update</strong>, open <strong>Agent setup</strong> and press <strong>Update kit</strong>: your listener downloads the new kit, keeps any files you edited, relinks skills and restarts itself.
+          Tick <strong>Update this listener&apos;s kit automatically</strong> to skip the click. Without a listener, or with one older than this feature, run this once in your kit folder:
         </p>
         <pre className="agent-prompt">{`python3 ~/claude-gamedev-kit/tools/update_kit.py --url ${origin}`}</pre>
-        <p className="muted">Use <code>--check</code> for a dry run or <code>--all-safe</code> to update all unmodified kit files, then restart any running <code>review_listener.py</code> process.</p>
+        <p className="muted">It updates every kit file you haven&apos;t edited and relinks skills. Use <code>--check</code> for a dry run or <code>--tools-only</code> for the old behaviour, then restart any running <code>review_listener.py</code> process.</p>
       </details>
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>

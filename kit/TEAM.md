@@ -105,12 +105,14 @@ If a producer crashes, first confirm it has stopped and inspect the integration 
 
 ## Updating your local kit and listener
 
-Collaborators on a shared ReviewStudio server do not need to update ReviewStudio itself—the hub owner updates the server and everyone gets the new web app immediately. `review_listener.py` reports its local `.kit-origin` commit on each poll, and **Agent setup → Review delivery** shows an **Update available** banner when your local tools lag behind the server.
+Collaborators on a shared ReviewStudio server do not need to update ReviewStudio itself—the hub owner updates the server and everyone gets the new web app immediately. The kit on your machine is updated separately:
 
-Refresh your local tools in one command without overwriting custom edits:
+- **One click.** When your listener's kit is older than the server's, the site header shows **Kit update**, and **Agent setup → Review delivery** shows an **Update kit** button. Press it: within about 15 seconds the listener, while idle, downloads the server's kit, updates every file you haven't edited (skills, agents, rules and tools), keeps the files you did edit, relinks skills and agents with `tools/install.sh` (or `install.ps1`), and restarts itself. The page then lists what was updated and what was skipped.
+- **Automatically.** Tick **Update this listener's kit automatically** to install each new server kit without the click. It's off by default, because it runs whatever the server's kit contains on your machine.
+- **By hand.** Without a listener, or with a listener older than this feature, run once in your kit folder:
 
 ```sh
-python3 ~/reviewstudio/kit/tools/update_kit.py
+python3 ~/claude-gamedev-kit/tools/update_kit.py
 ```
 
-Use `--check` for a dry run, `--all-safe` to also update unmodified non-tool kit files, or `--url https://your-studio` if `REVIEW_STUDIO_URL` is not set. Then restart any running `review_listener.py` process.
+Use `--check` for a dry run, `--tools-only` to update only `tools/` and `TEAM.md` (the old default), `--force` to replace files you edited (a `.bak` copy is kept), or `--url https://your-studio` if `REVIEW_STUDIO_URL` is not set. Then restart any running `review_listener.py` process. A kit inside a Git clone of ReviewStudio is updated with `git pull` and `tools/install.sh` instead.
