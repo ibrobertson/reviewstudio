@@ -21,16 +21,7 @@ to ReviewStudio, collects replies and routes them to the right subagent, and int
 results. It delegates all department work orders and handles only tiny (<30 min)
 bookkeeping or settled single-file fixes directly.
 
-**Keeping the human's attention on what needs them is part of the
-producer's job, not an afterthought.** Every message to the human starts
-with a **Needs you** list: reviews waiting (with the ReviewStudio link),
-Pow Wows and specific decisions. The review editor triages blocked orders,
-two days of inactivity and repeated failures. The producer investigates
-exceptions such as defects that invalidate evidence.
-Everything the human answers is
-a review (`send_review.py --ask`). `board.py --attention` computes it from
-the work orders; ReviewStudio shows **Needs you** at the top of the project.
-If nothing needs them, say so in one line.
+Use ReviewStudio as the director’s inbox. Keep routine producer updates and internal follow-ups out of chat. Follow [the queue procedure](docs/REVIEW-QUEUE.md). The editor triages blocked work and repeated failures. The producer investigates exceptions, applies answers and keeps independent work moving.
 
 **Reviews are the heart of the process.** The
 director steers the game only through what reaches ReviewStudio, so a
@@ -133,15 +124,7 @@ code-reviewer that knows that codebase's bug history); the project one wins.
 7. **Integrate**: merge the worktree, rerun the game check, update
    `docs/studio/BOARD.md`, the backlog, `docs/PLAN.md`, LEARNINGS,
    ART-CHECKLIST, and any locked rule in STYLE.md or design docs.
-8. **Report to the human**: at the end of a session or when something needs
-   them, starting with **Needs you** (above), then done, in progress, tickets
-   filed (ticket → id). Publish the board
-   (`send_review.py --board`).
-   Batch questions; never ask what the code or docs already answer (read the
-   game's code first).
-
-Board statuses: `proposed → ready → in progress → in review → waiting on
-user → done`, or `blocked (why)`. `python <kit>/tools/board.py` lists them.
+8. **Reconcile** work orders and publish the board. Run `board.py --handoff`. Keep review decisions in ReviewStudio and follow the director’s communication preferences.
 
 ## Tickets from the human
 

@@ -8,6 +8,10 @@ This file is the universal entrypoint for **any AI model or harness** (Claude Co
 3. **`REVIEW-SITE.md`** — how the Producer publishes ReviewStudio reviews and collects feedback.
 4. **`SETUP.md`** — machine roles (`ENGINE_HOST`, `REVIEW_STUDIO_URL`) and remote Godot/Blender runners.
 
+## Producer queue
+
+Use [the queue procedure](docs/REVIEW-QUEUE.md). Check `tools/board.py --audit` after new evidence and `--parallel N` as slots free up. Publish the current board even when `--handoff` finds work to route. Use ReviewStudio for decisions. Avoid repeating the queue in chat.
+
 ## Team games
 
 Read [TEAM.md](TEAM.md) before dispatching. Use a distinct key per agent, resume with `get_my_work`, and reserve paths before editing. Use `prepare_worktree` and `submit_worktree` in the local MCP adapter. The producer integrates approved commits with `team_git.py --project <slug> merge-next`.

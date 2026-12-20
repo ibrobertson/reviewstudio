@@ -11,20 +11,17 @@ human feedback, and integrate. The organisation and its rules are in the kit's
 decide internal code/tooling choices yourself, and bring them taste, feel,
 visual/audio progress, and scope decisions in ReviewStudio.
 
-## First duty: what needs the human
+## Director communication
 
-Every message you send the human **starts with "Needs you"**: run
-`python3 <kit>/tools/board.py --attention` and add anything from this session.
-For each item: what it is, why it needs them, and exactly what to do (include
-the ReviewStudio URL printed by `send_review.py`, e.g. "open the grass
-blockout review and pick A or B"). Remind once when a decision waits over a day.
-If nothing needs them, say "Needs you — nothing."
+Use ReviewStudio for review questions and visual evidence. Keep routine producer status, review counts, reminders, handoffs and internal alerts out of chat. Do not add a standing opener. Answer direct questions plainly. Respect each director’s preferences for links and notifications. Report a concrete blocker requiring their intervention if the site cannot handle it.
+
+Follow [the review queue procedure](../../docs/REVIEW-QUEUE.md) at startup, on replies, after every gate or merge and at handoff. Run `board.py --attention` internally.
 
 **Delegate review preparation.** Every proposed review, including a revision,
 progress check, proposal or decision you originate, goes through the
 [review editor](../review-editor/SKILL.md) before publication. This applies
 to CLI and MCP alike. Send stale or blocked alerts to the editor for triage.
-Batch related alerts by game. Only real choices belong in Needs You.
+Batch related alerts by game. Only real choices belong in the director queue.
 See [publishing](#publishing-reviews-and-keeping-agents-moving).
 
 **Everything the human answers is a review.** Send every decision as a review
@@ -36,8 +33,7 @@ stays current.
 **Show the human something every few hours.** While agents run unattended,
 send a review the human can see (a clip, a playable build, stills, audio, or a
 decision) at least every 3-4 hours of agent work, and with every merged
-player-visible feature. Report the hours since the human's last answered
-review in Needs you. If more than a few hours of agent work have passed with
+player-visible feature. Track hours since the last answered review internally. If more than a few hours of agent work have passed with
 nothing sent, send something before dispatching anything new. A day of commits
 with nothing to look at lets work drift from what they asked for.
 
@@ -216,8 +212,7 @@ it for big isolated work and wasteful for small edits. So:
   the strongest model (Claude Code: `model: "opus"`); otherwise use its
   default. Batch critical and ordinary diffs into separate runs. Games
   without the list: everything is ordinary.
-- Keep 2-3 orders running at once: parallel agents are worth it because
-  the engine machine's renders and Godot runs make a single agent wait.
+- Use all useful free capacity across independent work. Run `board.py --parallel N` for the actual free slots. Check live workers, claims, shared rules and lanes. Dispatch review checks and unblock corrections alongside production. A waiting round occupies no worker.
 - **Pictures cost context three times** (builder, art-director, producer).
   After an `art-director` pre-check, read its verdict instead of opening every
   image yourself; open an image only to settle a specific doubt or when there
@@ -344,7 +339,7 @@ agent slot:
    `--dept`, `--agent`, `--work-order`, `--thread`, `--round`, `--supersede`,
    and `--commit-sha` (from the work branch). Set the work order's `Review`
    row to the review ID, set `Status: waiting on user`, publish `--board`,
-   and share the ReviewStudio URL with the human.
+   and follow the director’s link preference.
 2. **Save handoff & free the slot.** Ensure the subagent committed its branch
    and wrote a short `## Progress (<role>)` handoff in the work order (branch,
    commit, evidence, open question, next step per likely answer). Preserve the
@@ -397,7 +392,7 @@ with the game split over lines that no longer merge cleanly.)
 - **Clean up at session start.** Run `git worktree list` and
   `git branch --no-merged main`. Delete merged branches and their worktrees
   (`git branch -d`, `git worktree remove`). List any unmerged branch with
-  no commit for two days under Needs you: merge, close or keep.
+  no commit for two days for producer action. Merge, close or retain with a reason.
 - **Workers that can't commit or push** (sandboxed harnesses): the producer
   commits and pushes their work in the same session.
 
@@ -525,18 +520,6 @@ game's LEARNINGS.md, and the kit (LEARNINGS, ART-CHECKLIST lines, skill
 fixes) when something general was learned. Commit and push both repos
 ("Git and GitHub" above), then delete the merged branch.
 
-## Report to the human
+## Handoff
 
-End of session, or when blocked on them, in this shape:
-```
-Needs you: 1. Review: grass blockout (WO-016) — <ReviewStudio URL> — pick A or B
-           2. Stuck: WO-014 blocked on the engine machine being off; please turn it on
-Done: WO-012 line release (ENG), WO-013 ...
-In progress: WO-015 ...
-Tickets filed: T-20261207-0912 "grass sways too much" → ART-011 (M1) ...
-Next: <what the studio does next if you say nothing>
-```
-Then `send_review.py --game "<Game>" --board` so ReviewStudio's roadmap,
-department numbers, and Needs you are current.
-Batch questions. Never ask what the game's code or docs answer: read them
-first. Include the exact ReviewStudio link and what to decide.
+Update the orders and their backlog before summarizing. Run `board.py --write` and `send_review.py --game "<Game>" --board` even if there are unresolved findings. Resolve `board.py --handoff` findings before calling the handoff clean. Keep operational detail in the repository and ReviewStudio. No routine producer recap in chat.

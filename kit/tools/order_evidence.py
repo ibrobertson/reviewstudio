@@ -104,5 +104,5 @@ def evidence(root: Path, f: Path, local_text: str) -> dict:
     live = bool(not merged and other.strip())
     text = other if live else local_text
     reported, errors = _reports(root, f, text, commit if live else None)
-    return dict(text=text, branch=branch, merged=merged, stale=stale,
+    return dict(text=text, branch=branch, merged=merged, stale=stale, live=live,
                 reported=reported, report_errors=errors)

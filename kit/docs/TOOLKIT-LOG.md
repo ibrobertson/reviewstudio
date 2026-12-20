@@ -44,3 +44,7 @@ the human's approval, in the order they were logged.
 Director request — “Great idea, update the documentation kit in ReviewStudio so that we use that workflow moving forward.”
 
 Publish checked models early, refresh them during refinement, combine models and renders at final art approval, and verify integration with screenshots and gameplay footage. See [Interactive 3D reviews](../REVIEW-SITE.md#interactive-3d-reviews).
+
+## 2026-12-20 · Review queue and dispatch
+
+WO-382 implements the director’s request to reconcile review records and remove the fixed worker count. See [queue procedure](REVIEW-QUEUE.md). Internal alerts remain available to producers outside the director decision feed. Local Git merge checks are opt-in and preserve custom hooks. Standard library only.

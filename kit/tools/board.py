@@ -5,6 +5,9 @@ source of truth), plus a backlog summary. See STUDIO.md.
     python <kit>/tools/board.py                 # print the board (run inside a game repo)
     python <kit>/tools/board.py --write         # also rewrite docs/studio/BOARD.md
     python <kit>/tools/board.py --next          # print the next free WO number
+    python <kit>/tools/board.py --audit         # internal follow-ups, no edits
+    python <kit>/tools/board.py --handoff       # nonzero until review findings are resolved
+    python <kit>/tools/board.py --parallel 4    # nonoverlapping candidates for four free workers
     python <kit>/tools/board.py --check         # problems: missing fields, unknown status/owner, untriaged tickets
     python <kit>/tools/board.py --attention     # human decisions and separate producer follow-ups
     python <kit>/tools/board.py --html dir/roadmap.html  # roadmap.html and studio.js for the review site
@@ -23,6 +26,9 @@ Stdlib only.
 from __future__ import annotations
 
 import argparse
+import time
+import order_evidence
+import queue_audit as qa
 import os
 import re
 import subprocess
@@ -30,7 +36,7 @@ import sys
 from pathlib import Path
 
 STATUSES = ["proposed", "ready", "in progress", "in review", "waiting on user", "blocked", "done"]
-AGENTS = {"designer", "gameplay-engineer", "systems-engineer", "artist", "tech-artist",
+AGENTS = {"review-editor", "designer", "gameplay-engineer", "systems-engineer", "artist", "tech-artist",
           "art-director", "sound-designer", "qa", "code-reviewer", "producer"}
 
 
@@ -59,25 +65,6 @@ def status_of(s: str) -> str:
     return s or "?"
 
 
-def branch_copy(root: Path, f: Path) -> str | None:
-    """The work order as committed on its own branch, if it names one.
-
-    Agents and the producer update an order on its branch (`| Worktree | ../Game-wo036
-    (branch wo-036) |`) while it is in flight; main's copy only catches up at merge.
-    Reading main alone left the board saying "waiting on user" after the user had
-    answered, so the review site showed waiting items with nothing behind them.
-    """
-    m = re.search(r"\(branch\s+([\w./-]+)\)", f.read_text(encoding="utf-8").split("\n## ", 1)[0])
-    if not m:
-        return None
-    try:
-        out = subprocess.run(["git", "-C", str(root), "show", f"{m.group(1)}:{f.relative_to(root).as_posix()}"],
-                             capture_output=True, text=True, encoding="utf-8")
-    except OSError:
-        return None
-    return out.stdout if out.returncode == 0 and out.stdout.strip() else None
-
-
 def order_context(text: str) -> dict:
     """Keep short excerpts from work-order sections intended for review."""
     text = re.sub(r"(?s)<!--.*?-->|(?m:^\s*`{3}.*?^\s*`{3})", "", text)
@@ -100,11 +87,13 @@ def order_context(text: str) -> dict:
 
 
 def read_orders(root: Path) -> list[dict]:
+    order_evidence.clear_cache()
     orders = []
     for f in sorted((root / "docs/studio/work-orders").glob("WO-*.md")):
         if f.name.startswith("WO-000"):
             continue
-        text = branch_copy(root, f) or f.read_text(encoding="utf-8")
+        ev = order_evidence.evidence(root, f, f.read_text(encoding="utf-8"))
+        text = ev["text"]
         m = re.search(r"^#\s*(WO-\d+)\s*[:\-]?\s*(.*)$", text, re.M)
         wo = {"file": f.relative_to(root).as_posix(), "id": m.group(1) if m else f.stem[:6],
               "title": m.group(2).strip() if m else f.stem}
@@ -114,7 +103,17 @@ def read_orders(root: Path) -> list[dict]:
         wo["status_n"] = status_of(wo.get("status", ""))
         if wo["status_n"] != "done":
             wo["context"] = order_context(text)
-        wo["reported"] = "\n## Report (" in text
+        wo.update(reported=ev["reported"], _text=text, _merged=ev["merged"],
+                  _stale=ev["stale"], _live=ev["live"], _errors=ev["report_errors"],
+                  _source=ev["branch"] if not ev["merged"] and ev["branch"] else "HEAD")
+        # A pinned isolated study is evidence only. Its old worker header must
+        # never replace the producer's disposition on the integration line.
+        study = qa.field(wo, "study ref")
+        if re.fullmatch(r"refs/remotes/origin/study-\d+", study):
+            wo["_source"] = study
+            wo["_merged"] = False
+        if wo["status_n"] in ("in review", "in progress", "waiting on user"):
+            wo["_age"] = qa.age(root, wo, last_change, time.time())
         orders.append(wo)
     return orders
 
@@ -179,8 +178,7 @@ def attention(root: Path, orders: list[dict]) -> list[dict]:
     Pow Wow come first, as topics to talk through with the producer."""
     out = []
     answers = read_answers(root)
-    answered_reviews = {a["review"] for a in answers if a["review"]}
-    answered_full = {a["head"].strip().lower() for a in answers if not a["review"]}
+    answered_reviews = qa.answered(root) | {qa.review_id(a["review"]) for a in answers if a["pow_wow"]}
     answered_heads = {a["head"].split(":", 1)[0].strip().lower() for a in answers if not a["review"]}   # "proposal WO-009"
     for a in answers:
         pid = a["review"] or a["head"].split(":", 1)[0].split(" ", 1)[-1]
@@ -189,35 +187,24 @@ def attention(root: Path, orders: list[dict]) -> list[dict]:
                         "title": re.sub(r"^\d+\.\s*", "", a["head"])[:140],
                         "why": "you asked to talk this through: say \"pow wow\"", "review": a["review"]})
     for o in orders:
-        text = (root / o["file"]).read_text(encoding="utf-8")
-        age = last_change(root, o["file"])
+        text = o.get("_text") or (root / o["file"]).read_text(encoding="utf-8")
+        age = o.get("_age")
+        if age is None and o["status_n"] in ("in review", "in progress", "waiting on user"):
+            age = last_change(root, o["file"])
         st = o["status_n"]
         review = o.get("review", "").strip("` ")
-        # "Question for the user: <question> || <option> || *<proposal>" lines in a work order become
-        # decision items with an answer box on the Reviews home (instead of a bare "open the review").
-        qs = [] if st != "waiting on user" else [
-            [p.strip() for p in m.group(1).split("||")]
-            for m in re.finditer(r"(?im)^Question for the user:\s*(.+)$", text)]
-        if qs:
-            for parts in qs:
-                q_key = f"decision {o['id']}: {parts[0]}".lower()
-                if q_key in answered_full or (len(qs) == 1 and f"decision {o['id']}".lower() in answered_heads):
-                    continue
-                opts = [p.lstrip("*").strip() for p in parts[1:]]
-                prop = next((k for k, p in enumerate(parts[1:]) if p.startswith("*")), -1)
-                out.append({"kind": "decision", "id": o["id"], "title": parts[0], "why": o["title"],
-                            "review": review, "options": opts, "proposal": prop})
-        elif st == "waiting on user" and not (review and review in answered_reviews) and f"decision {o['id']}".lower() not in answered_heads \
-                and f"review {o['id']}".lower() not in answered_heads:
-            out.append({"kind": "review" if review else "decision", "id": o["id"], "title": o["title"],
-                        "why": ("open the review " + review if review else "a decision is waiting in the work order")
-                               + (f" (waiting {age:.0f} days)" if age >= 1 else ""), "review": review})
+        # A published round owns its questions. A reply to an earlier round
+        # or standalone decision on the same order must not hide this one.
+        if st == "waiting on user" and qa.field(o, "review") and qa.review_id(review) not in answered_reviews:
+            out.append({"kind": "review", "id": o["id"], "title": o["title"],
+                        "why": "open the review " + review + (f" (waiting {age:.0f} days)" if age >= 1 else ""),
+                        "review": review})
         if st == "blocked":
             out.append({"kind": "stuck", "id": o["id"], "title": o["title"],
                         "why": "blocked: " + (o.get("status", "").split("(", 1)[-1].rstrip(")") or "see the work order"), "review": review})
         elif st in ("in progress", "in review") and age >= STUCK_DAYS:
             out.append({"kind": "stuck", "id": o["id"], "title": o["title"],
-                        "why": f"{st} with no change for {age:.0f} days", "review": review})
+                        "why": f"{st} without a gate update for {age:.0f} days", "review": review})
         gates = re.findall(r"(?im)^(?:#+\s*)?gate\b.*\b(PASS|FAIL)", text)
         last_pass = max((k for k, g in enumerate(gates) if g.upper() == "PASS"), default=-1)
         fails = sum(1 for g in gates[last_pass + 1:] if g.upper() == "FAIL")   # only fails since the last pass
@@ -272,8 +259,11 @@ def render(orders: list[dict], backlog: list[dict]) -> str:
             continue
         out += [f"## {st.capitalize()}", "", "| WO | title | owner | backlog | milestone | gate |", "|---|---|---|---|---|---|"]
         for o in group:
+            gate = o.get("gate", "")
+            if st == "in review" and qa.field(o, "reviewer"):
+                gate = f"{o['reviewer']} · {o.get('revision', '')} · {gate}"
             out.append(f"| [{o['id']}](work-orders/{Path(o['file']).name}) | {o['title']} | "
-                       f"{o.get('owner', '')} | {o.get('backlog', '')} | {o.get('milestone', '')} | {o.get('gate', '')} |")
+                       f"{o.get('owner', '')} | {o.get('backlog', '')} | {o.get('milestone', '')} | {gate} |")
         out.append("")
     done = [o for o in orders if o["status_n"] == "done"]
     out += [f"## Done ({len(done)})", ""] + [f"- {o['id']} {o['title']} ({o.get('owner', '')})" for o in done[-15:]] + [""]
@@ -302,8 +292,10 @@ def check(orders: list[dict], backlog: list[dict]) -> list[str]:
         for bid in re.findall(r"[A-Z]+-\d+", o.get("backlog", "")):
             if bid not in ids:
                 probs.append(f"{o['id']}: backlog item {bid} not found")
+        for error in o.get("_errors", []):
+            probs.append(f"{o['id']}: {error}")
         if o["status_n"] in ("in review", "done") and not o["reported"]:
-            probs.append(f"{o['id']}: status {o['status_n']} but no '## Report' section")
+            probs.append(f"{o['id']}: status {o['status_n']} but no verified report")
     for tk in read_tickets(ROOT):
         probs.append(f"ticket {tk.get('ticket', tk['file'])} not filed yet ({tk.get('title', '')})")
     for f in sorted({a["file"] for a in read_answers(ROOT)}):
@@ -408,23 +400,19 @@ def studio_data(root: Path, orders: list[dict], backlog: list[dict]) -> dict:
                              for m in sorted({b.get("milestone", "").strip().upper()[:2] for b in opn if b.get("milestone")})},
             "orders": [{"id": o["id"], "title": o["title"], "status": o["status_n"], "owner": o.get("owner", ""),
                         "context": o.get("context", {}) if o["id"] in stuck_ids else {}, "gate": o.get("gate", ""),
+                        "reviewer": o.get("reviewer", ""), "revision": o.get("revision", ""),
                         "review": o.get("review", "").strip("` ")}
                        for o in mine if o["status_n"] != "done"],
             "backlog_html": md_html("\n".join(l for l in f.read_text(encoding="utf-8").splitlines() if l.startswith("|")))
                             if f.exists() else "",
         }
-    def _rid(v: str) -> str:   # "reviews/<folder>/" in work orders; the hub's id is <folder>
-        v = (v or "").strip("` ")
-        return (v[len("reviews/"):] if v.startswith("reviews/") else v).strip("/")
-    resolved_reviews = sorted({
-        _rid(o.get("review", ""))
-        for o in orders
-        if _rid(o.get("review", "")) and o["status_n"] != "waiting on user"
-    })
+    # A board status is not a human approval. In particular, never clear a
+    # changes_requested round or a shared review by moving a WO to ready.
+    resolved_reviews = []
     return {"milestone": ms, "updated": dt.datetime.now().strftime("%Y-%m-%d %H:%M"), "depts": depts,
             "resolved_reviews": resolved_reviews,
             "attention": [{k: x[k] for k in ("kind", "id", "title", "why", "review", "options", "proposal") if k in x}
-                          for x in need]}
+                          for x in need if x["kind"] != "stuck"]}
 
 
 def shell(game: str, title: str, cls: str, body: str) -> str:
@@ -503,6 +491,10 @@ def main() -> int:
     p.add_argument("--force", action="store_true", help="allow --write on non-main branches in team repos")
     p.add_argument("--next", action="store_true")
     p.add_argument("--hub", default="", help="optional ReviewStudio URL for server-minted --next WO numbers")
+    p.add_argument("--install-merge-check", action="store_true", help="install a local read-only post-merge audit")
+    p.add_argument("--audit", action="store_true", help="read-only producer warnings")
+    p.add_argument("--handoff", action="store_true", help="require actionable reviews and valid board records")
+    p.add_argument("--parallel", type=int, metavar="SLOTS", help="list path-disjoint ready candidates")
     p.add_argument("--check", action="store_true")
     p.add_argument("--attention", action="store_true")
     p.add_argument("--html", help="write the board as an HTML page here")
@@ -513,6 +505,12 @@ def main() -> int:
     if not (root / "docs/studio").is_dir():
         print(f"no docs/studio in {root} (apply the kit first)", file=sys.stderr)
         return 2
+    if a.install_merge_check:
+        try:
+            print(qa.install_merge_check(root))
+            return 0
+        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+            p.error(str(exc))
     orders, backlog = read_orders(root), read_backlog(root)
     if a.next:
         from reviewstudio_mcp import _load_config
@@ -528,13 +526,33 @@ def main() -> int:
         n = max([int(re.sub(r"\D", "", o["id"]) or 0) for o in orders] + [0]) + 1
         print(f"WO-{n:03d}")
         return 0
-    if a.check:
+    if a.parallel is not None:
+        if a.parallel < 0:
+            p.error("SLOTS must be nonnegative")
+        selected, held = qa.dispatch(orders, backlog, a.parallel)
+        for o in selected:
+            print(f"CANDIDATE {o['id']} {o['owner']} {o['title']} — {o['paths']}")
+        for ident, reason in held:
+            print(f"DEFER {ident} — {reason}")
+        print(f"{len(selected)} candidate(s). Confirm claims, shared rules, live workers and resource lanes before dispatch.")
+        return 0
+    if a.audit or a.handoff or a.write or a.html or a.attention:
+        findings = qa.issues(root, orders, backlog, time.time())
+        for ident, reason in findings:
+            print(f"PRODUCER {ident} — {reason}", file=sys.stderr)
+        if a.audit or a.handoff:
+            print(f"QUEUE: {len(findings)} action(s), {sum(o['status_n']=='in review' for o in orders)} in review")
+        if a.audit and not (a.handoff or a.check or a.write or a.html or a.attention):
+            return 0
+    if a.check or a.handoff:
         probs = check(orders, backlog)
         for pr in probs:
             print("BOARD:", pr)
         print(f"BOARD-CHECK: {'PASS' if not probs else 'FAIL'} ({len(orders)} work orders, {len(backlog)} backlog items, {len(probs)} problems)")
-        return 1 if probs else 0
-    text = render(orders, backlog)
+        failed = bool(probs or (a.handoff and findings))
+        if a.handoff:
+            print("HANDOFF: FAIL" if failed else "HANDOFF: PASS")
+        return int(failed)
     if a.attention:
         need = attention(root, orders)
         for x in need:
@@ -553,6 +571,7 @@ def main() -> int:
         out.with_name("studio.js").write_text("window.STUDIO = " + json.dumps(data) + ";\n", encoding="utf-8")
         print(f"wrote {out}, studio.js", file=sys.stderr)
         return 0
+    text = render(orders, backlog)
     print(text)
     if a.write:
         branch = ""

@@ -240,6 +240,9 @@ def merge_next(call, root, project, base="main", remote="", prune=False):
     finally:
         result = call("finish_merge", project=project, attempt=reservation["attempt"], merged=merged)
     out = {**result, "head": git(root, "rev-parse", "HEAD")}
+    if merged:
+        from queue_audit import after_event
+        after_event(root)
     if merged and prune and remote and branch.startswith("studio/claim-"):
         pruned = subprocess.run(
             ["git", "-C", str(root), "push", "--", remote, f":refs/heads/{branch}"],

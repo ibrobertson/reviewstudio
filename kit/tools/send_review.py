@@ -382,6 +382,8 @@ def collect_hub(a) -> int:
         print(f"[send_review] {len(unclaimed)} unclaimed ticket(s) in shared pool (claim one with --claim ticket:<id>):")
         for ut in unclaimed[:15]:
             print(f"  - {ut['id']} [{ut.get('area', 'unsure')}/{ut.get('priority', 'soon')}] {ut.get('title', '')}")
+    from queue_audit import after_event
+    after_event(root)
     return 0
 
 
