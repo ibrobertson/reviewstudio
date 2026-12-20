@@ -429,3 +429,27 @@ def run_all_tests():
 
 if __name__ == "__main__":
     run_all_tests()
+
+
+def test_producer_alerts_are_separate_from_director_decisions():
+    with tempfile.TemporaryDirectory() as tmp:
+        app_mod, _, _ = _make_app(tmp)
+        owner, key = _setup_owner(app_mod)
+        assert owner.post("/api/projects", json={"slug": "alpha", "name": "Alpha"}).status_code == 200
+        agent = TestClient(app_mod.app, headers={"X-API-Key": key})
+        alerts = [{"kind": "stuck", "id": "WO-101", "title": "Tree"}]
+        for count in (0, 1):
+            if count:
+                alerts.append({"kind": "decision", "id": "WO-102", "title": "Keep the clearing?"})
+            response = agent.post("/api/projects/alpha/board", json={
+                "name": "Alpha", "board": {"attention": alerts}, "roadmap_html": ""})
+            assert response.status_code == 200, response.text
+            for slug in ("alpha", "all"):
+                data = owner.get(f"/api/projects/{slug}/overview").json()
+                assert data["counts"]["needs_you"] == len(data["quick_decisions"]) == count
+                assert [d["ref_id"] for d in data["producer_alerts"]] == ["WO-101"]
+            assert owner.get("/api/projects").json()["projects"][0]["needs_you_count"] == count
+        response = agent.post("/api/projects/alpha/board", json={
+            "name": "Alpha", "board": {"attention": []}, "roadmap_html": ""})
+        assert response.status_code == 200
+        assert owner.get("/api/projects/alpha/overview").json()["producer_alerts"] == []

@@ -81,7 +81,7 @@ def list_projects(request: Request) -> dict[str, Any]:
                     (slug,),
                 ).fetchone()[0]
                 pending_decisions = conn.execute(
-                    "SELECT COUNT(*) FROM decisions WHERE project_slug = ? AND status IN ('pending', 'pow_wow')",
+                    "SELECT COUNT(*) FROM decisions WHERE project_slug = ? AND (status = 'pow_wow' OR (status = 'pending' AND kind NOT IN ('stuck', 'send')))",
                     (slug,),
                 ).fetchone()[0]
                 latest = conn.execute(
@@ -388,9 +388,10 @@ def project_overview(slug: str, request: Request) -> dict[str, Any]:
         # thing twice: drop it so each review shows and counts once. "send" items are the
         # producer's to-do (send this as a review), never the human's.
         listed_review_ids = {r["id"] for r in reviews_waiting} | {r["id"] for r in pow_wow_reviews}
+        producer_alerts = [d for d in decisions if d["status"] == "pending" and d["kind"] == "stuck"]
         quick_decisions = [
             d for d in decisions
-            if d["status"] == "pending" and d["kind"] not in ("pow_wow", "send")
+            if d["status"] == "pending" and d["kind"] not in ("pow_wow", "send", "stuck")
             and not (d["kind"] == "review" and d["review_id"] and d["review_id"] in listed_review_ids)
         ]
 
@@ -556,6 +557,7 @@ def project_overview(slug: str, request: Request) -> dict[str, Any]:
             "pow_wow_decisions": pow_wow_decisions,
             "reviews_waiting": reviews_waiting,
             "quick_decisions": quick_decisions,
+            "producer_alerts": producer_alerts,
             "recent_submissions": recent_submissions[:20],
             "departments": dept_cards,
         }

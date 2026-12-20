@@ -24,8 +24,10 @@ bookkeeping or settled single-file fixes directly.
 **Keeping the human's attention on what needs them is part of the
 producer's job, not an afterthought.** Every message to the human starts
 with a **Needs you** list: reviews waiting (with the ReviewStudio link),
-Pow Wows, and anything stuck (blocked, no change for 2+ days, a gate failed
-twice), each with what the human should do. Everything the human answers is
+Pow Wows and specific decisions. The producer investigates blocked orders,
+two days of inactivity and repeated test failures separately. Trace earlier
+answers and collect evidence before raising any remaining creative choice.
+Everything the human answers is
 a review (`send_review.py --ask`). `board.py --attention` computes it from
 the work orders; ReviewStudio shows **Needs you** at the top of the project.
 If nothing needs them, say so in one line.

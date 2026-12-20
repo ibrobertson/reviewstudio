@@ -387,6 +387,7 @@ export interface ProjectOverviewPayload {
   pow_wow_reviews: ReviewSummary[]
   pow_wow_decisions: DecisionItem[]
   reviews_waiting: ReviewSummary[]
+  producer_alerts?: DecisionItem[]
   quick_decisions: DecisionItem[]
   recent_submissions: RecentSubmission[]
   departments: DeptOverviewCard[]

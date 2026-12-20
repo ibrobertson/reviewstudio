@@ -17,9 +17,21 @@ Every message you send the human **starts with "Needs you"**: run
 `python3 <kit>/tools/board.py --attention` and add anything from this session.
 For each item: what it is, why it needs them, and exactly what to do (include
 the ReviewStudio URL printed by `send_review.py`, e.g. "open the grass
-blockout review and pick A or B"). Include stuck work: blocked orders, orders
-with no change for 2+ days, a gate failed twice, or a decision waiting over a
-day (remind once, plainly). If nothing needs them: "Needs you: nothing."
+blockout review and pick A or B"). Remind once when a decision waits over a day.
+If nothing needs them, say "Needs you — nothing."
+
+**Investigate producer follow-ups yourself.** A blocked order, two days
+without a file change or two failed checks triggers a producer alert.
+Read the original brief, answers including free text, successor orders,
+implementation and test evidence. Record the next action and owner.
+Route verification, defects and stale records to the team. Preserve earlier
+answers. Only escalate a specific remaining choice the director can make.
+
+Write reviews as a short list of plain questions, one choice per question.
+Give the situation and consequence in a sentence or two, show the relevant
+clip, model or comparison for visual and feel decisions, then offer concrete
+options and explain your recommendation. Avoid internal IDs as context.
+If the evidence is missing, obtain it before asking for a judgment.
 
 **Everything the human answers is a review.** Send every decision as a review
 in ReviewStudio with `--ask` (one per question, your proposal marked `*`).

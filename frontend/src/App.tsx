@@ -811,7 +811,9 @@ export default function App() {
   const waitingReviews = overview?.reviews_waiting || []
   const needsCount = overview?.counts.needs_you || 0
   const waitingIds = new Set(waitingReviews.map((r) => r.id))
-  const boardItems = overview?.quick_decisions || []
+  const pending = overview?.quick_decisions || []
+  const producerAlerts = overview?.producer_alerts ?? pending.filter(d => d.kind === 'stuck')
+  const boardItems = pending.filter(d => d.kind !== 'stuck')
   const otherRows = boardItems.filter(
     (d) => ROW_KINDS.includes(d.kind) && !(d.kind === 'review' && d.review_id && waitingIds.has(d.review_id)),
   )
@@ -1442,7 +1444,7 @@ export default function App() {
                     <div className="eyebrow">{projectName} / INBOX</div>
                     <h1>Needs You</h1>
                     <p className="subtitle">
-                      Everything waiting on your direction across all agents—reviews, Pow Wows, and stuck work.
+                      Reviews and questions waiting for your direction.
                     </p>
                   </div>
                   {overview?.project.milestone && (
@@ -1648,7 +1650,6 @@ export default function App() {
                   </>
                 )}
 
-                {/* Board warnings can be resolved independently of linked reviews. */}
                 {otherRows.length > 0 && (
                   <>
                     <div className="section-head">
@@ -1659,7 +1660,7 @@ export default function App() {
                     <div className="queue">
                       {otherRows.map((d) => (
                         <NeedsYouRow key={d.id} reviews={reviews}
-                          item={d.kind === 'stuck' ? { ...d, review_id: stuckReviewId(d, reviews) } : d}
+                          item={d}
                           onOpenReview={(rid) => openReview(rid)} onAnswered={(msg) => refreshAll(msg)} />
                       ))}
                     </div>
@@ -1685,6 +1686,22 @@ export default function App() {
                       ))}
                     </div>
                   </>
+                )}
+
+                {producerAlerts.length > 0 && (
+                  <details style={{ marginBlock: 20 }}>
+                    <summary style={{ cursor: 'pointer' }}>
+                      Producer follow-ups ({producerAlerts.length}) · No response needed
+                    </summary>
+                    <p className="muted">The producer checks delays, blocked work and failed tests here. You can inspect an alert or leave a note.</p>
+                    <div className="queue">
+                      {producerAlerts.map(d => (
+                        <NeedsYouRow key={d.id} reviews={reviews}
+                          item={{ ...d, review_id: stuckReviewId(d, reviews) }}
+                          onOpenReview={rid => openReview(rid)} onAnswered={msg => refreshAll(msg)} />
+                      ))}
+                    </div>
+                  </details>
                 )}
 
                 {/* Department Overview */}

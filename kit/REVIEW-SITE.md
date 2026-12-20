@@ -33,8 +33,12 @@ There are two ways agents connect to ReviewStudio:
 
 ## What the human sees in ReviewStudio
 
-- **Needs You**: every open review waiting on a decision, Pow Wow topics, and
-  stuck work.
+- **Needs You**: open reviews, decisions and Pow Wow topics.
+- **Producer follow-ups** collects automatic work-order alerts separately.
+  They require no response. Investigate prior answers and current evidence.
+  For a remaining creative choice, send a short review with one simple
+  question per decision, enough context to compare the options and a
+  recommendation. Show the result for visual or gameplay judgments.
 - **Department areas** (`design`, `engineering`, `systems`, `art`, `tech-art`,
   `audio`, `qa`, `pipeline`, `release` from `review-site/departments.json`):
   each department's open work orders, backlog, and reviews, newest first.
