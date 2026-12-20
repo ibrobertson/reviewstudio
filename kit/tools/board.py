@@ -14,6 +14,7 @@ source of truth), plus a backlog summary. See STUDIO.md.
                                                          # (send_review.py --board publishes them)
     python <kit>/tools/board.py --export-orders orders.json  # versioned export of every order, done included,
                                                          # for ReviewStudio production (send_review.py --import-orders)
+    python <kit>/tools/board.py --sync-status --game G   # copy ReviewStudio-owned live status into headers, commit
 
 A work order's header table (template: templates/docs/studio/work-orders/
 WO-000-template.md) holds `| Status | ... |`, `| Owner | ... |`,
@@ -581,7 +582,8 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--root", help="game repo (default: git root of cwd)")
     p.add_argument("--write", action="store_true")
-    p.add_argument("--force", action="store_true", help="allow --write on non-main branches in team repos")
+    p.add_argument("--force", action="store_true", help="allow --write on non-main branches in team repos; "
+                   "let --sync-status overwrite unrecorded hand edits")
     p.add_argument("--next", action="store_true")
     p.add_argument("--hub", default="", help="optional ReviewStudio URL for server-minted --next WO numbers")
     p.add_argument("--install-merge-check", action="store_true", help="install a local read-only post-merge audit")
@@ -594,6 +596,8 @@ def main() -> int:
     p.add_argument("--game", help="title for --html or hub --next (default: repo folder name)")
     p.add_argument("--export-orders", metavar="FILE",
                    help="write every work order (done included) as versioned JSON for ReviewStudio; - for stdout")
+    p.add_argument("--sync-status", action="store_true",
+                   help="copy ReviewStudio's live order status into the headers on the integration line and commit")
     a = p.parse_args()
     global ROOT
     root = ROOT = Path(a.root) if a.root else repo_root()
@@ -625,6 +629,34 @@ def main() -> int:
         n = max([int(re.sub(r"\D", "", o["id"]) or 0) for o in orders] + [0]) + 1
         print(f"WO-{n:03d}")
         return 0
+    if a.sync_status:
+        import status_sync
+        if not a.game:
+            p.error("Provide --game for --sync-status")
+        branch = subprocess.run(["git", "-C", str(root), "rev-parse", "--abbrev-ref", "HEAD"],
+                                capture_output=True, text=True).stdout.strip()
+        line = status_sync.integration_branch(root)
+        if branch != line:
+            p.error(f"--sync-status runs on the integration line ({line}), not {branch or 'a detached HEAD'}")
+        try:
+            export = status_sync.fetch(a.game, a.hub)
+        except Exception as exc:
+            print(f"ReviewStudio not reachable ({exc}); status not synced", file=sys.stderr)
+            return 1
+        if export.get("status_owner") != "reviewstudio":
+            print("ReviewStudio does not own this game's status yet; Git headers stay as they are.", file=sys.stderr)
+            return 1
+        edits = status_sync.hand_edits(root) if status_sync.owned(root) else []
+        for wo, why in edits:
+            print(f"HAND-EDIT {wo} — {why}", file=sys.stderr)
+        if edits and not a.force:
+            print("Not synced: record these changes in ReviewStudio first, or pass --force to overwrite them.",
+                  file=sys.stderr)
+            return 1
+        changed = status_sync.apply(root, export, orders)
+        sha = status_sync.commit(root, changed, export)
+        print(f"SYNC: {len(changed)} file(s) updated" + (f" in {sha}" if sha else "; Git already matches ReviewStudio"))
+        return 0
     if a.export_orders:
         import json
         data = json.dumps(export_orders(root, orders, backlog), indent=1)
@@ -646,6 +678,9 @@ def main() -> int:
         return 0
     if a.audit or a.handoff or a.write or a.html or a.attention:
         findings = qa.issues(root, orders, backlog, time.time())
+        import status_sync
+        if status_sync.owned(root):
+            findings += status_sync.hand_edits(root)
         for ident, reason in findings:
             print(f"PRODUCER {ident} — {reason}", file=sys.stderr)
         if a.audit or a.handoff:

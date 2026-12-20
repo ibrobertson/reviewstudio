@@ -24,6 +24,8 @@ type Request = { id: number; client: string; holder_key_id: number | null; max_w
 type Session = { id: number; fence: number; client: string; holder_key_id: number; acquired_at: string; heartbeat_at: string;
   expires_at: string; expired: boolean; grant_id: number; scope: string[]; max_workers: number }
 type Snapshot = {
+  status_owner?: 'git' | 'reviewstudio'
+  sources: { imported_orders: number; import_commit: string; board_updated_at: string }
   generated_at: string; cursor: number
   authorization: { mode: string; session: Session | null; pending_requests: Request[]
     grants: { id: number; client: string; holder_key_id: number; max_workers: number; expires_at: string; scope: string[] }[]
@@ -75,6 +77,8 @@ export function ProductionView({ project, isDirector, open }: { project: string;
   const decide = (r: Request, approve: boolean) => run(() => req(`${url}/requests/${r.id}/decide`,
     { method: 'POST', body: JSON.stringify({ approve }) }))
   const revoke = (grant: number) => run(() => req(`${url}/grants/${grant}/revoke`, { method: 'POST' }))
+  const setOwner = (owner: 'git' | 'reviewstudio') => run(() => req(`${url}/status-owner`,
+    { method: 'POST', body: JSON.stringify({ status_owner: owner }) }))
   const resolve = (id: number) => run(() => req(`${url}/conflicts/${id}/resolve`, { method: 'POST' }))
 
   const match = (o: Order) => !filter.trim() || [o.wo, o.title, o.owner, o.next_actor, o.next_step, o.stage, o.branch]
@@ -134,6 +138,21 @@ export function ProductionView({ project, isDirector, open }: { project: string;
     {error && <p role="alert" className="team-alert">{error}</p>}
     {!data && !error && <p>Loading production…</p>}
     {data && auth && <>
+      <section className="panel" style={{ marginBottom: 16 }}>
+        <div className="team-line">
+          <strong>Status kept by {data.status_owner === 'reviewstudio' ? 'ReviewStudio' : 'Git order files'}</strong>
+          <span className="muted">{data.status_owner === 'reviewstudio'
+            ? 'Checkouts, rounds and answers move each order. Git gets a copy at each checkpoint.'
+            : 'The producer edits status in Git; this page mirrors the last import.'}</span>
+          {isDirector && (data.status_owner === 'reviewstudio'
+            ? <button disabled={busy} className="btn sm" onClick={() => {
+                if (confirm('Hand status back to the Git order files? Imports will overwrite status again.')) setOwner('git')
+              }}>Return status to Git</button>
+            : <button disabled={busy || !data.sources.imported_orders} className="btn sm" onClick={() => {
+                if (confirm('Let ReviewStudio keep each order\'s live status? Each order starts from its current Git status. The producer must then stop editing status lines in Git and run board.py --sync-status at checkpoints.')) setOwner('reviewstudio')
+              }}>Let ReviewStudio keep status</button>)}
+        </div>
+      </section>
       <section className="panel" style={{ marginBottom: 16 }}>
         <div className="team-line">
           {session ? <Play size={16} /> : <CirclePause size={16} />}

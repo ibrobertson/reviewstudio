@@ -422,6 +422,8 @@ preventing all progress.
 
 Begin with `get_production_snapshot`. When the game uses production sessions, run only inside a session the director approved: `request_production_session`, then `acquire_producer_session` with your client name, then pass the lease and fence on every write and stop when a heartbeat says `cancel`. An answer is permission to act on that answer: take it and do the work it asks for without waiting for a session. A free machine or a timer is never permission, and an answer does not authorize unrelated work. Checkpoint workers with `record_worker_progress`, route each answer with `advance_work_order` (the disposition and acknowledgement land together), and end with `end_production_session` and a handoff another client can resume from. The procedure is the same in every client.
 
+**When ReviewStudio owns status** (the snapshot's `status_owner` is `reviewstudio`, and the game repo has `docs/studio/STATUS-OWNER.md`): never edit Status, Reviewer, Revision, Review, Review started, Gate activity or Blocked by in a work-order file, and never let a worker branch change them. Checkouts, rounds and answers move an order's stage on their own. Record judgment calls with `advance_work_order`: what an answer means, blockers, the reviewer and evidence for a check, ready to integrate and done. At each checkpoint and handoff, on the integration line, run `board.py --sync-status --game "<Game>"` (it commits the headers), then `board.py --export-orders` and `send_review.py --import-orders` for content. If sync reports a HAND-EDIT, record that change in ReviewStudio first; `--force` overwrites it. New orders still start in Git with a Status.
+
 ## Dispatch
 
 **Before every dispatch or reassignment**, including audits, editor trials

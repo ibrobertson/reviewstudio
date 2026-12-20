@@ -43,9 +43,9 @@ The producer records only the judgment calls with `advance_work_order`: what an 
 
 ## Git keeps a readable copy
 
-`board.py --sync-status` reads ReviewStudio's export and rewrites only the live header fields in each order file on the integration line, with the order's version: `| Status | in review (ReviewStudio v14) |`. The producer runs it at every checkpoint and handoff and commits the result. `board.py` and the offline board keep working from that copy.
+`board.py --sync-status` reads ReviewStudio's export and rewrites only the live header fields in each order file on the integration line, then commits them as "Sync order status from ReviewStudio". It also writes `docs/studio/STATUS-OWNER.md`, which tells every agent not to edit those lines. The producer runs it at every checkpoint and handoff. `board.py` and the offline board keep working from that copy. Settled orders (done in both places) are left as written.
 
-Worker branches never change live fields. The existing post-merge check flags any branch that edits them, and a merge always keeps main's copy. Workers report through `record_worker_progress` instead.
+Worker branches never change live fields; workers report through `record_worker_progress`. `board.py --audit`, which the post-merge check runs, names every commit since the last sync that edited a live field, including commits merged from branches. `--sync-status` refuses to overwrite such an edit until it is recorded in ReviewStudio (or `--force` is given), so a hand edit is never lost silently. The next sync restores main's copy.
 
 New orders still start in Git. On import, ReviewStudio takes a new order's starting status from Git once. After that, imports update content fields only and never change status.
 
@@ -86,3 +86,18 @@ Enforcing sessions needs one record of status to check against. Start phase 3 on
 ## What stays the same
 
 The tables, version checks, answer dispositions and handoff records from phases 1 and 2 are kept. The import remains, but after the switch it carries only content. Comet and other games stay on `git` ownership until they opt in.
+
+## Implementation status (December 20, 2026)
+
+Steps 0 to 2 are built in ReviewStudio 1.24.0 and the kit:
+
+- `production_settings.status_owner` per game, default `git`. The game's owner switches it on the Production page (browser sign-in only). Switching to ReviewStudio needs an import first and seeds each order's stage from its Git status; switching back lets imports own status again.
+- Under ReviewStudio ownership the recorded stage is the base. A checkout moves ready to claimed, a live worker to running, a released checkout back to ready, a published round to awaiting the director, and an answer to awaiting the producer. `advance_work_order` accepts a move that is valid from either the recorded or the shown stage.
+- Imports refresh content only. A Git Status that changed since the last import and differs from what ReviewStudio last showed is a `live_field_edited` conflict. New orders take Git's status once.
+- `GET /production/orders/export` (format `reviewstudio.order-status` v1) gives each order's live fields in Git's words.
+- Kit: `board.py --sync-status`, `status_sync.py`, the audit check above, and the producer skill, TEAM.md, agent guide and work-order template.
+- `board.py --attention` now lists a round answered in ReviewStudio as a producer follow-up.
+
+Tests: `backend/test_status_owner.py` and `kit/tools/test_status_sync.py`.
+
+Step 3 (switching Mend River) waits on the owner's switch on the Production page.

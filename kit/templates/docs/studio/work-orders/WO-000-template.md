@@ -24,6 +24,8 @@
 | Verified main | |
 | Stage | <art and VFX only: references / blockout / forms / materials / in-engine; or "locked element"> |
 
+<!-- When docs/studio/STATUS-OWNER.md exists, ReviewStudio writes Status, Reviewer, Revision, Review, Review started, Gate activity and Blocked by (board.py --sync-status). Set Status only when creating the order. -->
+
 ## Goal
 <One idea. What exists when this is done, in one or two sentences.>
 

@@ -190,6 +190,8 @@ The director decides when production runs. These tools are the same for Codex, C
 5. Route answers and move orders with `advance_work_order` at the order's `version`. List the answer ids in `feedback_ids` with a `disposition`; the disposition and the acknowledgement are written together. `ready_to_integrate` needs the director's approval of the live round plus test evidence, and `done` needs the pushed integration commit.
 6. Finish with `end_production_session`, giving a summary and next steps. Every mutation takes an `idempotency_key`; repeat the same key after a lost response.
 
+When the snapshot's `status_owner` is `reviewstudio`, ReviewStudio is the only writer of an order's live status. A checkout, a published round, an answer and a released checkout move the stage by themselves; record only judgment calls with `advance_work_order`. Order imports then update content (title, owner, milestone, gate) and report a hand edit of Git's Status as a `live_field_edited` conflict. `GET /api/projects/<game>/production/orders/export` returns each order's live fields in Git's words for `board.py --sync-status`. See `docs/status-ownership.md`.
+
 ---
 
 ### Git delivery and handoffs

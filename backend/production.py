@@ -94,6 +94,13 @@ CREATE TABLE IF NOT EXISTS production_orders (
     PRIMARY KEY(project_slug, wo)
 );
 
+CREATE TABLE IF NOT EXISTS production_settings (
+    project_slug TEXT PRIMARY KEY REFERENCES projects(slug) ON DELETE CASCADE,
+    status_owner TEXT NOT NULL DEFAULT 'git' CHECK (status_owner IN ('git','reviewstudio')),
+    changed_at TEXT NOT NULL,
+    changed_by TEXT NOT NULL DEFAULT ''
+);
+
 CREATE TABLE IF NOT EXISTS production_events (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
     project_slug TEXT NOT NULL REFERENCES projects(slug) ON DELETE CASCADE,
@@ -310,6 +317,42 @@ def _status_n(raw: str) -> str:
     return s
 
 
+def status_owner(conn: sqlite3.Connection, game: str) -> str:
+    """Who writes an order's live status: 'git' (order headers, the default) or 'reviewstudio'."""
+    row = conn.execute("SELECT status_owner FROM production_settings WHERE project_slug=?", (game,)).fetchone()
+    return row["status_owner"] if row else "git"
+
+
+def git_base(git: dict) -> tuple[str, str, str]:
+    """The stage a Git header implies on its own, without live checkouts, rounds or answers.
+    Used once per order when ReviewStudio takes over status."""
+    st = git.get("status_n") or _status_n(git.get("status", ""))
+    reviewer = (git.get("reviewer") or "").strip("` ")
+    if st == "done":
+        return "done", "none", "Done in Git."
+    if st == "blocked":
+        return "blocked", "producer", "Blocked: " + (git.get("status", "").split("(", 1)[-1].rstrip(")") or "see the work order")
+    if st == "in review":
+        if reviewer:
+            return "awaiting_check", reviewer, f"{reviewer} owes the check" + (f": {git['gate']}" if git.get("gate") else "")
+        return "awaiting_check", "producer", "No reviewer recorded. Assign the check and the evidence it must return."
+    if st == "in progress":
+        return "claimed", "worker", "Git said in progress when ReviewStudio took over status."
+    if st == "waiting on user":
+        return "awaiting_director", "director", "Waiting on the director."
+    if st in ("ready", "proposed"):
+        return st, "producer", "Ready to dispatch." if st == "ready" else "Triage the proposal."
+    return "proposed", "producer", f"Unrecognized Git status {git.get('status')!r}; triage it."
+
+
+# How each stage is written back into a Git order header (board.py --sync-status).
+GIT_STATUS = {"proposed": "proposed", "ready": "ready", "claimed": "in progress", "running": "in progress",
+              "in_progress": "in progress", "awaiting_check": "in review",
+              "ready_to_integrate": "in review (approved; integrating)",
+              "awaiting_producer": "in review (answered; producer acting)",
+              "awaiting_director": "waiting on user", "blocked": "blocked", "done": "done"}
+
+
 @contextmanager
 def read_only_conn() -> Iterator[sqlite3.Connection]:
     """A connection SQLite itself refuses to write through. Dashboard reads use only this."""
@@ -498,6 +541,8 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
     published = _board_orders(board)
 
     imported = {r["wo"]: r for r in conn.execute("SELECT * FROM production_orders WHERE project_slug=?", (game,))}
+    owner = status_owner(conn, game)
+    rs_owned = owner == "reviewstudio"
 
     def visible_review(r: sqlite3.Row) -> bool:
         return actor is None or can_contribute(permission_for_review(actor, r))
@@ -663,6 +708,20 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
             elif pow_wow:
                 stage, actor_next = "awaiting_producer", "producer"
                 step, since = f"Start the pow wow the director asked for on {pow_wow[-1]['id']}", pow_wow[-1]["created_at"]
+            # ReviewStudio owns status: events move the recorded stage without anyone writing it.
+            elif rs_owned and stage in ("ready", "proposed") and worker_state == "live":
+                stage, actor_next, step = "running", "worker", worker_note
+            elif rs_owned and stage in ("ready", "proposed") and wo_claims:
+                c = wo_claims[0]
+                stage, actor_next = "claimed", "worker"
+                step = f"Checkout #{c['id']} by {c['claimed_by_name'] or 'a teammate'}" + (
+                    f" on {c['branch']}" if c["branch"] else "")
+                since = c["claimed_at"]
+            elif rs_owned and stage in ("claimed", "running") and worker_state == "none":
+                stage, actor_next, step = "ready", "producer", "Checkout released without a submission; ready to dispatch."
+            elif rs_owned and stage == "awaiting_director":
+                stage, actor_next = "awaiting_producer", "producer"
+                step = "No open round for the director. Publish the question or record what settled it."
             elif not stage:
                 if worker_state == "live":
                     stage, actor_next, step = "running", "worker", worker_note
@@ -766,7 +825,7 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
                           (game,)).fetchone()[0]
     return {
         "format": SNAPSHOT_FORMAT, "version": FORMAT_VERSION, "project": game, "generated_at": now_iso,
-        "cursor": cursor,
+        "cursor": cursor, "status_owner": owner,
         "authorization": {
             "mode": "paused" if not session["active"] else "authorized_session",
             "session": session["active"], "pending_requests": session["pending"], "grants": session["grants"],
@@ -947,6 +1006,11 @@ def import_orders(conn: sqlite3.Connection, game: str, actor: Actor, body: Order
     source_at = parse_utc(source_at).strftime("%Y-%m-%dT%H:%M:%SZ") if source_at else utc_now()
     now = utc_now()
     applied, unchanged, conflicts = [], [], []
+    rs_owned = status_owner(conn, game) == "reviewstudio"
+    shown = {}
+    if rs_owned:   # what the last sync wrote, so hand edits to status can be told apart from it
+        shown = {r["wo"]: _status_n(GIT_STATUS.get(r["stage"], "")) for r in
+                 build_snapshot(conn, game, None, include_done=True)["orders"]}
     for o in body.orders:
         wo = claims.normalize_wo(o.id)
         if not claims.WO_NUM_RE.fullmatch(wo):
@@ -955,6 +1019,40 @@ def import_orders(conn: sqlite3.Connection, game: str, actor: Actor, body: Order
         git["id"], git["status_n"] = wo, _status_n(o.status)
         review = norm_review(o.review)
         row = conn.execute("SELECT * FROM production_orders WHERE project_slug=? AND wo=?", (game, wo)).fetchone()
+        if not row and rs_owned:
+            # A new order takes its starting status from Git once; ReviewStudio owns it from then on.
+            stage, nxt, step = git_base(git)
+            conn.execute("""INSERT INTO production_orders(project_slug,wo,title,dept,owner,milestone,git_status,
+                git_json,source_commit,source_at,review_id,revision,branch,gate,stage,next_actor,next_step,
+                version,import_version,ops_version,updated_at,updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,0,1,?,?)""",
+                (game, wo, o.title, o.dept, o.owner, o.milestone, o.status, json.dumps(git), commit, source_at,
+                 review, o.revision, o.branch, o.gate, stage, nxt, step, now, _actor_name(actor)))
+            applied.append(wo)
+            continue
+        if rs_owned:
+            old_git = _loads(row["git_json"], {})
+            if row["source_at"] and source_at < row["source_at"]:
+                unchanged.append(wo)   # an older snapshot carries nothing newer
+                continue
+            old_n, new_n = old_git.get("status_n", ""), git["status_n"]
+            if new_n != old_n and new_n != shown.get(wo, new_n):
+                reason = (f"Git's Status changed from {old_n or 'empty'!r} to {new_n!r} outside ReviewStudio, which owns "
+                          f"status (stage {row['stage']}). Record the change with advance_work_order, then run "
+                          "board.py --sync-status.")
+                conn.execute("""INSERT INTO production_conflicts(project_slug,wo,kind,detail,incoming_json,stored_json,created_at)
+                                VALUES (?,?,?,?,?,?,?)""",
+                             (game, wo, "live_field_edited", reason, json.dumps({**git, "commit": commit, "at": source_at}),
+                              json.dumps({"version": row["version"], "stage": row["stage"]}), now))
+                conflicts.append({"wo": wo, "reason": reason})
+            if old_git == git and row["source_commit"] == commit:
+                unchanged.append(wo)
+                continue
+            # Content only. Stage, round, revision and branch stay as ReviewStudio recorded them.
+            conn.execute("""UPDATE production_orders SET title=?,dept=?,owner=?,milestone=?,git_status=?,git_json=?,
+                source_commit=?,source_at=?,gate=COALESCE(NULLIF(?,''),gate) WHERE project_slug=? AND wo=?""",
+                (o.title, o.dept, o.owner, o.milestone, o.status, json.dumps(git), commit, source_at, o.gate, game, wo))
+            applied.append(wo)
+            continue
         if not row:
             conn.execute("""INSERT INTO production_orders(project_slug,wo,title,dept,owner,milestone,git_status,
                 git_json,source_commit,source_at,review_id,revision,branch,gate,version,import_version,ops_version,
@@ -1031,6 +1129,84 @@ def resolve_conflict(game: str, conflict_id: int, request: Request):
         return _resolve_conflict(conn, game, actor, conflict_id)
 
 
+class OwnerChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status_owner: Literal["git", "reviewstudio"]
+
+
+@router.post("/status-owner")
+def set_status_owner(game: str, body: OwnerChange, request: Request):
+    """Choose who writes live status. Browser sign-in, game owner only.
+
+    To ReviewStudio: every imported order's current Git status becomes its recorded stage, and imports
+    carry content only from then on. Back to Git: imports overwrite status again; Git already holds the
+    last synced copy, so the old workflow resumes from it."""
+    with get_conn(immediate=True) as conn:
+        actor = resolve_actor(request, conn)
+        require_authenticated(actor)
+        _require_director(conn, actor, game, "change who owns status")
+        current = status_owner(conn, game)
+        if current == body.status_owner:
+            return {"status_owner": current, "seeded": 0}
+        now, seeded = utc_now(), 0
+        rows = conn.execute("SELECT * FROM production_orders WHERE project_slug=?", (game,)).fetchall()
+        if body.status_owner == "reviewstudio":
+            if not any(r["import_version"] for r in rows):
+                raise HTTPException(409, "Import the orders from Git first (send_review.py --import-orders)")
+            for r in rows:
+                if r["stage"] and r["ops_version"] > r["import_version"]:
+                    continue   # ReviewStudio already recorded this order's stage
+                stage, nxt, step = git_base(_loads(r["git_json"], {}))
+                v = r["version"] + 1
+                conn.execute("""UPDATE production_orders SET stage=?,next_actor=?,next_step=?,version=?,ops_version=?,
+                    updated_at=?,updated_by=? WHERE project_slug=? AND wo=?""",
+                    (stage, nxt, step, v, v, now, _actor_name(actor), game, r["wo"]))
+                seeded += 1
+        else:
+            conn.execute("UPDATE production_orders SET import_version=version WHERE project_slug=?", (game,))
+        conn.execute("""INSERT INTO production_settings(project_slug,status_owner,changed_at,changed_by) VALUES (?,?,?,?)
+                        ON CONFLICT(project_slug) DO UPDATE SET status_owner=excluded.status_owner,
+                        changed_at=excluded.changed_at,changed_by=excluded.changed_by""",
+                     (game, body.status_owner, now, _actor_name(actor)))
+        record_event(conn, game, "status_owner_changed", game,
+                     {"from": current, "to": body.status_owner, "seeded": seeded}, actor)
+        return {"status_owner": body.status_owner, "seeded": seeded}
+
+
+STATUS_FORMAT = "reviewstudio.order-status"
+
+
+def status_export(conn: sqlite3.Connection, game: str, actor: Actor | None) -> dict:
+    """The live header fields for every order, in Git's words, for board.py --sync-status."""
+    snap = build_snapshot(conn, game, actor, include_done=True)
+    out = []
+    for o in snap["orders"]:
+        if o["stage"] in ("untracked", "unknown"):
+            continue
+        status = GIT_STATUS.get(o["stage"], "")
+        blocked = o["next_step"].removeprefix("Blocked: ") if o["stage"] == "blocked" else ""
+        if blocked:
+            status = f"blocked ({blocked.split(' (checkout #')[0]})"
+        live = o["review"]["live"][-1] if o["review"]["live"] else None
+        reviewer = o["next_actor"] if o["stage"] == "awaiting_check" and o["next_actor"] not in ("producer", "director") \
+            else o["reviewer"]
+        out.append({"wo": o["wo"], "version": o["version"], "stage": o["stage"], "status": status,
+                    "reviewer": reviewer, "revision": o["revision"],
+                    "review": live["id"] if live else o["review"]["linked"],
+                    "review_started": live["created_at"] if live else "",
+                    "gate_activity": o["since"] or "", "blocked_by": blocked.split(" (checkout #")[0],
+                    "next_actor": o["next_actor"], "next_step": o["next_step"]})
+    return {"format": STATUS_FORMAT, "version": FORMAT_VERSION, "project": game, "generated_at": snap["generated_at"],
+            "status_owner": snap["status_owner"], "cursor": snap["cursor"], "orders": out}
+
+
+@router.get("/orders/export")
+def get_status_export(game: str, request: Request):
+    actor = _authorize_read(request, game)
+    with read_only_conn() as conn:
+        return status_export(conn, game, actor)
+
+
 # ---------------------------------------------------------------------------
 # Advancing an order and routing answers (phase 2)
 # ---------------------------------------------------------------------------
@@ -1073,7 +1249,13 @@ def advance(conn: sqlite3.Connection, actor: Actor, body: Advance) -> dict:
         raise HTTPException(409, {"error": "version_conflict", "wo": wo, "expected": body.expected_version,
                                   "current": version})
     current = row["stage"] if row and row["ops_version"] > row["import_version"] else ""
-    if body.to_stage not in TRANSITIONS.get(current, set()):
+    allowed = set(TRANSITIONS.get(current, set()))
+    if current and status_owner(conn, game) == "reviewstudio":
+        # Events move the shown stage without a write (a checkout, a round, an answer); accept a move from it too.
+        shown = next((o["stage"] for o in build_snapshot(conn, game, None, include_done=True)["orders"]
+                      if o["wo"] == wo), current)
+        allowed |= TRANSITIONS.get(shown, set())
+    if body.to_stage not in allowed:
         raise HTTPException(409, f"{wo} cannot move from {current or 'its Git status'} to {body.to_stage}")
 
     review = None
