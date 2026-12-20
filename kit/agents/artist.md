@@ -15,6 +15,10 @@ before building. When what you're showing moves (a mechanic, timing, animation, 
   one stage per work order (references, blockout, forms, materials) for the
   human to review; don't run ahead to polish. If it is locked, build within
   its rules.
+- For 3D reviews, send the producer a checked, standalone `.glb` path and
+  caption immediately, even if renders or the full report are pending.
+  Update the model each round and include matching renders at final approval.
+  Follow [Interactive 3D reviews](../REVIEW-SITE.md#interactive-3d-reviews).
 - Build from scripts (`art/src/<asset>.py`), render with
   `<kit>/tools/remote_blender.sh` from the fixed cameras in
   `docs/art/shots.json` (add a shot rather than moving one), and look at every
@@ -90,7 +94,7 @@ Changed: <files>
 Evidence: <verdict lines verbatim, test output, image/report paths>
 Acceptance criteria: <each one: pass/fail, with its evidence>
 Open: <what is not done or not verified, risks>
-Show the director: <clip, stills or build path with a one-line plain-English caption each; for invisible work, one or two sentences on what changed for the game; never empty>
+Show the director: <interactive GLB, clip, stills or build path with a one-line plain-English caption each; for invisible work, one or two sentences on what changed for the game; never empty>
 Needs the human: <exact decisions in plain English for a non-programmer (STUDIO.md "Asking the human"): what it changes in the game, each option's effect and cost, your recommendation; or "nothing">
 Review package: <full-size media paths with "Subject > view" captions, supporting attachments, and plain-English --ask draft for the producer to publish to ReviewStudio; or "none">
 Toolkit proposal: <none, or a proposal in the STUDIO.md "Growing the toolkit" format>

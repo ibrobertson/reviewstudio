@@ -221,6 +221,9 @@ painted-in light that Claude's own checks missed. So:
   (`tools/send_review.py`) **at every stage**: references → blockout (shape
   only) → forms → materials → in-engine. Small, cheap steps; no polishing an
   unapproved direction.
+- For 3D work, [publish the interactive model first](REVIEW-SITE.md#interactive-3d-reviews).
+  Pre-check the model as soon as it is ready. Finished renders can run in
+  parallel. Approval of a shape covers that stage alone.
 - The `art-director` agent pre-checks every image with
   `docs/ART-CHECKLIST.md` and STYLE.md before it goes to the human, and fixes
   or flags what it finds. It **never approves**; its scores are advice.

@@ -54,9 +54,9 @@ function to fill. Rules:
 - **Real units, exact numbers.** Metres, explicit dimensions, explicit bevel
   widths/segments, an explicit triangle budget from the brief. Print the final
   triangle count.
-- **Stages, not one shot**: blockout (proportions only) → render → secondary
-  forms → render → detail and materials → render. Get a yes on the blockout
-  before detailing.
+- **Stage reviews**. Send a blockout GLB for proportions, then an updated
+  GLB for secondary forms. Pair the final material GLB with finished renders.
+  Get a yes on the blockout before detailing.
 - **Beyond primitives**: bevel modifiers on hard edges, booleans for cuts,
   array/curve modifiers for repetition, geometry nodes or bmesh for organic
   variation (noise displacement, random scale/rotation per instance), and
@@ -126,6 +126,19 @@ node materials don't export. So:
    base colour, roughness, normal, optionally AO/metallic) and rewire the
    material to the baked images.
 3. Share texture atlases / trim sheets between props where the brief says so.
+
+## Interactive preview before game export
+
+Export a separate, self-contained `.glb` into the study or build directory
+at each 3D stage. Frame the subject tightly. For large scenes consider a
+cropped composition and a separate lineup. Reopen the export in a clean
+session and check scale, orientation, visible faces and missing textures.
+Use baked textures when available. Label simplified colours, procedural
+materials and omitted scenery in the caption. Keep the editable source intact.
+
+Send the GLB path to the producer immediately for the art pre-check and
+[interactive review](../../REVIEW-SITE.md#interactive-3d-reviews). Start
+renders independently. Keep previews outside the live game's import paths.
 
 ## Export to Godot
 

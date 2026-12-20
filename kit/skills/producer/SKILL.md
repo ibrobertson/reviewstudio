@@ -165,10 +165,10 @@ Copy `<kit>/templates/docs/studio/work-orders/WO-000-template.md` to
   one stage only (references, blockout, forms, materials, in-engine) and its
   gate is the human.
 - **`## Show the director`** is filled in: what this order will put in front
-  of the director (clip, stills, or a plain-English before/after for invisible
+  of the director (interactive GLB, clip, stills, or a plain-English before/after for invisible
   work). A report that comes back without its `Show the director:` line goes
-  back to the agent before any gate; send what it lists as a review with the
-  merge.
+  back to the agent for completion. Publish 3D previews as soon as checked.
+  Link existing reviews at merge and send any remaining evidence.
 - Set the board row to `ready`.
 - **In team repos** (multiple people's agents on one game; see STUDIO.md "Team mode"):
   1. Mint `WO-###` via `send_review.py --next-wo` (or MCP `next_work_order`) instead of local `board.py --next`.
@@ -412,6 +412,11 @@ Read each report and its verdict lines (open images yourself when there is no
 - Gameplay, UI, or player-visible feature → `qa` with the design's checkable
   outcomes, then publish a short **ReviewStudio clip/stills review** so the
   human sees what changed (before merge, or bundled with the merged feature).
+- For 3D assets and scenes, request the GLB handoff before the full report.
+  Route it for immediate art pre-check and publish as positional media while
+  renders run. Follow [Interactive 3D reviews](../../REVIEW-SITE.md#interactive-3d-reviews)
+  for refinement, final approval and in-game evidence. Keep pending questions
+  active when adding renders. The early handoff does not waive the report.
 - Art/VFX → `art-director` pre-check, then **publish a ReviewStudio review
   for the human** (every stage for unlocked elements; before merge for
   locked-style variants too). Status `waiting on user`.

@@ -75,8 +75,8 @@ python3 "$KIT/tools/send_review.py" \
   --topic "<short plain-English title>" \
   --note "<what changed and what decision is needed>" \
   --ask "<plain-English question> || <option A> || *<recommended option B>" \
-  --attach <supporting scripts or docs> \
-  shot_a.png:"Subject > side view" shot_b.png:"Subject > game camera"
+  shot_a.png:"Subject > side view" shot_b.png:"Subject > game camera" \
+  --attach <supporting scripts or docs>
 
 # Collect uncollected answers, redlines, decisions, and tickets into docs/studio/inbox/
 python3 "$KIT/tools/send_review.py" --game "<Game>" --collect
@@ -92,6 +92,47 @@ Always share the returned ReviewStudio URL (`<REVIEW_STUDIO_URL>/?project=<slug>
 with the human in chat.
 
 ---
+
+## Interactive 3D reviews
+
+For original 3D assets and scenes, publish a self-contained `.glb` as soon as
+the stage pre-check passes. The director can orbit, zoom and mark a captured
+view while renders run. The producer publishes in studio mode. Keep the
+existing approval stages and use the same thread and clear round labels.
+
+| Stage | What the director receives |
+|---|---|
+| Blockout | An interactive model for silhouette, proportions and scale. Send it before waiting for polished renders. |
+| Refinement | A fresh GLB for each changed version. Include the materials available so far and explain any simplifications. |
+| Final art approval | The matching GLB and finished, full-size renders from fixed cameras. Judge lighting and surface finish from the renders. |
+| Integration | After approval, show matched in-game screenshots and a short gameplay clip from the player's camera. |
+
+Use positional media arguments for GLBs. A Blender file or ZIP can accompany
+the review as a download. ReviewStudio cannot open a model inside a ZIP in
+the viewer. Put `--attach` last because it consumes subsequent filenames.
+
+```bash
+# Early shape review, from the game repository
+python3 "$KIT/tools/send_review.py" --game "Example" --dept art --agent artist \
+  --work-order WO-123 --thread pine --round "Round 1" --topic "Pine shape" \
+  --note "Drag to turn the tree. The needles use plain colours for now." \
+  --ask "How full should the crown be? || *Keep the gaps || Add branches" \
+  "art/build/pine.glb:Pine > Orbit the tree"
+
+# At final art approval, after the previous shape decisions
+python3 "$KIT/tools/send_review.py" --game "Example" --dept art --agent artist \
+  --work-order WO-123 --thread pine --round "Round 3" --topic "Finished pine" \
+  --ask "Keep this tree for the riverbank? || *Yes || Revise the colours" \
+  "art/build/pine.glb:Pine > Orbit the tree" "art/build/bank.png:Pine > Bank view" \
+  --attach art/build/pine.zip
+```
+
+Open the published review and check that the model loads, rotates and frames
+the subject. If renders arrive while a decision is open, send a clearly
+labelled companion in the same thread without `--supersede` or a duplicate
+question. Keep the original answer link active. Use `--supersede` only when
+a new decision replaces the pending one. If an effect only exists in the
+engine, explain the limitation and show it in a clip.
 
 ## Rules for a good review
 

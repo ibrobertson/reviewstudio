@@ -12,6 +12,12 @@ sheets, plus plain-English question drafts) in your report; the producer
 publishes them to ReviewStudio (`--dept art`). Do not run `send_review.py` or
 `--collect` yourself.
 
+Pre-check the interactive GLB as soon as it arrives. Inspect framing,
+silhouette, scale and missing parts from multiple angles. Flag simplified
+materials. Report the model verdict to the producer immediately. Apply
+the image checks below when renders arrive. A shape verdict does not
+approve lighting or materials.
+
 Pre-check (every art or VFX delivery):
 1. Open every image at full size, a 2x crop of the subject, and the game
    camera view. Read STYLE.md (Locked elements, not-this, detail hierarchy)

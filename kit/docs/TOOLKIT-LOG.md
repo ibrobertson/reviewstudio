@@ -38,3 +38,9 @@ the human's approval, in the order they were logged.
 | Reviews are the heart of the process: `STUDIO.md`, all department agents (`Show the director:` report line), `code-reviewer` ("Director should see:"), `WO-000-template.md` (`## Show the director`), `gameplay-feature` step 8, and `producer` skill (send questions as soon as clear; "I'll review later" means queue) | Director instruction, 2026-12-19 |
 | `send_review.py --collect`: "Picked up by" includes agent, AI harness, and machine (`producer (Claude) on Host`); `REVIEW_STUDIO_COLLECTOR` overrides | Director request, 2026-12-19 |
 | ART-CHECKLIST: pale fin edges must be narrow deliberate paint without a hard inner dark line | art-director proposal (Mend River WO-380, 2026-12-19) |
+
+## 2026-12-20 · Interactive 3D reviews
+
+Director request — “Great idea, update the documentation kit in ReviewStudio so that we use that workflow moving forward.”
+
+Publish checked models early, refresh them during refinement, combine models and renders at final art approval, and verify integration with screenshots and gameplay footage. See [Interactive 3D reviews](../REVIEW-SITE.md#interactive-3d-reviews).

@@ -5,6 +5,10 @@ description: Shaders, VFX, Blender-to-Godot import, materials, LOD, lighting pre
 
 # Tech art
 
+After integration, send the producer a matched in-game screenshot and a
+short gameplay clip alongside the approved render for comparison. Follow
+[Interactive 3D reviews](../../REVIEW-SITE.md#interactive-3d-reviews).
+
 ## Import an approved asset
 
 1. Only assets marked approved (STYLE.md Locked elements) go into the game.
