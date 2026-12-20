@@ -12,9 +12,9 @@ subagent: background agents can't hold a conversation.
 
 ## 1. Gather the topics
 
-```
-python <kit>/tools/send_review.py --game "<Game>" --collect   # answers and decisions from Review Hub (or Downloads in legacy mode)
-python <kit>/tools/board.py --attention                       # NEEDS-YOU: pow wow ... lines
+```bash
+python3 <kit>/tools/send_review.py --game "<Game>" --collect   # answers and decisions from ReviewStudio
+python3 <kit>/tools/board.py --attention                       # NEEDS-YOU: pow wow ... lines
 ```
 Each Pow Wow item points to an answers or decisions file in
 `docs/studio/inbox/` (the question, any comment the human added) and to its

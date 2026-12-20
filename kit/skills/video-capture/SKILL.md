@@ -92,21 +92,27 @@ its verdict, but it can't tell when a camera is still gliding into place.
 Look at frame 0 yourself (`ffmpeg -i clip.mp4 -frames:v 1 f0.png`) and use
 `--start` until it shows the subject.
 
-## 4. Send it
+## 4. Hand off for ReviewStudio
 
-```
-python <kit>/tools/send_review.py --game "<Game>" --dept <your department> --topic "<what>" \
+In studio mode, put the clip paths, a few full-size key frames grouped as a
+subject gallery (`f12.png:"Cast key frames > loop back"` — never the contact
+sheet), and a plain-English `--ask` draft in your report's `Review package:`
+line. The **producer** publishes them to ReviewStudio:
+
+```bash
+python3 <kit>/tools/send_review.py --game "<Game>" --dept <department> --agent <role> \
+  --work-order WO-### --topic "<what>" \
   --note "<what to watch for; the decision, as a question>" \
+  --ask "<plain-English question> || <option A> || *<proposed option B>" \
   cast.mp4:"cast at 1x" cast_half.mp4:"half speed" \
   f12.png:"Cast key frames > loop back" f30.png:"Cast key frames > release"
 ```
 
-On the review page the clip loops muted; clicking it opens it large with
-controls, speed (1/4x, 1/2x, 1x), frame step (`,` `.`), timestamped comments,
-and (on Review Hub) **Annotate Current Frame** to draw redlines directly on a
-paused frame. Feedback comes back via `send_review.py --collect` as
+In ReviewStudio the clip loops muted; clicking it opens controls, speed
+(1/4x, 1/2x, 1x), frame step (`,` `.`), timestamped comments, and
+**Annotate Current Frame** to draw redlines directly on a paused frame.
+Feedback comes back via the producer's `send_review.py --collect` as
 `redline_<review>__<clip>.md` (timestamped comments) and/or
 `redline_<review>__<clip>_t<sec>s_r<id>.png` (composited frame redlines).
 
-Clips are kept in the review folder like images (in git with the repo copy
-of the reviews, so keep them small: a 10 s clip should be under ~5 MB).
+Keep clips lightweight: a 10 s clip should be under ~5 MB.

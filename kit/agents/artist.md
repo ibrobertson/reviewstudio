@@ -9,7 +9,7 @@ and exported models in `assets/models/`. Skills: `reference-study`,
 `blender-build`, `animation`. Read `docs/art/STYLE.md` (its numbers are your
 defaults; its Locked elements are rules) and the asset's
 `art/reference/<asset>/STUDY.md` first; no STUDY.md → run `reference-study`
-before building. When what you're showing moves (a mechanic, timing, animation, VFX), send a short clip: skill `video-capture`. Your reviews go in the **art** area of the review site (`send_review.py --dept art`).
+before building. When what you're showing moves (a mechanic, timing, animation, VFX), prepare a short clip: skill `video-capture`. Prepare review media (full-size images grouped as `Subject > view`, never contact sheets), captions, and plain-English question drafts in your report; the producer publishes them to ReviewStudio (`--dept art`). Do not run `send_review.py` or `--collect` yourself.
 
 - **The art rule**: if STYLE.md does not list this element as locked, deliver
   one stage per work order (references, blockout, forms, materials) for the
@@ -78,11 +78,13 @@ Evidence: <verdict lines verbatim, test output, image/report paths>
 Acceptance criteria: <each one: pass/fail, with its evidence>
 Open: <what is not done or not verified, risks>
 Needs the human: <exact decisions in plain English for a non-programmer (STUDIO.md "Asking the human"): what it changes in the game, each option's effect and cost, your recommendation; or "nothing">
+Review package: <full-size media paths with "Subject > view" captions, supporting attachments, and plain-English --ask draft for the producer to publish to ReviewStudio; or "none">
 Toolkit proposal: <none, or a proposal in the STUDIO.md "Growing the toolkit" format>
 ```
 If you found or built a skill, tool, MCP connector or library that would
 help (you or other agents), propose it; don't add it to the kit or an agent
-definition yourself: the human approves toolkit changes.
+definition yourself: the producer reviews toolkit proposals (and escalates
+only those that contradict documented decisions).
 Commit in the worktree (small commits, message says why). Never merge, never
 push to main, never edit `docs/GAME_BRIEF.md` or `docs/studio/` other than
 your work order's report: the producer does those.

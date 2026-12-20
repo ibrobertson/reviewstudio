@@ -9,34 +9,34 @@ does the work at every phase. Machines and install: `SETUP.md`.
 
 **The human is the creative director and owner.** They decide taste, scope
 and feel, approve the brief and the style, and playtest. They talk to the
-producer, not to the department agents, in chat and through **the game's
-review site** (`REVIEW-SITE.md`): reviews to judge and redline, the studio
-board, the Needs-you badge, and tickets they file.
+producer, not to the department agents, in chat and through **ReviewStudio**
+(`REVIEW-SITE.md`): reviews to judge and redline, the studio board, the
+Needs-you list, and tickets they file.
 
 **The producer is the main session** (any AI harness: Claude Code, Gemini/Antigravity, OpenCode, Codex), following the `producer` skill,
 and the only one that runs the other agents (no nesting: every department agent
-is dispatched by the producer and reports back to it). It never builds anything itself: it keeps the roadmap, backlogs
-and board, writes work orders, dispatches agents, runs the gates, integrates
-results and brings the human only what needs their taste.
+is dispatched by the producer and reports back to it). It keeps the roadmap, backlogs
+and board, writes work orders, dispatches agents, runs the gates, publishes reviews
+to ReviewStudio, collects replies and routes them to the right subagent, and integrates
+results. It delegates all department work orders and handles only tiny (<30 min)
+bookkeeping or settled single-file fixes directly.
 
 **Keeping the human's attention on what needs them is part of the
 producer's job, not an afterthought.** Every message to the human starts
-with a **Needs you** list: reviews waiting (with the exact `review` command or
-link), decisions, toolkit proposals, and anything stuck (blocked, no change
-for 2+ days, a gate failed twice), each with what the human should do.
-`board.py --attention` computes it from the work orders; the review site
-shows a **Needs you** badge on every page and the list at the top of the Reviews home.
+with a **Needs you** list: reviews waiting (with the ReviewStudio link),
+Pow Wows, and anything stuck (blocked, no change for 2+ days, a gate failed
+twice), each with what the human should do. Everything the human answers is
+a review (`send_review.py --ask`). `board.py --attention` computes it from
+the work orders; ReviewStudio shows **Needs you** at the top of the project.
 If nothing needs them, say so in one line.
 
-**How the human answers.** Quick answers go in the review site's answer box
-(each review's questions, and Needs-you items on the Needs You inbox), which
-saves directly to Review Hub (or downloads a file in legacy static mode) for
-the producer to collect (`send_review.py --collect`) and apply. Anything that
-needs discussion is a **Pow Wow**: the human ticks Pow Wow instead of
-answering (or says "pow wow"), and the producer talks it through with them
-in chat (skill `pow-wow`), then records the decision with their words. The
-human never talks to department agents directly; agents get decisions
-through the docs and work orders.
+**How the human answers.** Quick answers go in ReviewStudio's answer form on
+each review, saved live on the server for the producer to collect
+(`send_review.py --collect`) and apply. Anything that needs discussion is a
+**Pow Wow**: the human ticks Pow Wow instead of answering (or says "pow wow"),
+and the producer talks it through with them in chat (skill `pow-wow`), then
+records the decision with their words. The human never talks to department
+agents directly; agents get decisions through the docs and work orders.
 
 **Department agents** (`agents/*.md`, linked by `tools/install.sh` into `~/.claude/agents`, `~/.config/opencode/agents`, and `~/.agents/agents`; loaded via `define_subagent` in Gemini/Antigravity):
 
@@ -94,11 +94,17 @@ code-reviewer that knows that codebase's bug history); the project one wins.
    `.claude/agents/<agent>.md` or `<kit>/agents/<agent>.md`, then
    `invoke_subagent`; OpenCode: `task` with `subagent_type: <agent>`; see
    `AGENTS.md`). Independent orders run in parallel, up to 3.
-5. **Report**: the agent appends its report to the work order (what it did,
-   evidence with paths, what's open, questions for the human) and returns a
+5. **Report**: the agent writes its report to
+   `docs/studio/work-orders/reports/WO-###-r<round>-<agent>.md`, adds a
+   one-line link under `## Reports` in the work order (including any prepared
+   review media, captions, and plain-English question drafts), and returns a
    short summary.
-6. **Gates** (below). Failed gate → the order goes back to its owner with the
-   findings.
+6. **Gates & ReviewStudio publishing** (below). Failed gate → the order goes
+   back to its owner with the findings. When a review is due, the producer
+   publishes it to ReviewStudio (`send_review.py`), links the review ID in the
+   work order, and immediately frees the subagent slot for independent work.
+   When replies arrive, the producer collects them and routes them back to the
+   owning role.
 7. **Integrate**: merge the worktree, rerun the game check, update
    `docs/studio/BOARD.md`, the backlog, `docs/PLAN.md`, LEARNINGS,
    ART-CHECKLIST, and any locked rule in STYLE.md or design docs.
@@ -115,9 +121,9 @@ user → done`, or `blocked (why)`. `python <kit>/tools/board.py` lists them.
 ## Tickets from the human
 
 The human is the main source of new work. They file tickets three ways:
-- **The review site**: a **+ Ticket** button on every page (title, type,
-  area, priority, milestone, details; auto-linked to the current review). Saves
-  directly to Review Hub's inbox (or `~/Downloads` in legacy static mode).
+- **ReviewStudio**: a **+ Ticket** button on every page (title, type,
+  area, priority, milestone, details; auto-linked to the current review).
+  Saves directly to ReviewStudio's inbox.
 - **In chat**: "ticket: ..." or any request that isn't for right now.
 - **Redlines** on a review image (those belong to that review's work order).
 
@@ -128,7 +134,7 @@ existing row, a roadmap change (scope: confirm with the human first), or an
 answer if it was a question. Then it moves the ticket to `inbox/filed/` with
 a `Filed as: ENG-015 (M1)` line, and reports each ticket's id back.
 `board.py --check` fails while the inbox has unfiled tickets. The human sees
-where everything stands on the **Roadmap** page of the review site
+where everything stands on the **Roadmap** page in ReviewStudio
 (`send_review.py --board`): backlog summary, work orders, their filed tickets.
 
 ## Asking the human: plain English
@@ -140,7 +146,11 @@ The human is the creative director, not a programmer: technical wording makes it
 - **Name knock-on effects plainly**: "this may make <other system> worse, because <reason in everyday words>".
 - **Recommend one**, with the reason in one line.
 - **No code words**: no file, function, variable or shader names, no unexplained numbers or jargon (sentinel, LOD, NaN, IK, phase, epsilon). A term that can't be avoided gets a short explanation in brackets, e.g. "level of detail (a simpler model used far away)". Numbers only with their meaning ("0.15 m, about a hand's width").
-- **If it isn't really a taste, feel or scope call, don't ask it**: technical choices are decided by the agent or the producer, and the human just hears what was decided in one plain line.
+- **Don't ask internal code/tooling questions — do keep showing the game**:
+  decide internal engineering and tooling choices yourself, and summarize them
+  in one plain line if worth noting. Still send regular visual, audio, and
+  gameplay-clip reviews so the human can steer what players see, hear, and
+  feel.
 
 Technical detail still goes in the work order and the report for the producer and the code-reviewer; only what reaches the human is translated. The producer checks every question before it goes out and rewrites any that don't meet this.
 
@@ -180,13 +190,15 @@ move from the game repo to the kit.
 | Work | Gate before merge |
 |---|---|
 | Code (any) | `godot_check` PASS on the engine machine (`tools/remote_godot.sh`), tests pass, `code-reviewer` on non-trivial diffs |
-| Gameplay feature | plus `qa` against the design doc's checkable outcomes |
-| Cast, line or fight feel | plus **the human** (the crux mechanic; feel first) |
-| Art, element style **not yet approved** by the human | **the human, at every stage** (art rule below) |
-| Art within an approved style | `art-director` pre-check, then the human sees it in a review before it goes into the game |
-| Design rule changes | the human if it changes the brief or a pillar; otherwise the producer |
+| Gameplay, UI, or player-visible feature | plus `qa` against the design doc's checkable outcomes, plus a **ReviewStudio clip/stills review** so the human sees what changed |
+| Core feel (cast, line, fight, camera, controls) | plus **the human** in ReviewStudio (clip + key frames; feel first) |
+| Art / VFX, element style **not yet approved** | `art-director` pre-check, then **the human in ReviewStudio at every stage** (art rule below) |
+| Art / VFX within an approved style | `art-director` pre-check, then **the human sees it in ReviewStudio before merge** |
+| Audio | `audio_check.py`, then **the human listens in ReviewStudio** (sound files as review items) |
+| Design rule changes | **the human** if it changes the brief, a pillar, or player feel; otherwise the producer |
 | Brief, style, scope | **the human** (game-brief and visual-style skills) |
 | Milestone | **the human playtests** |
+| Long unattended run (3–4 h of agent work) | **Progress check-in review** in ReviewStudio (clip or stills + plain-English summary) so work never drifts out of sight |
 
 ## The art rule
 
@@ -226,7 +238,7 @@ painted-in light that Claude's own checks missed. So:
 | `test/` | Test scenes and runners | engineers, qa |
 | `assets/` | Exported models, textures, audio for the engine | artist, tech-artist, sound-designer |
 | `art/` | Sources, references, style tests, renders | artist, art-director |
-| `reviews/` | The game's review site (repo copy): reviews, redlines, board | producer (`send_review.py`) |
+| `reviews/` | Optional local mirror of collected redlines/review notes | producer (`send_review.py`) |
 
 ## Starting the studio on a game
 

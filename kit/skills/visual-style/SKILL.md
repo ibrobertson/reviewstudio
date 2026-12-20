@@ -118,6 +118,7 @@ the brief's change log pointing to it.
 
 ## Showing the user
 
-Send images for review with `tools/send_review.py` (see WORKFLOW.md,
-"Showing the user things"); don't assume the user can see files on the
-machine where the work ran.
+In studio mode, list the full-size style-test renders (`Subject > view`
+captions, never contact sheets) and plain-English question draft in your
+report's `Review package:` line so the **producer** publishes them to
+ReviewStudio (`<kit>/tools/send_review.py`; see `REVIEW-SITE.md`).

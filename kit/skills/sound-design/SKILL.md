@@ -48,17 +48,20 @@ bible. Peaks below -1 dBFS; ambience beds well below SFX.
 
 ## Review
 
-The human judges sounds by listening. Send the sound files themselves as review
-items, each captioned with what to listen for; the review site shows a player
-for each one, at the top of the page. Spectrograms are for your own check:
-leave them out, or send them named after their sound (`hammer_1.png` beside
-`hammer_1.wav`) so the site folds each into its player behind a Graph button
-instead of showing a wall of pictures. Never send a sound only as a picture,
-and never put the sound files in `--attach`.
+The human judges sounds by listening. Put the sound files themselves (`.wav`
+or `.ogg`, each captioned with what to listen for) in your report's
+`Review package:` line for the **producer** to publish to ReviewStudio —
+never as `--attach`, and never only as a spectrogram picture. ReviewStudio
+shows a player for each sound at the top of the page. Spectrograms are
+optional and must share the sound's stem (`hammer_1.png` beside
+`hammer_1.wav`) so ReviewStudio folds each behind a Graph button.
 
 ```bash
-python <kit>/tools/send_review.py --game "<Game>" --dept audio --topic "<what>" \
+# Run by the producer:
+python3 <kit>/tools/send_review.py --game "<Game>" --dept audio --agent sound-designer \
+  --work-order WO-### --topic "<what>" \
   --note "<how they were made and checked>" \
+  --ask "<plain-English question> || <option A> || *<proposed option B>" \
   assets/audio/sfx/hammer_1.wav:"Hammer 1: a dull wooden knock, no ring" \
   /tmp/a/hammer_1.png:"Hammer 1: spectrogram"
 ```

@@ -15,8 +15,8 @@ the existing code before asking the human a design question.
 This game is built by the kit's virtual studio (`<kit>/STUDIO.md`): the main
 session is the **producer** (`producer` skill) and dispatches department
 agents with work orders in `docs/studio/work-orders/`. Agents work in their
-own worktree and append a report to their work order. Board:
-`python <kit>/tools/board.py`.
+own worktree and write reports to `docs/studio/work-orders/reports/`. Board:
+`python3 <kit>/tools/board.py`.
 
 ### Ownership map
 
@@ -60,13 +60,14 @@ first (`reference-study`; study only), build scripts in `art/src/`, exact
 commands in `docs/art/PIPELINE.md`. Third-party assets and licences in
 `docs/ASSETS.md`. Never leave a working command only in a scratchpad.
 
-## Review site
+## ReviewStudio
 
-Everything the user must look at or decide goes through this game's review
-site (kit `REVIEW-SITE.md`): `send_review.py --game "<Game>" ...` inside the
-repo; live on the review machine at `~/Review/<game>/`, repo copy in
-`reviews/` (commit it). Collect redlines and tickets with `--collect`;
-publish the roadmap page, department numbers and Needs you with `--board`.
+Everything the human must look at, listen to, or decide goes through
+**ReviewStudio** (kit `REVIEW-SITE.md`). Department agents prepare full-size
+media, clips, audio, captions, and plain-English question drafts in their
+report; the **producer** publishes them via `send_review.py --game "<Game>" ...`,
+collects answers/redlines/tickets with `--collect`, routes replies back to the
+owning role, and publishes the roadmap and Needs you list with `--board`.
 
 ## Machines
 

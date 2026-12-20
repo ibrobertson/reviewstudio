@@ -116,6 +116,7 @@ Record every external clip in `docs/ASSETS.md` with licence:
 
 ## Showing the user
 
-Send images for review with `tools/send_review.py` (see WORKFLOW.md,
-"Showing the user things"); don't assume the user can see files on the
-machine where the work ran.
+In studio mode, list the clip and full-size key frames (`Subject > view`
+captions, never contact sheets) in your report's `Review package:` line so
+the **producer** publishes them to ReviewStudio (`<kit>/tools/send_review.py`;
+see `REVIEW-SITE.md`).

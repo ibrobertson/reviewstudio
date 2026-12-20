@@ -208,26 +208,24 @@ Export presets, builds, store page, AI-content disclosure (from
 
 ## Showing the user things
 
-**The review site** (`REVIEW-SITE.md`) is the interface between the human
-and the studio: every image, sound or build the human must judge goes there,
-never only a path in chat. Each game has its own site: live on the review
-machine (`~/Review/<game>/`), versioned in the game repo (`reviews/`). Inside
-the game repo:
-```
-python <kit>/tools/send_review.py --game "<Game>" --dept <department> --agent <agent> --work-order WO-### \
+**ReviewStudio** (`REVIEW-SITE.md`) is the interface between the human and the
+studio: every image, clip, sound, or decision the human must judge goes there,
+never only a path in chat. In studio mode, department subagents prepare the
+media (full-size views grouped as `Subject > view`, short clips for motion,
+audio files for sound), captions, and plain-English question drafts in their
+report; the **producer** publishes and collects them inside the game repo:
+```bash
+python3 <kit>/tools/send_review.py --game "<Game>" --dept <department> --agent <role> --work-order WO-### \
     --topic "<what>" --note "<what was done; the decision needed>" --ask "Question || opt A || *proposed opt B" \
-    --attach <files shown> a.png:"caption" ...
-python <kit>/tools/send_review.py --game "<Game>" --collect   # answers, decisions, redlines and tickets
-python <kit>/tools/send_review.py --game "<Game>" --watch     # stream live Review Hub events (Producer Monitor)
-python <kit>/tools/send_review.py --game "<Game>" --board     # board, roadmap, department numbers, Needs you
+    --attach <files shown> a.png:"Subject > view" ...
+python3 <kit>/tools/send_review.py --game "<Game>" --collect   # answers, decisions, redlines and tickets
+python3 <kit>/tools/send_review.py --game "<Game>" --watch     # stream live ReviewStudio events (Producer Monitor)
+python3 <kit>/tools/send_review.py --game "<Game>" --board     # board, roadmap, department numbers, Needs you
 ```
-Each department has its own area of the site (its reviews, with its backlog
-numbers on top), so every review names its `--dept`. Anything that moves
-(a mechanic, animation, VFX) goes as a short clip (skill `video-capture`).
-Every page has one menu (the game, Reviews by department, Roadmap, Needs
-you, + Ticket); clicking an image opens it for marking up. Tell the
-human to run `review` (`review all`, `review roadmap`) and say exactly what
-decision is needed. Label third-party images "reference (not ours)".
+Every review names its `--dept`. Anything that moves (a mechanic, animation,
+VFX) goes as a short clip (skill `video-capture`), never a contact sheet.
+Always share the ReviewStudio URL printed by `send_review.py` and say plainly
+what decision is needed. Label third-party images "reference (not ours)".
 
 ## Documents
 

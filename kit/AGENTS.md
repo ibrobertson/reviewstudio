@@ -1,28 +1,28 @@
-# Agent Entrypoint (claude-gamedev-kit)
+# Agent Entrypoint (ReviewStudio Game Kit)
 
-This file is the universal entrypoint for **any AI model or harness** (Claude Code, Gemini/Antigravity, OpenCode, Codex, or scripts) working with `claude-gamedev-kit`.
+This file is the universal entrypoint for **any AI model or harness** (Claude Code, Gemini/Antigravity, OpenCode, Codex, or scripts) working with the ReviewStudio game dev kit.
 
 ## Core Docs (read in order)
 1. **`WORKFLOW.md`** — master guide for how games move from brief to release.
 2. **`STUDIO.md`** — studio roles (producer + 9 department agents), gates, worktrees, and the art rule.
-3. **`REVIEW-SITE.md`** — how to submit review requests to the human and collect feedback.
-4. **`SETUP.md`** — machine roles (`ENGINE_HOST`, `REVIEW_HOST`, `REVIEW_HUB_URL`) and remote Godot/Blender runners.
+3. **`REVIEW-SITE.md`** — how the Producer publishes ReviewStudio reviews and collects feedback.
+4. **`SETUP.md`** — machine roles (`ENGINE_HOST`, `REVIEW_HUB_URL`) and remote Godot/Blender runners.
 
 ## Team games
 
 Read [TEAM.md](TEAM.md) before dispatching. Use a distinct key per agent, resume with `get_my_work`, and reserve paths before editing. Use `prepare_worktree` and `submit_worktree` in the local MCP adapter. The producer integrates approved commits with `team_git.py --project <slug> merge-next`.
 
-## Review Hub (Human ↔ Agent Interface)
-- Live server: **`http://your-hub:8085`** (LAN or VPN; configured via `REVIEW_HUB_URL` in `~/.config/claude-gamedev-kit/hosts.env`).
+## ReviewStudio (Human ↔ Agent Interface)
+- Live server: **`http://your-hub:8085`** (configured via `REVIEW_HUB_URL` and `REVIEW_HUB_API_KEY` in `~/.config/claude-gamedev-kit/hosts.env` or the environment).
 - Full self-describing HTTP API & workflow cheat sheet for any agent:
   ```bash
   curl -s http://your-hub:8085/api/agent-guide
   ```
-- Inside any game repo:
+- Inside any game repo (run by the **Producer** in studio mode):
   ```bash
-  KIT="${KIT:-$HOME/claude-gamedev-kit}"  # Set KIT to your installed copy if different
+  KIT="${KIT:-$HOME/review-hub/kit}"  # Set KIT to your installed copy if different
   python3 "$KIT"/tools/send_review.py --game "<Game>" --collect --mine   # pull human answers, redlines, decisions, tickets
-  python3 "$KIT"/tools/send_review.py --game "<Game>" --watch     # stream live Review Hub events (SSE)
+  python3 "$KIT"/tools/send_review.py --game "<Game>" --watch     # stream live ReviewStudio events (SSE)
   python3 "$KIT"/tools/send_review.py --game "<Game>" --board     # publish studio board & roadmap
   python3 "$KIT"/tools/board.py --attention                       # list everything waiting on the human
   ```
@@ -42,8 +42,8 @@ When acting as **Producer**, do not implement department work orders yourself �
    - **OpenCode:** `task` tool with `subagent_type: "<role>"` (reads `~/.config/opencode/agents/<role>.md`).
    - **Codex / other harnesses:** use the harness's native worker/subagent tool, passing the role file contents as its system/role instructions and the worktree path as its working directory.
 3. **Standard worker prompt:**
-   `Work order: <worktree>/docs/studio/work-orders/WO-###-<slug>.md. Worktree: <worktree>. Follow your work-order protocol, run required verification gates, and append your report to the work order.`
+   `Work order: <worktree>/docs/studio/work-orders/WO-###-<slug>.md. Worktree: <worktree>. Follow your work-order protocol, run required verification gates, and write your report to docs/studio/work-orders/reports/WO-###-r<N>-<role>.md (linked under ## Reports in the work order).`
 
 ## Multi-Model Coordination
-- **Only one Producer at a time** per game repo (merging to `main`, triaging `docs/studio/inbox/`, updating `BOARD.md`).
-- **Workers use isolated worktrees** (`git worktree add ../<game>-wo### -b wo-###`), append their report + verification evidence to their `WO-###` file, and tag Review Hub submissions with `--agent <role-or-model>` and `--work-order WO-###`.
+- **Only one Producer at a time** per game repo (publishing reviews to ReviewStudio, triaging `docs/studio/inbox/`, updating `BOARD.md`, and merging to `main`).
+- **Workers use isolated worktrees** (`git worktree add ../<game>-wo### -b wo-###`), write their report + review package (media, subject captions, plain-English question drafts) to `docs/studio/work-orders/reports/WO-###-r<N>-<role>.md`, and hand it back to the Producer to publish. (In standalone/team MCP mode without a local Producer, follow `TEAM.md`.)
