@@ -78,6 +78,8 @@ class Submit(Project):
     commit_sha: str = Field("", description="Full reviewed Git commit ID for the merge queue")
     pr_url: str = ""
     dept: str = Field("", description="Department for a checkout with no specific department")
+    diff_stat: str = Field("", max_length=4096, description="Optional git diff --stat summary for inline review")
+    diff_text: str = Field("", max_length=65536, description="Optional capped unified git diff for inline review")
 
 
 def context(conn, req, project):
@@ -331,7 +333,8 @@ async def submit_for_review(args, req):
             return json.dumps(dict(project=game["name"], project_slug=args.project, title=args.title,
                                    note=args.note, dept=dept, agent=row["agent_name"], commit_sha=args.commit_sha,
                                    work_order=row["work_order"], thread_key=thread, branch=row["branch"],
-                                   pr_url=args.pr_url or row["pr_url"], supersede_previous=True))
+                                   pr_url=args.pr_url or row["pr_url"], diff_stat=args.diff_stat,
+                                   diff_text=args.diff_text, supersede_previous=True))
 
     return await reviews.publish_review(req, await asyncio.to_thread(metadata), files=[], attachments=[],
                                         expected_claim=args.claim_id)

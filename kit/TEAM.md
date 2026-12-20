@@ -85,8 +85,9 @@ Open **Team activity** in a game to see current holders, reserved paths, deadlin
 Use one integration clone for the team. Across machines, everyone signs into the same ReviewStudio server and shares the game repository through a normal Git remote such as `origin`. Pass `--remote origin` (or set `REVIEW_STUDIO_REMOTE=origin`) to `review_listener.py`, `team_git.py`, or the local MCP server to automate cross-machine branch sync:
 
 - **`prepare` / listener pickup:** fetches `<remote>/<base>` and `<remote>/<branch>` before creating or resuming the worktree, and fast-forwards an existing clean worktree if a teammate pushed newer commits. Diverged branches stop with an error instead of overwriting local commits.
-- **`submit` / listener submit:** verifies reserved paths against `<remote>/<base>` and pushes the work branch to `<remote>` (without `--force`) before submitting the review round.
-- **`merge-next` (project lead):** fetches `<remote>/<base>` (fast-forwarding clean local `main`) and `<remote>/<branch>`, verifies the approved commit and paths, merges locally, and pushes `<base>` back to `<remote>`. If the push fails, local `<base>` rolls back cleanly and the merge queue stays open for retry.
+- **`submit` / listener submit:** verifies reserved paths against `<remote>/<base>`, attaches a capped Git diff preview to the review round, and pushes the work branch to `<remote>` (without `--force`) before submitting.
+- **`merge-next` (project lead):** fetches `<remote>/<base>` (fast-forwarding clean local `main`) and `<remote>/<branch>`, verifies the approved commit and paths, merges locally, and pushes `<base>` back to `<remote>`. Pass `--prune` to delete the merged remote `studio/claim-*` branch after pushing. If the push fails, local `<base>` rolls back cleanly and the merge queue stays open for retry.
+- **`cleanup`:** run `team_git.py --project <game> cleanup` (add `--dry-run` to preview) to remove clean local `*-claim-*` worktrees and `studio/claim-*` branches whose checkouts are already completed or released. Dirty worktrees are always skipped.
 
 Without `--remote`, ReviewStudio performs no Git network calls and leaves pushing and fetching to your normal Git workflow. In all modes, ReviewStudio never copies uncommitted changes or deletes worktrees; ensure the previous worker has stopped before resuming a handed-off checkout.
 
@@ -104,16 +105,12 @@ If a producer crashes, first confirm it has stopped and inspect the integration 
 
 ## Updating your local kit and listener
 
-Collaborators on a shared ReviewStudio server do not need to update ReviewStudio itself—the hub owner updates the server and everyone gets the new web app immediately. When the listener or Git tools change, refresh your local copy without overwriting custom edits:
+Collaborators on a shared ReviewStudio server do not need to update ReviewStudio itself—the hub owner updates the server and everyone gets the new web app immediately. `review_listener.py` reports its local `.kit-origin` commit on each poll, and **Agent setup → Review delivery** shows an **Update available** banner when your local tools lag behind the server.
+
+Refresh your local tools in one command without overwriting custom edits:
 
 ```sh
-rm -rf /tmp/kit-download && mkdir -p /tmp/kit-download
-curl -fsS "$REVIEW_HUB_URL/kit.tar.gz" | tar -xz -C /tmp/kit-download
-bash /tmp/kit-download/claude-gamedev-kit/init.sh --diff ~/claude-gamedev-kit
-cp /tmp/kit-download/claude-gamedev-kit/tools/review_listener.py \
-   /tmp/kit-download/claude-gamedev-kit/tools/team_git.py \
-   /tmp/kit-download/claude-gamedev-kit/tools/review_hub_mcp.py \
-   ~/claude-gamedev-kit/tools/
+python3 ~/claude-gamedev-kit/tools/update_kit.py
 ```
 
-On Windows, unpack `kit.tar.gz` with `tar -xzf`, inspect differences with `init.ps1`, copy the updated `tools\*.py` files into `$HOME\claude-gamedev-kit\tools\`, and restart any running `review_listener.py` process.
+Use `--check` for a dry run, `--all-safe` to also update unmodified non-tool kit files, or `--url https://your-hub` if `REVIEW_HUB_URL` is not set. Then restart any running `review_listener.py` process.

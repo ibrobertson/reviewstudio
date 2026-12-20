@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -150,6 +151,16 @@ def check_paths(root, base, sha, paths):
         raise ValueError("Unreserved changes: " + ", ".join(outside[:10]))
 
 
+def build_diff(root, base_ref, sha, max_chars=60000):
+    stat_raw = git(root, "diff", "--stat", "--no-color", base_ref + "..." + sha, raw=True)
+    diff_stat = stat_raw.decode("utf-8", errors="replace").strip()[:4000]
+    patch_raw = git(root, "diff", "--no-color", "--unified=3", base_ref + "..." + sha, raw=True)
+    diff_text = patch_raw.decode("utf-8", errors="replace").rstrip()
+    if len(diff_text) > max_chars:
+        diff_text = diff_text[:max_chars].rstrip() + "\n... [diff truncated — view full commit in Git]"
+    return diff_stat, diff_text
+
+
 def submit(call, root, project, cid, title, note, base="main", dept="", remote=""):
     remote = validate_remote(root, remote)
     row = my_claim(call, project, cid)
@@ -164,13 +175,14 @@ def submit(call, root, project, cid, title, note, base="main", dept="", remote="
     else:
         base_ref = "refs/heads/" + base
     check_paths(root, base_ref, sha, row["paths"])
+    diff_stat, diff_text = build_diff(root, base_ref, sha)
     if remote:
         git(root, "push", "--", remote, f"refs/heads/{row['branch']}:refs/heads/{row['branch']}")
     return call("submit_for_review", project=project, claim_id=cid, title=title, note=note,
-                commit_sha=sha, dept=dept)
+                commit_sha=sha, dept=dept, diff_stat=diff_stat, diff_text=diff_text)
 
 
-def merge_next(call, root, project, base="main", remote=""):
+def merge_next(call, root, project, base="main", remote="", prune=False):
     remote = validate_remote(root, remote)
     if git(root, "branch", "--show-current") != base:
         raise ValueError(f"Run integration from the {base} worktree")
@@ -190,9 +202,10 @@ def merge_next(call, root, project, base="main", remote=""):
     if not item:
         return {"merged": False, "reason": "empty queue"}
     merged = False
+    branch = item["branch"]
     orig_head = git(root, "rev-parse", "HEAD")
     try:
-        branch, sha = item["branch"], item["commit_sha"]
+        sha = item["commit_sha"]
         validate_branch(root, branch, base)
         if remote:
             fetch_ref(root, remote, branch, required=False)
@@ -226,7 +239,109 @@ def merge_next(call, root, project, base="main", remote=""):
         merged = True
     finally:
         result = call("finish_merge", project=project, attempt=reservation["attempt"], merged=merged)
-    return {**result, "head": git(root, "rev-parse", "HEAD")}
+    out = {**result, "head": git(root, "rev-parse", "HEAD")}
+    if merged and prune and remote and branch.startswith("studio/claim-"):
+        pruned = subprocess.run(
+            ["git", "-C", str(root), "push", "--", remote, f":refs/heads/{branch}"],
+            capture_output=True,
+        )
+        out["pruned_remote"] = pruned.returncode == 0
+    return out
+
+
+def _claim_states(call, project):
+    states = {}
+    offset = 0
+    while True:
+        page = call("get_team_activity", project=project, limit=200, offset=offset)
+        rows = page.get("claims") or []
+        for row in rows:
+            states[int(row["id"])] = row["state"]
+        offset += len(rows)
+        if not rows or offset >= page.get("total", 0):
+            break
+    return states
+
+
+def cleanup(call, root, project, base="main", dry_run=False, force=False):
+    states = _claim_states(call, project)
+    primary = Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")).parent
+    wt_re = re.compile(r"^" + re.escape(primary.name) + r"-claim-(\d+)$")
+    br_re = re.compile(r"^studio/claim-(\d+)$")
+    closed_states = {"completed", "released", "expired"}
+
+    base_ref = "refs/heads/" + base
+    remote_base = "refs/remotes/origin/" + base
+    compare_refs = [ref for ref in (base_ref, remote_base) if has(root, ref)]
+
+    removed_worktrees = []
+    removed_branches = []
+    skipped = []
+    checked_out_branches = set()
+
+    for entry in git(root, "worktree", "list", "--porcelain", "-z", raw=True).decode().split("\0\0"):
+        lines = [line for line in entry.split("\0") if line]
+        if not lines or not lines[0].startswith("worktree "):
+            continue
+        wt_path = Path(lines[0].removeprefix("worktree "))
+        wt_branch = ""
+        for line in lines[1:]:
+            if line.startswith("branch refs/heads/"):
+                wt_branch = line.removeprefix("branch refs/heads/")
+                break
+        if wt_path == primary:
+            if wt_branch:
+                checked_out_branches.add(wt_branch)
+            continue
+        match = wt_re.match(wt_path.name) if wt_path.parent == primary.parent else None
+        if not match:
+            if wt_branch:
+                checked_out_branches.add(wt_branch)
+            continue
+        cid = int(match.group(1))
+        state = states.get(cid)
+        if state not in closed_states:
+            if wt_branch:
+                checked_out_branches.add(wt_branch)
+            continue
+        if wt_path.is_dir() and git(wt_path, "status", "--porcelain"):
+            skipped.append({"path": str(wt_path), "claim_id": cid, "reason": "dirty worktree"})
+            if wt_branch:
+                checked_out_branches.add(wt_branch)
+            continue
+        is_merged = bool(wt_branch and has(root, "refs/heads/" + wt_branch)
+                         and any(is_ancestor(root, "refs/heads/" + wt_branch, ref) for ref in compare_refs))
+        if state != "completed" and not is_merged and not force:
+            skipped.append({"path": str(wt_path), "claim_id": cid, "reason": "unmerged commits (pass --force to remove)"})
+            if wt_branch:
+                checked_out_branches.add(wt_branch)
+            continue
+        if not dry_run:
+            git(root, "worktree", "remove", str(wt_path))
+        removed_worktrees.append(str(wt_path))
+
+    for branch in git(root, "for-each-ref", "--format=%(refname:short)", "refs/heads/studio/claim-*").splitlines():
+        m = br_re.match(branch)
+        if not m or branch in checked_out_branches:
+            continue
+        cid = int(m.group(1))
+        state = states.get(cid)
+        if state not in closed_states:
+            continue
+        is_merged = any(is_ancestor(root, "refs/heads/" + branch, ref) for ref in compare_refs)
+        if not is_merged and not force:
+            skipped.append({"branch": branch, "claim_id": cid, "reason": "unmerged branch (pass --force to delete)"})
+            continue
+        if not dry_run:
+            git(root, "branch", "-d" if is_merged else "-D", branch)
+        removed_branches.append(branch)
+
+    return {
+        "removed_worktrees": removed_worktrees,
+        "removed_branches": removed_branches,
+        "skipped": skipped,
+        "dry_run": dry_run,
+    }
 
 
 def client():
@@ -259,7 +374,12 @@ if __name__ == "__main__":
     review.add_argument("--title", required=True)
     review.add_argument("--note", required=True)
     review.add_argument("--dept", default="")
-    sub.add_parser("merge-next")
+    merge = sub.add_parser("merge-next")
+    merge.add_argument("--prune", action="store_true",
+                       help="When --remote is set, delete the merged remote studio/claim-* branch after pushing base.")
+    clean_cmd = sub.add_parser("cleanup")
+    clean_cmd.add_argument("--dry-run", action="store_true", help="List closed worktrees and branches without deleting.")
+    clean_cmd.add_argument("--force", action="store_true", help="Also remove clean worktrees/branches with unmerged commits.")
     args = parser.parse_args()
     try:
         common = (client(), Path.cwd(), args.project)
@@ -267,8 +387,10 @@ if __name__ == "__main__":
             output = prepare(*common, args.claim, args.base, args.remote)
         elif args.action == "submit":
             output = submit(*common, args.claim, args.title, args.note, args.base, args.dept, args.remote)
+        elif args.action == "merge-next":
+            output = merge_next(*common, args.base, args.remote, prune=args.prune)
         else:
-            output = merge_next(*common, args.base, args.remote)
+            output = cleanup(*common, args.base, dry_run=args.dry_run, force=args.force)
         print(json.dumps(output, indent=2))
     except (ValueError, RuntimeError, OSError) as exc:
         parser.exit(1, str(exc) + "\n")

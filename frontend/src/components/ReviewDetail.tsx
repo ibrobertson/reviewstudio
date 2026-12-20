@@ -51,6 +51,7 @@ import {
   statusPillClass,
 } from '../api'
 import { CheckoutTag } from './CheckoutTag'
+import { GitDiffCard } from './GitDiffCard'
 import { copyTextToClipboard, errorMessage, safeHttpUrl } from '../utils'
 import { extractMarkdownHeadings, MarkdownView } from './MarkdownView'
 import { RedlineStudio, type CapturedFrameInput } from './RedlineStudio'
@@ -1293,6 +1294,16 @@ export function ReviewDetail({
       <div className="workspace-grid">
         {/* Left: Media / Auto-Expanded Doc Review / 3D / Audio / Compare / Attachments */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {(review.diff_stat || review.diff_text) && (
+            <GitDiffCard
+              key={review.id}
+              commitSha={review.commit_sha}
+              branch={review.branch}
+              diffStat={review.diff_stat}
+              diffText={review.diff_text}
+              defaultOpen={visualMedia.length === 0 && audioMedia.length === 0 && model3dMedia.length === 0}
+            />
+          )}
           {isDocReviewMode && activeDocAtt ? (
             <div className="panel doc-review-panel">
               <div className="panel-heading">

@@ -1,12 +1,27 @@
 import { useEffect, useState } from 'react'
 import { req } from '../api'
 
+type Delivery = {
+  id: number
+  claim_id: number | null
+  review_id: string | null
+  feedback_id: number
+  state: string
+  attempts: number
+  updated: number
+  error_summary?: string
+  error_detail?: string
+}
+
 type Status = {
   mode: string
   seen: number
   online: boolean
   client: string
-  deliveries: {id:number; claim_id:number|null; review_id:string|null; feedback_id:number; state:string; attempts:number; updated:number}[]
+  kit_commit?: string
+  server_kit_commit?: string
+  update_available?: boolean
+  deliveries: Delivery[]
 }
 
 export function AgentDispatch({game, keyId, origin}: {game:string; keyId:number; origin:string}) {
@@ -19,6 +34,7 @@ export function AgentDispatch({game, keyId, origin}: {game:string; keyId:number;
   const [remoteName, setRemoteName] = useState('origin')
   const [checked, setChecked] = useState('')
   const [copied, setCopied] = useState(false)
+  const [copiedUpdate, setCopiedUpdate] = useState(false)
   useEffect(() => {
     if (busy) return
     let live = true
@@ -44,13 +60,29 @@ export function AgentDispatch({game, keyId, origin}: {game:string; keyId:number;
   const remoteFlag = client !== 'notify' && syncRemote ? ` --remote ${safeRemote}` : ''
   const command = `python3 ~/claude-gamedev-kit/tools/review_listener.py --project ${game} --key-id ${keyId} --client ${client}` +
     (client === 'notify' ? '' : ' --repo "$REVIEW_STUDIO_REPO"') + remoteFlag + (client === 'custom' ? ' -- /path/to/agent' : '')
+  const updateCommand = `python3 ~/claude-gamedev-kit/tools/update_kit.py --url ${origin}`
   const prompt = `Help me set up a persistent ReviewStudio listener for ${game}, key #${keyId}. Use REVIEW_HUB_URL=${origin} and my private REVIEW_HUB_API_KEY` +
     (client !== 'notify' && syncRemote ? `, plus REVIEW_STUDIO_REMOTE=${safeRemote} for multi-machine Git branch sync` : '') +
     `. Never print the key. Check the starter kit's TEAM.md and verify the game and key with get_my_work. Ask before installing a background service or enabling edits. Run this command from my machine with the correct local paths and keep the listener running. ${command}`
   return <>
     <h2>4 · Review delivery</h2>
     <p><strong>{!data ? 'Checking connection…' : data.online ? data.deliveries.some(d=>d.state==='working') ? 'Busy' : 'Online' : 'Offline'}</strong>
-      {data?.seen ? ` · ${data.client} · Last check ${new Date(data.seen*1000).toLocaleString()}` : ' · Waiting for a listener'}</p>
+      {data?.seen ? ` · ${data.client} · Last check ${new Date(data.seen*1000).toLocaleString()}` : ' · Waiting for a listener'}
+      {data?.kit_commit ? <> · <code title="Listener kit commit">kit {data.kit_commit.slice(0, 7)}</code></> : null}</p>
+    {data?.update_available && (
+      <div className="team-alert" role="status">
+        <div>
+          <strong>Kit update available</strong> — listener is on <code>{data.kit_commit?.slice(0, 7)}</code>, server is on <code>{data.server_kit_commit?.slice(0, 7)}</code>. Run this on the listener machine and restart:
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
+          <code className="agent-prompt" style={{ padding: '6px 10px' }}>{updateCommand}</code>
+          <button type="button" className="btn sm" onClick={async () => {
+            try { await navigator.clipboard.writeText(updateCommand); setCopiedUpdate(true); window.setTimeout(() => setCopiedUpdate(false), 2000) }
+            catch { setError('Clipboard unavailable. Copy the update command above.') }
+          }}>{copiedUpdate ? 'Copied' : 'Copy update command'}</button>
+        </div>
+      </div>
+    )}
     <div className="agent-selectors">
       <label>Delivery mode
         <select disabled={busy || !data} value={data?.mode || 'manual'} onChange={e=>change(e.target.value)}>
@@ -109,12 +141,25 @@ export function AgentDispatch({game, keyId, origin}: {game:string; keyId:number;
     {data?.mode==='automatic' && data.online && data.client==='notify' && <p role="alert">This listener can only notify. Restart it with an execution client to pick up queued work.</p>}
     <p className="muted">A test never edits files. Look for “notified” within 30 seconds. Check the worktree before retrying a failed run.</p>
     {error && <p role="alert">{error}</p>}
-    {data?.deliveries.map(d=><div key={d.id} style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap',overflowWrap:'anywhere'}}>
-      <strong>{d.state}</strong>
-      <span>{d.claim_id ? `#${d.claim_id} · ${d.feedback_id?'Feedback':'Review'} · ${d.review_id}` : 'Connection test'}</span>
-      <small className="muted">{new Date(d.updated*1000).toLocaleString()} · {d.attempts} attempts</small>
-      {(d.state==='failed'||(d.state==='notified' && d.claim_id && data.mode==='automatic')) &&
-        <button className="btn sm" disabled={busy} onClick={()=>change('retry',d.id)}>Retry</button>}
+    {data?.deliveries.map(d=><div key={d.id} className="delivery-row">
+      <div style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap',overflowWrap:'anywhere'}}>
+        <strong>{d.state}</strong>
+        <span>{d.claim_id ? `#${d.claim_id} · ${d.feedback_id?'Feedback':'Review'} · ${d.review_id}` : 'Connection test'}</span>
+        <small className="muted">{new Date(d.updated*1000).toLocaleString()} · {d.attempts} attempts</small>
+        {(d.state==='failed'||(d.state==='notified' && d.claim_id && data.mode==='automatic')) &&
+          <button className="btn sm" disabled={busy} onClick={()=>change('retry',d.id)}>Retry</button>}
+      </div>
+      {(d.error_summary || d.error_detail) && (
+        <div className="delivery-error">
+          {d.error_summary && <div>{d.error_summary}</div>}
+          {d.error_detail && d.error_detail !== d.error_summary && (
+            <details>
+              <summary>Listener error log</summary>
+              <pre>{d.error_detail}</pre>
+            </details>
+          )}
+        </div>
+      )}
     </div>)}
   </>
 }

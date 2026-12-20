@@ -189,6 +189,8 @@ async def publish_review(
     commit_sha = str(meta.get("commit_sha") or "").strip().lower()
     if commit_sha and not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", commit_sha):
         raise HTTPException(422, "Provide a full Git commit ID")
+    diff_stat = str(meta.get("diff_stat") or "")[:4096].strip()
+    diff_text = str(meta.get("diff_text") or "")[:65536].rstrip()
     status = str(meta.get("status") or "needs_review").strip()
     if status not in VALID_REVIEW_STATUSES:
         raise HTTPException(400, f"Invalid review status '{status}'")
@@ -379,8 +381,11 @@ async def publish_review(
                         created_at,
                     ),
                 )
-                if commit_sha:
-                    conn.execute("UPDATE reviews SET commit_sha=? WHERE id=?", (commit_sha, review_id))
+                if commit_sha or diff_stat or diff_text:
+                    conn.execute(
+                        "UPDATE reviews SET commit_sha=?, diff_stat=?, diff_text=? WHERE id=?",
+                        (commit_sha, diff_stat, diff_text, review_id),
+                    )
                 for m in staged_media:
                     conn.execute(
                         """INSERT INTO media_items
@@ -509,6 +514,8 @@ def get_review(review_id: str, request: Request) -> dict[str, Any]:
             "review": {
                 **answer_fields(row),
                 "commit_sha": row["commit_sha"],
+                "diff_stat": d_row.get("diff_stat") or "",
+                "diff_text": d_row.get("diff_text") or "",
                 "id": row["id"],
                 "project_slug": row["project_slug"],
                 "thread_key": row["thread_key"],

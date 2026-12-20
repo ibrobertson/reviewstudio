@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import subprocess
 import sys
@@ -13,24 +14,69 @@ from urllib.request import Request, urlopen
 
 import team_git as git
 
+_SECRET_RE = re.compile(r"(rhk_[A-Za-z0-9_-]{8,}|Bearer\s+[A-Za-z0-9._-]{12,})")
+_WARNED_UPDATE = False
+
+
+class AgentRunError(RuntimeError):
+    def __init__(self, message: str, detail: str = ""):
+        super().__init__(message)
+        self.detail = detail
+
+
+def scrub(text: str, secret: str = "") -> str:
+    if not text:
+        return ""
+    out = text.replace(secret, "[redacted]") if secret else text
+    return _SECRET_RE.sub("[redacted]", out).strip()
+
+
+def local_kit_commit() -> str:
+    origin = Path(__file__).resolve().parent.parent / ".kit-origin"
+    if not origin.is_file():
+        return ""
+    try:
+        for line in origin.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("commit:"):
+                val = line.split(":", 1)[1].strip()
+                return "" if val == "unknown" else val[:40]
+    except OSError:
+        return ""
+    return ""
+
+
+def _read_tail(fileobj, max_bytes: int = 16384, max_lines: int = 35) -> str:
+    try:
+        fileobj.flush()
+        fileobj.seek(0, os.SEEK_END)
+        size = fileobj.tell()
+        fileobj.seek(max(0, size - max_bytes))
+        raw = fileobj.read().decode("utf-8", errors="replace")
+        lines = raw.splitlines()
+        return "\n".join(lines[-max_lines:])[-7500:]
+    except OSError:
+        return ""
+
 
 def run_agent(command, cwd, prompt, renew):
     # Agent input is data on stdin. Never interpret server strings as commands.
     env = {k: v for k, v in os.environ.items() if k != "REVIEW_HUB_API_KEY"}
-    with tempfile.TemporaryFile() as source:
+    with tempfile.TemporaryFile() as source, tempfile.TemporaryFile() as log:
         source.write(prompt.encode())
         source.seek(0)
-        proc = subprocess.Popen(command, cwd=cwd, stdin=source, env=env, start_new_session=True)
+        proc = subprocess.Popen(command, cwd=cwd, stdin=source, stdout=log, stderr=subprocess.STDOUT,
+                                env=env, start_new_session=True)
         try:
             deadline = time.monotonic() + 3600
             while True:
                 try:
-                    if proc.wait(timeout=5):
-                        raise RuntimeError("Agent exited unsuccessfully")
+                    rc = proc.wait(timeout=5)
+                    if rc:
+                        raise AgentRunError(f"Agent exited unsuccessfully (code {rc})", _read_tail(log))
                     return
                 except subprocess.TimeoutExpired:
                     if time.monotonic() > deadline:
-                        raise TimeoutError("Agent exceeded one hour")
+                        raise AgentRunError("Agent exceeded one hour", _read_tail(log))
                     renew()
         finally:
             if proc.poll() is None:
@@ -103,26 +149,42 @@ def execute(args, job, receipt):
 
 
 def tick(args):
+    global _WARNED_UPDATE
+    api_key = os.environ["REVIEW_HUB_API_KEY"]
     base = os.environ["REVIEW_HUB_URL"].rstrip("/") + "/api/projects/" + quote(args.project, safe="") + f"/dispatch/{args.key_id}"
     def post(path, **payload):
         req = Request(base+path, json.dumps(payload).encode(),
-                      {"X-API-Key": os.environ["REVIEW_HUB_API_KEY"], "Content-Type":"application/json"})
+                      {"X-API-Key": api_key, "Content-Type":"application/json"})
         with urlopen(req, timeout=15) as response:
             return json.load(response)
-    result = post("/poll", client=args.client, key_id=args.key_id)
+    commit = local_kit_commit()
+    result = post("/poll", client=args.client, key_id=args.key_id, kit_commit=commit)
+    if result.get("update_available") and not _WARNED_UPDATE:
+        _WARNED_UPDATE = True
+        print(f"Kit update available (local {commit[:12] or 'unknown'}, server {result.get('server_kit_commit', '')}). "
+              "Run tools/update_kit.py and restart the listener.", flush=True)
     job = result["job"]
     if not job:
         return
-    def receipt(state):
-        post("/receipt/"+str(job["id"]), state=state, token=job["token"])
+    def receipt(state, error_summary="", error_detail=""):
+        payload = {"state": state, "token": job["token"]}
+        if state == "failed":
+            payload["error_summary"] = scrub(error_summary, api_key)[:300]
+            payload["error_detail"] = scrub(error_detail, api_key)[:8000]
+        post("/receipt/"+str(job["id"]), **payload)
     print("ReviewStudio delivery", job["id"], job["review_id"] or "connection test", flush=True)
     if not job["execute"]:
         receipt("notified")
         return
     try:
         execute(args, job, receipt)
-    except Exception:
-        receipt("failed")
+    except Exception as exc:
+        summary = f"{type(exc).__name__}: {exc}"
+        detail = getattr(exc, "detail", "") or str(exc)
+        try:
+            receipt("failed", error_summary=summary, error_detail=detail)
+        except Exception:
+            pass
         raise
 
 

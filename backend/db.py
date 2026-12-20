@@ -444,7 +444,12 @@ def init_db() -> None:
         conn.execute("""UPDATE tickets SET author_name=(SELECT display_name || ' (@' || username || ')' FROM users WHERE id=tickets.author_user_id)
                         WHERE author_name='' AND author_user_id IN (SELECT id FROM users)""")
         _ensure_column(conn, "reviews", "commit_sha", "TEXT NOT NULL DEFAULT ''")
+        _ensure_column(conn, "reviews", "diff_stat", "TEXT NOT NULL DEFAULT ''")
+        _ensure_column(conn, "reviews", "diff_text", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "claims", "submitted_review", "TEXT NOT NULL DEFAULT ''")
+        _ensure_column(conn, "listeners", "kit_commit", "TEXT NOT NULL DEFAULT ''")
+        _ensure_column(conn, "deliveries", "error_summary", "TEXT NOT NULL DEFAULT ''")
+        _ensure_column(conn, "deliveries", "error_detail", "TEXT NOT NULL DEFAULT ''")
         conn.execute("""CREATE TABLE IF NOT EXISTS merge_locks (
             project_slug TEXT PRIMARY KEY REFERENCES projects(slug) ON DELETE CASCADE,
             claim_id INTEGER UNIQUE NOT NULL REFERENCES claims(id) ON DELETE CASCADE,

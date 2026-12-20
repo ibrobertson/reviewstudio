@@ -1736,3 +1736,21 @@ h1 { font-size: 24px; font-weight: 650; letter-spacing: -.035em; margin: 4px 0 6
 .team-guide ol, .team-guide ul { margin: 8px 0 2px; padding-left: 20px; display: grid; gap: 6px; }
 .team-guide pre.agent-prompt { margin: 8px 0; white-space: pre-wrap; font-size: 12px; }
 .team-guide code { color: var(--blue); background: var(--panel); padding: 1px 5px; border-radius: 4px; }
+
+.delivery-row { display: grid; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.delivery-row:last-child { border-bottom: none; }
+.delivery-error { padding: 8px 10px; border: 1px solid rgba(235, 160, 60, 0.45); border-radius: 6px; background: rgba(235, 160, 60, 0.08); color: var(--amber); font-size: 12px; display: grid; gap: 6px; overflow-wrap: anywhere; }
+.delivery-error details summary { cursor: pointer; color: var(--text); font-weight: 600; }
+.delivery-error pre { margin: 6px 0 0; padding: 8px; background: var(--bg); color: var(--text); border-radius: 5px; overflow-x: auto; max-height: 260px; font-size: 11px; line-height: 1.45; white-space: pre-wrap; }
+
+.git-diff-card { overflow: hidden; }
+.git-diff-stat { margin: 0; padding: 10px 14px; background: var(--bg); border-bottom: 1px solid var(--line); font-family: var(--font-mono); font-size: 12px; line-height: 1.5; overflow-x: auto; color: var(--muted); }
+.git-diff-body { max-height: 520px; overflow: auto; background: #101318; }
+.git-diff-body pre { margin: 0; padding: 10px 0; font-family: var(--font-mono); font-size: 12px; line-height: 1.48; }
+.diff-line { display: block; padding: 0 14px; white-space: pre; }
+.diff-hdr { color: var(--text); font-weight: 700; background: rgba(255, 255, 255, 0.04); padding-top: 4px; }
+.diff-file { color: var(--muted); font-weight: 600; }
+.diff-hunk { color: var(--blue); background: rgba(88, 166, 255, 0.09); }
+.diff-add { color: #7ee787; background: rgba(46, 160, 67, 0.14); }
+.diff-del { color: #ffa198; background: rgba(248, 81, 73, 0.14); }
+.diff-ctx { color: var(--text); opacity: 0.85; }

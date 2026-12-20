@@ -125,6 +125,8 @@ export interface FeedbackEntry {
 export interface ReviewSummary {
   can_contribute?: boolean
   commit_sha?: string
+  diff_stat?: string
+  diff_text?: string
   answered_by_name?: string
   answered_by_user_id?: number | null
   answered_at?: string | null
@@ -276,6 +278,8 @@ export interface ReviewDetailPayload {
     answered_by_name?: string
     answered_at?: string | null
     commit_sha?: string
+    diff_stat?: string
+    diff_text?: string
     id: string
     project_slug: string
     thread_key: string

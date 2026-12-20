@@ -5,9 +5,18 @@ import type { ClaimItem } from '../types'
 import { errorMessage } from '../utils'
 import { TeamGuide } from './TeamGuide'
 
+type DeliveryFailure = {
+  id: number
+  state: string
+  error_summary?: string
+  error_detail?: string
+  updated: number
+}
+
 type Row = ClaimItem & {
   review_id: string; review_status: string; title: string; responder: string
   can_manage: boolean; commit_sha: string; ticket_author?: string; recoverable: boolean
+  latest_failure?: DeliveryFailure | null
 }
 type Team = {
   claims: Row[]
@@ -98,6 +107,17 @@ export function TeamView({project, refresh, open}: {project:string; refresh:numb
           {c.ticket_author && <p>Submitted by {c.ticket_author}</p>}
           {c.note && <p>{c.note}</p>}
           <div className="team-line">{c.paths.length ? c.paths.map(p=><code key={p}>{p}</code>) : 'No paths reserved'}</div>
+          {c.latest_failure && (
+            <div className="delivery-error">
+              <div><strong>Last listener run failed:</strong> {c.latest_failure.error_summary || 'Inspect the listener worktree before retrying.'}</div>
+              {c.latest_failure.error_detail && c.latest_failure.error_detail !== c.latest_failure.error_summary && (
+                <details>
+                  <summary>Listener error log</summary>
+                  <pre>{c.latest_failure.error_detail}</pre>
+                </details>
+              )}
+            </div>
+          )}
           {c.responder && <p>{c.review_status.replaceAll('_',' ')} · {c.responder}</p>}
           {c.can_manage && !locked && <div className="team-line">
             <button disabled={busy} className="btn sm" onClick={()=>{setHandoff(handoff===c.id?0:c.id);setRecipient('')}}>Hand off</button>

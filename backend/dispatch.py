@@ -1,5 +1,9 @@
 """Pull-based delivery. The studio never accepts commands or machine paths from the web."""
+import os
+from pathlib import Path
+import re
 import secrets
+import subprocess
 import time
 from typing import Literal
 
@@ -13,6 +17,40 @@ from work_queue import context
 
 router = APIRouter(prefix="/api/projects/{game}/dispatch")
 LEASE = 120
+_KIT_DIR = Path(os.environ.get("REVIEW_HUB_KIT", Path(__file__).resolve().parent.parent / "kit"))
+_SECRET_RE = re.compile(r"(rhk_[A-Za-z0-9_-]{8,}|Bearer\s+[A-Za-z0-9._-]{12,})")
+_CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def scrub_log_text(text: str, limit: int) -> str:
+    if not text:
+        return ""
+    cleaned = _CTRL_RE.sub("", text.replace("\r\n", "\n").replace("\r", "\n"))
+    cleaned = _SECRET_RE.sub("[redacted]", cleaned).strip()
+    if len(cleaned) > limit:
+        cleaned = cleaned[-limit:]
+    return cleaned
+
+
+def server_kit_commit() -> str:
+    env = os.environ.get("REVIEW_HUB_KIT_COMMIT", "").strip()
+    if env:
+        return env
+    try:
+        return subprocess.run(
+            ["git", "-C", str(_KIT_DIR), "log", "-1", "--format=%H", "--", "."],
+            capture_output=True, text=True, timeout=5, check=True, stdin=subprocess.DEVNULL,
+        ).stdout.strip() or "unknown"
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+
+
+def kit_commits_match(listener_commit: str, hub_commit: str) -> bool:
+    a = (listener_commit or "").strip().lower()
+    b = (hub_commit or "").strip().lower()
+    if not a or not b or a == "unknown" or b == "unknown":
+        return True
+    return a.startswith(b) or b.startswith(a)
 
 
 class Setting(BaseModel):
@@ -23,11 +61,14 @@ class Setting(BaseModel):
 class Poll(BaseModel):
     client: Literal["notify", "codex", "claude", "agy", "custom"]
     key_id: int = Field(gt=0)
+    kit_commit: str = Field(default="", max_length=64)
 
 
 class Receipt(BaseModel):
     token: str = Field(min_length=16, max_length=100)
     state: Literal["working", "submitted", "notified", "failed"]
+    error_summary: str = Field(default="", max_length=300)
+    error_detail: str = Field(default="", max_length=8000)
 
 
 def session(conn, request, game, key, browser):
@@ -41,7 +82,11 @@ def session(conn, request, game, key, browser):
     now = int(time.time())
     # Only retry a lease automatically before execution starts. A lost worker may have edited files.
     conn.execute("""UPDATE deliveries SET state=CASE WHEN state='working' OR attempts>=3
-                 THEN 'failed' ELSE 'queued' END, token=NULL,updated=?
+                 THEN 'failed' ELSE 'queued' END,
+                 error_summary=CASE WHEN (state='working' OR attempts>=3) AND error_summary=''
+                 THEN 'Listener lease expired before completion — check worktree before retrying.'
+                 ELSE error_summary END,
+                 token=NULL,updated=?
                  WHERE game=? AND key_id=? AND state IN ('received','working') AND updated<=?""",
                  (now, game, key, now-LEASE))
     listener = conn.execute("SELECT * FROM listeners WHERE game=? AND key_id=?", (game, key)).fetchone()
@@ -75,20 +120,28 @@ def discover(conn, actor, game, key, now):
         if c["state"] == "in_review" and not fid:
             continue
         if lost:
-            conn.execute("""UPDATE deliveries SET state='failed',updated=?
+            conn.execute("""UPDATE deliveries SET state='failed',
+                error_summary=CASE WHEN error_summary='' THEN 'Previous worker did not confirm stop before lease expiry — inspect worktree before retrying.' ELSE error_summary END,
+                updated=?
                 WHERE claim_id=? AND state='queued'""", (now,c["id"]))
         if conn.execute("""SELECT 1 FROM deliveries WHERE claim_id=? AND key_id=? AND review_id=?
                 AND feedback_id=? AND state!='cancelled'""", (c["id"],key,rid,fid)).fetchone():
             continue
-        conn.execute("""INSERT OR IGNORE INTO deliveries(game,key_id,claim_id,review_id,feedback_id,updated,state)
-                     VALUES (?,?,?,?,?,?,?)""", (game, key, c["id"], rid, fid, now, "failed" if lost else "queued"))
+        conn.execute("""INSERT OR IGNORE INTO deliveries(game,key_id,claim_id,review_id,feedback_id,updated,state,error_summary)
+                     VALUES (?,?,?,?,?,?,?,?)""",
+                     (game, key, c["id"], rid, fid, now, "failed" if lost else "queued",
+                      "Previous worker did not confirm stop before lease expiry — inspect worktree before retrying." if lost else ""))
 
 
 def snapshot(conn, game, key, now):
-    info = dict(conn.execute("SELECT mode,seen,client FROM listeners WHERE game=? AND key_id=?", (game,key)).fetchone())
+    info = dict(conn.execute("SELECT mode,seen,client,kit_commit FROM listeners WHERE game=? AND key_id=?", (game,key)).fetchone())
     info["online"] = now-info["seen"] < LEASE
+    hub_commit = server_kit_commit()
+    info["server_kit_commit"] = hub_commit[:12] if hub_commit != "unknown" else ""
+    info["kit_commit"] = (info.get("kit_commit") or "")[:12]
+    info["update_available"] = bool(info["online"] and info["kit_commit"] and not kit_commits_match(info["kit_commit"], hub_commit))
     info["deliveries"] = [dict(r) for r in conn.execute("""SELECT id,claim_id,review_id,feedback_id,
-        state,updated,attempts FROM deliveries WHERE game=? AND key_id=? AND state!='cancelled'
+        state,updated,attempts,error_summary,error_detail FROM deliveries WHERE game=? AND key_id=? AND state!='cancelled'
         ORDER BY updated DESC,id DESC LIMIT 20""", (game,key))]
     return info
 
@@ -109,7 +162,8 @@ def configure(game: str, key: int, body: Setting, request: Request):
         if body.action == "test":
             conn.execute("INSERT INTO deliveries(game,key_id,updated) VALUES (?,?,?)", (game,key,now))
         elif body.action == "retry":
-            changed = conn.execute("""UPDATE deliveries SET state='queued',attempts=0,updated=?,token=NULL
+            changed = conn.execute("""UPDATE deliveries SET state='queued',attempts=0,updated=?,token=NULL,
+                error_summary='',error_detail=''
                 WHERE game=? AND key_id=? AND id=? AND state IN ('failed','notified')
                 AND (claim_id IS NULL OR EXISTS (SELECT 1 FROM claims c WHERE c.id=deliveries.claim_id
                 AND c.state='active' AND c.claimed_by_key_id=deliveries.key_id
@@ -120,7 +174,9 @@ def configure(game: str, key: int, body: Setting, request: Request):
         else:
             conn.execute("UPDATE listeners SET mode=? WHERE game=? AND key_id=?", (body.action,game,key))
             if body.action != "automatic":
-                conn.execute("""UPDATE deliveries SET state='failed',token=NULL,updated=?
+                conn.execute("""UPDATE deliveries SET state='failed',
+                    error_summary=CASE WHEN error_summary='' THEN 'Paused by switching delivery mode away from Automatic.' ELSE error_summary END,
+                    token=NULL,updated=?
                     WHERE game=? AND key_id=? AND state='working'""", (now,game,key))
             if body.action != "manual":
                 discover(conn, actor, game, key, now)
@@ -146,7 +202,9 @@ def poll(game: str, key: int, body: Poll, request: Request):
         actor, listener, now = session(conn, request, game, key, False)
         if body.key_id != key:
             raise HTTPException(403, "Wrong key")
-        conn.execute("UPDATE listeners SET seen=?,client=? WHERE game=? AND key_id=?", (now,body.client,game,key))
+        clean_commit = re.sub(r"[^0-9a-fA-F]", "", body.kit_commit or "")[:40].lower()
+        conn.execute("UPDATE listeners SET seen=?,client=?,kit_commit=? WHERE game=? AND key_id=?",
+                     (now, body.client, clean_commit, game, key))
         mode = listener["mode"]
         if mode != "manual":
             discover(conn, actor, game, key, now)
@@ -155,7 +213,13 @@ def poll(game: str, key: int, body: Poll, request: Request):
             AND NOT EXISTS (SELECT 1 FROM deliveries WHERE game=? AND key_id=? AND state IN ('received','working'))
             AND NOT EXISTS (SELECT 1 FROM deliveries old WHERE old.claim_id=deliveries.claim_id AND old.state='stopping')
             ORDER BY claim_id IS NOT NULL,id LIMIT 1""", (game,key,mode,game,key)).fetchone()
-        result = {"mode": mode, "job": None}
+        hub_commit = server_kit_commit()
+        result = {
+            "mode": mode,
+            "job": None,
+            "server_kit_commit": hub_commit[:12] if hub_commit != "unknown" else "",
+            "update_available": bool(clean_commit and not kit_commits_match(clean_commit, hub_commit)),
+        }
         if job:
             execute = executable(conn, actor, job, mode)
             if execute and body.client == "notify":
@@ -189,5 +253,12 @@ def receipt(game: str, key: int, delivery: int, body: Receipt, request: Request)
             if job["state"] != "working" or not row or not row["submitted_review"] or row["submitted_review"] == job["review_id"]:
                 raise HTTPException(409, "Missing new review round")
         conn.execute("UPDATE listeners SET seen=? WHERE game=? AND key_id=?", (now,game,key))
-        conn.execute("UPDATE deliveries SET state=?,updated=? WHERE id=?", (body.state,now,delivery))
+        if body.state == "failed":
+            summary = scrub_log_text(body.error_summary, 300)
+            detail = scrub_log_text(body.error_detail, 8000)
+            conn.execute("UPDATE deliveries SET state=?,updated=?,error_summary=?,error_detail=? WHERE id=?",
+                         (body.state, now, summary, detail, delivery))
+        else:
+            conn.execute("UPDATE deliveries SET state=?,updated=?,error_summary='',error_detail='' WHERE id=?",
+                         (body.state, now, delivery))
         return {"state":body.state}

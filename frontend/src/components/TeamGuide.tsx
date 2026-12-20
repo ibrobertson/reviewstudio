@@ -54,15 +54,9 @@ export function TeamGuide({ game, origin, remote = 'origin', heading }: Props) {
     '',
     '## 4. Updating your local kit & listener later',
     `- ReviewStudio itself updates automatically on ${origin} when the host upgrades.`,
-    `- When a kit/listener update is announced, refresh your local tools without overwriting custom edits:`,
+    `- When **Agent setup** shows an **Update available** banner, run one command to refresh local tools without overwriting custom edits:`,
     '  ```bash',
-    `  rm -rf /tmp/kit-download && mkdir -p /tmp/kit-download`,
-    `  curl -fsS ${origin}/kit.tar.gz | tar -xz -C /tmp/kit-download`,
-    '  bash /tmp/kit-download/claude-gamedev-kit/init.sh --diff ~/claude-gamedev-kit',
-    '  cp /tmp/kit-download/claude-gamedev-kit/tools/review_listener.py \\',
-    '     /tmp/kit-download/claude-gamedev-kit/tools/team_git.py \\',
-    '     /tmp/kit-download/claude-gamedev-kit/tools/review_hub_mcp.py \\',
-    '     ~/claude-gamedev-kit/tools/',
+    `  python3 ~/claude-gamedev-kit/tools/update_kit.py --url ${origin}`,
     '  ```',
     '- Then restart your running `review_listener.py` process.',
   ].join('\n')
@@ -124,13 +118,10 @@ export function TeamGuide({ game, origin, remote = 'origin', heading }: Props) {
         <summary><strong>Updating your local kit &amp; listener when ReviewStudio upgrades</strong></summary>
         <p className="muted">
           You never need to update ReviewStudio itself—when the host updates <code>{origin}</code>, everyone gets the new web app immediately.
-          When the listener or Git tools change, refresh your local kit without overwriting custom edits:
+          When <strong>Agent setup</strong> shows an <strong>Update available</strong> banner, refresh your local tools in one command without overwriting custom edits:
         </p>
-        <pre className="agent-prompt">{`rm -rf /tmp/kit-download && mkdir -p /tmp/kit-download
-curl -fsS ${origin}/kit.tar.gz | tar -xz -C /tmp/kit-download
-bash /tmp/kit-download/claude-gamedev-kit/init.sh --diff ~/claude-gamedev-kit
-cp /tmp/kit-download/claude-gamedev-kit/tools/{review_listener.py,team_git.py,review_hub_mcp.py} ~/claude-gamedev-kit/tools/`}</pre>
-        <p className="muted">Then restart any running <code>review_listener.py</code> process.</p>
+        <pre className="agent-prompt">{`python3 ~/claude-gamedev-kit/tools/update_kit.py --url ${origin}`}</pre>
+        <p className="muted">Use <code>--check</code> for a dry run or <code>--all-safe</code> to update all unmodified kit files, then restart any running <code>review_listener.py</code> process.</p>
       </details>
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>

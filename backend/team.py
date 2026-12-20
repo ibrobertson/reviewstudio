@@ -51,8 +51,19 @@ def dashboard(project: str, request: Request):
             holder, manager = claims.can_act_on_claim(actor, row)
             manage = (holder or manager) and actor.kind != "agent"
             item = claims.serialize_claim(row)
+            fail_row = None
+            if item["is_active"]:
+                latest_deliv = conn.execute(
+                    """SELECT id,state,error_summary,error_detail,updated FROM deliveries
+                       WHERE game=? AND claim_id=? AND state!='cancelled'
+                       ORDER BY updated DESC,id DESC LIMIT 1""",
+                    (project, row["id"]),
+                ).fetchone()
+                if latest_deliv and latest_deliv["state"] == "failed":
+                    fail_row = dict(latest_deliv)
             item.update(can_manage=manage, review_id=row["submitted_review"], title=row["review_title"] or row["ticket_title"], ticket_author=row["ticket_author"],
-                        review_status=row["review_status"], responder=row["answered_by_name"], commit_sha=row["commit_sha"])
+                        review_status=row["review_status"], responder=row["answered_by_name"], commit_sha=row["commit_sha"],
+                        latest_failure=fail_row)
             if manage and item["is_active"] and row["dept"] not in teams:
                 ids = project_team_user_ids(conn, project, row["dept"], "contributor")
                 options = []
