@@ -30,7 +30,7 @@ type Snapshot = {
   authorization: { mode: string; session: Session | null; pending_requests: Request[]
     grants: { id: number; client: string; holder_key_id: number; max_workers: number; expires_at: string; scope: string[] }[]
     last_handoff: { client: string; ended_at: string; reason: string; summary?: string; next_steps?: string[] } | null
-    answer_runners: { key_id: number; name: string }[] }
+    answer_runners: Snapshot['capacity']['runners'] }
   capacity: { runners: { key_id: number; name: string; client: string; mode: string; online: boolean; busy: boolean; last_seen: string }[]
     online: number; busy: number; free: number }
   counts: Record<string, number>
@@ -94,14 +94,16 @@ export function ProductionView({ project, isDirector, open }: { project: string;
   }, [data, filter])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const auth = data?.authorization
-  const session = auth?.session
+  const session = auth?.session?.expired ? null : auth?.session
+  const automatic = auth?.answer_runners.filter((r) =>
+    r.online && r.mode === 'automatic' && r.client && r.client !== 'notify') ?? []
 
   const row = (o: Order) => (
     <article key={o.wo} className="production-row">
       <div className="team-line">
-        <strong>{o.wo} · {o.title}</strong>
-        <span className={'pill ' + (o.category === 'director' ? 'red' : o.stage === 'running' ? 'green' : 'amber')}>
-          {STAGE_LABEL[o.stage] || o.stage}</span>
+        <strong>{o.wo} · {o.title.replace(/^·\s*/, '')}</strong>
+        <span className={'pill ' + (o.category === 'director' ? 'red' : o.stage === 'running' && o.worker_state === 'live' ? 'green' : 'amber')}>
+          {o.stage === 'running' && o.worker_state !== 'live' ? 'Running status unconfirmed' : STAGE_LABEL[o.stage] || o.stage}</span>
         {o.dept && <span>{o.dept}</span>}
         {o.git_status && <span className="muted">Git: {o.git_status}</span>}
         {o.review.live.map((r) => (
@@ -157,19 +159,20 @@ export function ProductionView({ project, isDirector, open }: { project: string;
         <div className="team-line">
           {session ? <Play size={16} /> : <CirclePause size={16} />}
           <strong>{session ? `Authorized session · ${session.client}` : 'Paused'}</strong>
-          <span className="muted">{session ? `until ${when(session.expires_at)}` : 'Answers are acted on. Other work waits for a session you approve.'}</span>
+          <span className="muted">{session ? `until ${when(session.expires_at)}` : 'No active producer session.'}</span>
         </div>
         {session && <div className="team-line">
           <span>Key {session.holder_key_id} · fence {session.fence} · up to {session.max_workers} worker(s)</span>
           <span>Last contact {when(session.heartbeat_at)}</span>
           {session.scope.length > 0 && <span>Scope: {session.scope.join(', ')}</span>}
-          {session.expired && <span className="pill red">Expired</span>}
           {isDirector && <button disabled={busy} className="btn sm" onClick={() => {
             if (confirm('Stop this production session? The producer is told to stop at its next heartbeat.')) revoke(session.grant_id)
           }}><Square size={12} /> Stop</button>}
         </div>}
-        {auth.answer_runners.length > 0 && <p className="muted">
-          Acting on your answers: {auth.answer_runners.map((r) => r.name || `key ${r.key_id}`).join(', ')}</p>}
+        <p className="muted">{automatic.length
+          ? 'Online listeners set to automatic delivery for replies — ' + automatic.map((r) => r.name || `key ${r.key_id}`).join(', ')
+          : 'No automatic reply listener online.'}</p>
+        <p className="muted">Listener check-ins show connectivity only. ReviewStudio cannot verify compute quota.</p>
         {auth.pending_requests.map((r) => (
           <div key={r.id} className="team-line">
             <span className="pill amber">Request #{r.id}</span>
@@ -197,7 +200,7 @@ export function ProductionView({ project, isDirector, open }: { project: string;
 
       <div className="team-counts">
         {[[data.director_queue.length, 'Awaiting you'], [groups.internal.length, 'Internal follow-ups'],
-          [data.capacity.free, 'Free runners'], [data.conflicts.length, 'Conflicts']].map(([n, label]) =>
+          [automatic.filter((r) => !r.busy).length, 'Idle automatic listeners'], [data.conflicts.length, 'Conflicts']].map(([n, label]) =>
           <div key={label}><strong>{n}</strong><span>{label}</span></div>)}
       </div>
 
@@ -221,7 +224,7 @@ export function ProductionView({ project, isDirector, open }: { project: string;
       <div className="team-line"><h2>Internal follow-ups</h2>
         <input aria-label="Filter production" placeholder="Order, owner, stage or branch" value={filter}
           onChange={(e) => setFilter(e.target.value)} /></div>
-      {!groups.internal.length && <p className="muted">Nothing waiting on the producer, a reviewer or a worker.</p>}
+      {!groups.internal.length && <p className="muted">{filter.trim() ? 'No internal follow-ups match this filter.' : 'Nothing waiting on the producer, a reviewer or a worker.'}</p>}
       {groups.internal.map(row)}
       {data.unlinked_pending_replies.length > 0 && <>
         <h2>Answers not linked to a work order</h2>

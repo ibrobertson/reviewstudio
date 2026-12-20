@@ -580,11 +580,12 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
             c["state"] = "expired"
     claim_rows = [c for c in claim_rows if c["state"] in claims.ACTIVE_STATES]
     listeners = [dict(r) for r in conn.execute(
-        """SELECT l.*, k.name AS key_name FROM listeners l LEFT JOIN api_keys k ON k.id=l.key_id
+        """SELECT l.*, k.name AS key_name FROM listeners l JOIN api_keys k ON k.id=l.key_id AND k.revoked=0
            WHERE l.game=?""", (game,))]
     for listener in listeners:
         listener["online"] = (now - (listener["seen"] or 0)) < LISTENER_LEASE
-    online_keys = {x["key_id"] for x in listeners if x["online"]}
+    automatic_keys = {x["key_id"] for x in listeners if x["online"] and x["mode"] == "automatic"
+                      and x["client"] not in ("", "notify")}
     deliveries = [dict(r) for r in conn.execute(
         """SELECT id,key_id,claim_id,review_id,feedback_id,state,updated,attempts,error_summary FROM deliveries
            WHERE game=? AND state IN ('queued','received','working','stopping','failed')""", (game,))]
@@ -664,9 +665,10 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
         worker_state, worker_note = "none", ""
         working = [d for d in wo_deliveries if d["state"] in ("received", "working")]
         if working:
-            fresh = [d for d in working if d["key_id"] in online_keys]
+            fresh = any(d["state"] == "working" and d["key_id"] in automatic_keys
+                        and now - d["updated"] < LISTENER_LEASE for d in working)
             worker_state = "live" if fresh else "unknown"
-            worker_note = "listener delivery " + working[0]["state"] + ("" if fresh else ", listener offline")
+            worker_note = "listener confirmed work" if fresh else "delivery recorded without a current worker heartbeat"
         elif run and run["state"] in ("running", "checkpointed"):
             age = _age_seconds(run["last_progress_at"], now)
             worker_state = "live" if age is not None and age < WORKER_STALE else "stale"
@@ -820,7 +822,7 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
     runners = [{"key_id": x["key_id"], "name": x["key_name"] or "", "client": x["client"], "mode": x["mode"],
                 "online": x["online"], "busy": x["key_id"] in busy,
                 "last_seen": _stamp(x["seen"]) if x["seen"] else ""} for x in listeners]
-    automatic = [r for r in runners if r["mode"] == "automatic"]
+    automatic = [r for r in runners if r["key_id"] in automatic_keys]
     counts: dict[str, int] = {}
     for r in rows:
         counts[r["stage"]] = counts.get(r["stage"], 0) + 1
@@ -838,8 +840,8 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
         },
         "capacity": {"runners": runners, "online": sum(r["online"] for r in runners),
                      "busy": sum(r["busy"] for r in runners),
-                     "free": sum(r["online"] and not r["busy"] for r in runners),
-                     "note": "Each listener runs one job at a time. Native client workers report through worker runs."},
+                     "free": sum(not r["busy"] for r in automatic),
+                     "note": "Free counts idle automatic listeners. Compute quota is unknown. Native client workers report through worker runs."},
         "counts": counts,
         "director_queue": queue,
         "orders": rows,
@@ -877,7 +879,7 @@ def _handoff(op, run, checkpoint, live, feedback) -> dict:
 def _session_view(conn: sqlite3.Connection, game: str, now_iso: str) -> dict:
     lease = conn.execute("SELECT * FROM production_leases WHERE project_slug=? AND state='active'", (game,)).fetchone()
     active = None
-    if lease:
+    if _lease_live(lease, now_iso):
         active = {k: lease[k] for k in ("id", "fence", "client", "holder_user_id", "holder_key_id", "acquired_at",
                                         "heartbeat_at", "expires_at", "grant_id")}
         active["expired"] = lease["expires_at"] <= now_iso

@@ -165,7 +165,17 @@ def run() -> None:
         assert {q["review_id"]: q["kind"] for q in snap["director_queue"]} == {r_question: "decision", second: "preview"}
         assert snap["authorization"]["mode"] == "paused"
         assert snap["authorization"]["answer_runners"][0]["key_id"] == codex_id
-        assert snap["capacity"]["online"] == 1
+        assert snap["capacity"]["online"] == snap["capacity"]["free"] == 1
+        with sys.modules["db"].get_conn() as conn:
+            conn.execute("UPDATE listeners SET seen=0 WHERE key_id=?", (codex_id,))
+        offline = owner.get(f"/api/projects/{GAME}/production").json()
+        assert not offline["authorization"]["answer_runners"] and offline["capacity"]["free"] == 0
+        for client, mode in [("notify", "automatic"), ("codex", "notify"), ("codex", "manual")]:
+            owner.put(f"/api/projects/{GAME}/dispatch/{codex_id}", json=dict(action=mode))
+            codex.post(f"/api/projects/{GAME}/dispatch/{codex_id}/poll", json=dict(client=client, key_id=codex_id))
+            idle = owner.get(f"/api/projects/{GAME}/production").json()
+            assert idle["capacity"]["online"] == 1 and idle["capacity"]["free"] == 0
+            assert not idle["authorization"]["answer_runners"]
         owner.put(f"/api/projects/{GAME}/dispatch/{codex_id}", json=dict(action="manual"))
 
         # Strangers and share links cannot read production.
@@ -365,6 +375,13 @@ def run() -> None:
                                                          "idempotency_key": "prog-b-1"})
         assert cont["version"] == 2
         assert count("production_worker_runs") == 1
+
+        with sys.modules["db"].get_conn() as conn:
+            conn.execute("UPDATE production_leases SET expires_at='2000-01-01T00:00:00Z' WHERE id=?", (lease_b["lease_id"],))
+        expired = owner.get(f"/api/projects/{GAME}/production").json()["authorization"]
+        assert expired["mode"] == "paused" and expired["session"] is None
+        with sys.modules["db"].get_conn() as conn:
+            conn.execute("UPDATE production_leases SET expires_at=? WHERE id=?", (lease_b["expires_at"], lease_b["lease_id"]))
 
         # The director stops the session. The holder learns to stop on its next heartbeat.
         assert lee.post(f"/api/projects/{GAME}/production/grants/{grant_b}/revoke").status_code == 403
