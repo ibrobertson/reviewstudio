@@ -14,7 +14,7 @@ MCP client config example:
       "mcpServers": {
         "review-studio": {
           "command": "python3",
-          "args": ["/path/to/claude-gamedev-kit/tools/review_hub_mcp.py"]
+          "args": ["/path/to/reviewstudio/kit/tools/review_hub_mcp.py"]
         }
       }
     }

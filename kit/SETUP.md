@@ -21,25 +21,23 @@ install it by hand.
 
 ## Install
 
-This kit ships inside the Review Hub repo (`kit/`) as a **starting place**:
-make your own copy, then change it to suit your studio. Upstream updates
-never overwrite your copy (`init.sh --diff` shows what changed upstream).
+This kit ships inside the ReviewStudio repo (`reviewstudio/kit/`). Link it
+directly from your `reviewstudio` clone (recommended), or copy a customized
+instance with `init.sh`.
 
-On each machine that runs Claude Code (once, and again after you change your
-copy):
+On each machine that runs AI agents (once, and again after pulling updates):
 
 ```bash
-# Linux / macOS: from a clone of the Review Hub repo
-bash review-hub/kit/init.sh                 # copies kit/ to ~/claude-gamedev-kit
-# or, with only a running hub's URL:
+# Linux / macOS: directly from your ReviewStudio clone
+bash ~/reviewstudio/kit/tools/install.sh
+# or, with only a running ReviewStudio URL (standalone kit copy):
 mkdir -p /tmp/kit-download && curl -fsS http://your-hub:8085/kit.tar.gz | tar -xz -C /tmp/kit-download
 bash /tmp/kit-download/claude-gamedev-kit/init.sh
 bash ~/claude-gamedev-kit/tools/install.sh
 ```
 ```powershell
 # Windows
-powershell -ExecutionPolicy Bypass -File review-hub\kit\init.ps1
-powershell -ExecutionPolicy Bypass -File $HOME\claude-gamedev-kit\tools\install.ps1
+powershell -ExecutionPolicy Bypass -File $HOME\reviewstudio\kit\tools\install.ps1
 ```
 
 Keep your copy in git if you like (`git init` inside it): it's yours.

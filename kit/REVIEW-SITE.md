@@ -128,10 +128,24 @@ with the human in chat.
 
 ## Team checkouts, MCP & direct API
 
-- Full HTTP API & MCP reference: `GET <REVIEW_HUB_URL>/api/agent-guide`.
-- Remote Streamable HTTP MCP endpoint: `POST <REVIEW_HUB_URL>/mcp` (header
-  `X-API-Key: $REVIEW_HUB_API_KEY`).
-- Local stdio MCP adapter (adds local Git worktree + media `create_review`):
-  `python3 <kit>/tools/review_hub_mcp.py`.
-- Team checkouts, `--claim`, `--next-wo`, `--collect --mine`, handoffs,
-  `review_listener.py`, and `team_git.py merge-next`: see [TEAM.md](TEAM.md).
+- **Remote Streamable HTTP MCP** (`POST <REVIEW_HUB_URL>/mcp`, header
+  `X-API-Key: $REVIEW_HUB_API_KEY`): exposes project listing, checkouts and
+  path reservations (`list_claims`, `claim_work`, `claim_next_work`,
+  `heartbeat_claim`, `release_claim`, `complete_claim`, `check_conflicts`,
+  `request_handoff`, `get_my_work`, `get_team_activity`), work discovery
+  (`list_available_work`, `list_reviews`, `list_tickets`, `get_review`),
+  key-scoped inbox (`get_inbox`, `ack_inbox`), `post_reply`, `file_ticket`,
+  `next_work_order`, text-only `submit_for_review`, and lead merge-queue
+  tools (`list_merge_queue`, `begin_merge`, `finish_merge`).
+- **Local stdio MCP adapter** (`python3 ~/reviewstudio/kit/tools/review_hub_mcp.py`):
+  proxies all remote MCP tools and adds `create_review` (for local media
+  uploads, `subjects` galleries, `questions`, and `commit_sha`) plus
+  `prepare_worktree` / `submit_worktree`.
+- **Key & checkout rules:** one key per agent; `get_inbox` and `get_my_work`
+  are always scoped to that key; reserve `paths` before editing (`heartbeat_claim`
+  with `paths` replaces the full list); only human-approved rounds pinned to
+  an exact `commit_sha` + `branch` enter the merge queue; `send_review.py --board`
+  and `--watch` handle board publishing and live SSE streaming.
+- Full HTTP API reference: `GET <REVIEW_HUB_URL>/api/agent-guide`.
+- Team workflows, handoffs, `review_listener.py`, and `team_git.py merge-next`:
+  see [TEAM.md](TEAM.md).

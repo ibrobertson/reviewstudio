@@ -11,8 +11,8 @@ Parallel sessions share one machine. Every heavy command goes through the gate:
 python <kit>/tools/lanes.py run --mem <RAM> --vram <VRAM> --tag <tag> [--timeout S] -- <command...>
 ```
 
-`<kit>` is where the kit is cloned (`~/claude-gamedev-kit`; on Windows
-`%USERPROFILE%\claude-gamedev-kit`). The game's CLAUDE.md records the path.
+`<kit>` is where the ReviewStudio kit lives (`~/reviewstudio/kit`; on Windows
+`%USERPROFILE%\reviewstudio\kit`). The game's CLAUDE.md records the path.
 
 ## Sizes to ask for
 

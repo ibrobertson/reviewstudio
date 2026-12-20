@@ -28,7 +28,7 @@ For a remote client use the hub's `/mcp` endpoint with its `X-API-Key` header. F
 | `REVIEW_STUDIO_REPO` | Absolute path to the game's primary Git clone |
 | `REVIEW_STUDIO_REMOTE` | Optional Git remote (e.g. `origin`) for syncing branches across machines |
 
-Run `python3 "$HOME/claude-gamedev-kit/tools/review_hub_mcp.py"` as the stdio command. If the repo setting is omitted the server uses its working directory. Use one server configuration per clone. The Git workflow assumes a current local `main` and Git 2.38 or newer. The CLI supports another base branch with `--base`.
+Run `python3 "$HOME/reviewstudio/kit/tools/review_hub_mcp.py"` as the stdio command. If the repo setting is omitted the server uses its working directory. Use one server configuration per clone. The Git workflow assumes a current local `main` and Git 2.38 or newer. The CLI supports another base branch with `--base`.
 
 ## Background review delivery
 
@@ -38,17 +38,17 @@ Open **All Reviews → Agent setup → Review delivery** for your default key. E
 2. Choose a listener client and **Copy listener prompt**. Start with terminal notifications. The key ID is the public number next to the key. Replace the example game and ID with yours.
 
    ```sh
-   python3 ~/claude-gamedev-kit/tools/review_listener.py --project river --key-id 2 --client notify
+   python3 ~/reviewstudio/kit/tools/review_listener.py --project river --key-id 2 --client notify
    ```
 
 3. Choose **Send test review**. The listener prints the test ID and the dashboard shows **notified**. Tests also work in Manual. The listener polls every 15 seconds while idle. It appears offline after two minutes without contact. Leave the process running or use your operating system’s process manager to restart it at login. Stop it with Ctrl+C.
 4. **Notify only** prints the review ID in the listener terminal. For **Automatic execution**, stop that listener first. Run one of these commands with your installed, signed-in CLI, then enable Automatic execution. This includes pending assignments. Select Retry to replay a previously notified assignment.
 
    ```sh
-   python3 ~/claude-gamedev-kit/tools/review_listener.py --project river --key-id 2 --client codex --repo "$REVIEW_STUDIO_REPO"
-   python3 ~/claude-gamedev-kit/tools/review_listener.py --project river --key-id 2 --client claude --repo "$REVIEW_STUDIO_REPO"
-   python3 ~/claude-gamedev-kit/tools/review_listener.py --project river --key-id 2 --client agy --repo "$REVIEW_STUDIO_REPO"
-   python3 ~/claude-gamedev-kit/tools/review_listener.py --project river --key-id 2 --client custom --repo "$REVIEW_STUDIO_REPO" -- /path/to/local-agent
+   python3 ~/reviewstudio/kit/tools/review_listener.py --project river --key-id 2 --client codex --repo "$REVIEW_STUDIO_REPO"
+   python3 ~/reviewstudio/kit/tools/review_listener.py --project river --key-id 2 --client claude --repo "$REVIEW_STUDIO_REPO"
+   python3 ~/reviewstudio/kit/tools/review_listener.py --project river --key-id 2 --client agy --repo "$REVIEW_STUDIO_REPO"
+   python3 ~/reviewstudio/kit/tools/review_listener.py --project river --key-id 2 --client custom --repo "$REVIEW_STUDIO_REPO" -- /path/to/local-agent
    ```
 
    For collaborators working across separate machines, add `--remote origin` (or set `REVIEW_STUDIO_REMOTE=origin`) so the listener fetches before editing and pushes your work branch before submitting.
@@ -74,8 +74,8 @@ An assignment and its latest feedback are grouped per active checkout. Pending a
 The same operations are available from the command line. Run the first command in the game clone, then run the second inside the returned worktree after committing your changes.
 
 ```sh
-python3 "$HOME/claude-gamedev-kit/tools/team_git.py" --project mend-river prepare 42
-python3 "$HOME/claude-gamedev-kit/tools/team_git.py" --project mend-river submit 42 --title "River rocks" --note "Check bank clearance"
+python3 "$HOME/reviewstudio/kit/tools/team_git.py" --project mend-river prepare 42
+python3 "$HOME/reviewstudio/kit/tools/team_git.py" --project mend-river submit 42 --title "River rocks" --note "Check bank clearance"
 ```
 
 ## Integrate and recover
@@ -94,9 +94,9 @@ Without `--remote`, ReviewStudio performs no Git network calls and leaves pushin
 A human approves the specific review showing the submitted commit. A project lead runs this in the clean primary worktree after the project's tests pass.
 
 ```sh
-python3 "$HOME/claude-gamedev-kit/tools/team_git.py" --project mend-river merge-next
+python3 "$HOME/reviewstudio/kit/tools/team_git.py" --project mend-river merge-next
 # Across machines, include --remote origin (or set REVIEW_STUDIO_REMOTE=origin):
-python3 "$HOME/claude-gamedev-kit/tools/team_git.py" --project mend-river --remote origin merge-next
+python3 "$HOME/reviewstudio/kit/tools/team_git.py" --project mend-river --remote origin merge-next
 ```
 
 The producer takes the oldest approved commit, checks the tip and reserved paths, checks Git for conflicts, merges locally, pushes `<base>` if `--remote` is set, then confirms completion to the server. Without `--remote`, publish the updated base through your normal Git process. A failed preflight leaves the checkout open. Request changes and submit a new round if the tip changed or needs conflict resolution.
@@ -110,7 +110,7 @@ Collaborators on a shared ReviewStudio server do not need to update ReviewStudio
 Refresh your local tools in one command without overwriting custom edits:
 
 ```sh
-python3 ~/claude-gamedev-kit/tools/update_kit.py
+python3 ~/reviewstudio/kit/tools/update_kit.py
 ```
 
 Use `--check` for a dry run, `--all-safe` to also update unmodified non-tool kit files, or `--url https://your-hub` if `REVIEW_HUB_URL` is not set. Then restart any running `review_listener.py` process.

@@ -5,8 +5,8 @@ description: Install or update the Claude game dev kit in a game repo - CLAUDE.m
 
 # Apply the kit to a game repo
 
-Run from the game repo's root. `<kit>` is the kit clone
-(`~/claude-gamedev-kit` or `%USERPROFILE%\claude-gamedev-kit`); `git -C <kit> pull` first.
+Run from the game repo's root. `<kit>` is the ReviewStudio kit path
+(`~/reviewstudio/kit` or `%USERPROFILE%\reviewstudio\kit`); `git -C <kit> pull` first.
 
 ## 1. Look before writing
 

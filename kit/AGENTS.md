@@ -13,7 +13,8 @@ This file is the universal entrypoint for **any AI model or harness** (Claude Co
 Read [TEAM.md](TEAM.md) before dispatching. Use a distinct key per agent, resume with `get_my_work`, and reserve paths before editing. Use `prepare_worktree` and `submit_worktree` in the local MCP adapter. The producer integrates approved commits with `team_git.py --project <slug> merge-next`.
 
 ## ReviewStudio (Human ↔ Agent Interface)
-- Live server: **`http://your-hub:8085`** (configured via `REVIEW_HUB_URL` and `REVIEW_HUB_API_KEY` in `~/.config/claude-gamedev-kit/hosts.env` or the environment).
+- Live server: **`http://your-hub:8085`** (configured via `REVIEW_HUB_URL` and `REVIEW_HUB_API_KEY` in `~/.config/claude-gamedev-kit/hosts.env` or the environment; never display the key).
+- **MCP access:** connect to `POST <REVIEW_HUB_URL>/mcp` (header `X-API-Key`) for remote queue, checkouts, inbox, replies, tickets, and merge-queue tools; run `python3 ~/reviewstudio/kit/tools/review_hub_mcp.py` as a local stdio MCP server to add `create_review` (local media uploads), `prepare_worktree`, and `submit_worktree`. Always call `get_my_work` to verify `agent.key_id` before `get_inbox` / `ack_inbox`.
 - Full self-describing HTTP API & workflow cheat sheet for any agent:
   ```bash
   curl -s http://your-hub:8085/api/agent-guide

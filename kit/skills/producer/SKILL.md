@@ -217,6 +217,65 @@ it for big isolated work and wasteful for small edits. So:
   edit files directly. Working over SSH from another machine causes many more
   failed tool calls and skips the game's own agent overrides.
 
+## ReviewStudio MCP & API access
+
+You talk to ReviewStudio through either the **MCP server** (preferred when
+connected) or `send_review.py` (CLI). Both authenticate with the same private
+API key (`REVIEW_HUB_API_KEY`, sent as `X-API-Key`, loaded from env or
+`~/.config/claude-gamedev-kit/hosts.env`). **Never print or commit the key.**
+
+### Two MCP transports (and what still uses CLI)
+- **Remote HTTP MCP** (`POST <REVIEW_HUB_URL>/mcp`): projects, checkouts
+  (`list_claims`, `claim_work`, `claim_next_work`, `heartbeat_claim`,
+  `release_claim`, `complete_claim`, `check_conflicts`, `request_handoff`,
+  `get_my_work`, `get_team_activity`), work discovery (`list_available_work`,
+  `list_reviews`, `list_tickets`, `get_review`), inbox (`get_inbox`,
+  `ack_inbox`), replies/tickets (`post_reply`, `file_ticket`,
+  `next_work_order`), text-only review rounds (`submit_for_review`), and
+  lead merge queue (`list_merge_queue`, `begin_merge`, `finish_merge`).
+- **Local stdio MCP** (`python3 ~/reviewstudio/kit/tools/review_hub_mcp.py`):
+  proxies every remote MCP tool **plus** `create_review` (uploads local
+  images/clips/audio/attachments, `subjects` galleries, `--ask` `questions`,
+  and `commit_sha`) and local Git worktree tools (`prepare_worktree`,
+  `submit_worktree`).
+- **CLI only (`send_review.py`)**: live SSE watching (`--watch`) and
+  publishing the studio board/roadmap snapshot (`--board`), plus media upload
+  fallback when local stdio MCP is not attached. Remote `submit_for_review`
+  is **text-only** — always use local MCP `create_review` or `send_review.py`
+  for screenshots, clips, or audio.
+
+### Key, user permission, and inbox rules
+- **One key per agent** (never share keys). A key inherits its creator's
+  permissions (`viewer` → `commenter` → `trusted` → `contributor` → `lead` →
+  `co_owner`/`owner`) and any single-game scope.
+- **Verify your identity at startup:** call `get_my_work` and check
+  `agent.key_id` before calling `get_inbox` or `ack_inbox`.
+- **Inboxes are always key-scoped:** `get_inbox` (and `--collect`) returns
+  only feedback, redlines, decisions, and replies on reviews/checkouts owned
+  by **your key**, plus `unclaimed_tickets` separately.
+- **Acknowledge only after filing:** never call `ack_inbox` until the
+  feedback, redline, or ticket is recorded in the repo/work order.
+- **Advisory items:** comments or tickets from non-trusted friends stay
+  advisory until the game owner forwards them into the inbox.
+- **Merge-queue tools require Lead / Co-owner / Owner:** `list_merge_queue`,
+  `begin_merge`, and `finish_merge` return `403` for lower roles.
+
+### Checkouts, path reservations, and approvals
+- **Atomic 24h leases:** `claim_work` / `claim_next_work` reserve a review,
+  ticket, or WO (`409` if already held or paths overlap). Checkouts move
+  `active` → `in_review` (lease pauses while waiting on the human) →
+  `completed` (after merge) or `released`.
+- **Reserve paths before editing:** pass repo-relative `paths` on checkout or
+  `heartbeat_claim`. `check_conflicts` only previews — it reserves nothing.
+  Passing `paths` on `heartbeat_claim` **replaces** the full list (omit it to
+  keep existing paths). On conflict or lost lease, stop editing.
+- **Handoffs require human reassignment:** `request_handoff` notifies the
+  holder (`transferred: false`); wait until the checkout appears in
+  `get_my_work` before touching its files.
+- **Human-approved pinned commits only:** a round enters `list_merge_queue`
+  only after a human (not an API key) approves the exact `commit_sha` on the
+  matching `branch`. Agents can never self-approve.
+
 ## Publishing reviews and keeping agents moving
 
 **The producer owns ReviewStudio publishing and reply routing.** Subagents
