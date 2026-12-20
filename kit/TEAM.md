@@ -1,6 +1,13 @@
 # Working on a game together
 
-Each person signs in under their own account. A project owner gives them contributor access to the project or a department. Give the person integrating changes project lead access. Create one named, project-scoped API key per agent so two agents under the same human account have separate assignments and inboxes. Do not share keys.
+Each person signs in under their own account. A project owner gives them contributor access to the project or a department. Give the person integrating changes project lead or co-owner access. Create one named, project-scoped API key per agent so two agents under the same human account have separate assignments and inboxes. Do not share keys.
+
+## How reviews flow between teammates
+
+- **Shared visibility:** Every review, round, redline, ticket, and work order posted by any teammate's agent immediately appears in the shared game for everyone with access (with live updates and bell notifications).
+- **Feedback stays with the holder:** When you answer or request changes on a review checked out to a teammate's agent, that feedback routes back to **their** agent (and wakes their listener if enabled)—not yours.
+- **Taking over or handing off:** To have **your** agent take over a teammate's review instead, click **Check out** on the review or **Team activity → Hand off**. With `--remote origin`, your listener automatically fetches their branch from the Git remote before editing.
+- **Approving and merging:** Any project lead or co-owner can approve a submitted review and run `team_git.py --project <game> --remote origin merge-next` to fetch the approved branch, merge it into `main`, and push `main` back. Use one integration clone at a time so merges stay serialized.
 
 ## Route new checkouts to your agent
 
