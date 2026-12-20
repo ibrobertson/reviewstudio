@@ -1,0 +1,1596 @@
+"""Production sessions (docs/production-sessions.md), phases 1 and 2.
+
+Phase 1 is a read-only production dashboard: work orders, claims, outstanding
+answers, review rounds, blockers and runner capacity in one snapshot, read
+through a read-only SQLite connection so a dashboard read can never mutate the
+database or launch anything.
+
+Phase 2 persists production state and portable handoffs: versioned work-order
+imports from Git, ordered events, producer leases bound to a director's grant,
+worker runs and checkpoints, and answer dispositions. Every mutation takes an
+idempotency key, and changes to an order take its expected version.
+
+Nothing here starts AI work. A grant is only issued by the game's owner from a
+signed-in browser. A model, an API key, an answer, a login or a timer can ask
+for a session, never authorize one. Dispatch enforcement is phase 3.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import sqlite3
+import time
+from contextlib import contextmanager
+from typing import Any, Iterator, Literal
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+import claims
+from auth import (Actor, can_contribute, can_decide, has_project_team_access, permission_for_project,
+                  permission_for_review, require_authenticated, resolve_actor, team_project_slugs)
+from db import get_conn, parse_utc, utc_now
+import db
+
+router = APIRouter(prefix="/api/projects/{game}/production")
+
+SNAPSHOT_FORMAT = "reviewstudio.production-snapshot"
+ORDERS_FORMAT = "reviewstudio.work-orders"
+FORMAT_VERSION = 1
+EVENT_VERSION = 1
+LISTENER_LEASE = 120          # seconds; matches dispatch.LEASE
+WORKER_STALE = 30 * 60        # a worker with no progress for this long is shown as stale, never as stopped
+CLIENTS = ("codex", "claude", "agy", "custom", "manual")
+
+STAGES = ("proposed", "ready", "claimed", "running", "in_progress", "awaiting_check", "awaiting_director",
+          "awaiting_producer", "ready_to_integrate", "blocked", "done")
+# Transitions a producer may record. "Never infer acceptance": done and
+# ready_to_integrate carry their own evidence checks in advance_work_order.
+TRANSITIONS = {
+    "": set(STAGES),
+    "proposed": {"ready", "blocked"},
+    "ready": {"claimed", "running", "blocked", "proposed"},
+    "claimed": {"running", "ready", "blocked", "awaiting_check"},
+    "running": {"claimed", "awaiting_check", "awaiting_director", "ready", "blocked"},
+    "in_progress": {"claimed", "running", "ready", "blocked", "awaiting_check"},
+    "awaiting_check": {"ready", "claimed", "running", "awaiting_director", "ready_to_integrate", "blocked", "done"},
+    "awaiting_director": {"awaiting_producer"},
+    "awaiting_producer": {"ready", "claimed", "running", "awaiting_check", "awaiting_director",
+                          "ready_to_integrate", "blocked"},
+    "ready_to_integrate": {"done", "ready", "awaiting_check", "blocked"},
+    "blocked": {"ready", "claimed", "awaiting_check", "proposed"},
+    "done": set(),
+}
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS production_orders (
+    project_slug TEXT NOT NULL REFERENCES projects(slug) ON DELETE CASCADE,
+    wo TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    dept TEXT NOT NULL DEFAULT '',
+    owner TEXT NOT NULL DEFAULT '',
+    milestone TEXT NOT NULL DEFAULT '',
+    git_status TEXT NOT NULL DEFAULT '',
+    git_json TEXT NOT NULL DEFAULT '{}',
+    source_commit TEXT NOT NULL DEFAULT '',
+    source_at TEXT NOT NULL DEFAULT '',
+    stage TEXT NOT NULL DEFAULT '',
+    next_actor TEXT NOT NULL DEFAULT '',
+    next_step TEXT NOT NULL DEFAULT '',
+    gate TEXT NOT NULL DEFAULT '',
+    revision TEXT NOT NULL DEFAULT '',
+    review_id TEXT NOT NULL DEFAULT '',
+    branch TEXT NOT NULL DEFAULT '',
+    evidence_json TEXT NOT NULL DEFAULT '[]',
+    interruption TEXT NOT NULL DEFAULT '',
+    last_progress_at TEXT NOT NULL DEFAULT '',
+    version INTEGER NOT NULL DEFAULT 1,
+    import_version INTEGER NOT NULL DEFAULT 0,
+    ops_version INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL,
+    updated_by TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY(project_slug, wo)
+);
+
+CREATE TABLE IF NOT EXISTS production_events (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_slug TEXT NOT NULL REFERENCES projects(slug) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    subject TEXT NOT NULL DEFAULT '',
+    version INTEGER NOT NULL DEFAULT 1,
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    actor_user_id INTEGER,
+    actor_key_id INTEGER,
+    actor_name TEXT NOT NULL DEFAULT '',
+    lease_id INTEGER,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_production_events ON production_events(project_slug, seq);
+
+CREATE TABLE IF NOT EXISTS production_idempotency (
+    project_slug TEXT NOT NULL REFERENCES projects(slug) ON DELETE CASCADE,
+    scope TEXT NOT NULL,
+    key TEXT NOT NULL,
+    op TEXT NOT NULL,
+    request_hash TEXT NOT NULL,
+    response_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY(project_slug, scope, key)
+);
+
+CREATE TABLE IF NOT EXISTS production_session_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_slug TEXT NOT NULL REFERENCES projects(slug) ON DELETE CASCADE,
+    state TEXT NOT NULL DEFAULT 'pending',
+    client TEXT NOT NULL,
+    holder_user_id INTEGER,
+    holder_key_id INTEGER,
+    runner_key_id INTEGER,
+    scope_json TEXT NOT NULL DEFAULT '[]',
+    scope_hash TEXT NOT NULL,
+    max_workers INTEGER NOT NULL DEFAULT 1,
+    duration_minutes INTEGER NOT NULL DEFAULT 60,
+    reason TEXT NOT NULL DEFAULT '',
+    requested_by_user_id INTEGER,
+    requested_by_key_id INTEGER,
+    requested_by_name TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    decided_at TEXT,
+    decided_by_user_id INTEGER,
+    decision_note TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_production_request_pending
+    ON production_session_requests(project_slug, scope_hash) WHERE state = 'pending';
+
+CREATE TABLE IF NOT EXISTS production_grants (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_slug TEXT NOT NULL REFERENCES projects(slug) ON DELETE CASCADE,
+    request_id INTEGER REFERENCES production_session_requests(id) ON DELETE SET NULL,
+    approved_by_user_id INTEGER NOT NULL,
+    holder_user_id INTEGER NOT NULL,
+    holder_key_id INTEGER NOT NULL,
+    client TEXT NOT NULL,
+    runner_key_id INTEGER,
+    scope_json TEXT NOT NULL DEFAULT '[]',
+    max_workers INTEGER NOT NULL DEFAULT 1,
+    expires_at TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'approved',
+    created_at TEXT NOT NULL,
+    consumed_at TEXT,
+    revoked_at TEXT,
+    revoked_by_user_id INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS production_leases (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_slug TEXT NOT NULL REFERENCES projects(slug) ON DELETE CASCADE,
+    grant_id INTEGER NOT NULL UNIQUE REFERENCES production_grants(id),
+    fence INTEGER NOT NULL,
+    holder_user_id INTEGER NOT NULL,
+    holder_key_id INTEGER NOT NULL,
+    client TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'active',
+    acquired_at TEXT NOT NULL,
+    heartbeat_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    ended_at TEXT,
+    end_reason TEXT NOT NULL DEFAULT '',
+    handoff_json TEXT NOT NULL DEFAULT '{}'
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_production_one_lease
+    ON production_leases(project_slug) WHERE state = 'active';
+
+CREATE TABLE IF NOT EXISTS production_worker_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_slug TEXT NOT NULL REFERENCES projects(slug) ON DELETE CASCADE,
+    wo TEXT NOT NULL,
+    lease_id INTEGER,
+    claim_id INTEGER,
+    role TEXT NOT NULL DEFAULT '',
+    client TEXT NOT NULL DEFAULT '',
+    agent_name TEXT NOT NULL DEFAULT '',
+    branch TEXT NOT NULL DEFAULT '',
+    revision TEXT NOT NULL DEFAULT '',
+    paths_json TEXT NOT NULL DEFAULT '[]',
+    state TEXT NOT NULL DEFAULT 'running',
+    gate TEXT NOT NULL DEFAULT '',
+    next_step TEXT NOT NULL DEFAULT '',
+    incomplete_checks_json TEXT NOT NULL DEFAULT '[]',
+    evidence_json TEXT NOT NULL DEFAULT '[]',
+    interruption TEXT NOT NULL DEFAULT '',
+    native_resume_id TEXT NOT NULL DEFAULT '',
+    last_progress_at TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1,
+    created_by_user_id INTEGER,
+    created_by_key_id INTEGER,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_production_runs ON production_worker_runs(project_slug, wo, id);
+
+CREATE TABLE IF NOT EXISTS production_checkpoints (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_slug TEXT NOT NULL REFERENCES projects(slug) ON DELETE CASCADE,
+    worker_run_id INTEGER NOT NULL REFERENCES production_worker_runs(id) ON DELETE CASCADE,
+    wo TEXT NOT NULL,
+    lease_id INTEGER,
+    branch TEXT NOT NULL DEFAULT '',
+    revision TEXT NOT NULL DEFAULT '',
+    gate TEXT NOT NULL DEFAULT '',
+    next_step TEXT NOT NULL DEFAULT '',
+    incomplete_checks_json TEXT NOT NULL DEFAULT '[]',
+    evidence_json TEXT NOT NULL DEFAULT '[]',
+    interruption TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    actor_name TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_production_checkpoints ON production_checkpoints(project_slug, wo, id);
+
+CREATE TABLE IF NOT EXISTS production_dispositions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_slug TEXT NOT NULL REFERENCES projects(slug) ON DELETE CASCADE,
+    wo TEXT NOT NULL DEFAULT '',
+    review_id TEXT NOT NULL,
+    feedback_id INTEGER NOT NULL UNIQUE,
+    thread_key TEXT NOT NULL DEFAULT '',
+    round_label TEXT NOT NULL DEFAULT '',
+    review_commit_sha TEXT NOT NULL DEFAULT '',
+    answer_json TEXT NOT NULL DEFAULT '{}',
+    disposition TEXT NOT NULL,
+    next_actor TEXT NOT NULL DEFAULT '',
+    next_step TEXT NOT NULL DEFAULT '',
+    acked INTEGER NOT NULL DEFAULT 0,
+    actor_name TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_production_dispositions ON production_dispositions(project_slug, review_id);
+
+CREATE TABLE IF NOT EXISTS production_conflicts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_slug TEXT NOT NULL REFERENCES projects(slug) ON DELETE CASCADE,
+    wo TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '',
+    incoming_json TEXT NOT NULL DEFAULT '{}',
+    stored_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    resolved_at TEXT,
+    resolved_by_user_id INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_production_conflicts ON production_conflicts(project_slug, resolved_at);
+"""
+
+
+def init_schema(conn: sqlite3.Connection) -> None:
+    conn.executescript(SCHEMA)
+
+
+# ---------------------------------------------------------------------------
+# Small helpers
+# ---------------------------------------------------------------------------
+
+def _loads(raw: str | None, default: Any) -> Any:
+    try:
+        value = json.loads(raw or "")
+    except (TypeError, ValueError):
+        return default
+    return value if isinstance(value, type(default)) else default
+
+
+def _age_seconds(ts: str | None, now: float) -> float | None:
+    dt = parse_utc(ts)
+    return None if dt is None else now - dt.timestamp()
+
+
+def _stamp(epoch: float) -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(epoch))
+
+
+def norm_review(raw: Any) -> str:
+    s = str(raw or "").strip().strip("`").strip()
+    s = s.removeprefix("reviews/").strip("/")
+    m = re.search(r"[?&]review=([^&#\s]+)", s)
+    if m:
+        s = m.group(1)
+    return s.split()[0] if s else ""
+
+
+def _actor_name(actor: Actor) -> str:
+    return actor.api_key_name or actor.display_name or ""
+
+
+def _status_n(raw: str) -> str:
+    s = (raw or "").lower().strip("` *")
+    for st in ("proposed", "ready", "in progress", "in review", "waiting on user", "blocked", "done"):
+        if s.startswith(st):
+            return st
+    return s
+
+
+@contextmanager
+def read_only_conn() -> Iterator[sqlite3.Connection]:
+    """A connection SQLite itself refuses to write through. Dashboard reads use only this."""
+    conn = sqlite3.connect(str(db.DB_PATH), timeout=15)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA query_only = ON")
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+def _authorize_read(request: Request, game: str) -> Actor:
+    """Contributor access to one game, checked without the claim expiry other routes perform."""
+    with get_conn() as conn:
+        actor = resolve_actor(request, conn)
+        require_authenticated(actor)
+        if (actor.kind == "share" or actor.user_id is None
+                or (actor.scoped_project_slug and actor.scoped_project_slug != game)
+                or not has_project_team_access(actor, game, "contributor")):
+            raise HTTPException(403, "Contributor access required for this game")
+        if not conn.execute("SELECT 1 FROM projects WHERE slug=?", (game,)).fetchone():
+            raise HTTPException(404, "Game not found")
+        return actor
+
+
+def _write_context(conn: sqlite3.Connection, request: Request, game: str, minimum: str = "contributor") -> Actor:
+    actor = resolve_actor(request, conn)
+    require_authenticated(actor)
+    if (actor.kind == "share" or actor.user_id is None
+            or (actor.scoped_project_slug and actor.scoped_project_slug != game)
+            or game not in team_project_slugs(actor, "contributor", conn)):
+        raise HTTPException(403, "Contributor access required for this game")
+    if minimum == "lead" and not can_decide(permission_for_project(actor, game)):
+        raise HTTPException(403, "Lead or owner permission required for this game")
+    if not conn.execute("SELECT 1 FROM projects WHERE slug=?", (game,)).fetchone():
+        raise HTTPException(404, "Game not found")
+    return actor
+
+
+def _require_director(conn: sqlite3.Connection, actor: Actor, game: str, action: str) -> None:
+    """Only the game's owner, signed in from a browser, authorizes production.
+
+    API keys (including the owner's own), share links, setup mode and other team
+    members are refused, so no model or client can grant itself a session.
+    """
+    if actor.kind not in ("owner", "friend") or actor.api_key_id is not None:
+        raise HTTPException(403, f"Sign in to ReviewStudio in a browser to {action}")
+    row = conn.execute("SELECT owner_user_id FROM projects WHERE slug=?", (game,)).fetchone()
+    if not row:
+        raise HTTPException(404, "Game not found")
+    if row["owner_user_id"] is None or row["owner_user_id"] != actor.user_id:
+        raise HTTPException(403, f"Only the game's owner can {action}")
+
+
+# ---------------------------------------------------------------------------
+# Events and idempotency
+# ---------------------------------------------------------------------------
+
+def record_event(conn: sqlite3.Connection, game: str, kind: str, subject: str, payload: dict[str, Any],
+                 actor: Actor | None = None, lease_id: int | None = None) -> int:
+    cur = conn.execute(
+        """INSERT INTO production_events(project_slug,kind,subject,version,payload_json,actor_user_id,
+           actor_key_id,actor_name,lease_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+        (game, kind, subject, EVENT_VERSION, json.dumps(payload, sort_keys=True),
+         actor.user_id if actor else None, actor.api_key_id if actor else None,
+         _actor_name(actor) if actor else "", lease_id, utc_now()))
+    return int(cur.lastrowid)
+
+
+def _scope(actor: Actor) -> str:
+    return f"u{actor.user_id}:k{actor.api_key_id or 0}"
+
+
+def _request_hash(op: str, body: BaseModel) -> str:
+    data = body.model_dump(exclude={"idempotency_key"})
+    return hashlib.sha256(json.dumps([op, data], sort_keys=True, default=str).encode()).hexdigest()
+
+
+def replay(conn: sqlite3.Connection, game: str, actor: Actor, op: str, body: BaseModel) -> dict | None:
+    """Return the stored result for a repeated idempotency key; refuse reuse for a different request."""
+    row = conn.execute("SELECT * FROM production_idempotency WHERE project_slug=? AND scope=? AND key=?",
+                       (game, _scope(actor), body.idempotency_key)).fetchone()
+    if not row:
+        return None
+    if row["op"] != op or row["request_hash"] != _request_hash(op, body):
+        raise HTTPException(409, "This idempotency key was already used for a different request")
+    result = json.loads(row["response_json"])
+    result["replayed"] = True
+    return result
+
+
+def remember(conn: sqlite3.Connection, game: str, actor: Actor, op: str, body: BaseModel, result: dict) -> dict:
+    conn.execute("""INSERT INTO production_idempotency(project_slug,scope,key,op,request_hash,response_json,created_at)
+                    VALUES (?,?,?,?,?,?,?)""",
+                 (game, _scope(actor), body.idempotency_key, op, _request_hash(op, body),
+                  json.dumps(result, default=str), utc_now()))
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Leases: the fenced token a producer holds inside a director's grant
+# ---------------------------------------------------------------------------
+
+def _lease_live(row: sqlite3.Row | None, now_iso: str) -> bool:
+    return bool(row and row["state"] == "active" and row["expires_at"] > now_iso)
+
+
+def _check_writer(conn: sqlite3.Connection, game: str, actor: Actor, lease_id: int | None,
+                  fence: int | None) -> sqlite3.Row | None:
+    """Fence writes while a producer session is active.
+
+    With a lease id the caller must hold that exact live lease and fence. With
+    none, writes are allowed only while no live session holds the game, which
+    keeps today's manual producer workflow unchanged.
+    """
+    now_iso = utc_now()
+    active = conn.execute("SELECT * FROM production_leases WHERE project_slug=? AND state='active'",
+                          (game,)).fetchone()
+    if lease_id is None:
+        if _lease_live(active, now_iso) and not (active["holder_user_id"] == actor.user_id
+                                                and active["holder_key_id"] == actor.api_key_id):
+            raise HTTPException(409, "Another producer session holds this game. Use its lease or wait for it to end.")
+        return None
+    lease = conn.execute("SELECT * FROM production_leases WHERE project_slug=? AND id=?", (game, lease_id)).fetchone()
+    if not lease:
+        raise HTTPException(404, "Producer session not found")
+    if lease["holder_user_id"] != actor.user_id or lease["holder_key_id"] != actor.api_key_id:
+        raise HTTPException(403, "This producer session belongs to another key")
+    if not _lease_live(lease, now_iso):
+        raise HTTPException(409, "This producer session has ended or expired. Ask the director for a new session.")
+    if fence is not None and fence != lease["fence"]:
+        raise HTTPException(409, "Stale producer fence")
+    return lease
+
+
+# ---------------------------------------------------------------------------
+# Snapshot (phase 1): read-only
+# ---------------------------------------------------------------------------
+
+def _board_orders(board: dict) -> dict[str, dict]:
+    """Orders from the published board. It omits done orders and carries only a few header fields."""
+    out: dict[str, dict] = {}
+    for dept, data in (board.get("depts") or board.get("departments") or {}).items():
+        if not isinstance(data, dict):
+            continue
+        for order in data.get("orders") or []:
+            if not isinstance(order, dict):
+                continue
+            wo = claims.normalize_wo(str(order.get("id") or ""))
+            if not wo:
+                continue
+            out[wo] = {"id": wo, "title": order.get("title") or wo, "dept": dept,
+                       "status": order.get("status") or "", "status_n": _status_n(str(order.get("status") or "")),
+                       "owner": order.get("owner") or "", "gate": order.get("gate") or "",
+                       "reviewer": order.get("reviewer") or "", "revision": order.get("revision") or "",
+                       "review": order.get("review") or "",
+                       "milestone": order.get("milestone") or board.get("milestone") or "",
+                       "_source": "board"}
+    return out
+
+
+def _round_view(r: sqlite3.Row) -> dict:
+    return {"id": r["id"], "title": r["title"], "thread": r["thread_key"] or r["id"],
+            "round_label": r["round_label"], "status": r["status"], "created_at": r["created_at"],
+            "commit_sha": r["commit_sha"], "branch": r["branch"], "dept": r["dept"],
+            "questions": len(_loads(r["questions_json"], [])), "work_order": claims.normalize_wo(r["work_order"])}
+
+
+def _feedback_view(f: sqlite3.Row) -> dict:
+    return {"id": f["id"], "review_id": f["review_id"], "decision": f["decision"],
+            "answers": _loads(f["answers_json"], []), "comment": f["general_comment"],
+            "author": f["author_name"], "created_at": f["created_at"], "collected_at": f["collected_at"],
+            "collected_by": f["collected_by"]}
+
+
+def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = None,
+                   include_done: bool = False, now: float | None = None) -> dict[str, Any]:
+    """Assemble the production picture. Uses SELECT only; pass a read-only connection."""
+    now = time.time() if now is None else now
+    now_iso = _stamp(now)
+    project = conn.execute("SELECT * FROM projects WHERE slug=?", (game,)).fetchone()
+    if not project:
+        raise HTTPException(404, "Game not found")
+    board = _loads(project["board_json"], {})
+    published = _board_orders(board)
+
+    imported = {r["wo"]: r for r in conn.execute("SELECT * FROM production_orders WHERE project_slug=?", (game,))}
+
+    def visible_review(r: sqlite3.Row) -> bool:
+        return actor is None or can_contribute(permission_for_review(actor, r))
+
+    # Rounds, newest first. A thread's live round is its newest round that was not superseded.
+    rounds: dict[str, dict] = {}
+    threads: dict[str, list[dict]] = {}
+    for r in conn.execute("""SELECT id,project_slug,thread_key,round_label,title,dept,work_order,status,
+                             questions_json,created_at,commit_sha,branch FROM reviews WHERE project_slug=?
+                             ORDER BY created_at DESC, rowid DESC""", (game,)):
+        if not visible_review(r):
+            continue
+        view = _round_view(r)
+        rounds[view["id"]] = view
+        threads.setdefault(view["thread"], []).append(view)
+    live_round = {}
+    for thread, items in threads.items():
+        live = next((x for x in items if x["status"] != "superseded"), items[0])
+        for x in items:
+            live_round[x["id"]] = live["id"]
+
+    feedback: dict[str, list[dict]] = {}
+    for f in conn.execute("""SELECT f.* FROM feedback_entries f JOIN reviews r ON r.id=f.review_id
+                             WHERE r.project_slug=? AND (COALESCE(f.advisory,0)=0 OR f.forwarded_at IS NOT NULL)
+                             ORDER BY f.created_at, f.id""", (game,)):
+        if f["review_id"] in rounds:
+            feedback.setdefault(f["review_id"], []).append(_feedback_view(f))
+    dispositions = {d["feedback_id"]: dict(d) for d in conn.execute(
+        "SELECT * FROM production_dispositions WHERE project_slug=?", (game,))}
+
+    claim_rows = [dict(c) for c in conn.execute(
+        "SELECT * FROM claims WHERE project_slug=? AND state IN ('active','in_review')", (game,))]
+    for c in claim_rows:   # an expired lease is shown as expired without writing it
+        if c["state"] == "active" and c["expires_at"] <= now_iso:
+            c["state"] = "expired"
+    claim_rows = [c for c in claim_rows if c["state"] in claims.ACTIVE_STATES]
+    listeners = [dict(r) for r in conn.execute(
+        """SELECT l.*, k.name AS key_name FROM listeners l LEFT JOIN api_keys k ON k.id=l.key_id
+           WHERE l.game=?""", (game,))]
+    for listener in listeners:
+        listener["online"] = (now - (listener["seen"] or 0)) < LISTENER_LEASE
+    online_keys = {x["key_id"] for x in listeners if x["online"]}
+    deliveries = [dict(r) for r in conn.execute(
+        """SELECT id,key_id,claim_id,review_id,feedback_id,state,updated,attempts,error_summary FROM deliveries
+           WHERE game=? AND state IN ('queued','received','working','stopping','failed')""", (game,))]
+    runs = {}
+    for r in conn.execute("SELECT * FROM production_worker_runs WHERE project_slug=? ORDER BY id", (game,)):
+        runs.setdefault(r["wo"], []).append(dict(r))
+    checkpoints = {}
+    for c in conn.execute("SELECT * FROM production_checkpoints WHERE project_slug=? ORDER BY id", (game,)):
+        checkpoints[c["wo"]] = dict(c)
+    conflicts = [dict(c) for c in conn.execute(
+        "SELECT * FROM production_conflicts WHERE project_slug=? AND resolved_at IS NULL ORDER BY id", (game,))]
+
+    # The newest Git snapshot we hold. Orders it does not know about are judged against it.
+    latest_source = max([r["source_at"] for r in imported.values() if r["source_at"]] +
+                        ([project["board_updated_at"]] if published else []), default="")
+    rounds_by_wo: dict[str, list[dict]] = {}
+    for view in rounds.values():
+        if view["work_order"]:
+            rounds_by_wo.setdefault(view["work_order"], []).append(view)
+
+    def pending_for(round_ids: list[str], settled_after: str) -> list[dict]:
+        """Official answers without a recorded disposition. Uncollected answers always count. A
+        collected legacy answer counts only while Git has not recorded anything for the order since."""
+        out = []
+        for rid in round_ids:
+            for f in feedback.get(rid, []):
+                if f["id"] in dispositions:
+                    continue
+                if f["collected_at"] and settled_after and f["created_at"] <= settled_after:
+                    continue
+                out.append({**f, "round_live": live_round.get(rid) == rid})
+        return out
+
+    wos = sorted(set(published) | set(imported) | set(rounds_by_wo) |
+                 {claims.normalize_wo(c["work_order"]) for c in claim_rows if c["work_order"]} - {""},
+                 key=lambda w: (int(re.sub(r"\D", "", w) or 0), w))
+    rows = []
+    for wo in wos:
+        op = imported.get(wo)
+        git = _loads(op["git_json"], {}) if op else {}
+        if not git and wo in published:
+            git = published[wo]
+        source_at = ((op["source_at"] if op else "") or (project["board_updated_at"] if wo in published else "")
+                     or latest_source)
+        status_n = git.get("status_n") or _status_n(git.get("status", ""))
+        if not git and not op:
+            status_n = ""
+        if status_n == "done" and not include_done and not (op and op["stage"] and op["stage"] != "done"):
+            continue
+        my_rounds = sorted(rounds_by_wo.get(wo, []), key=lambda x: x["created_at"])
+        linked = norm_review(git.get("review")) or (op["review_id"] if op else "")
+        live_ids = []
+        for x in my_rounds:
+            if live_round.get(x["id"]) == x["id"] and x["id"] not in live_ids:
+                live_ids.append(x["id"])
+        if linked and linked in rounds and live_round.get(linked) not in live_ids:
+            live_ids.append(live_round[linked])
+        live = [rounds[i] for i in live_ids]
+        pending = pending_for([x["id"] for x in my_rounds] + ([linked] if linked in rounds and linked not in
+                              [x["id"] for x in my_rounds] else []), source_at)
+        later = [f for x in my_rounds for f in feedback.get(x["id"], []) if source_at and f["created_at"] > source_at]
+        wo_claims = [c for c in claim_rows if claims.normalize_wo(c["work_order"]) == wo
+                     or (c["target_type"] == "review" and c["target_id"] in {x["id"] for x in my_rounds})]
+        claim_ids = {c["id"] for c in wo_claims}
+        wo_deliveries = [d for d in deliveries if d["claim_id"] in claim_ids]
+        wo_runs = runs.get(wo, [])
+        run = wo_runs[-1] if wo_runs else None
+        checkpoint = checkpoints.get(wo)
+
+        # Worker state: live only on a recent signal. Silence is "unknown" or "stale", never "stopped".
+        worker_state, worker_note = "none", ""
+        working = [d for d in wo_deliveries if d["state"] in ("received", "working")]
+        if working:
+            fresh = [d for d in working if d["key_id"] in online_keys]
+            worker_state = "live" if fresh else "unknown"
+            worker_note = "listener delivery " + working[0]["state"] + ("" if fresh else ", listener offline")
+        elif run and run["state"] in ("running", "checkpointed"):
+            age = _age_seconds(run["last_progress_at"], now)
+            worker_state = "live" if age is not None and age < WORKER_STALE else "stale"
+            worker_note = f"{run['client'] or 'worker'} run #{run['id']} last progress {run['last_progress_at']}"
+        elif wo_claims:
+            worker_state = "unknown"
+            worker_note = "checkout held; no worker heartbeat recorded"
+        elif status_n == "in progress":
+            worker_state = "unknown"
+            worker_note = "Git says in progress, but no checkout or worker heartbeat exists. A branch alone is not a worker."
+
+        director = [x for x in live if x["status"] == "needs_review"]
+        pow_wow = [x for x in live if x["status"] == "pow_wow"]
+        approved = [x for x in live if x["status"] == "approved"]
+        stale_link = bool(linked and linked in rounds and live_round.get(linked) != linked)
+        reviewer = (git.get("reviewer") or "").strip("` ")
+        merged = bool(git.get("merged"))
+        findings = list(git.get("findings") or [])
+        since = source_at
+        stage, actor_next, step = "", "", ""
+
+        if op and op["stage"] and op["ops_version"] > op["import_version"]:
+            stage, actor_next, step = op["stage"], op["next_actor"], op["next_step"]
+            since = op["updated_at"]
+        elif status_n == "done":
+            stage, actor_next, step = "done", "none", "Done in Git."
+        if stage != "done":
+            # Live facts outrank a recorded stage: an open question or an undisposed answer
+            # changes who acts next whatever the order header says.
+            if director:
+                r = director[-1]
+                stage, actor_next = "awaiting_director", "director"
+                step = f"Answer review {r['id']}" + (f" ({r['questions']} question(s))" if r["questions"] else " (preview)")
+                since = r["created_at"]
+            elif pending:
+                p = pending[-1]
+                stage, actor_next = "awaiting_producer", "producer"
+                step = (f"Record the disposition of the {p['decision'].replace('_', ' ')} answer on {p['review_id']}"
+                        + ("" if p["round_live"] else " (answer is on an older round)")
+                        + (" and acknowledge it" if not p["collected_at"] else ""))
+                since = p["created_at"]
+            elif pow_wow:
+                stage, actor_next = "awaiting_producer", "producer"
+                step, since = f"Start the pow wow the director asked for on {pow_wow[-1]['id']}", pow_wow[-1]["created_at"]
+            elif not stage:
+                if worker_state == "live":
+                    stage, actor_next, step = "running", "worker", worker_note
+                elif wo_claims:
+                    c = wo_claims[0]
+                    stage, actor_next = "claimed", "worker"
+                    step = f"Checkout #{c['id']} by {c['claimed_by_name'] or 'a teammate'}" + (
+                        f" on {c['branch']}" if c["branch"] else "") + "; worker state unknown"
+                    since = c["heartbeat_at"]
+                elif status_n == "blocked":
+                    stage, actor_next = "blocked", "producer"
+                    step = "Blocked: " + (git.get("status", "").split("(", 1)[-1].rstrip(")") or "see the work order")
+                elif status_n == "in review":
+                    if approved and not merged and approved[-1]["commit_sha"]:
+                        stage, actor_next = "ready_to_integrate", "producer"
+                        step = (f"Approved round {approved[-1]['id']} at {approved[-1]['commit_sha'][:10]}: "
+                                "verify required tests, then integrate")
+                    elif merged:
+                        stage, actor_next = "awaiting_check", "producer"
+                        step = "Branch merged. Verify main, required tests and push, then record the disposition."
+                    elif reviewer:
+                        stage, actor_next = "awaiting_check", reviewer
+                        step = f"{reviewer} owes the check" + (f": {git['gate']}" if git.get("gate") else "")
+                    else:
+                        stage, actor_next = "awaiting_check", "producer"
+                        step = "No reviewer recorded. Assign the check and the evidence it must return."
+                elif status_n == "in progress":
+                    stage, actor_next, step = "in_progress", "producer", "Confirm the live worker or return the order to ready."
+                elif status_n == "waiting on user":
+                    stage, actor_next = "awaiting_producer", "producer"
+                    step = ("Waiting on the director with no open review round. Publish the question "
+                            "or record the answer that settled it.")
+                elif status_n == "ready":
+                    stage, actor_next, step = "ready", "producer", "Ready to dispatch."
+                elif status_n == "proposed":
+                    stage, actor_next, step = "proposed", "producer", "Triage the proposal."
+                else:
+                    stage, actor_next, step = "unknown", "producer", f"Unrecognized status {git.get('status')!r}"
+        if stale_link:
+            findings.append(f"Git links {linked}, an older round; the live round is {live_round[linked]}.")
+        category = ("done" if stage == "done" else "director" if actor_next == "director"
+                    else "queue" if stage in ("ready", "proposed") else "internal")
+        rows.append({
+            "wo": wo, "title": (op["title"] if op else "") or git.get("title") or wo,
+            "dept": (op["dept"] if op else "") or git.get("dept", ""),
+            "owner": (op["owner"] if op else "") or git.get("owner", ""),
+            "milestone": (op["milestone"] if op else "") or git.get("milestone", ""),
+            "git_status": git.get("status", ""), "stage": stage, "category": category,
+            "next_actor": actor_next, "next_step": step, "since": since,
+            "worker_state": worker_state, "worker_note": worker_note,
+            "version": op["version"] if op else 0,
+            "source": "import" if op else ("board" if wo in published else "reviews"),
+            "source_commit": op["source_commit"] if op else "", "source_at": source_at,
+            "branch": (op["branch"] if op and op["branch"] else "") or git.get("branch", ""),
+            "revision": (op["revision"] if op and op["revision"] else "") or git.get("revision", ""),
+            "gate": (op["gate"] if op and op["gate"] else "") or git.get("gate", ""),
+            "reviewer": reviewer, "merged": merged, "findings": findings,
+            "review": {"linked": linked, "live": [{k: x[k] for k in ("id", "status", "round_label", "created_at",
+                                                                      "commit_sha", "questions")} for x in live],
+                       "rounds": len(my_rounds), "stale_link": stale_link},
+            "pending_replies": pending, "later_answers": later,
+            "claims": [claims.serialize_claim(c) for c in wo_claims],
+            "deliveries": wo_deliveries,
+            "handoff": _handoff(op, run, checkpoint, live, feedback),
+        })
+
+    # Director queue: each live round once, whether or not it belongs to an order.
+    queue, seen = [], set()
+    for thread, items in threads.items():
+        live = next((x for x in items if x["status"] != "superseded"), None)
+        if not live or live["id"] in seen or live["status"] != "needs_review":
+            continue
+        seen.add(live["id"])
+        queue.append({"review_id": live["id"], "title": live["title"], "wo": live["work_order"],
+                      "kind": "decision" if live["questions"] else "preview", "questions": live["questions"],
+                      "since": live["created_at"], "dept": live["dept"]})
+    queue.sort(key=lambda x: x["since"])
+    order_wos = {r["wo"] for r in rows}
+    unlinked_pending = [f for rid, items in feedback.items() for f in items
+                        if not rounds[rid]["work_order"] or rounds[rid]["work_order"] not in order_wos
+                        if f["id"] not in dispositions and not f["collected_at"]]
+
+    session = _session_view(conn, game, now_iso)
+    busy = {d["key_id"] for d in deliveries if d["state"] in ("received", "working")}
+    runners = [{"key_id": x["key_id"], "name": x["key_name"] or "", "client": x["client"], "mode": x["mode"],
+                "online": x["online"], "busy": x["key_id"] in busy,
+                "last_seen": _stamp(x["seen"]) if x["seen"] else ""} for x in listeners]
+    automatic = [r for r in runners if r["mode"] == "automatic"]
+    counts: dict[str, int] = {}
+    for r in rows:
+        counts[r["stage"]] = counts.get(r["stage"], 0) + 1
+    cursor = conn.execute("SELECT COALESCE(MAX(seq),0) FROM production_events WHERE project_slug=?",
+                          (game,)).fetchone()[0]
+    return {
+        "format": SNAPSHOT_FORMAT, "version": FORMAT_VERSION, "project": game, "generated_at": now_iso,
+        "cursor": cursor,
+        "authorization": {
+            "mode": "paused" if not session["active"] else "authorized_session",
+            "session": session["active"], "pending_requests": session["pending"], "grants": session["grants"],
+            "last_handoff": session["last_handoff"],
+            "legacy_automatic_runners": automatic,
+            "warning": ("Automatic delivery is on for " + ", ".join(r["name"] or f"key {r['key_id']}" for r in automatic)
+                        + ". It can start work on new answers without a production session until phase 3 "
+                        "puts it under the session gate.") if automatic else "",
+        },
+        "capacity": {"runners": runners, "online": sum(r["online"] for r in runners),
+                     "busy": sum(r["busy"] for r in runners),
+                     "free": sum(r["online"] and not r["busy"] for r in runners),
+                     "note": "Each listener runs one job at a time. Native client workers report through worker runs."},
+        "counts": counts,
+        "director_queue": queue,
+        "orders": rows,
+        "unlinked_pending_replies": unlinked_pending,
+        "conflicts": [{k: c[k] for k in ("id", "wo", "kind", "detail", "created_at")} for c in conflicts],
+        "sources": {"board_updated_at": project["board_updated_at"], "imported_orders": len(imported),
+                    "import_commit": max(((r["source_at"], r["source_commit"]) for r in imported.values()),
+                                         default=("", ""))[1]},
+    }
+
+
+def _handoff(op, run, checkpoint, live, feedback) -> dict:
+    """Everything a different client needs to resume, without a chat transcript."""
+    latest_reply = None
+    for x in reversed(live):
+        if feedback.get(x["id"]):
+            latest_reply = feedback[x["id"]][-1]
+            break
+    src = checkpoint or run
+    return {
+        "branch": (src or {}).get("branch") or (run or {}).get("branch") or (op["branch"] if op else ""),
+        "revision": (src or {}).get("revision") or (op["revision"] if op else ""),
+        "gate": (src or {}).get("gate") or (op["gate"] if op else ""),
+        "next_step": (src or {}).get("next_step") or (op["next_step"] if op else ""),
+        "incomplete_checks": _loads((src or {}).get("incomplete_checks_json"), []),
+        "evidence": _loads((src or {}).get("evidence_json"), []) or (_loads(op["evidence_json"], []) if op else []),
+        "interruption": (src or {}).get("interruption") or (op["interruption"] if op else ""),
+        "worker_run": {k: run[k] for k in ("id", "role", "client", "agent_name", "state", "claim_id",
+                                           "native_resume_id", "last_progress_at", "version")} if run else None,
+        "checkpoint_id": checkpoint["id"] if checkpoint else None,
+        "latest_reply": latest_reply,
+    }
+
+
+def _session_view(conn: sqlite3.Connection, game: str, now_iso: str) -> dict:
+    lease = conn.execute("SELECT * FROM production_leases WHERE project_slug=? AND state='active'", (game,)).fetchone()
+    active = None
+    if lease:
+        active = {k: lease[k] for k in ("id", "fence", "client", "holder_user_id", "holder_key_id", "acquired_at",
+                                        "heartbeat_at", "expires_at", "grant_id")}
+        active["expired"] = lease["expires_at"] <= now_iso
+        grant = conn.execute("SELECT scope_json,max_workers FROM production_grants WHERE id=?",
+                             (lease["grant_id"],)).fetchone()
+        active["scope"] = _loads(grant["scope_json"], []) if grant else []
+        active["max_workers"] = grant["max_workers"] if grant else 0
+    pending = [{**{k: r[k] for k in ("id", "client", "holder_key_id", "runner_key_id", "max_workers",
+                                     "duration_minutes", "reason", "requested_by_name", "created_at")},
+                "scope": _loads(r["scope_json"], [])}
+               for r in conn.execute("""SELECT * FROM production_session_requests
+                                        WHERE project_slug=? AND state='pending' ORDER BY id""", (game,))]
+    grants = [{**{k: r[k] for k in ("id", "client", "holder_key_id", "runner_key_id", "max_workers",
+                                    "expires_at", "request_id")}, "scope": _loads(r["scope_json"], [])}
+              for r in conn.execute("""SELECT * FROM production_grants WHERE project_slug=? AND state='approved'
+                                       AND expires_at>? ORDER BY id""", (game, now_iso))]
+    last = conn.execute("""SELECT id,client,ended_at,end_reason,handoff_json FROM production_leases
+                           WHERE project_slug=? AND state!='active' ORDER BY id DESC LIMIT 1""", (game,)).fetchone()
+    last_handoff = ({"lease_id": last["id"], "client": last["client"], "ended_at": last["ended_at"],
+                     "reason": last["end_reason"], **_loads(last["handoff_json"], {})} if last else None)
+    return {"active": active, "pending": pending, "grants": grants, "last_handoff": last_handoff}
+
+
+def snapshot_for(request: Request, game: str, include_done: bool = False) -> dict:
+    actor = _authorize_read(request, game)
+    with read_only_conn() as conn:
+        return build_snapshot(conn, game, actor, include_done=include_done)
+
+
+@router.get("")
+def get_snapshot(game: str, request: Request, include_done: bool = False):
+    return snapshot_for(request, game, include_done)
+
+
+@router.get("/events")
+def list_events(game: str, request: Request, after: int = 0, limit: int = 200):
+    """Replay ordered production events after a cursor (for reconnects)."""
+    _authorize_read(request, game)
+    limit = max(1, min(500, limit))
+    with read_only_conn() as conn:
+        rows = conn.execute("""SELECT seq,kind,subject,version,payload_json,actor_name,lease_id,created_at
+                               FROM production_events WHERE project_slug=? AND seq>? ORDER BY seq LIMIT ?""",
+                            (game, after, limit)).fetchall()
+    events = [{**{k: r[k] for k in ("seq", "kind", "subject", "version", "actor_name", "lease_id", "created_at")},
+               "payload": _loads(r["payload_json"], {})} for r in rows]
+    return {"events": events, "cursor": events[-1]["seq"] if events else after}
+
+
+# ---------------------------------------------------------------------------
+# Versioned work-order import (phase 2)
+# ---------------------------------------------------------------------------
+
+_ORDER_LIMITS = {"title": 300, "status": 500, "owner": 120, "dept": 80, "milestone": 200, "gate": 2000,
+                 "reviewer": 120, "revision": 80, "review": 300, "review_started": 40, "gate_activity": 40,
+                 "branch": 200, "depends": 500, "backlog": 500, "file": 300}
+
+
+class OrderIn(BaseModel):
+    """One work order as Git records it. Overlong prose is shortened, never a reason to drop the import."""
+    model_config = ConfigDict(extra="ignore")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _shorten(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            data = dict(data)
+            for k, n in _ORDER_LIMITS.items():
+                if isinstance(data.get(k), str) and len(data[k]) > n:
+                    data[k] = data[k][: n - 1] + "…"
+            if isinstance(data.get("findings"), list):
+                data["findings"] = [str(x)[:500] for x in data["findings"][:30]]
+        return data
+
+    id: str = Field(min_length=1, max_length=40)
+    title: str = Field("", max_length=300)
+    status: str = Field("", max_length=500)
+    owner: str = Field("", max_length=120)
+    dept: str = Field("", max_length=80)
+    milestone: str = Field("", max_length=200)
+    gate: str = Field("", max_length=2000)
+    reviewer: str = Field("", max_length=120)
+    revision: str = Field("", max_length=80)
+    review: str = Field("", max_length=300)
+    review_started: str = Field("", max_length=40)
+    gate_activity: str = Field("", max_length=40)
+    branch: str = Field("", max_length=200)
+    merged: bool = False
+    live: bool = False
+    stale: bool = False
+    reported: bool = False
+    depends: str = Field("", max_length=500)
+    backlog: str = Field("", max_length=500)
+    file: str = Field("", max_length=300)
+    findings: list[str] = Field(default_factory=list, max_length=30)
+    base_version: int | None = Field(None, description="The ReviewStudio version this Git record was based on")
+
+
+class OrdersImport(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    format: Literal["reviewstudio.work-orders"]
+    version: int = Field(ge=1, le=FORMAT_VERSION)
+    source: dict[str, Any] = Field(default_factory=dict)
+    orders: list[OrderIn] = Field(max_length=5000)
+    idempotency_key: str = Field(min_length=8, max_length=100)
+
+
+_GIT_KEYS = ("title", "status", "owner", "dept", "milestone", "gate", "reviewer", "revision", "review",
+             "review_started", "gate_activity", "branch", "merged", "live", "stale", "reported", "depends",
+             "backlog", "file", "findings")
+
+
+def _older_round(conn, game: str, incoming: str, stored: str) -> bool:
+    """True when incoming names an earlier round of the same thread than stored."""
+    if not incoming or not stored or incoming == stored:
+        return False
+    rows = {r["id"]: r for r in conn.execute(
+        "SELECT rowid,id,thread_key,created_at FROM reviews WHERE project_slug=? AND id IN (?,?)", (game, incoming, stored))}
+    a, b = rows.get(incoming), rows.get(stored)
+    return bool(a and b and (a["thread_key"] or a["id"]) == (b["thread_key"] or b["id"])
+                and (a["created_at"], a["rowid"]) < (b["created_at"], b["rowid"]))
+
+
+def import_orders(conn: sqlite3.Connection, game: str, actor: Actor, body: OrdersImport) -> dict:
+    src = body.source or {}
+    commit = re.sub(r"[^0-9a-fA-F]", "", str(src.get("commit") or ""))[:40].lower()
+    source_at = str(src.get("committed_at") or "")
+    if source_at and not parse_utc(source_at):
+        raise HTTPException(422, "source.committed_at must be an ISO time")
+    source_at = parse_utc(source_at).strftime("%Y-%m-%dT%H:%M:%SZ") if source_at else utc_now()
+    now = utc_now()
+    applied, unchanged, conflicts = [], [], []
+    for o in body.orders:
+        wo = claims.normalize_wo(o.id)
+        if not claims.WO_NUM_RE.fullmatch(wo):
+            continue
+        git = {k: getattr(o, k) for k in _GIT_KEYS}
+        git["id"], git["status_n"] = wo, _status_n(o.status)
+        review = norm_review(o.review)
+        row = conn.execute("SELECT * FROM production_orders WHERE project_slug=? AND wo=?", (game, wo)).fetchone()
+        if not row:
+            conn.execute("""INSERT INTO production_orders(project_slug,wo,title,dept,owner,milestone,git_status,
+                git_json,source_commit,source_at,review_id,revision,branch,gate,version,import_version,ops_version,
+                updated_at,updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,1,0,?,?)""",
+                (game, wo, o.title, o.dept, o.owner, o.milestone, o.status, json.dumps(git), commit, source_at,
+                 review, o.revision, o.branch, o.gate, now, _actor_name(actor)))
+            applied.append(wo)
+            continue
+        old_git = _loads(row["git_json"], {})
+        reason = ""
+        if row["source_at"] and source_at < row["source_at"]:
+            reason = f"Git snapshot from {source_at} is older than the stored one from {row['source_at']}"
+        elif o.base_version is not None and o.base_version != row["version"]:
+            reason = f"Based on version {o.base_version}; ReviewStudio has version {row['version']}"
+        elif o.base_version is None and row["ops_version"] > row["import_version"] and (
+                old_git.get("status") != o.status or norm_review(old_git.get("review")) != review):
+            reason = ("ReviewStudio recorded production changes since the last import; "
+                      "this Git record would overwrite them")
+        elif _older_round(conn, game, review, row["review_id"]):
+            reason = f"Git names round {review}, older than the stored round {row['review_id']}"
+        if reason:
+            conn.execute("""INSERT INTO production_conflicts(project_slug,wo,kind,detail,incoming_json,stored_json,created_at)
+                            VALUES (?,?,?,?,?,?,?)""",
+                         (game, wo, "stale_import", reason, json.dumps({**git, "commit": commit, "at": source_at}),
+                          json.dumps({"version": row["version"], "stage": row["stage"], "git": old_git}), now))
+            conflicts.append({"wo": wo, "reason": reason})
+            continue
+        if old_git == git and row["source_commit"] == commit:
+            unchanged.append(wo)
+            continue
+        version = row["version"] + 1
+        conn.execute("""UPDATE production_orders SET title=?,dept=?,owner=?,milestone=?,git_status=?,git_json=?,
+            source_commit=?,source_at=?,review_id=?,revision=?,branch=?,gate=?,stage='',next_actor='',next_step='',
+            version=?,import_version=?,updated_at=?,updated_by=? WHERE project_slug=? AND wo=?""",
+            (o.title, o.dept, o.owner, o.milestone, o.status, json.dumps(git), commit, source_at, review,
+             o.revision, o.branch, o.gate, version, version, now, _actor_name(actor), game, wo))
+        applied.append(wo)
+    seq = record_event(conn, game, "orders_imported", commit or "uncommitted",
+                       {"commit": commit, "committed_at": source_at, "applied": len(applied),
+                        "unchanged": len(unchanged), "conflicts": conflicts}, actor)
+    return {"applied": applied, "unchanged": len(unchanged), "conflicts": conflicts, "event": seq,
+            "source": {"commit": commit, "committed_at": source_at}}
+
+
+@router.post("/orders/import")
+def post_import(game: str, body: OrdersImport, request: Request):
+    """Import the Git export from board.py --export-orders. Lead or owner, like publishing the board."""
+    with get_conn(immediate=True) as conn:
+        actor = _write_context(conn, request, game, "lead")
+        done = replay(conn, game, actor, "import_orders", body)
+        if done:
+            return done
+        return remember(conn, game, actor, "import_orders", body, import_orders(conn, game, actor, body))
+
+
+def _resolve_conflict(conn, game: str, actor: Actor, conflict_id: int) -> dict:
+    row = conn.execute("SELECT * FROM production_conflicts WHERE project_slug=? AND id=?", (game, conflict_id)).fetchone()
+    if not row:
+        raise HTTPException(404, "Conflict not found")
+    if row["resolved_at"]:
+        return {"id": conflict_id, "resolved_at": row["resolved_at"]}
+    now = utc_now()
+    conn.execute("UPDATE production_conflicts SET resolved_at=?,resolved_by_user_id=? WHERE id=?",
+                 (now, actor.user_id, conflict_id))
+    record_event(conn, game, "conflict_resolved", row["wo"], {"conflict": conflict_id}, actor)
+    return {"id": conflict_id, "resolved_at": now}
+
+
+@router.post("/conflicts/{conflict_id}/resolve")
+def resolve_conflict(game: str, conflict_id: int, request: Request):
+    """Mark a reconciled import conflict resolved. The stored state is kept; reimport after fixing Git."""
+    with get_conn(immediate=True) as conn:
+        actor = _write_context(conn, request, game, "lead")
+        return _resolve_conflict(conn, game, actor, conflict_id)
+
+
+# ---------------------------------------------------------------------------
+# Advancing an order and routing answers (phase 2)
+# ---------------------------------------------------------------------------
+
+class Advance(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    project: str = Field(min_length=1)
+    wo: str = Field(min_length=1, max_length=40)
+    expected_version: int = Field(ge=0, description="The order's version from the snapshot; 0 for an order not yet recorded")
+    to_stage: Literal["proposed", "ready", "claimed", "running", "awaiting_check", "awaiting_director",
+                      "awaiting_producer", "ready_to_integrate", "blocked", "done"]
+    next_actor: str = Field("", max_length=80)
+    next_step: str = Field(min_length=1, max_length=2000)
+    review_id: str = Field("", max_length=120)
+    feedback_ids: list[int] = Field(default_factory=list, max_length=50,
+                                    description="Answers this transition disposes of; acknowledged in the same commit")
+    disposition: str = Field("", max_length=40, description="accepted, revise, verify, declined, superseded or noted")
+    revision: str = Field("", max_length=80, description="Commit the stage refers to")
+    branch: str = Field("", max_length=200)
+    gate: str = Field("", max_length=1000)
+    evidence: list[str] = Field(default_factory=list, max_length=40)
+    integration_commit: str = Field("", max_length=80)
+    interruption: str = Field("", max_length=1000)
+    lease_id: int | None = None
+    fence: int | None = None
+    idempotency_key: str = Field(min_length=8, max_length=100)
+
+
+DISPOSITIONS = ("accepted", "revise", "verify", "declined", "superseded", "noted")
+
+
+def advance(conn: sqlite3.Connection, actor: Actor, body: Advance) -> dict:
+    game, wo = body.project, claims.normalize_wo(body.wo)
+    if not claims.WO_NUM_RE.fullmatch(wo):
+        raise HTTPException(422, "Use a WO-### id")
+    lease = _check_writer(conn, game, actor, body.lease_id, body.fence)
+    row = conn.execute("SELECT * FROM production_orders WHERE project_slug=? AND wo=?", (game, wo)).fetchone()
+    version = row["version"] if row else 0
+    if body.expected_version != version:
+        raise HTTPException(409, {"error": "version_conflict", "wo": wo, "expected": body.expected_version,
+                                  "current": version})
+    current = row["stage"] if row and row["ops_version"] > row["import_version"] else ""
+    if body.to_stage not in TRANSITIONS.get(current, set()):
+        raise HTTPException(409, f"{wo} cannot move from {current or 'its Git status'} to {body.to_stage}")
+
+    review = None
+    rid = norm_review(body.review_id)
+    if rid:
+        review = conn.execute("SELECT * FROM reviews WHERE id=? AND project_slug=?", (rid, game)).fetchone()
+        if not review or not can_contribute(permission_for_review(actor, review)):
+            raise HTTPException(404, "Review not found")
+        if claims.normalize_wo(review["work_order"]) not in ("", wo):
+            raise HTTPException(409, f"Review {rid} belongs to {review['work_order']}")
+    if review is not None:
+        newest = conn.execute("""SELECT id FROM reviews WHERE project_slug=? AND
+            COALESCE(NULLIF(thread_key,''),id)=? AND status!='superseded' ORDER BY created_at DESC, rowid DESC LIMIT 1""",
+            (game, review["thread_key"] or review["id"])).fetchone()
+        exact_live = bool(newest and newest["id"] == review["id"])
+    else:
+        exact_live = False
+
+    # Never infer acceptance from an answer, an age or a merge.
+    if body.to_stage == "awaiting_director":
+        if not review or not exact_live or review["status"] != "needs_review":
+            raise HTTPException(409, "Awaiting the director needs the live, unanswered review round")
+    if body.to_stage == "ready_to_integrate":
+        if not review or not exact_live or review["status"] != "approved":
+            raise HTTPException(409, "Ready to integrate needs the director's approval of the live round")
+        if review["commit_sha"] and body.revision and not review["commit_sha"].startswith(body.revision.lower()) \
+                and not body.revision.lower().startswith(review["commit_sha"]):
+            raise HTTPException(409, f"Approved commit {review['commit_sha'][:12]} does not match {body.revision}")
+        if not body.evidence:
+            raise HTTPException(422, "List the passing test evidence for the approved revision")
+    if body.to_stage == "done":
+        if not body.integration_commit or not body.evidence:
+            raise HTTPException(422, "Done needs the pushed integration commit and the test evidence")
+
+    acked, disposed = [], []
+    if body.feedback_ids:
+        if not review:
+            raise HTTPException(422, "Name the review round these answers belong to")
+        if body.disposition not in DISPOSITIONS:
+            raise HTTPException(422, f"disposition must be one of {', '.join(DISPOSITIONS)}")
+        from routers.tickets_inbox import can_ack_review
+        team = set(team_project_slugs(actor, "contributor", conn))
+        for fid in body.feedback_ids:
+            f = conn.execute("SELECT * FROM feedback_entries WHERE id=?", (fid,)).fetchone()
+            if not f or f["review_id"] != review["id"]:
+                raise HTTPException(409, f"Answer {fid} is not on round {review['id']}")
+            if f["advisory"] and not f["forwarded_at"]:
+                raise HTTPException(409, f"Answer {fid} is advisory and was not forwarded")
+            if conn.execute("SELECT 1 FROM production_dispositions WHERE feedback_id=?", (fid,)).fetchone():
+                raise HTTPException(409, f"Answer {fid} already has a disposition")
+            may_ack = can_ack_review(conn, actor, review, team)
+            conn.execute("""INSERT INTO production_dispositions(project_slug,wo,review_id,feedback_id,thread_key,
+                round_label,review_commit_sha,answer_json,disposition,next_actor,next_step,acked,actor_name,created_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (game, wo, review["id"], fid, review["thread_key"], review["round_label"], review["commit_sha"],
+                 json.dumps({"decision": f["decision"], "answers": _loads(f["answers_json"], []),
+                             "comment": f["general_comment"], "author": f["author_name"],
+                             "created_at": f["created_at"]}),
+                 body.disposition, body.next_actor, body.next_step, int(may_ack), _actor_name(actor), utc_now()))
+            disposed.append(fid)
+            # The routed answer and its next action are written in this same transaction, so an
+            # acknowledgement can never exist without them. Acknowledge only what this key could ack anyway.
+            if may_ack and not f["collected_at"]:
+                conn.execute("UPDATE feedback_entries SET collected_at=?,collected_by=? WHERE id=? AND collected_at IS NULL",
+                             (utc_now(), f"production:{_actor_name(actor)[:60]}", fid))
+                acked.append(fid)
+
+    now = utc_now()
+    new_version = version + 1
+    evidence = json.dumps(body.evidence + ([f"integration {body.integration_commit}"] if body.integration_commit else []))
+    if row:
+        conn.execute("""UPDATE production_orders SET stage=?,next_actor=?,next_step=?,gate=COALESCE(NULLIF(?,''),gate),
+            revision=COALESCE(NULLIF(?,''),revision),review_id=COALESCE(NULLIF(?,''),review_id),
+            branch=COALESCE(NULLIF(?,''),branch),evidence_json=?,interruption=?,last_progress_at=?,version=?,
+            ops_version=?,updated_at=?,updated_by=? WHERE project_slug=? AND wo=?""",
+            (body.to_stage, body.next_actor, body.next_step, body.gate, body.revision, rid, body.branch, evidence,
+             body.interruption, now, new_version, new_version, now, _actor_name(actor), game, wo))
+    else:
+        conn.execute("""INSERT INTO production_orders(project_slug,wo,stage,next_actor,next_step,gate,revision,review_id,
+            branch,evidence_json,interruption,last_progress_at,version,import_version,ops_version,updated_at,updated_by)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?)""",
+            (game, wo, body.to_stage, body.next_actor, body.next_step, body.gate, body.revision, rid, body.branch,
+             evidence, body.interruption, now, new_version, new_version, now, _actor_name(actor)))
+    seq = record_event(conn, game, "order_advanced", wo,
+                       {"from": current, "to": body.to_stage, "version": new_version, "review_id": rid,
+                        "dispositions": disposed, "acked": acked, "next_actor": body.next_actor},
+                       actor, lease["id"] if lease else None)
+    return {"wo": wo, "stage": body.to_stage, "version": new_version, "dispositions": disposed, "acked": acked,
+            "not_acked": [f for f in disposed if f not in acked], "event": seq}
+
+
+def advance_work_order(body: Advance, request: Request) -> dict:
+    with get_conn(immediate=True) as conn:
+        actor = _write_context(conn, request, body.project, "lead")
+        done = replay(conn, body.project, actor, "advance_work_order", body)
+        if done:
+            return done
+        return remember(conn, body.project, actor, "advance_work_order", body, advance(conn, actor, body))
+
+
+@router.post("/orders/advance")
+def post_advance(game: str, body: Advance, request: Request):
+    if body.project != game:
+        raise HTTPException(422, "project does not match the URL")
+    return advance_work_order(body, request)
+
+
+# ---------------------------------------------------------------------------
+# Worker progress and checkpoints (phase 2)
+# ---------------------------------------------------------------------------
+
+class Progress(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    project: str = Field(min_length=1)
+    wo: str = Field(min_length=1, max_length=40)
+    worker_run_id: int | None = Field(None, description="Omit to start a new run")
+    expected_version: int | None = Field(None, description="Required when updating an existing run")
+    role: str = Field("", max_length=60)
+    client: Literal["codex", "claude", "agy", "custom", "manual"] = "custom"
+    agent_name: str = Field("", max_length=80)
+    claim_id: int | None = None
+    branch: str = Field("", max_length=200)
+    revision: str = Field("", max_length=80)
+    paths: list[str] = Field(default_factory=list, max_length=40)
+    state: Literal["running", "checkpointed", "interrupted", "submitted", "done", "abandoned"] = "running"
+    gate: str = Field("", max_length=1000)
+    next_step: str = Field(min_length=1, max_length=2000)
+    incomplete_checks: list[str] = Field(default_factory=list, max_length=40)
+    evidence: list[str] = Field(default_factory=list, max_length=40)
+    interruption: str = Field("", max_length=1000)
+    native_resume_id: str = Field("", max_length=200, description="Optional client-native session id; a convenience only")
+    note: str = Field("", max_length=4000)
+    lease_id: int | None = None
+    fence: int | None = None
+    idempotency_key: str = Field(min_length=8, max_length=100)
+
+
+def progress(conn: sqlite3.Connection, actor: Actor, body: Progress) -> dict:
+    game, wo = body.project, claims.normalize_wo(body.wo)
+    if not claims.WO_NUM_RE.fullmatch(wo):
+        raise HTTPException(422, "Use a WO-### id")
+    lease = _check_writer(conn, game, actor, body.lease_id, body.fence)
+    paths = claims.normalize_paths(body.paths, validate=bool(body.paths))
+    if body.claim_id is not None:
+        c = conn.execute("SELECT * FROM claims WHERE id=? AND project_slug=?", (body.claim_id, game)).fetchone()
+        if not c:
+            raise HTTPException(404, "Checkout not found")
+        if c["claimed_by_user_id"] != actor.user_id or (actor.kind == "agent" and c["claimed_by_key_id"] != actor.api_key_id):
+            raise HTTPException(403, "Record progress from the key holding the checkout, or use the human reassignment flow")
+    now = utc_now()
+    lease_id = lease["id"] if lease else None
+    if body.worker_run_id is None:
+        cur = conn.execute("""INSERT INTO production_worker_runs(project_slug,wo,lease_id,claim_id,role,client,agent_name,
+            branch,revision,paths_json,state,gate,next_step,incomplete_checks_json,evidence_json,interruption,
+            native_resume_id,last_progress_at,version,created_by_user_id,created_by_key_id,created_at,updated_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?)""",
+            (game, wo, lease_id, body.claim_id, body.role, body.client, body.agent_name, body.branch, body.revision,
+             json.dumps(paths), body.state, body.gate, body.next_step, json.dumps(body.incomplete_checks),
+             json.dumps(body.evidence), body.interruption, body.native_resume_id, now, actor.user_id,
+             actor.api_key_id, now, now))
+        run_id, version = int(cur.lastrowid), 1
+    else:
+        run = conn.execute("SELECT * FROM production_worker_runs WHERE id=? AND project_slug=? AND wo=?",
+                           (body.worker_run_id, game, wo)).fetchone()
+        if not run:
+            raise HTTPException(404, "Worker run not found")
+        if body.expected_version is None or body.expected_version != run["version"]:
+            raise HTTPException(409, {"error": "version_conflict", "worker_run_id": run["id"],
+                                      "expected": body.expected_version, "current": run["version"]})
+        if run["state"] in ("done", "abandoned"):
+            raise HTTPException(409, "This worker run is closed. Start a new run.")
+        run_id, version = run["id"], run["version"] + 1
+        conn.execute("""UPDATE production_worker_runs SET lease_id=COALESCE(?,lease_id),claim_id=COALESCE(?,claim_id),
+            role=COALESCE(NULLIF(?,''),role),client=?,agent_name=COALESCE(NULLIF(?,''),agent_name),
+            branch=COALESCE(NULLIF(?,''),branch),revision=COALESCE(NULLIF(?,''),revision),paths_json=?,state=?,gate=?,
+            next_step=?,incomplete_checks_json=?,evidence_json=?,interruption=?,
+            native_resume_id=COALESCE(NULLIF(?,''),native_resume_id),last_progress_at=?,version=?,updated_at=?
+            WHERE id=?""",
+            (lease_id, body.claim_id, body.role, body.client, body.agent_name, body.branch, body.revision,
+             json.dumps(paths) if body.paths else run["paths_json"], body.state, body.gate, body.next_step,
+             json.dumps(body.incomplete_checks), json.dumps(body.evidence), body.interruption, body.native_resume_id,
+             now, version, now, run_id))
+    run = conn.execute("SELECT * FROM production_worker_runs WHERE id=?", (run_id,)).fetchone()
+    cur = conn.execute("""INSERT INTO production_checkpoints(project_slug,worker_run_id,wo,lease_id,branch,revision,gate,
+        next_step,incomplete_checks_json,evidence_json,interruption,note,actor_name,created_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (game, run_id, wo, lease_id, run["branch"], run["revision"], body.gate, body.next_step,
+         json.dumps(body.incomplete_checks), json.dumps(body.evidence), body.interruption, body.note,
+         _actor_name(actor), now))
+    seq = record_event(conn, game, "worker_progress", wo,
+                       {"worker_run_id": run_id, "version": version, "state": body.state, "checkpoint": cur.lastrowid,
+                        "client": body.client, "branch": run["branch"], "revision": run["revision"]},
+                       actor, lease_id)
+    return {"worker_run_id": run_id, "version": version, "checkpoint_id": int(cur.lastrowid), "event": seq,
+            "authorization_extended": False}
+
+
+def record_worker_progress(body: Progress, request: Request) -> dict:
+    with get_conn(immediate=True) as conn:
+        actor = _write_context(conn, request, body.project)
+        done = replay(conn, body.project, actor, "record_worker_progress", body)
+        if done:
+            return done
+        return remember(conn, body.project, actor, "record_worker_progress", body, progress(conn, actor, body))
+
+
+@router.post("/progress")
+def post_progress(game: str, body: Progress, request: Request):
+    if body.project != game:
+        raise HTTPException(422, "project does not match the URL")
+    return record_worker_progress(body, request)
+
+
+# ---------------------------------------------------------------------------
+# Session requests, director grants and producer leases (phase 2 records)
+# ---------------------------------------------------------------------------
+
+class SessionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    project: str = Field(min_length=1)
+    client: Literal["codex", "claude", "agy", "custom", "manual"]
+    scope: list[str] = Field(default_factory=list, max_length=100,
+                             description="Work-order ids, or empty for the director to choose")
+    max_workers: int = Field(1, ge=1, le=16)
+    duration_minutes: int = Field(60, ge=5, le=24 * 60)
+    runner_key_id: int | None = None
+    reason: str = Field("", max_length=1000)
+    idempotency_key: str = Field(min_length=8, max_length=100)
+
+
+def request_session(conn: sqlite3.Connection, actor: Actor, body: SessionRequest) -> dict:
+    game = body.project
+    scope = sorted({claims.normalize_wo(s) for s in body.scope if claims.normalize_wo(s)})
+    holder_key = actor.api_key_id
+    digest = hashlib.sha256(json.dumps([body.client, holder_key, body.runner_key_id, scope, body.max_workers],
+                                       sort_keys=True).encode()).hexdigest()
+    existing = conn.execute("""SELECT id FROM production_session_requests WHERE project_slug=? AND scope_hash=?
+                               AND state='pending'""", (game, digest)).fetchone()
+    if existing:
+        return {"request_id": existing["id"], "state": "pending", "reused": True, "authorized": False}
+    cur = conn.execute("""INSERT INTO production_session_requests(project_slug,client,holder_user_id,holder_key_id,
+        runner_key_id,scope_json,scope_hash,max_workers,duration_minutes,reason,requested_by_user_id,
+        requested_by_key_id,requested_by_name,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (game, body.client, actor.user_id, holder_key, body.runner_key_id, json.dumps(scope), digest,
+         body.max_workers, body.duration_minutes, body.reason, actor.user_id, actor.api_key_id,
+         _actor_name(actor), utc_now()))
+    rid = int(cur.lastrowid)
+    record_event(conn, game, "session_requested", f"request:{rid}",
+                 {"request_id": rid, "client": body.client, "scope": scope, "max_workers": body.max_workers,
+                  "duration_minutes": body.duration_minutes}, actor)
+    return {"request_id": rid, "state": "pending", "reused": False, "authorized": False,
+            "note": "Only the game's owner can approve this in ReviewStudio. Nothing runs until then."}
+
+
+def request_production_session(body: SessionRequest, request: Request) -> dict:
+    with get_conn(immediate=True) as conn:
+        actor = _write_context(conn, request, body.project)
+        done = replay(conn, body.project, actor, "request_production_session", body)
+        if done:
+            return done
+        return remember(conn, body.project, actor, "request_production_session", body,
+                        request_session(conn, actor, body))
+
+
+@router.post("/requests")
+def post_request(game: str, body: SessionRequest, request: Request):
+    if body.project != game:
+        raise HTTPException(422, "project does not match the URL")
+    return request_production_session(body, request)
+
+
+class Decision(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    approve: bool
+    holder_key_id: int | None = Field(None, description="The agent key that may start the session; defaults to the requester")
+    client: Literal["codex", "claude", "agy", "custom", "manual"] | None = None
+    max_workers: int | None = Field(None, ge=1, le=16)
+    duration_minutes: int | None = Field(None, ge=5, le=24 * 60)
+    note: str = Field("", max_length=500)
+
+
+@router.post("/requests/{request_id}/decide")
+def decide_request(game: str, request_id: int, body: Decision, request: Request):
+    """The director approves or declines a session request. Browser sign-in, game owner only."""
+    with get_conn(immediate=True) as conn:
+        actor = resolve_actor(request, conn)
+        require_authenticated(actor)
+        _require_director(conn, actor, game, "approve production")
+        req = conn.execute("SELECT * FROM production_session_requests WHERE project_slug=? AND id=?",
+                           (game, request_id)).fetchone()
+        if not req:
+            raise HTTPException(404, "Request not found")
+        if req["state"] != "pending":
+            raise HTTPException(409, f"Request is already {req['state']}")
+        now = utc_now()
+        if not body.approve:
+            conn.execute("""UPDATE production_session_requests SET state='declined',decided_at=?,decided_by_user_id=?,
+                            decision_note=? WHERE id=?""", (now, actor.user_id, body.note, request_id))
+            record_event(conn, game, "session_declined", f"request:{request_id}", {"request_id": request_id}, actor)
+            return {"request_id": request_id, "state": "declined"}
+        holder_key = body.holder_key_id or req["holder_key_id"]
+        if not holder_key:
+            raise HTTPException(422, "Choose the agent key that will run this session")
+        key = conn.execute("""SELECT id,created_by FROM api_keys WHERE id=? AND revoked=0
+            AND (COALESCE(project_slug,'')='' OR project_slug=?) AND (COALESCE(expires_at,'')='' OR expires_at>?)""",
+            (holder_key, game, now)).fetchone()
+        if not key or key["created_by"] is None or not can_decide(
+                permission_for_project(_key_owner_actor(conn, key["created_by"]), game)):
+            raise HTTPException(422, "That agent key cannot run production for this game")
+        minutes = body.duration_minutes or req["duration_minutes"]
+        expires = _stamp(time.time() + minutes * 60)
+        conn.execute("""UPDATE production_session_requests SET state='approved',decided_at=?,decided_by_user_id=?,
+                        decision_note=? WHERE id=?""", (now, actor.user_id, body.note, request_id))
+        cur = conn.execute("""INSERT INTO production_grants(project_slug,request_id,approved_by_user_id,holder_user_id,
+            holder_key_id,client,runner_key_id,scope_json,max_workers,expires_at,created_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+            (game, request_id, actor.user_id, key["created_by"], holder_key, body.client or req["client"],
+             req["runner_key_id"], req["scope_json"], body.max_workers or req["max_workers"], expires, now))
+        gid = int(cur.lastrowid)
+        record_event(conn, game, "session_approved", f"grant:{gid}",
+                     {"request_id": request_id, "grant_id": gid, "client": body.client or req["client"],
+                      "holder_key_id": holder_key, "expires_at": expires}, actor)
+        return {"request_id": request_id, "state": "approved", "grant_id": gid, "expires_at": expires}
+
+
+def _key_owner_actor(conn, user_id: int) -> Actor:
+    from auth import build_user_actor
+    row = conn.execute("SELECT * FROM users WHERE id=? AND active=1", (user_id,)).fetchone()
+    if not row:
+        raise HTTPException(422, "The key's owner is not an active user")
+    return build_user_actor(conn, row)
+
+
+@router.post("/grants/{grant_id}/revoke")
+def revoke_grant(game: str, grant_id: int, request: Request):
+    """Stop a session: revoke its grant and any lease issued from it. Browser sign-in, game owner only."""
+    with get_conn(immediate=True) as conn:
+        actor = resolve_actor(request, conn)
+        require_authenticated(actor)
+        _require_director(conn, actor, game, "stop production")
+        grant = conn.execute("SELECT * FROM production_grants WHERE project_slug=? AND id=?", (game, grant_id)).fetchone()
+        if not grant:
+            raise HTTPException(404, "Grant not found")
+        now = utc_now()
+        conn.execute("""UPDATE production_grants SET state='revoked',revoked_at=?,revoked_by_user_id=?
+                        WHERE id=? AND state IN ('approved','consumed')""", (now, actor.user_id, grant_id))
+        ended = conn.execute("""UPDATE production_leases SET state='revoked',ended_at=?,end_reason='revoked by the director'
+                                WHERE grant_id=? AND state='active'""", (now, grant_id)).rowcount
+        record_event(conn, game, "session_revoked", f"grant:{grant_id}", {"grant_id": grant_id, "lease_ended": bool(ended)},
+                     actor)
+        return {"grant_id": grant_id, "state": "revoked", "lease_ended": bool(ended)}
+
+
+class Acquire(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    project: str = Field(min_length=1)
+    grant_id: int
+    client: Literal["codex", "claude", "agy", "custom", "manual"]
+    idempotency_key: str = Field(min_length=8, max_length=100)
+
+
+def acquire(conn: sqlite3.Connection, actor: Actor, body: Acquire) -> dict:
+    game, now = body.project, utc_now()
+    grant = conn.execute("SELECT * FROM production_grants WHERE project_slug=? AND id=?", (game, body.grant_id)).fetchone()
+    if not grant:
+        raise HTTPException(404, "Grant not found")
+    if grant["holder_user_id"] != actor.user_id or grant["holder_key_id"] != actor.api_key_id:
+        raise HTTPException(403, "This grant was issued to another agent key")
+    if grant["client"] != body.client:
+        raise HTTPException(403, f"This grant is for {grant['client']}, not {body.client}")
+    if grant["state"] != "approved":
+        raise HTTPException(409, f"Grant is {grant['state']}")
+    if grant["expires_at"] <= now:
+        conn.execute("UPDATE production_grants SET state='expired' WHERE id=?", (grant["id"],))
+        raise HTTPException(409, "Grant expired before it was used")
+    active = conn.execute("SELECT * FROM production_leases WHERE project_slug=? AND state='active'", (game,)).fetchone()
+    if active:
+        if active["expires_at"] > now:
+            raise HTTPException(409, "Another producer session is active. The director must stop it first.")
+        conn.execute("UPDATE production_leases SET state='ended',ended_at=?,end_reason='authorization expired' WHERE id=?",
+                     (now, active["id"]))
+    fence = conn.execute("SELECT COALESCE(MAX(fence),0)+1 FROM production_leases WHERE project_slug=?",
+                         (game,)).fetchone()[0]
+    try:
+        cur = conn.execute("""INSERT INTO production_leases(project_slug,grant_id,fence,holder_user_id,holder_key_id,client,
+            acquired_at,heartbeat_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?)""",
+            (game, grant["id"], fence, actor.user_id, actor.api_key_id, body.client, now, now, grant["expires_at"]))
+    except sqlite3.IntegrityError:
+        raise HTTPException(409, "Another producer session is active")
+    conn.execute("UPDATE production_grants SET state='consumed',consumed_at=? WHERE id=?", (now, grant["id"]))
+    lid = int(cur.lastrowid)
+    record_event(conn, game, "session_started", f"lease:{lid}",
+                 {"lease_id": lid, "grant_id": grant["id"], "fence": fence, "client": body.client}, actor, lid)
+    return {"lease_id": lid, "fence": fence, "expires_at": grant["expires_at"], "max_workers": grant["max_workers"],
+            "scope": _loads(grant["scope_json"], []), "client": body.client,
+            "note": "Phase 2 records the session. It does not launch or supervise workers."}
+
+
+def acquire_producer_session(body: Acquire, request: Request) -> dict:
+    with get_conn(immediate=True) as conn:
+        actor = _write_context(conn, request, body.project, "lead")
+        if actor.kind != "agent":
+            raise HTTPException(403, "A producer session is held by an agent key")
+        done = replay(conn, body.project, actor, "acquire_producer_session", body)
+        if done:
+            return done
+        return remember(conn, body.project, actor, "acquire_producer_session", body, acquire(conn, actor, body))
+
+
+class LeaseRef(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    project: str = Field(min_length=1)
+    lease_id: int
+    fence: int
+
+
+def heartbeat_producer_session(body: LeaseRef, request: Request) -> dict:
+    """Renew liveness only. The authorization window never moves."""
+    with get_conn(immediate=True) as conn:
+        actor = _write_context(conn, request, body.project)
+        lease = conn.execute("SELECT * FROM production_leases WHERE project_slug=? AND id=?",
+                             (body.project, body.lease_id)).fetchone()
+        if not lease or lease["holder_user_id"] != actor.user_id or lease["holder_key_id"] != actor.api_key_id:
+            raise HTTPException(404, "Producer session not found")
+        now = utc_now()
+        live = _lease_live(lease, now) and lease["fence"] == body.fence
+        if live:
+            conn.execute("UPDATE production_leases SET heartbeat_at=? WHERE id=?", (now, lease["id"]))
+        remaining = max(0, int((parse_utc(lease["expires_at"]).timestamp() - time.time()))) if live else 0
+        if lease["fence"] != body.fence:
+            state = "superseded"
+        elif lease["state"] == "active" and not live:
+            state = "expired"
+        else:
+            state = lease["state"]
+        return {"lease_id": lease["id"], "cancel": not live, "state": state, "expires_at": lease["expires_at"],
+                "remaining_seconds": remaining, "authorization_extended": False}
+
+
+class EndSession(LeaseRef):
+    summary: str = Field(min_length=1, max_length=4000)
+    next_steps: list[str] = Field(default_factory=list, max_length=40)
+    idempotency_key: str = Field(min_length=8, max_length=100)
+
+
+def end(conn: sqlite3.Connection, actor: Actor, body: EndSession) -> dict:
+    lease = conn.execute("SELECT * FROM production_leases WHERE project_slug=? AND id=?",
+                         (body.project, body.lease_id)).fetchone()
+    if not lease or lease["holder_user_id"] != actor.user_id or lease["holder_key_id"] != actor.api_key_id:
+        raise HTTPException(404, "Producer session not found")
+    if lease["fence"] != body.fence:
+        raise HTTPException(409, "Stale producer fence")
+    open_runs = [dict(r) for r in conn.execute(
+        """SELECT id,wo,state,branch,revision,next_step FROM production_worker_runs
+           WHERE project_slug=? AND lease_id=? AND state IN ('running','checkpointed','interrupted')""",
+        (body.project, lease["id"]))]
+    handoff = {"summary": body.summary, "next_steps": body.next_steps, "open_worker_runs": open_runs}
+    now = utc_now()
+    if lease["state"] == "active":
+        conn.execute("""UPDATE production_leases SET state='ended',ended_at=?,end_reason='ended by producer',
+                        handoff_json=? WHERE id=?""", (now, json.dumps(handoff), lease["id"]))
+    else:   # revoked or expired: still keep the handoff so the next client can resume
+        conn.execute("UPDATE production_leases SET handoff_json=? WHERE id=?", (json.dumps(handoff), lease["id"]))
+    seq = record_event(conn, body.project, "session_ended", f"lease:{lease['id']}",
+                       {"lease_id": lease["id"], "open_worker_runs": [r["id"] for r in open_runs]}, actor, lease["id"])
+    return {"lease_id": lease["id"], "state": "ended" if lease["state"] == "active" else lease["state"],
+            "handoff": handoff, "event": seq}
+
+
+def end_production_session(body: EndSession, request: Request) -> dict:
+    with get_conn(immediate=True) as conn:
+        actor = _write_context(conn, request, body.project)
+        done = replay(conn, body.project, actor, "end_production_session", body)
+        if done:
+            return done
+        return remember(conn, body.project, actor, "end_production_session", body, end(conn, actor, body))
+
+
+# ---------------------------------------------------------------------------
+# MCP tools (registered in app.py next to work_queue.HANDLERS)
+# ---------------------------------------------------------------------------
+
+class SnapshotArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    project: str = Field(min_length=1, description="One game slug")
+    include_done: bool = False
+
+
+class EventsArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    project: str = Field(min_length=1)
+    after: int = Field(0, ge=0, description="Cursor from a snapshot or an earlier call")
+    limit: int = Field(200, ge=1, le=500)
+
+
+def _events(args: EventsArgs, req: Request) -> dict:
+    return list_events(args.project, req, args.after, args.limit)
+
+
+TOOLS: list[dict] = []
+HANDLERS: dict = {}
+
+
+def _tool(name: str, model: type[BaseModel], fn, description: str) -> None:
+    TOOLS.append({"name": name, "description": description, "inputSchema": model.model_json_schema()})
+    HANDLERS[name] = lambda args, req: fn(model(**args), req)
+
+
+_tool("get_production_snapshot", SnapshotArgs, lambda a, req: snapshot_for(req, a.project, a.include_done),
+      "Read-only production picture: work orders with stage, next actor and next step, the director's queue "
+      "(each live round once), outstanding answers, checkouts, runner capacity, the current session, the last "
+      "handoff and the next event cursor. Never reserves, mutates or launches anything.")
+_tool("get_production_events", EventsArgs, _events,
+      "Replay ordered production events after a cursor, for resuming after a disconnect.")
+_tool("request_production_session", SessionRequest, request_production_session,
+      "Ask the director for a production session (client, scope, worker limit, duration). Creates or reuses a "
+      "pending request. It cannot authorize anything; only the game's owner approves in ReviewStudio.")
+_tool("acquire_producer_session", Acquire, acquire_producer_session,
+      "Consume a grant the director approved for this agent key and client. Returns a fenced lease. "
+      "Fails if another session is active.")
+_tool("heartbeat_producer_session", LeaseRef, heartbeat_producer_session,
+      "Renew session liveness and learn whether to stop. Never extends the authorization window.")
+_tool("record_worker_progress", Progress, record_worker_progress,
+      "Record a worker checkpoint: branch, revision, gate, next step, incomplete checks, evidence and any "
+      "interruption, so any client can resume. Does not extend a session.")
+_tool("advance_work_order", Advance, advance_work_order,
+      "Move a work order to its next stage at its expected version. Disposes of the listed answers on the exact "
+      "round and acknowledges them in the same commit. Approval and done require their evidence.")
+_tool("end_production_session", EndSession, end_production_session,
+      "Stop issuing work, record the handoff summary and open worker runs, and release the producer lease.")

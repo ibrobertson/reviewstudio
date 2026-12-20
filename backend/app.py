@@ -28,6 +28,7 @@ from db import env_str, get_conn, init_db, utc_now
 import events
 import work_queue
 import dispatch
+import production
 import team
 import mcp_http
 import notifications
@@ -293,6 +294,7 @@ def _parse_bool_arg(val: Any, default: bool) -> bool:
 
 mcp_http.register_handlers({
     **work_queue.HANDLERS,
+    **production.HANDLERS,
     "list_projects": lambda a, req: projects.list_projects(req),
     "list_claims": lambda a, req: claims.list_claims(req, project=str(a.get("project", "all")), state=str(a.get("state", "active"))),
     "claim_work": lambda a, req: claims.create_claim(claims.ClaimCreateIn(**a), req),
@@ -332,6 +334,7 @@ app.include_router(claims.router)
 app.include_router(mcp_http.router)
 app.include_router(team.router)
 app.include_router(dispatch.router)
+app.include_router(production.router)
 app.include_router(dispatch.kit_router)
 
 

@@ -179,6 +179,17 @@ Use one key per agent. All nine queue tools take a game slug in `project`. The e
 
 Example arguments for `claim_next_work` are `{"project":"mend-river","dept":"art","target_type":"ticket","paths":["assets/models/trout"]}`. Omit paths until the task is known if necessary, then reserve them on the heartbeat.
 
+### Production sessions (portable handoffs)
+
+The director decides when production runs. These tools are the same for Codex, Claude Code, Agy and custom clients (see `docs/production-sessions.md`).
+
+1. Start with `get_production_snapshot`. It is read-only. It lists each order's stage, next actor and next step, the director's queue (each live round once), outstanding answers, checkouts, runners, the current session and the last handoff, and a `cursor`. After a disconnect, `get_production_events` replays events after that cursor.
+2. To run production, call `request_production_session` with `client`, optional `scope`, `max_workers` and `duration_minutes`. This never authorizes anything. Only the game's owner approves it, signed in to ReviewStudio in a browser. Then call `acquire_producer_session` with the returned `grant_id` and the same `client` to receive a `lease_id` and `fence`.
+3. Pass `lease_id` and `fence` on every write while the session lasts. `heartbeat_producer_session` reports `cancel: true` once the director stops the session or it expires; stop issuing work then. A heartbeat never extends the authorization.
+4. Record each worker checkpoint with `record_worker_progress`: branch, revision, gate, next step, incomplete checks, evidence and any interruption. A native resume id is optional; another client must be able to continue from the record alone.
+5. Route answers and move orders with `advance_work_order` at the order's `version`. List the answer ids in `feedback_ids` with a `disposition`; the disposition and the acknowledgement are written together. `ready_to_integrate` needs the director's approval of the live round plus test evidence, and `done` needs the pushed integration commit.
+6. Finish with `end_production_session`, giving a summary and next steps. Every mutation takes an `idempotency_key`; repeat the same key after a lost response.
+
 ---
 
 ### Git delivery and handoffs
