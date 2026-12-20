@@ -78,6 +78,27 @@ def branch_copy(root: Path, f: Path) -> str | None:
     return out.stdout if out.returncode == 0 and out.stdout.strip() else None
 
 
+def order_context(text: str) -> dict:
+    """Keep short excerpts from work-order sections intended for review."""
+    text = re.sub(r"(?s)<!--.*?-->|(?m:^\s*`{3}.*?^\s*`{3})", "", text)
+    parts = re.split(r"(?m)^##[ \t]+([^\n]+)\n", text)
+    context = {}
+    sections = {"goal": "goal", "objective": "goal", "scope": "goal", "description": "goal",
+                "verdict": "report", "report": "report", "producer update": "report", "progress": "report",
+                "user feedback": "feedback", "blocker": "blocker", "blocked by": "blocker",
+                "decision needed": "blocker", "acceptance criteria": "criteria"}
+    for heading, body in zip(["description", *parts[1::2]], parts[::2]):
+        key = sections.get(heading.split(" (")[0].strip().lower())
+        if not key:
+            continue
+        body = re.sub(r"(?m)^[ \t]*[|#].*$", "", body)
+        body = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", body)
+        value = " ".join(body.replace("`", "").replace("**", "").split())
+        if value:
+            context[key] = value if len(value) <= 700 else value[:700].rsplit(" ", 1)[0] + "…"
+    return context
+
+
 def read_orders(root: Path) -> list[dict]:
     orders = []
     for f in sorted((root / "docs/studio/work-orders").glob("WO-*.md")):
@@ -91,6 +112,8 @@ def read_orders(root: Path) -> list[dict]:
             if len(r) >= 2 and r[0]:
                 wo[r[0].lower()] = r[1]
         wo["status_n"] = status_of(wo.get("status", ""))
+        if wo["status_n"] != "done":
+            wo["context"] = order_context(text)
         wo["reported"] = "\n## Report (" in text
         orders.append(wo)
     return orders
@@ -359,6 +382,8 @@ def studio_data(root: Path, orders: list[dict], backlog: list[dict]) -> dict:
     import datetime as dt
     ms = current_milestone(root)
     owner_dept = {ag: d["id"] for d in departments() for ag in d.get("agents", [])}
+    need = attention(root, orders)
+    stuck_ids = {row["id"] for row in need if row["kind"] == "stuck"}
     depts = {}
     names = [d["id"] for d in departments()] + sorted({b["dept"] for b in backlog} - {d["id"] for d in departments()})
     for dep in names:
@@ -380,12 +405,12 @@ def studio_data(root: Path, orders: list[dict], backlog: list[dict]) -> dict:
             "by_milestone": {m: len([b for b in opn if b.get("milestone", "").strip().upper().startswith(m)])
                              for m in sorted({b.get("milestone", "").strip().upper()[:2] for b in opn if b.get("milestone")})},
             "orders": [{"id": o["id"], "title": o["title"], "status": o["status_n"], "owner": o.get("owner", ""),
+                        "context": o.get("context", {}) if o["id"] in stuck_ids else {}, "gate": o.get("gate", ""),
                         "review": o.get("review", "").strip("` ")}
                        for o in mine if o["status_n"] != "done"],
             "backlog_html": md_html("\n".join(l for l in f.read_text(encoding="utf-8").splitlines() if l.startswith("|")))
                             if f.exists() else "",
         }
-    need = attention(root, orders)
     def _rid(v: str) -> str:   # "reviews/<folder>/" in work orders; the hub's id is <folder>
         v = (v or "").strip("` ")
         return (v[len("reviews/"):] if v.startswith("reviews/") else v).strip("/")

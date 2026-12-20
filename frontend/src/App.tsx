@@ -43,6 +43,7 @@ import type {
   DecisionItem,
   ProjectOverviewPayload,
   ProjectSummary,
+  BoardOrder,
   ReviewSummary,
   TicketItem,
 } from './types'
@@ -111,7 +112,36 @@ function buildUrlFromRoute(r: RouteState): string {
 
 const ROW_KINDS: DecisionItem['kind'][] = ['review', 'stuck']
 
-export function NeedsYouRow({ item, onOpenReview, onAnswered }: {
+function StuckDetails({ item, reviews }: { item: DecisionItem; reviews: ReviewSummary[] }) {
+  const [order, setOrder] = useState<BoardOrder | null>()
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let active = true
+    api.getBoard(item.project_slug).then(({ board }) => {
+      const orders = Object.values(board.depts || {}).flatMap(dept => dept.orders || [])
+      if (active) setOrder(orders.find(o => o.id === item.ref_id) || null)
+    }).catch(() => { if (active) setFailed(true) })
+    return () => { active = false }
+  }, [item.project_slug, item.ref_id])
+  const context = order?.context
+  const note = reviews.find(r => r.project_slug === item.project_slug && r.id === item.review_id)?.note
+  const meta = [order?.owner, order?.status, order?.gate].filter(Boolean).join(' · ')
+  return <div className="stuck-details" aria-live="polite">
+    {meta && <div className="row-meta">{meta}</div>}
+    {context?.goal && <p><strong>Goal</strong>{context.goal}</p>}
+    {context?.blocker && <p><strong>What needs attention</strong>{context.blocker}</p>}
+    {context?.report && <p><strong>Latest report</strong>{context.report}</p>}
+    {context?.feedback && <p><strong>User feedback</strong>{context.feedback}</p>}
+    {context?.criteria && <details><summary>Acceptance criteria</summary>{context.criteria}</details>}
+    {!context?.goal && !context?.report && note && <p><strong>Review note</strong>{note}</p>}
+    {failed ? 'Couldn’t load the work order. Close and reopen to retry.'
+      : order === undefined ? 'Loading work order…'
+      : !note && !Object.values(context || {}).some(Boolean) ? 'No description was included in the last board update.' : null}
+  </div>
+}
+
+export function NeedsYouRow({ item, reviews = [], onOpenReview, onAnswered }: {
+  reviews?: ReviewSummary[]
   item: DecisionItem
   onOpenReview: (reviewId: string) => void
   onAnswered: (msg: string) => void
@@ -145,6 +175,7 @@ export function NeedsYouRow({ item, onOpenReview, onAnswered }: {
         )}
       </div>
       {stuck && <div id={panel} hidden={!expanded}>
+        {expanded && <StuckDetails item={item} reviews={reviews} />}
         <QuickDecisionCard item={item} onAnswered={onAnswered} onOpenReview={onOpenReview} />
       </div>}
     </div>
@@ -1620,7 +1651,7 @@ export default function App() {
                     </div>
                     <div className="queue">
                       {otherRows.map((d) => (
-                        <NeedsYouRow key={d.id}
+                        <NeedsYouRow key={d.id} reviews={reviews}
                           item={d.kind === 'stuck' ? { ...d, review_id: stuckReviewId(d, reviews) } : d}
                           onOpenReview={(rid) => openReview(rid)} onAnswered={(msg) => refreshAll(msg)} />
                       ))}

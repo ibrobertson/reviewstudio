@@ -313,6 +313,16 @@ export interface ReviewDetailPayload {
   }
 }
 
+export interface BoardOrder {
+  id: string
+  title: string
+  status: string
+  owner?: string
+  review?: string
+  gate?: string
+  context?: Partial<Record<'goal' | 'report' | 'feedback' | 'blocker' | 'criteria', string>>
+}
+
 export interface DeptBoardData {
   total?: number
   open?: number
@@ -321,7 +331,7 @@ export interface DeptBoardData {
   in_progress?: number
   waiting?: number
   by_milestone?: Record<string, number>
-  orders?: Array<{ id: string; title: string; status: string; owner?: string; review?: string }>
+  orders?: BoardOrder[]
   backlog_html?: string
 }
 
