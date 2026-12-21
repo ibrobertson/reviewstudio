@@ -159,10 +159,10 @@ export function CheckoutCard({c, department, expanded, toggle, locked, busy, peo
         {notes}
       </div>}
       <div className="co-foot">
+        {actions}
         <button className="co-paths" aria-expanded={paths} onClick={() => setPaths(v=>!v)}>
           <ChevronRight size={15}/>Branch &amp; {c.paths.length} reserved {c.paths.length===1?'path':'paths'}
         </button>
-        {actions}
       </div>
       {paths && <Reservations c={c}/>}
     </>}
