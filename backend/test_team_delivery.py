@@ -42,6 +42,9 @@ def run():
             assert r.status_code == 200, r.text
             return r.json()
 
+        def card_for(cid):
+            return next(c for c in dashboard()["claims"] if c["id"] == cid)
+
         ticket = second.post("/api/tickets",json=dict(project_slug=project, area="art", title="Add a birch",
                                                      author_name="Wrong author")).json()["ticket"]
         assert ticket["author_name"] == "Second (agent) · @river" and ticket["author_key_id"]
@@ -53,11 +56,15 @@ def run():
             "user_id": ticket["author_user_id"], "key_id": ticket["author_key_id"]}).status_code == 200
         assert second.get("/api/inbox?project=rapids").json()["tickets"][0]["author_key_id"] == ticket["author_key_id"]
 
+        assert second.post(f"/api/claims/{tc['id']}/complete").status_code == 200
+        assert card_for(tc["id"])["checkout_status"] is None
+
         git.git(root, "init", "-b", "main")
         git.git(root, "config", "user.name", "Studio Test")
         git.git(root, "config", "user.email", "studio@example.invalid")
         git.git(root, "commit", "--allow-empty", "-m", "root")
         one, two = claim(call, 1), claim(other, 2)
+        assert card_for(one)["checkout_status"] == "awaiting_review"
         paths = []
         for agent, cid in ((call, one), (other, two)):
             info = git.prepare(agent, root, project, cid)
@@ -75,6 +82,7 @@ def run():
                                  round_label="Round 1")["review"]
         first_id = first_round["id"]
         assert owner.post(f"/api/reviews/{first_id}/feedback", json={"decision":"changes_requested"}).status_code == 200
+        assert card_for(one)["checkout_status"] == "changes_requested"
         (work / "assets/1").write_text("wider crown")
         git.git(work, "commit", "-am", "Widen the crown")
         submitted = git.submit(call, work, project, one, "Birch", "Widened the crown. Check the silhouette.",
@@ -84,7 +92,8 @@ def run():
         board = {"resolved_reviews": [rid], "depts": {"art": {"orders": [
             {"id": "WO-001", "title": "A birch beside the trail"}]}}}
         assert owner.post("/api/projects/rapids/board", json={"name":"Rapids", "board":board}).status_code == 200
-        card = next(c for c in dashboard()["claims"] if c["id"] == one)
+        card = card_for(one)
+        assert card["checkout_status"] == "awaiting_review"
         assert card["title"] == "A birch beside the trail" and card["display_dept"] == "art"
         assert card["round_label"] == "Round 2 · Side view" and card["review_id"] == rid
         assert card["review_status"] == "needs_review" and card["agent_key_name"]
@@ -104,16 +113,23 @@ def run():
         assert dashboard()["queue"][0]["commit_sha"] == git.git(work, "rev-parse", "HEAD")
         assert call("list_merge_queue", project=project)["queue"][0]["answered_by_name"] == "River"
 
+        assert card_for(one)["checkout_status"] == "merge_queue" and card_for(one)["queue_position"] == 1
+
         def begin(client):
             return mcp_call(client, "tools/call", {"name":"begin_merge", "arguments":{"project":project}}).json()["result"]
         with ThreadPoolExecutor(2) as pool:
             results = list(pool.map(begin, (first, second)))
         assert sum(not r["isError"] for r in results) == 1
+        assert card_for(one)["checkout_status"] == "merge_queue"
         assert owner.post(f"/api/claims/{one}/release").status_code == 409
         assert owner.post(f"/api/reviews/{rid}/feedback", json={"decision":"changes_requested"}).status_code == 409
         assert first.post(f"/api/projects/{project}/unlock/{one}").status_code == 403
         assert owner.post(f"/api/projects/{project}/unlock/{one}").status_code == 200
+        assert card_for(one)["checkout_status"] == "merge_queue"
         assert git.merge_next(call, root, project)["merged"]
+        merged = card_for(one)
+        assert merged["checkout_status"] == "merged" and not merged["can_manage"]
+        assert merged["merged_commit"] == revised["commit_sha"] and merged["queue_position"] is None
         assert (root / "assets/1").read_text() == "wider crown"
         assert not dashboard()["queue"] and not dashboard()["lock"]
         assert not git.merge_next(call, root, project)["merged"]
@@ -138,6 +154,7 @@ def run():
             else:
                 raise AssertionError("Expected integration guard")
         assert not dashboard()["lock"] and not (root / "extra").exists()
+        assert card_for(two)["checkout_status"] == "merge_queue" and not card_for(two)["merged_commit"]
         owner.post(f"/api/reviews/{rid2}/feedback", json={"decision":"changes_requested"})
         assert not dashboard()["queue"]
         with db.get_conn() as conn:
@@ -149,6 +166,15 @@ def run():
         assert owner.get(f"/api/reviews/{rid}").json()["review"]["answered_by_name"] == "River"
         answered = owner.post(f"/api/decisions/{decision}/answer",json={"answer":"Yes"}).json()["decision"]
         assert answered["answered_by_name"] == "River" and answered["answered_by_user_id"] == ticket["author_user_id"]
+        assert card_for(one)["checkout_status"] == "merged"
+        # A human approval without a pinned commit is not a merge queue entry.
+        three = claim(call, 3)
+        text_review = call("submit_for_review", project=project, claim_id=three, title="Map",
+                           note="Check the map labels.")["review"]["id"]
+        assert owner.post(f"/api/reviews/{text_review}/feedback", json={"decision":"approved"}).status_code == 200
+        assert card_for(three)["checkout_status"] == "approved" and not dashboard()["queue"]
+        assert owner.post(f"/api/claims/{three}/release").status_code == 200
+        assert card_for(three)["checkout_status"] is None
         recovered = owner.post(f"/api/claims/{two}/recover")
         assert recovered.status_code == 200, recovered.text
         assert recovered.json()["claim"]["paths"] == ["assets/2"]

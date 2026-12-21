@@ -1,12 +1,25 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, Bot, Check, ChevronRight, CircleCheck, Clock3, Ellipsis, FileText, Folder,
-  GitBranch, GitMerge, Layers, RotateCcw, Send, UserRound } from 'lucide-react'
+import { AlertTriangle, Bot, CheckCheck, ChevronRight, CircleCheck, Clock3, Ellipsis, FileText, Folder,
+  GitBranch, GitMerge, Layers, RotateCcw, UserRound } from 'lucide-react'
 import { api } from '../api'
 import type { ClaimItem } from '../types'
 import { Modal } from './Modal'
 import './checkout.css'
 
+export const checkoutStatuses = {
+  awaiting_review: {label:'Awaiting Review', tone:'blue', icon:Clock3},
+  changes_requested: {label:'Changes Requested', tone:'amber', icon:RotateCcw},
+  approved: {label:'Approved', tone:'green', icon:CircleCheck},
+  merge_queue: {label:'Merge Queue', tone:'purple', icon:GitMerge},
+  merged: {label:'Complete (Merged)', tone:'teal', icon:CheckCheck},
+}
+export type CheckoutStatus = keyof typeof checkoutStatuses
+
 export type Checkout = ClaimItem & {
+  checkout_status: CheckoutStatus | null
+  queue_position: number | null
+  commit_sha: string | null
+  merged_commit: string
   review_id: string
   review_status: string | null
   round_label?: string
@@ -47,35 +60,11 @@ function Timestamp({c}: {c: Checkout}) {
   </span>
 }
 
-function progress(c: Checkout, locked: boolean) {
-  if (locked) return {step:3, label:'Merging', tone:'blue', icon:GitMerge}
-  if (c.review_status === 'changes_requested') return {step:2, label:'Changes requested', tone:'amber', icon:RotateCcw}
-  if (c.state !== 'in_review') return {step:0, label:'Checked out', tone:'blue', icon:Clock3}
-  if (c.review_status === 'approved') return {step:2, label:'Approved', tone:'green', icon:CircleCheck}
-  const label = ({answered:'Answered', pow_wow:'Pow Wow', superseded:'Superseded'} as Record<string,string>)[c.review_status || '']
-  return {step:1, label:label || 'In review', tone:'blue', icon:Send}
-}
-
-function Tracker({status}: {status: ReturnType<typeof progress>}) {
-  const {step, label, tone} = status
-  const revise = label === 'Changes requested'
-  const names = ['Checked out', step === 1 && label !== 'In review' ? label : 'Submitted',
-    revise ? 'Revise' : 'Approved', step === 3 ? 'Merging' : 'Merged']
-  const icons = [UserRound, Send, revise ? RotateCcw : Check, GitMerge]
-  const current = (step+1)+' of 4 · '+names[step]
-  return <span className="co-track" role="img" aria-label={current+'. '+label+'. '+names.join(', ')} data-step={current}>
-    {names.map((name,i) => {
-      const Icon = i < step ? Check : icons[i]
-      return <span key={i} className={i < step ? 'done' : i === step ? 'current '+tone : ''}>
-        <i><Icon size={12}/></i><span>{name}</span>
-      </span>
-    })}
-  </span>
-}
-
 function Reservations({c}: {c: Checkout}) {
   return <div className="co-reservations">
-    <div>Branch<code><GitBranch size={14}/>{c.branch || 'No branch assigned'}</code></div>
+    <div>Branch<code><GitBranch size={14}/>{c.branch || 'No branch assigned'}</code>
+      {(c.merged_commit || c.commit_sha) && <code>Commit {(c.merged_commit || c.commit_sha)?.slice(0,12)}</code>}
+    </div>
     <div>Reserved paths ({c.paths.length})
       {!c.paths.length && <code>None reserved</code>}
       {c.paths.map(path => <code key={path}>
@@ -101,13 +90,18 @@ export function CheckoutCard({c, department, expanded, toggle, locked, busy, peo
   const [paths, setPaths] = useState(false)
   const [dialog, setDialog] = useState<'menu'|'details'|'transfer'|'release'|null>(null)
   const [recipient, setRecipient] = useState('')
-  const manage = c.can_manage && !locked
+  const manage = c.is_active && c.can_manage && !locked
   const person = people.find(p => recipientId(p) === recipient)
   const id = c.work_order || c.target_id
   const title = c.title || (c.target_type === 'ticket' ? 'Ticket' : 'Work order')
   const review = c.review_id || (c.target_type === 'review' ? c.target_id : '')
   const agent = agentLabel(c)
-  const status = progress(c, locked)
+  const status = checkoutStatuses[c.checkout_status || 'awaiting_review']
+  const position = c.queue_position ? ' #' + c.queue_position : ''
+  const decision = c.review_status === 'approved' ? 'Approved by' :
+    c.review_status === 'changes_requested' ? 'Changes requested by' :
+    c.review_status === 'pow_wow' ? 'Pow Wow requested by' : 'Answered by'
+  const detail = c.responder ? decision+' '+c.responder : !review ? 'No submission yet' : ''
   const minutes = c.state === 'active' ? Math.ceil(c.remaining_seconds/60) : null
   const expiring = minutes !== null && minutes <= 60
   const failure = c.latest_failure
@@ -141,19 +135,20 @@ export function CheckoutCard({c, department, expanded, toggle, locked, busy, peo
     </div>}
   </>
   return <article className={'checkout-card '+(expanded ? 'expanded' : 'compact')} aria-label={id+' · '+title}>
-    <button className="co-heading" onClick={toggle} aria-expanded={expanded} aria-label={(expanded?'Collapse ':'Expand ')+id+' · '+title}>
+    <button className="co-heading" onClick={toggle} aria-expanded={expanded} aria-label={(expanded?'Collapse ':'Expand ')+id+' · '+title+' · '+status.label+position}>
       <span className="co-id"><ChevronRight size={17}/>{id}</span>
       {expanded && stamp}
       <span className="co-title">{title}{expanded && c.round_label && <small>{c.round_label}</small>}</span>
-      {expanded ? <Tracker status={status}/> :
-        <span className={'co-status '+status.tone}><status.icon size={14}/>{status.label}</span>}
+      <span className="co-badge">
+        <span className={'co-status '+status.tone}><status.icon size={14}/>{status.label}{position}</span>
+      </span>
       {!expanded && <span className="co-sub">{fields}{warnings}{stamp}</span>}
     </button>
     {!expanded ? <button className="co-more" aria-label={'Actions for '+id} aria-haspopup="dialog" onClick={() => setDialog('menu')}><Ellipsis size={19}/></button> :
     <>
       {fields}
-      {(c.ticket_author || c.note || failure || c.responder || minutes !== null) && <div className="co-info">
-        {c.responder && <span>{status.label} · {c.responder}</span>}
+      {(c.ticket_author || c.note || failure || detail || minutes !== null) && <div className="co-info">
+        {detail && <span>{detail}</span>}
         {minutes !== null && <span className={expiring ? 'co-warning' : ''} title={new Date(c.expires_at).toLocaleString()}>
           {minutes} min left</span>}
         {notes}
@@ -172,7 +167,8 @@ export function CheckoutCard({c, department, expanded, toggle, locked, busy, peo
       <p>{c.claimed_by_name} · {agent} · {department}</p>
       {dialog === 'menu' && actions}
       {dialog === 'details' && <>
-        <p>{status.label} · {stamp}</p>
+        <p>{status.label}{position} · {stamp}</p>
+        {detail && <p>{detail}</p>}
         {minutes !== null && <p>Expires {new Date(c.expires_at).toLocaleString()}</p>}
         {notes}<Reservations c={c}/>
       </>}

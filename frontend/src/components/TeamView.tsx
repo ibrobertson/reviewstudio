@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react'
-import { ChevronsDownUp, ChevronsUpDown, GitMerge, Globe, RefreshCw, Users } from 'lucide-react'
+import { ChevronsDownUp, ChevronsUpDown, Globe, RefreshCw, Users } from 'lucide-react'
 import { api, ApiError, req } from '../api'
-import { CheckoutCard, type Checkout, type Recipient } from './CheckoutCard'
+import { CheckoutCard, checkoutStatuses, type Checkout, type CheckoutStatus, type Recipient } from './CheckoutCard'
 import { errorMessage } from '../utils'
 import { TeamGuide } from './TeamGuide'
 
 type Team = {
   claims: Checkout[]
   teams: Record<string, Recipient[]>
-  queue: {claim_id:number; review_id:string; commit_sha:string; title:string; answered_by_name:string}[]
   lock: {claim_id:number; started_at:string}|null
   can_unlock: boolean
   available: {target_id:string; target_type:'wo'|'ticket'|'review'; author_name?:string; title:string; dept:string}[]
@@ -21,6 +20,7 @@ export function TeamView({project, refresh, open, deptName}: {deptName:(id:strin
   const [busy, setBusy] = useState(false)
   const [reload, setReload] = useState(0)
   const [filter, setFilter] = useState('')
+  const [category, setCategory] = useState<CheckoutStatus | 'open'>('open')
   const [expanded, setExpanded] = useState<Set<number>>()
   const [showGuide, setShowGuide] = useState(false)
   const url = '/api/projects/' + encodeURIComponent(project)
@@ -56,8 +56,15 @@ export function TeamView({project, refresh, open, deptName}: {deptName:(id:strin
   const match = (text:string) => text.toLowerCase().includes(filter.trim().toLowerCase())
   const active = data?.claims.filter(c=>c.is_active) || []
   const department = (c: Checkout) => deptName(c.display_dept || c.dept) || 'Unassigned'
-  const shown = active.filter(c=>match([c.title,c.work_order,c.target_id,c.agent_name,c.agent_key_name,
-    c.claimed_by_name,department(c),c.round_label,c.branch,...c.paths].join(' ')))
+  const categories = Object.keys(checkoutStatuses) as CheckoutStatus[]
+  const counts = {open: active.length, awaiting_review: 0, changes_requested: 0, approved: 0, merge_queue: 0, merged: 0}
+  for (const c of data?.claims || []) {
+    if (c.checkout_status) counts[c.checkout_status]++
+  }
+  const selected = category === 'open' ? active : data?.claims.filter(c=>c.checkout_status === category) || []
+  const shown = selected.filter(c=>match([c.title,c.work_order,c.target_id,c.agent_name,c.agent_key_name,
+    c.claimed_by_name,department(c),c.round_label,c.branch,c.merged_commit,c.commit_sha,...c.paths].join(' ')))
+  if (category === 'merge_queue') shown.sort((a,b)=>(a.queue_position || 0) - (b.queue_position || 0))
   function changeCards(cards: Checkout[], show: boolean) {
     setExpanded(prev=>{
       const next = new Set(prev)
@@ -87,21 +94,9 @@ export function TeamView({project, refresh, open, deptName}: {deptName:(id:strin
     {actionError && <p role="alert" className="team-alert">{actionError}</p>}
     {!data && !loadError && <p>Loading checkouts…</p>}
     {data && <>
-      <div className="team-counts">
-        {[[active.length,'Open checkouts'],[data.available.length,'Available tasks'],[expiring.length,'Expire within 1h'],[data.queue.length,'Ready to merge']].map(([n,label])=>
-          <div key={label}><strong>{n}</strong><span>{label}</span></div>)}
-      </div>
-      {lock && <div className="team-alert">Integrating #{lock.claim_id} since {new Date(lock.started_at).toLocaleString()} {' '}
-        {data.can_unlock && <button disabled={busy} className="btn sm" onClick={()=>{
-          if (confirm('Confirm that the previous producer has stopped. Unlock this integration for retry?')) run(()=>req(url+'/unlock/'+lock.claim_id,{method:'POST'}))
-        }}>Recover interrupted merge</button>}</div>}
-      <h2><GitMerge size={17}/> Merge queue</h2>
-      {data.queue.length===0 && <p className="muted">Approved reviews with a branch and commit appear here.</p>}
-      {data.queue.map((q,i)=><div className="team-line" key={q.claim_id}><span className="pill">{i+1}</span>
-        <button className="btn ghost" onClick={()=>open(q.review_id)}>{q.title}</button>
-        <code>{q.commit_sha.slice(0,12)}</code><span>Approved by {q.answered_by_name}</span></div>)}
       <div className="team-line checkout-tools">
-        <h2><Users size={17}/> Checkouts</h2>
+        <h2><Users size={17}/> Checkout Status</h2>
+        {expiring.length > 0 && <span className="co-warning">{expiring.length} expiring within 1h</span>}
         <input aria-label="Filter team activity" placeholder="Person, agent, task or path" value={filter} onChange={e=>setFilter(e.target.value)}/>
         <div>
           <button className="btn" disabled={shown.every(c=>expanded?.has(c.id))} onClick={()=>changeCards(shown,true)}>
@@ -110,13 +105,27 @@ export function TeamView({project, refresh, open, deptName}: {deptName:(id:strin
             <ChevronsDownUp size={15}/>Collapse all</button>
         </div>
       </div>
-      {!shown.length && <p className="muted">{active.length ? 'No matching checkouts.' : 'No open checkouts.'}</p>}
+      <div className="checkout-filters" role="group" aria-label="Filter checkouts by status">
+        <button aria-pressed={category === 'open'} onClick={()=>setCategory('open')}>All open <b>{counts.open}</b></button>
+        {categories.map(key=><button key={key} aria-pressed={category === key} onClick={()=>setCategory(key)}>
+          {checkoutStatuses[key].label} <b>{counts[key]}</b>
+        </button>)}
+      </div>
+      {lock && <div className="team-alert">
+        Merge Queue · Checkout #{lock.claim_id} locked since {new Date(lock.started_at).toLocaleString()} {' '}
+        {data.can_unlock && <button disabled={busy} className="btn sm" onClick={()=>{
+          if (confirm('Confirm that the previous producer has stopped. Unlock this integration for retry?')) run(()=>req(url+'/unlock/'+lock.claim_id,{method:'POST'}))
+        }}>Recover interrupted merge</button>}
+      </div>}
+      {!shown.length && <p className="muted">{filter.trim() ? 'No matching checkouts.' :
+        category === 'open' ? 'No open checkouts.' : category === 'merged' ? 'No confirmed merges yet.' :
+        'No checkouts in this category.'}</p>}
       <div className="checkout-list">
         {shown.map(c=><CheckoutCard key={c.id} c={c} expanded={!!expanded?.has(c.id)}
           toggle={()=>changeCards([c],!expanded?.has(c.id))} department={department(c)}
           locked={lock?.claim_id===c.id} people={data.teams[c.dept] || []} busy={busy} run={run} open={open}/>)}
       </div>
-      <h2>Available work</h2>
+      <h2>Available work ({data.available.length})</h2>
       {!data.available.length && <p className="muted">No unassigned tasks.</p>}
       {data.available.filter(t=>match(t.title+' '+t.dept+' '+t.target_id)).map(t=><div className="team-line" key={t.target_type+t.target_id}>
         <span className="pill">{t.dept}</span><strong>{t.title}</strong><span>{t.target_type}</span>{t.author_name && <span>Submitted by {t.author_name}</span>}
@@ -124,7 +133,7 @@ export function TeamView({project, refresh, open, deptName}: {deptName:(id:strin
       </div>)}
       <h2>Recent activity</h2>
       {data.claims.filter(c=>!c.is_active && match([c.claimed_by_name,c.agent_name,c.work_order,c.target_id,c.state].join(' '))).slice(0,30).map(c=>
-        <div key={c.id} className="team-line"><span className="pill">{c.state}</span>
+        <div key={c.id} className="team-line"><span className="pill">{c.checkout_status === 'merged' ? checkoutStatuses.merged.label : c.state}</span>
           <strong>#{c.id} · {c.work_order || c.target_id}</strong> {c.claimed_by_name} {c.agent_name}
           {c.closed_at && <span>{new Date(c.closed_at).toLocaleString()}</span>}
           {c.recoverable && <button disabled={busy} className="btn sm" onClick={()=>run(()=>req('/api/claims/'+c.id+'/recover',{method:'POST'}))}>Recover checkout</button>}

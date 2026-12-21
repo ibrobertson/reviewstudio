@@ -36,6 +36,17 @@ def lock_info(conn, project):
     return dict(r) if r else None
 
 
+def checkout_status(item, queued):
+    """Keep lease state separate from the last confirmed review or merge outcome."""
+    if not item["is_active"]:
+        return "merged" if item["state"] == "completed" and item["merged_commit"] else None
+    if queued:
+        return "merge_queue"
+    if item["review_status"] in ("approved", "changes_requested"):
+        return item["review_status"]
+    return "awaiting_review"
+
+
 @router.get("/api/projects/{project}/team")
 def dashboard(project: str, request: Request):
     with get_conn() as conn:
@@ -73,11 +84,12 @@ def dashboard(project: str, request: Request):
                 order = None
             title = order["title"] if order and order["title"] != item["work_order"] else ""
             dept = item["dept"] if item["dept"] != "unsure" else ""
-            item.update(can_manage=manage, review_id=row["submitted_review"],
+            item.update(can_manage=manage and item["is_active"], review_id=row["submitted_review"],
+                        merged_commit=row["merged_commit"],
                         title=title or row["ticket_title"] or row["review_title"] or "",
                         display_dept=dept or (order and order["dept"]) or row["review_dept"] or "",
                         agent_key_name=row["key_name"] or "", round_label=row["round_label"] or "",
-                        updated_at=max(row["heartbeat_at"], row["answered_at"] or ""),
+                        updated_at=row["closed_at"] or max(row["heartbeat_at"], row["answered_at"] or ""),
                         ticket_author=row["ticket_author"], review_status=row["review_status"],
                         responder=row["answered_by_name"], commit_sha=row["commit_sha"],
                         latest_failure=fail_row)
@@ -104,8 +116,13 @@ def dashboard(project: str, request: Request):
         lock = lock_info(conn, project)
         if lock and lock["claim_id"] not in ids:
             lock = None
+        pending = [r for r in queue(conn, project) if r["claim_id"] in ids]
+        positions = {r["claim_id"]: pos for pos, r in enumerate(pending, 1)}
+        for item in items:
+            item["queue_position"] = positions.get(item["id"])
+            item["checkout_status"] = checkout_status(item, item["id"] in positions)
         return dict(claims=items, teams=teams, lock=lock, can_unlock=lead(actor, project) and actor.kind != "agent",
-                    queue=[r for r in queue(conn, project) if r["claim_id"] in ids],
+                    queue=pending,
                     available=list(candidates(conn, actor, game, Available(project=project), live=orders)))
 
 
@@ -148,8 +165,9 @@ def begin_merge(args, req):
 
 def finish(conn, project, lock, actor, merged):
     if merged:
-        conn.execute("""UPDATE claims SET state='completed',closed_at=?,closed_by_user_id=?
-                        WHERE id=? AND state='in_review'""", (utc_now(),actor.user_id,lock["claim_id"]))
+        conn.execute("""UPDATE claims SET state='completed',closed_at=?,closed_by_user_id=?,merged_commit=?
+                        WHERE id=? AND state='in_review'""",
+                     (utc_now(), actor.user_id, lock["commit_sha"], lock["claim_id"]))
     conn.execute("DELETE FROM merge_locks WHERE project_slug=?", (project,))
 
 

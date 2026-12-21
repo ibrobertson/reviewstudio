@@ -464,6 +464,8 @@ def init_db() -> None:
         _ensure_column(conn, "reviews", "diff_stat", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "reviews", "diff_text", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "claims", "submitted_review", "TEXT NOT NULL DEFAULT ''")
+        # Manual completion also closes a checkout. Only finish_merge records the reviewed commit.
+        _ensure_column(conn, "claims", "merged_commit", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "listeners", "kit_commit", "TEXT NOT NULL DEFAULT ''")
         # One-click kit updates: what the listener supports, the owner's choices, and the last result.
         _ensure_column(conn, "listeners", "quota_until", "INTEGER NOT NULL DEFAULT 0")
