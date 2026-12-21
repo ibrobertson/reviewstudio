@@ -1188,7 +1188,7 @@ export default function App() {
                 ['needs', 'Needs You', Inbox, needsCount],
                 ['reviews', 'All Reviews', Grid2X2, overview?.counts.total_reviews || reviews.length],
                 ['board', 'Roadmap & Board', LayoutDashboard, 0],
-                ['team', 'Team activity', Users, activeProject?.active_claims_count || 0],
+                ['team', 'Checkouts', Users, activeProject?.active_claims_count || 0],
                 ['production', 'Production', Factory, 0],
                 ['tickets', 'Tickets & Ideas', Ticket, tickets.filter((t) => t.status === 'inbox').length],
               ] as const)
@@ -1329,7 +1329,7 @@ export default function App() {
                         : 'Shared Reviews'
                     : view === 'community'
                       ? 'Community Hub'
-                      : view === 'team' ? 'Team activity'
+                      : view === 'team' ? 'Checkouts'
                       : view === 'production' ? 'Production'
                       : view === 'board'
                       ? 'Roadmap & Board'
@@ -2044,7 +2044,7 @@ export default function App() {
             )}
 
             {view === 'team' && projectSlug && (
-              projectSlug === 'all' ? <div className="page-title"><h1>Select a game to see team activity</h1></div> :
+              projectSlug === 'all' ? <div className="page-title"><h1>Select a game to see checkouts</h1></div> :
               <TeamView key={projectSlug} deptName={deptName} project={projectSlug} refresh={boardRefreshKey} open={openReview} />
             )}
 

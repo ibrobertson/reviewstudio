@@ -39,7 +39,7 @@ export function TeamView({project, refresh, open, deptName}: {deptName:(id:strin
         if (request !== latest) return
         const detail = e instanceof ApiError && e.status >= 500
           ? `Server returned ${e.status}.` : errorMessage(e, '')
-        setLoadError(`Couldn’t refresh Team activity. ${detail} Retrying automatically.`)
+        setLoadError(`Couldn’t refresh checkouts. ${detail} Retrying automatically.`)
       }
     }
     load()
@@ -79,7 +79,7 @@ export function TeamView({project, refresh, open, deptName}: {deptName:(id:strin
   const lock = data?.lock
   return <section className="team-view">
     <div className="page-title">
-      <div><div className="eyebrow">{project} / Collaboration</div><h1>Team activity</h1></div>
+      <div><div className="eyebrow">{project} / Collaboration</div><h1>Checkouts</h1></div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button className={`btn${showGuide ? ' selected' : ''}`} onClick={() => setShowGuide(v => !v)}><Globe size={14}/> {showGuide ? 'Hide setup guide' : 'Multi-machine guide'}</button>
         <button className="btn" onClick={()=>{ setActionError(''); setReload(n=>n+1) }}><RefreshCw size={14}/> Refresh</button>
@@ -97,7 +97,7 @@ export function TeamView({project, refresh, open, deptName}: {deptName:(id:strin
       <div className="team-line checkout-tools">
         <h2><Users size={17}/> Checkout Status</h2>
         {expiring.length > 0 && <span className="co-warning">{expiring.length} expiring within 1h</span>}
-        <input aria-label="Filter team activity" placeholder="Person, agent, task or path" value={filter} onChange={e=>setFilter(e.target.value)}/>
+        <input aria-label="Filter checkouts" placeholder="Person, agent, task or path" value={filter} onChange={e=>setFilter(e.target.value)}/>
         <div>
           <button className="btn" disabled={shown.every(c=>expanded?.has(c.id))} onClick={()=>changeCards(shown,true)}>
             <ChevronsUpDown size={15}/>Expand all</button>

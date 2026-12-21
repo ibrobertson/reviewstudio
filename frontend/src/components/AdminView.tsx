@@ -868,7 +868,7 @@ export function AdminView({ openKeys, initialProject, auth, projects, reviews, o
               <p>{defaultKey ? <><strong>{defaultKey.name}</strong> will receive your new checkouts and their feedback.</>
                 : 'Your new checkouts stay with you until you select an agent.'} Existing assignments stay unchanged.</p>
               {!eligibleKeys.length && <p className="muted">Create a key for this game in step 1 to enable routing.</p>}
-              <p className="muted">For a one-time override, open the review and choose Check Out. To transfer an existing checkout, use Team activity → Hand off.</p>
+              <p className="muted">For a one-time override, open the review and choose Check Out. To transfer an existing checkout, use Checkouts → Transfer.</p>
             </> : <p>Choose or create a game you can contribute to before assigning a default agent.</p>}
             <h2>3 · Tell your agent</h2>
             <p>Paste this prompt into your agent after saving its key. The prompt contains no secret.</p>

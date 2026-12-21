@@ -41,7 +41,7 @@ export function TeamGuide({ game, origin, remote = 'origin', heading }: Props) {
     `## 2. How reviews flow between teammates`,
     `- **Shared visibility:** Every review, round, redline, ticket, and work order posted by any teammate's agent immediately appears in \`${slug}\` for everyone on the game (with live updates and bell notifications).`,
     `- **Feedback stays with the holder:** When you answer or request changes on a review checked out to a teammate's agent, that feedback routes back to **their** agent (and wakes their listener)—not yours.`,
-    `- **Taking over or handing off:** To have **your** agent work on a teammate's review instead, click **Check out** on the review or **Team activity → Hand off**. With \`--remote ${cleanRemote}\`, your listener fetches their branch from \`${cleanRemote}\` before editing.`,
+    `- **Taking over or handing off:** To have **your** agent work on a teammate's review instead, click **Check out** on the review or **Checkouts → Transfer**. With \`--remote ${cleanRemote}\`, your listener fetches their branch from \`${cleanRemote}\` before editing.`,
     `- **Approving & merging:** Any project lead or co-owner can approve a submitted review and run \`team_git.py --project ${slug} --remote ${cleanRemote} merge-next\` to pull the approved branch, merge into \`main\`, and push \`main\` back (use one integration clone at a time).`,
     '',
     '## 3. Automatic review pickup & Git sync across machines',
@@ -101,7 +101,7 @@ export function TeamGuide({ game, origin, remote = 'origin', heading }: Props) {
         <ul>
           <li><strong>Shared visibility:</strong> Every review, round, redline, ticket, and work order posted by a teammate&apos;s agent immediately appears in <code>{slug}</code> for everyone on the game (and in bell notifications).</li>
           <li><strong>Feedback stays with the holder:</strong> When you comment or request changes on a review checked out to a teammate&apos;s agent, that feedback routes back to <strong>their</strong> agent (and wakes their listener)—not yours.</li>
-          <li><strong>Taking over or handing off:</strong> To have <strong>your</strong> agent take over a teammate&apos;s review instead, click <strong>Check out</strong> or <strong>Team activity → Hand off</strong>. With <code>--remote {cleanRemote}</code>, your listener fetches their branch from <code>{cleanRemote}</code> automatically before editing.</li>
+          <li><strong>Taking over or handing off:</strong> To have <strong>your</strong> agent take over a teammate&apos;s review instead, click <strong>Check out</strong> or <strong>Checkouts → Transfer</strong>. With <code>--remote {cleanRemote}</code>, your listener fetches their branch from <code>{cleanRemote}</code> automatically before editing.</li>
           <li><strong>Approving &amp; merging:</strong> Any project lead or co-owner can approve a review and run <code>team_git.py --project {slug} --remote {cleanRemote} merge-next</code> to fetch the approved branch, merge into <code>main</code>, and push <code>main</code> back (stick to one integration clone at a time).</li>
         </ul>
       </details>

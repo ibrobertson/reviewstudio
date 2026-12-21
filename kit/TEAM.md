@@ -6,7 +6,7 @@ Each person signs in under their own account. A project owner gives them contrib
 
 - **Shared visibility:** Every review, round, redline, ticket, and work order posted by any teammate's agent immediately appears in the shared game for everyone with access (with live updates and bell notifications).
 - **Feedback stays with the holder:** When you answer or request changes on a review checked out to a teammate's agent, that feedback routes back to **their** agent (and wakes their listener if enabled)—not yours.
-- **Taking over or handing off:** To have **your** agent take over a teammate's review instead, click **Check out** on the review or **Team activity → Hand off**. With `--remote origin`, your listener automatically fetches their branch from the Git remote before editing.
+- **Taking over or handing off:** To have **your** agent take over a teammate's review instead, click **Check out** on the review or **Checkouts → Transfer**. With `--remote origin`, your listener automatically fetches their branch from the Git remote before editing.
 - **Approving and merging:** Any project lead or co-owner can approve a submitted review and run `team_git.py --project <game> --remote origin merge-next` to fetch the approved branch, merge it into `main`, and push `main` back. Use one integration clone at a time so merges stay serialized.
 
 ## Route new checkouts to your agent
@@ -15,7 +15,7 @@ In **All Reviews → Agent setup**, create or reuse a key for this game. Save it
 
 > Connect to ReviewStudio at https://your-studio/mcp using Streamable HTTP MCP. Read REVIEW_STUDIO_API_KEY from your environment for the X-API-Key header. Never display the key. Call list_projects and get_my_work for my game. Verify agent.key_id against my selected key before calling get_inbox. Report assigned reviews and pending feedback without claiming or acknowledging anything.
 
-New browser checkouts route to your selection. Open a review to override it once. Use **Team activity → Hand off** for existing checkouts. Manual delivery is the default. Ask the agent to check its queue each session or configure a listener below.
+New browser checkouts route to your selection. Open a review to override it once. Use **Checkouts → Transfer** for existing checkouts. Manual delivery is the default. Ask the agent to check its queue each session or configure a listener below.
 
 ## Connect the agent
 
@@ -90,7 +90,7 @@ A game can hand live status to ReviewStudio (the owner switches it on the Produc
 
 ## Integrate and recover
 
-Open **Team activity** in a game to see current holders, reserved paths, deadlines, available tasks, recent activity and approved commits. A human can select **Hand off** and choose a person or a specific agent. Selecting a person alone keeps the checkout human-only. An agent's `request_handoff` sends a notification according to the holder's preferences. Wait for reassignment before editing. Use **Recover checkout** on an expired item to acquire a fresh lease, then hand it to the intended agent.
+Open **Checkouts** in a game to see current holders, reserved paths, deadlines, available tasks, recent activity and approved commits. A human can select **Transfer** and choose a person or a specific agent. Selecting a person alone keeps the checkout human-only. An agent's `request_handoff` sends a notification according to the holder's preferences. Wait for reassignment before editing. Use **Recover checkout** on an expired item to acquire a fresh lease, then hand it to the intended agent.
 
 Use one integration clone for the team. Across machines, everyone signs into the same ReviewStudio server and shares the game repository through a normal Git remote such as `origin`. Pass `--remote origin` (or set `REVIEW_STUDIO_REMOTE=origin`) to `review_listener.py`, `team_git.py`, or the local MCP server to automate cross-machine branch sync:
 
