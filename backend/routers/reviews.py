@@ -350,6 +350,17 @@ async def publish_review(
                                 "UPDATE reviews SET thread_key=? WHERE project_slug=? AND id=? AND thread_key=''",
                                 (commit_thread, proj_slug, held["target_id"]),
                             )
+                native = conn.execute("""SELECT h.*,p.title,p.dept,p.stage FROM native_order_heads h
+                    JOIN production_orders p USING(project_slug,wo) WHERE h.project_slug=? AND h.wo=?""",
+                    (proj_slug, claims.normalize_wo(commit_wo))).fetchone()
+                if native:
+                    if native["stage"] == "done":
+                        raise HTTPException(409, "This work order is already integrated")
+                    if not meta.get("work_order") and expected_claim is None:
+                        raise HTTPException(422, "Specify the native work order explicitly")
+                    if title != native["title"] or dept != native["dept"]:
+                        raise HTTPException(409, "Use the work order title and department. Describe changes in the review note.")
+                    commit_wo = commit_thread = native["wo"]
                 if supersede_previous and commit_thread:
                     conn.execute(
                         """UPDATE reviews SET status = 'superseded', updated_at = ?
@@ -400,7 +411,15 @@ async def publish_review(
                 u_claim = claims.on_review_uploaded(conn, row, actor, branch_name, pr_url)
                 if expected_claim is not None and (not u_claim or u_claim["id"] != expected_claim):
                     raise HTTPException(409, "Review no longer matches your checkout")
+                if native:
+                    if not u_claim or u_claim["work_order"] != commit_wo:
+                        raise HTTPException(409, "Check out this work order before submitting a review")
+                    conn.execute("""INSERT INTO native_review_briefs(review_id,project_slug,wo,document_id,revision)
+                                    VALUES (?,?,?,?,?)""", (review_id, proj_slug, commit_wo, native["document_id"],
+                                                           native["brief_revision"]))
                 summ = serialize_review_summary(conn, row)
+                if native:
+                    summ["brief_revision"] = native["brief_revision"]
                 notifs = _notify_new_review(conn, actor, row, proj_name)
                 return summ, u_claim, notifs
 
@@ -514,6 +533,8 @@ def get_review(review_id: str, request: Request) -> dict[str, Any]:
             "review": {
                 **answer_fields(row),
                 "commit_sha": row["commit_sha"],
+                "brief_revision": conn.execute("SELECT (SELECT revision FROM native_review_briefs WHERE review_id=?)",
+                                               (review_id,)).fetchone()[0],
                 "diff_stat": d_row.get("diff_stat") or "",
                 "diff_text": d_row.get("diff_text") or "",
                 "id": row["id"],

@@ -30,6 +30,7 @@ import work_queue
 import dispatch
 import production
 import team
+import native_orders
 import mcp_http
 import notifications
 import replies
@@ -38,7 +39,7 @@ from routers import auth_admin, projects, reviews, tickets_inbox
 from schemas import InboxAckIn, TicketCreate
 from security import safe_resolve_under
 
-VERSION = env_str("REVIEW_STUDIO_VERSION", "1.24.1")
+VERSION = env_str("REVIEW_STUDIO_VERSION", "1.25.0")
 STATIC_DIR = Path(env_str("REVIEW_STUDIO_STATIC", str(Path(__file__).resolve().parent.parent / "frontend" / "dist")))
 # The public starter kit (kit/ in the repo), served as /kit.tar.gz.
 KIT_DIR = Path(env_str("REVIEW_STUDIO_KIT", str(Path(__file__).resolve().parent.parent / "kit")))
@@ -335,6 +336,7 @@ app.include_router(mcp_http.router)
 app.include_router(team.router)
 app.include_router(dispatch.router)
 app.include_router(production.router)
+app.include_router(native_orders.router)
 app.include_router(dispatch.kit_router)
 
 

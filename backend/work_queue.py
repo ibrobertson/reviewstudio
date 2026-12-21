@@ -116,6 +116,12 @@ def orders(game):
                 yield dept, order, str(order.get("milestone") or board.get("milestone") or "")
 
 
+def brief_reference(order):
+    if order and order.get("source") == "reviewstudio":
+        return {"source": "reviewstudio", "brief_revision": order["brief_revision"]}
+    return {}
+
+
 def candidates(conn, actor, game, args, *, live=None):
     project = args.project
     if live is None:
@@ -127,7 +133,8 @@ def candidates(conn, actor, game, args, *, live=None):
     taken, busy_orders = set(), set()
     for c in history:
         taken.add((c["target_type"], c["target_id"]))
-        if c["work_order"] and (c["state"] != "completed" or not managed):
+        if c["work_order"] and (c["state"] != "completed" or
+                                (not managed and live.get(c["work_order"], {}).get("source") != "reviewstudio")):
             busy_orders.add(c["work_order"])
 
     # Only the newest round in a thread can create an assignment. A stale ready
@@ -148,7 +155,7 @@ def candidates(conn, actor, game, args, *, live=None):
         order = live.get(wo)
         if order and order["stage"] not in ("awaiting_producer", "untracked"):
             continue
-        if managed and order and not any(f["review_id"] == r["id"] for f in order["pending_replies"]):
+        if order and (managed or order["source"] == "reviewstudio") and not any(f["review_id"] == r["id"] for f in order["pending_replies"]):
             continue
         ms = milestones.get(wo, "")
         if (("review", r["id"]) in taken or not matches(args, r["dept"], ms)
@@ -156,7 +163,7 @@ def candidates(conn, actor, game, args, *, live=None):
                 or claims.active_claim_for_review(conn, r)):
             continue
         changes.append(dict(target_type="review", target_id=r["id"], title=r["title"], dept=r["dept"],
-                            work_order=wo, milestone=ms, status=r["status"]))
+                            work_order=wo, milestone=ms, status=r["status"], **brief_reference(order)))
     yield from reversed(changes)
 
     if args.target_type in ("all", "ticket"):
@@ -187,16 +194,16 @@ def candidates(conn, actor, game, args, *, live=None):
             order = live[wo]
             dept, ms = order["dept"], order["milestone"]
             if (not claims.WO_NUM_RE.fullmatch(wo) or order["stage"] != "ready" or wo in busy_orders or order["claims"]
-                    or (not managed and wo in reviewed_orders) or not matches(args, dept, ms)
+                    or (not managed and order["source"] != "reviewstudio" and wo in reviewed_orders) or not matches(args, dept, ms)
                     or not can_contribute(permission_for_dept(actor, project, dept))):
                 continue
             yield dict(target_type="wo", target_id=wo, work_order=wo, dept=dept, milestone=ms,
-                       title=order["title"], status="ready")
+                       title=order["title"], status="ready", **brief_reference(order))
 
 
 @tool(Available)
 def list_available_work(args, req):
-    """List unclaimed requested changes, actionable inbox tickets and ready board orders, in dispatch order."""
+    """List available work in dispatch order. Use get_work_order for items with a brief_revision."""
     with get_conn() as conn:
         actor, game = context(conn, req, args.project)
         return page("items", list(candidates(conn, actor, game, args)), args)
@@ -225,12 +232,16 @@ def list_reviews(args, req):
         actor, game = context(conn, req, args.project)
         milestones = {claims.normalize_wo(o["id"]): ms for _, o, ms in orders(game)}
         result = []
-        for row in conn.execute("SELECT * FROM reviews WHERE project_slug=? ORDER BY created_at DESC, rowid DESC", (args.project,)):
-            ms = milestones.get(claims.normalize_wo(row["work_order"]), "")
+        for row in conn.execute("""SELECT r.*, b.revision AS brief_revision, p.milestone AS native_milestone
+                                 FROM reviews r LEFT JOIN native_review_briefs b ON b.review_id=r.id
+                                 LEFT JOIN production_orders p ON p.project_slug=b.project_slug AND p.wo=b.wo
+                                 WHERE r.project_slug=? ORDER BY r.created_at DESC, r.rowid DESC""", (args.project,)):
+            ms = (row["native_milestone"] if row["brief_revision"] is not None
+                  else milestones.get(claims.normalize_wo(row["work_order"]), ""))
             if ((not args.status or row["status"] == args.status) and matches(args, row["dept"], ms)
                     and can_contribute(permission_for_review(actor, row))):
                 result.append({**{k: row[k] for k in ("id", "title", "thread_key", "dept", "work_order", "status", "updated_at", "answered_by_name", "answered_by_user_id", "answered_at")},
-                               "milestone": ms})
+                               "milestone": ms, "brief_revision": row["brief_revision"]})
         return page("reviews", result, args)
 
 
@@ -261,7 +272,9 @@ def visible(actor, row):
 def activity(args, req, personal):
     with get_conn() as conn:
         actor, _ = context(conn, req, args.project)
-        rows = conn.execute("""SELECT * FROM claims WHERE project_slug=?
+        rows = conn.execute("""SELECT c.*, h.brief_revision FROM claims c
+            LEFT JOIN native_order_heads h ON h.project_slug=c.project_slug AND h.wo=c.work_order
+            WHERE c.project_slug=?
             ORDER BY COALESCE(NULLIF(closed_at,''),heartbeat_at) DESC, id DESC""", (args.project,))
         items = []
         for row in rows:
@@ -272,7 +285,10 @@ def activity(args, req, personal):
                     continue
             elif not visible(actor, row):
                 continue
-            items.append(claims.serialize_claim(row))
+            item = claims.serialize_claim(row)
+            if row["brief_revision"] is not None:
+                item.update(source="reviewstudio", brief_revision=row["brief_revision"])
+            items.append(item)
         result = page("claims", items, args)
         if personal and actor.kind == "agent":
             result["agent"] = {"key_id": actor.api_key_id, "name": actor.api_key_name}
@@ -281,7 +297,7 @@ def activity(args, req, personal):
 
 @tool(Page)
 def get_my_work(args, req):
-    """Resume active and in-review checkouts for this key, including branches, paths and lease times."""
+    """Resume this key's checkouts. For a brief_revision, fetch the instructions with get_work_order."""
     return activity(args, req, True)
 
 

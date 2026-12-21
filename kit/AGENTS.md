@@ -10,6 +10,9 @@ This file is the universal entrypoint for **any AI model or harness** (Claude Co
 
 ## Producer queue
 
+Start with [where studio knowledge lives](STUDIO.md#where-studio-knowledge-lives).
+Every harness follows the same ownership and migration rules.
+
 Use [the queue procedure](docs/REVIEW-QUEUE.md). Check `tools/board.py --audit` after new evidence and `--parallel N` as slots free up. Publish the current board even when `--handoff` finds work to route. Use ReviewStudio for decisions. Avoid repeating the queue in chat.
 
 ## Team games

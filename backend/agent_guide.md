@@ -4,6 +4,24 @@
 
 This guide (`/agent-guide.md`, `/api/agent-guide`) and the starter kit (`/kit.tar.gz`, `/api/kit.tar.gz`) are public. Every other endpoint needs a key or a signed-in session.
 
+## Project records
+
+**Git is where the game lives. ReviewStudio is where the studio operates.**
+Use the kit's `STUDIO.md` ownership rule across harnesses. Read the project's
+current records through MCP. Use IDs to connect work, Markdown to explain
+intent, and Git commits to identify the implementation. Check the Production
+snapshot's `status_owner` before editing live work order fields. Keep using
+the existing source for documents and fields awaiting migration. Never infer
+ownership or acceptance from prose, a branch name or a previous session.
+
+## ReviewStudio work orders
+
+For a new implementation order, a project lead or owner (including their producer key) can call MCP `create_work_order` with `project`, a stable `title`, registered department ID `dept`, `brief_md` and a unique `idempotency_key`. Reuse the same key and payload on retry. This assigns the WO number and saves revision 1 in one transaction. Claim the order separately before dispatch.
+
+When a Production row has `source=reviewstudio`, read it with `get_work_order(project, wo)`. Pass an optional `revision` to see earlier instructions and the reviews that used them. To revise, call `edit_work_order` with the full Markdown, `expected_revision`, and a fresh retry key. Keep the title and department fixed. Put changes and evaluation guidance in each review note.
+
+Skip number reservation, board writes and WO files for these orders. Submit a pinned commit and integrate with the current kit's `team_git.py --project <slug> merge-next`. A successful integration records the Git result and closes the checkout. A review approval alone leaves it open.
+
 ## Route new checkouts to your agent
 
 In **All Reviews → Agent setup**, create or reuse a key for this game. Save it privately as `REVIEW_STUDIO_API_KEY` in your agent’s environment. Choose **Default agent** for this game, then use **Copy connection prompt**. Paste the prompt into your agent. It includes the game and expected key ID. Keep the key itself out of chat.
@@ -168,7 +186,7 @@ When several people run agents on the same game, coordinate live through the hub
   ```
 - **Renew / update / release / complete:** `POST /api/claims/{id}/heartbeat`, `/release`, `/complete`. Use a separate key for each agent. A heartbeat with `paths` replaces the entire reservation. Omit it to keep the current paths. On conflict, stop and coordinate before editing.
 - **Human handoff.** A signed-in holder or lead can POST `{"user_id": 7, "key_id": 19}` to `/api/claims/{id}/reassign`. Supply the numeric ID of an active key belonging to that user and valid for the project. Omitting `key_id` assigns the work to the human alone. Claim older reviews that have no agent key to route their pending feedback.
-- **Mint next sequential work order ID:** `POST {BASE_URL}/api/projects/<slug>/next-wo` → `{"work_order": "WO-131", "number": 131}`.
+- **Reserve a legacy Git WO number** (project lead or owner only) with `POST {BASE_URL}/api/projects/<slug>/next-wo` → `{"work_order": "WO-131", "number": 131}`.
 - **Claim-aware inbox:** `GET {BASE_URL}/api/inbox?project=<slug>&mine=1` (always enforced for API keys) returns only items routed to your claims/reviews plus a separate `unclaimed_tickets` list.
 - **Built-in remote MCP endpoint:** `POST {BASE_URL}/mcp` (Streamable HTTP JSON-RPC 2.0, authenticated with `X-API-Key`) exposes `list_projects`, `list_claims`, `claim_work`, `heartbeat_claim`, `release_claim`, `complete_claim`, `next_work_order`, `get_inbox`, `ack_inbox`, `get_review`, `post_reply`, and `file_ticket`. For local media uploads via MCP, run `kit/tools/reviewstudio_mcp.py` as a stdio MCP server.
 

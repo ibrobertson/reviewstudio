@@ -15,6 +15,13 @@ Git is good for the content of the work and bad for status that changes by the m
 
 ## Field ownership
 
+This table describes the current split for games with `status_owner=reviewstudio`.
+Games with `status_owner=git` still author order status in Git. ReviewStudio
+records checkouts, review rounds and replies in either mode. Switching the
+status owner does not migrate the brief, roadmap or work order content.
+Follow the [studio ownership rule](../kit/STUDIO.md#where-studio-knowledge-lives)
+when moving additional records.
+
 | Owned by Git (content) | Owned by ReviewStudio (live state) |
 |---|---|
 | Title, goal, scope, acceptance criteria | Status (stage), next actor, next step |

@@ -142,6 +142,17 @@ def run() -> None:
         assert owner.post(f"{base}/status-owner", json=dict(status_owner="git")).json()["status_owner"] == "git"
         r = agent.post(f"{base}/orders/import", json=export(hand, "2026-12-20T14:00:00Z")).json()
         assert r["conflicts"] == [] and snap()["WO-003"]["stage"] == "ready", r
+
+        # An order can exist only in Production. Neither a checkout, a review, nor a board
+        # publication should be needed to protect its number, even across digit boundaries.
+        only_orders = [dict(id="WO-007", title="Bank plants", status="proposed"),
+                       dict(id="WO-999", title="Reeds", status="ready"),
+                       dict(id="WO-1000", title="Reed shadows", status="done")]
+        r = agent.post(f"{base}/orders/import", json=export(only_orders, "2026-12-20T15:00:00Z"))
+        assert r.is_success and r.json()["applied"] == [o["id"] for o in only_orders], r.text
+        issued = tool("next_work_order", project_slug=GAME)
+        assert issued["work_order"] == "WO-1001", issued
+        assert owner.post(f"/api/projects/{GAME}/next-wo").json()["work_order"] == "WO-1002"
         print("PASS status ownership")
 
 

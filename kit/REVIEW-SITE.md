@@ -210,7 +210,7 @@ engine, explain the limitation and show it in a clip.
   `request_handoff`, `get_my_work`, `get_team_activity`), work discovery
   (`list_available_work`, `list_reviews`, `list_tickets`, `get_review`),
   key-scoped inbox (`get_inbox`, `ack_inbox`), `post_reply`, `file_ticket`,
-  `next_work_order`, text-only `submit_for_review`, and lead merge-queue
+  `create_work_order`, `get_work_order`, `edit_work_order`, legacy `next_work_order`, text-only `submit_for_review`, and lead merge-queue
   tools (`list_merge_queue`, `begin_merge`, `finish_merge`).
 - **Local stdio MCP adapter** (`python3 ~/reviewstudio/kit/tools/reviewstudio_mcp.py`):
   proxies all remote MCP tools and adds `create_review` (for local media

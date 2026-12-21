@@ -499,6 +499,8 @@ def init_db() -> None:
         # Production sessions (docs/production-sessions.md): orders, events, grants, leases, runs.
         import production
         production.init_schema(conn)
+        import roadmap
+        roadmap.init_schema(conn)
         # Recover only recorded official authors. Never substitute the current game owner.
         conn.execute("""UPDATE reviews AS r SET
             (answered_by_user_id,answered_by_key_id,answered_by_name,answered_at) =

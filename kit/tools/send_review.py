@@ -299,6 +299,8 @@ def import_orders_hub(a) -> int:
         print("[send_review] this export was already imported; nothing changed")
     print(f"[send_review] {len(res.get('applied', []))} order(s) updated, {res.get('unchanged', 0)} unchanged, "
           f"{len(res.get('conflicts', []))} conflict(s)")
+    if res.get("skipped_native"):
+        print("[send_review] Retained ReviewStudio briefs for " + ", ".join(res["skipped_native"]))
     for c in res.get("conflicts", []):
         print(f"CONFLICT {c['wo']} — {c['reason']}")
     return 1 if res.get("conflicts") else 0

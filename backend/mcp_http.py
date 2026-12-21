@@ -99,7 +99,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "complete_claim",
-        "description": "Mark a checkout completed (e.g., after its branch/PR is merged).",
+        "description": "Complete a legacy checkout. ReviewStudio-authored orders close through the approved merge queue.",
         "inputSchema": {
             "type": "object",
             "required": ["claim_id"],
@@ -108,7 +108,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "next_work_order",
-        "description": "Atomically mint the next sequential WO-### ID for a game so teammates on separate branches never collide.",
+        "description": "Reserve a legacy Git WO number as a project lead or owner. For a new ReviewStudio order use create_work_order directly.",
         "inputSchema": {
             "type": "object",
             "required": ["project_slug"],
@@ -253,7 +253,7 @@ async def mcp_endpoint(request: Request) -> Response:
             {
                 "protocolVersion": MCP_PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "review-studio", "version": env_str("REVIEW_STUDIO_VERSION", "1.24.1")},
+                "serverInfo": {"name": "review-studio", "version": env_str("REVIEW_STUDIO_VERSION", "1.25.0")},
             },
         )
     if method == "ping":

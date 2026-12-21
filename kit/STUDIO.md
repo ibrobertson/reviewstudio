@@ -1,9 +1,36 @@
 # The studio
 
-How a game gets built with this kit: a small virtual studio of Claude agents,
-run by a producer, directed by the human. `WORKFLOW.md` is the master guide
-(a game's life from brief to release); this file is the organisation that
-does the work at every phase. Machines and install: `SETUP.md`.
+The human directs the game. Each producer uses the same kit and registered
+department roles across harnesses. See `WORKFLOW.md` for the development
+process and `SETUP.md` for installation.
+
+## Where studio knowledge lives
+
+**Git is where the game lives. ReviewStudio is where the studio operates.**
+
+- Git holds the playable implementation, assets, tests and commit history.
+  Link work and review evidence to the relevant revision.
+- ReviewStudio is the shared record for the team. Store facts that drive
+  work in structured fields. Use versioned Markdown for the brief, creative
+  direction, design reasoning and other context that people need to read.
+  Connect documents to records by stable project, feature and WO IDs.
+- The kit defines how the team works. Producers use MCP to read the same
+  records and route each user's feedback to the appropriate departments.
+  A new session must be able to resume from the records alone.
+
+**Give each fact one writer.** A producer may propose a relationship or
+summarize evidence. A recorded link establishes a dependency, a checkout
+establishes ownership, and an explicit decision establishes acceptance.
+For example, two orders waiting on the same WO share that WO's checkout.
+Finishing those orders alone cannot establish that the director accepted
+the feature.
+
+**During migration**, keep each field or document at its current source
+until the project explicitly moves it. Game files still supply the brief,
+roadmap and work order content where database support is pending. Check
+`status_owner` in the Production snapshot for live order fields. Once a
+record moves, update it through ReviewStudio and regenerate any file copies.
+If sources disagree, check the owner and revision before changing the record.
 
 ## Cast
 
@@ -234,6 +261,9 @@ painted-in light that Claude's own checks missed. So:
 
 ## Where things live in a game repo
 
+These paths describe the file-based workflow and any exported copies.
+Apply the [ownership rule](#where-studio-knowledge-lives) before editing.
+
 | Path | What | Written by |
 |---|---|---|
 | `CLAUDE.md` | Entry point: engine, rules, verification, pointers | producer |
@@ -268,9 +298,11 @@ rules so teammates' agents never collide:
 1. **Check active checkouts before starting:** Run `send_review.py --game "<Game>" --claims`
    (or MCP `list_claims`). Do not pick a review, ticket, or work order someone else holds,
    and avoid overlapping a live checkout that touches the same `.tscn`/`.tres`/`.glb`/`.blend` file.
-2. **Mint work-order numbers from the hub:** Run `send_review.py --game "<Game>" --next-wo`
-   (or MCP `next_work_order`) so two branches never create the same `WO-###` filename.
-   When a hub is configured, wait for connectivity if the number cannot be minted.
+2. **Create work orders in ReviewStudio.** Project leads, owners and their producers use
+   MCP `create_work_order` for implementation orders. The server assigns the number.
+   For `source=reviewstudio`, use `get_work_order` and `edit_work_order` even if older
+   orders still use Git. Skip WO files and board writes for these records.
+   Use `next_work_order` only to reserve a number for a legacy Git order.
 3. **Check out atomically before dispatching:** Claim the review, ticket, or work order with
    `send_review.py --game "<Game>" --claim WO-### --branch wo-### --paths <folders/scenes>`
    (or MCP `claim_work`). Leases last 24h, renew automatically on heartbeat or new review rounds,

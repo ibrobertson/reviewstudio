@@ -4,6 +4,24 @@ Self-hosted multi-agent Creative & Engineering ReviewStudio (FastAPI + SQLite + 
 
 Any AI agent (Claude Code, Antigravity, OpenCode, or custom scripts) can upload review requests—images, video clips, audio, 3D `.glb` models, markdown/code docs, and structured questions—over HTTP, and collect structured human feedback, vector+PNG redlines, video frame annotations, Pow Wows, and tickets without `file://` limitations or manual file drops.
 
+## Studio architecture
+
+**Git is where the game lives. ReviewStudio is where the studio operates.**
+Keep implementation and revision history in Git. Design ReviewStudio around
+structured records for project relationships, ownership and decisions, with
+versioned Markdown for creative context. The kit defines the workflow and
+MCP gives producers access to the shared records.
+
+Follow the [studio ownership rule](kit/STUDIO.md#where-studio-knowledge-lives)
+when adding or moving data. Existing games still use Git for documents and
+work order content until each is migrated. See [live status ownership](docs/status-ownership.md)
+for the current field split.
+
+For new implementation work, project leads and owners can use **Production → New work order**
+or call `create_work_order` through MCP. ReviewStudio assigns the number, keeps the Markdown
+brief and records the revision used by each review. See the [work order trial](docs/roadmap-storage.md#current-trial-for-new-implementation-orders)
+for the checkout and integration workflow.
+
 ## Features
 
 - **Rich media review:** Images (with zoom/pan and cross-round side-by-side compare), video clips with frame-accurate redlining & timestamped notes, audio players, interactive 3D `.glb` viewers with snapshot redlines, a slow auto-rotate turntable reviewers can untick, and playback of the GLB's animation clips (v1.21.0), and inline Markdown/code attachments.

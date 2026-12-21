@@ -111,9 +111,11 @@ def run_all_tests() -> None:
         )
         assert r.status_code == 403, r.text
 
-        # Server-minted WO numbers are sequential and atomic
-        r1 = alice_agent.post("/api/projects/mend-river/next-wo")
-        r2 = dave_agent.post("/api/projects/mend-river/next-wo")
+        # The legacy number allocator follows the same project-level authoring rule.
+        for contributor in (alice_agent, bob_agent, dave_agent):
+            assert contributor.post("/api/projects/mend-river/next-wo").status_code == 403
+        r1 = owner_agent.post("/api/projects/mend-river/next-wo")
+        r2 = carol.post("/api/projects/mend-river/next-wo")
         assert r1.status_code == 200 and r2.status_code == 200
         assert r1.json()["work_order"] == "WO-001"
         assert r2.json()["work_order"] == "WO-002"
@@ -312,6 +314,8 @@ def run_all_tests() -> None:
         assert {"list_claims", "claim_work", "next_work_order", "get_inbox", "ack_inbox", "release_claim"} <= tool_names
 
         r = mcp_call(dave_agent, "tools/call", {"name": "next_work_order", "arguments": {"project_slug": "mend-river"}})
+        assert r.json()["result"]["isError"]
+        r = mcp_call(owner_agent, "tools/call", {"name": "next_work_order", "arguments": {"project_slug": "mend-river"}})
         assert r.status_code == 200 and r.json()["result"]["isError"] is False
         assert r.json()["result"]["structuredContent"]["work_order"] == "WO-003"
 

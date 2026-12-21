@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CirclePause, GitBranch, Play, RefreshCw, Square } from 'lucide-react'
-import { req } from '../api'
+import { api, req } from '../api'
+import { WorkOrderBrief } from './WorkOrderBrief'
 import { errorMessage } from '../utils'
 
-/** Production (docs/production-sessions.md): a read-only picture of the game's work,
+/** Production (docs/production-sessions.md): the game's work and native briefs,
  *  plus the director's controls for production sessions. Nothing here starts work by
  *  itself; approving a request lets one named agent key start one session. */
 
@@ -24,6 +25,8 @@ type Request = { id: number; client: string; holder_key_id: number | null; max_w
 type Session = { id: number; fence: number; client: string; holder_key_id: number; acquired_at: string; heartbeat_at: string;
   expires_at: string; expired: boolean; grant_id: number; scope: string[]; max_workers: number }
 type Snapshot = {
+  can_author_orders: boolean
+  departments: {id: string; name: string}[]
   status_owner?: 'git' | 'reviewstudio'
   sources: { imported_orders: number; import_commit: string; board_updated_at: string }
   generated_at: string; cursor: number
@@ -58,6 +61,8 @@ export function ProductionView({ project, isDirector, open }: { project: string;
   const [filter, setFilter] = useState('')
   const [showDone, setShowDone] = useState(false)
   const [showQueue, setShowQueue] = useState(false)
+  const [brief, showBrief] = useState<string | null>(null)
+  const [notice, setNotice] = useState('')
   const url = '/api/projects/' + encodeURIComponent(project) + '/production'
 
   useEffect(() => {
@@ -87,13 +92,13 @@ export function ProductionView({ project, isDirector, open }: { project: string;
   const groups = useMemo(() => {
     const rows = (data?.orders || []).filter(match)
     return {
-      director: rows.filter((o) => o.category === 'director'),
       internal: rows.filter((o) => o.category === 'internal'),
       queue: rows.filter((o) => o.category === 'queue'),
       done: rows.filter((o) => o.category === 'done'),
     }
   }, [data, filter])   // eslint-disable-line react-hooks/exhaustive-deps
 
+  const briefs = data?.orders.filter(o => o.source === 'reviewstudio') ?? []
   const auth = data?.authorization
   const session = auth?.session?.expired ? null : auth?.session
   const automatic = auth?.answer_runners.filter((r) =>
@@ -106,6 +111,14 @@ export function ProductionView({ project, isDirector, open }: { project: string;
         <span className={'pill ' + (o.category === 'director' ? 'red' : o.stage === 'running' && o.worker_state === 'live' ? 'green' : 'amber')}>
           {o.stage === 'running' && o.worker_state !== 'live' ? 'Running status unconfirmed' : STAGE_LABEL[o.stage] || o.stage}</span>
         {o.dept && <span>{o.dept}</span>}
+        {o.source === 'reviewstudio' && <>
+          <button className="btn sm" onClick={() => showBrief(o.wo)}>Open brief</button>
+          {o.stage === 'ready' && <button className="btn sm" disabled={busy} onClick={() => run(async () => {
+            await api.createClaim({ project_slug: project, target_type: 'wo', target_id: o.wo, work_order: o.wo,
+              dept: o.dept, branch: o.wo.toLowerCase() })
+            setNotice(o.wo + ' checked out.')
+          })}>Check out</button>}
+        </>}
         {o.git_status && <span className="muted">Git: {o.git_status}</span>}
         {o.review.live.map((r) => (
           <button key={r.id} className="btn sm" onClick={() => open(r.id)}>Review · {r.status.replaceAll('_', ' ')}</button>))}
@@ -135,18 +148,32 @@ export function ProductionView({ project, isDirector, open }: { project: string;
     <div className="page-title">
       <div><div className="eyebrow">{project} / Production</div><h1>Production</h1></div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        {briefs.length > 0 && <select aria-label="Open work order brief" className="btn" value=""
+          style={{ maxWidth: 'min(265px, 78vw)' }} onChange={e => { if (e.target.value) showBrief(e.target.value) }}>
+          <option value="">Work order briefs ({briefs.length})</option>
+          {briefs.map(o => <option key={o.wo} value={o.wo}>{o.wo} · {o.title}</option>)}
+        </select>}
+        {data?.can_author_orders && <button className="btn primary" onClick={() => showBrief('')}>New work order</button>}
         <button className="btn" onClick={() => { setError(''); setReload((n) => n + 1) }}><RefreshCw size={14} /> Refresh</button>
       </div>
     </div>
     {error && <p role="alert" className="team-alert">{error}</p>}
+    {notice && <p role="status">{notice}</p>}
+    {data && brief !== null && <WorkOrderBrief project={project} wo={brief} departments={data.departments}
+      open={open} close={() => showBrief(null)} saved={wo => {
+        setNotice(wo + (brief ? ' · Brief updated.' : ' · Created and ready for checkout.'))
+        if (!brief) { setShowQueue(true); setFilter('') }
+        showBrief(null)
+        setReload(n => n + 1)
+      }}/>}
     {!data && !error && <p>Loading production…</p>}
     {data && auth && <>
       <section className="panel" style={{ marginBottom: 16 }}>
         <div className="team-line">
-          <strong>Status kept by {data.status_owner === 'reviewstudio' ? 'ReviewStudio' : 'Git order files'}</strong>
+          <strong>Imported order status kept by {data.status_owner === 'reviewstudio' ? 'ReviewStudio' : 'Git order files'}</strong>
           <span className="muted">{data.status_owner === 'reviewstudio'
-            ? 'Checkouts, rounds and answers move each order. Git gets a copy at each checkpoint.'
-            : 'The producer edits status in Git; this page mirrors the last import.'}</span>
+            ? 'Git gets a copy at each checkpoint.'
+            : 'New orders created here are managed in ReviewStudio.'}</span>
           {isDirector && (data.status_owner === 'reviewstudio'
             ? <button disabled={busy} className="btn sm" onClick={() => {
                 if (confirm('Hand status back to the Git order files? Imports will overwrite status again.')) setOwner('git')
@@ -215,7 +242,10 @@ export function ProductionView({ project, isDirector, open }: { project: string;
         <div key={q.review_id} className="team-line">
           <span className={'pill ' + (q.kind === 'decision' ? 'red' : '')}>{q.kind === 'decision' ? `${q.questions} question(s)` : 'preview'}</span>
           <button className="btn ghost" onClick={() => open(q.review_id)}>{q.title}</button>
-          {q.wo && <span>{q.wo}</span>}<span className="muted">since {when(q.since)}</span>
+          {q.wo && <span>{q.wo}</span>}
+          {q.wo && data.orders.some(o => o.wo === q.wo && o.source === 'reviewstudio') &&
+            <button className="btn sm" onClick={() => showBrief(q.wo)}>Open brief</button>}
+          <span className="muted">since {when(q.since)}</span>
         </div>))}
 
       {data.conflicts.length > 0 && <>

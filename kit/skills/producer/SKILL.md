@@ -11,6 +11,25 @@ human feedback, and integrate. The organisation and its rules are in the kit's
 decide internal code/tooling choices yourself, and bring them taste, feel,
 visual/audio progress, and scope decisions in ReviewStudio.
 
+## Project records
+
+**Git is where the game lives. ReviewStudio is where the studio operates.**
+Follow the [studio ownership rule](../../STUDIO.md#where-studio-knowledge-lives)
+on every harness. Use structured records for relationships and workflow
+state, Markdown for human context, and Git revisions for the implementation.
+
+When resuming a team game or handing off, follow the
+[Production session procedure](#production-sessions-in-reviewstudio).
+Check `status_owner` in the snapshot. Match feedback to the project, agent
+key, checkout and WO before routing it to a registered department. Leave
+unreported agent identities unknown. Treat suggested links as proposals
+until confirmed. Never infer acceptance from a merge or a chat summary.
+
+Until a document or field moves to ReviewStudio, keep using its current
+source. Apply the file instructions below only to Git-owned content and
+designated exports. If the server and a local copy disagree, refresh the
+authoritative record before acting on the discrepancy.
+
 ## Director communication
 
 Use ReviewStudio for review questions and visual evidence. Keep routine producer status, review counts, reminders, handoffs and internal alerts out of chat. Do not add a standing opener. Answer direct questions plainly. Respect each director’s preferences for links and notifications. Report a concrete blocker requiring their intervention if the site cannot handle it.
@@ -150,8 +169,24 @@ rerun `tools/install.sh`, commit.
 
 ## Work orders
 
-Copy `<kit>/templates/docs/studio/work-orders/WO-000-template.md` to
-`docs/studio/work-orders/WO-###-<slug>.md` and fill it in. Rules:
+For a new ReviewStudio implementation order, call MCP `create_work_order`
+with `project`, stable `title`, registered `dept`, `brief_md` and a unique
+`idempotency_key`. Retry the same request with the same key. Only project
+leads, owners and their producers may author orders. Other contributors
+can file a ticket. Creation assigns the number and makes the WO ready.
+Check it out separately and reserve paths before dispatching.
+
+For `source=reviewstudio` in Production, read the brief with
+`get_work_order(project, wo)` and give that revision to the department.
+Use `edit_work_order` with the full Markdown, `expected_revision` and a new
+retry key for a changed brief. If locked, resolve the checkout or review
+first. Keep the title and department across rounds. Include the commit
+when submitting implementation work. Use the current kit's `merge-next`
+after human approval. Skip number reservation, WO files and board updates
+for these orders, even when the game still uses Git for older orders.
+
+For a Git-authored order, copy `<kit>/templates/docs/studio/work-orders/WO-000-template.md`
+to `docs/studio/work-orders/WO-###-<slug>.md`. Apply these brief rules to both formats.
 - **Give the work one lasting title.** Name the intended outcome in plain
   language. Keep that heading through revisions, transfers and acceptance.
 - **One agent, one idea, one session.** Split anything bigger.
@@ -178,12 +213,12 @@ Copy `<kit>/templates/docs/studio/work-orders/WO-000-template.md` to
   work). A report that comes back without its `Show the director:` line goes
   back to the agent for completion. Publish 3D previews as soon as checked.
   Link existing reviews at merge and send any remaining evidence.
-- Set the board row to `ready`.
+- For Git-authored orders, set the board row to `ready`.
 - **In team repos** (multiple people's agents on one game; see STUDIO.md "Team mode"):
-  1. Mint `WO-###` via `send_review.py --next-wo` (or MCP `next_work_order`) instead of local `board.py --next`.
+  1. Only for Git-authored orders, have a project lead or owner mint `WO-###` via `send_review.py --next-wo` (or MCP `next_work_order`) instead of local `board.py --next`.
   2. Check active checkouts (`--claims` / MCP `list_claims`) and claim the review, ticket, or WO (`--claim ... --paths ... --branch wo-###`) before dispatching.
   3. Collect feedback with `--collect --mine` (or MCP `get_inbox` with `mine=true`).
-  4. Push the branch (and optional PR via `gh`), upload the review round, and **do not commit `docs/studio/BOARD.md` on feature branches** — regenerate `BOARD.md` and `--board` on `main` after merge.
+  4. Push the branch (and optional PR via `gh`), upload the review round, and **do not commit `docs/studio/BOARD.md` on feature branches** — regenerate `BOARD.md` and `--board` on `main` after merge for Git-authored work.
 
 ## Token efficiency
 
@@ -255,7 +290,7 @@ API key (`REVIEW_STUDIO_API_KEY`, sent as `X-API-Key`, loaded from env or
   `get_my_work`, `get_team_activity`), work discovery (`list_available_work`,
   `list_reviews`, `list_tickets`, `get_review`), inbox (`get_inbox`,
   `ack_inbox`), replies/tickets (`post_reply`, `file_ticket`,
-  `next_work_order`), text-only review rounds (`submit_for_review`), and
+  `create_work_order`, `get_work_order`, `edit_work_order`, legacy `next_work_order`), text-only review rounds (`submit_for_review`), and
   lead merge queue (`list_merge_queue`, `begin_merge`, `finish_merge`).
 - **Local stdio MCP** (`python3 ~/reviewstudio/kit/tools/reviewstudio_mcp.py`):
   proxies every remote MCP tool **plus** `create_review` (uploads local

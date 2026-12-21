@@ -19,9 +19,12 @@ def queue(conn, project):
     # Only the exact round submitted on this checkout can authorize integration.
     return [dict(r) for r in conn.execute("""
         SELECT c.id AS claim_id,c.branch,c.work_order,c.dept,c.claimed_by_name,c.paths_json,
-               r.id AS review_id,r.title,r.commit_sha,r.answered_at,r.answered_by_name
+               r.id AS review_id,r.title,r.commit_sha,r.answered_at,r.answered_by_name,b.revision AS brief_revision
         FROM claims c JOIN reviews r ON r.id=c.submitted_review AND r.project_slug=c.project_slug
+        LEFT JOIN native_review_briefs b ON b.review_id=r.id AND b.project_slug=c.project_slug AND b.wo=c.work_order
+        LEFT JOIN native_order_heads h ON h.project_slug=c.project_slug AND h.wo=c.work_order
         WHERE c.project_slug=? AND c.state='in_review' AND r.status='approved'
+          AND (h.wo IS NULL OR h.brief_revision=b.revision)
           AND r.answered_by_user_id IS NOT NULL AND r.answered_by_key_id IS NULL
           AND r.commit_sha!='' AND c.branch!='' AND c.branch=r.branch
         ORDER BY r.answered_at,c.id""", (project,))]
@@ -129,6 +132,7 @@ def dashboard(project: str, request: Request):
 class MergeResult(Project):
     attempt: str = Field(min_length=1)
     merged: bool
+    integration_commit: str | None = Field(None, pattern=r"^[0-9a-f]{40}([0-9a-f]{24})?$")
 
 
 @tool(Project)
@@ -163,8 +167,24 @@ def begin_merge(args, req):
     return {"item": item, "attempt": attempt}
 
 
-def finish(conn, project, lock, actor, merged):
+def finish(conn, project, lock, actor, merged, integration_commit=None):
     if merged:
+        item = next((r for r in queue(conn, project) if r["claim_id"] == lock["claim_id"]
+                     and r["review_id"] == lock["review_id"] and r["commit_sha"] == lock["commit_sha"]), None)
+        if not item:
+            raise HTTPException(409, "The pinned review is no longer eligible for integration")
+        if item["brief_revision"] is not None:
+            if not integration_commit:
+                raise HTTPException(422, "Report the integrated Git HEAD for this native work order")
+            conn.execute("""UPDATE production_orders SET stage='done',next_actor='none',next_step='Integrated.',
+                         revision=?,review_id=?,branch=?,version=version+1,ops_version=version+1,
+                         updated_at=?,updated_by=? WHERE project_slug=? AND wo=?""",
+                         (integration_commit, lock["review_id"], item["branch"], utc_now(),
+                          production._actor_name(actor), project, item["work_order"]))
+            production.record_event(conn, project, "work_order_integrated", item["work_order"],
+                                    {"claim_id": lock["claim_id"], "review_id": lock["review_id"],
+                                     "brief_revision": item["brief_revision"], "reviewed_commit": lock["commit_sha"],
+                                     "integration_commit": integration_commit}, actor)
         conn.execute("""UPDATE claims SET state='completed',closed_at=?,closed_by_user_id=?,merged_commit=?
                         WHERE id=? AND state='in_review'""",
                      (utc_now(), actor.user_id, lock["commit_sha"], lock["claim_id"]))
@@ -180,7 +200,7 @@ def finish_merge(args, req):
         if (not lock or lock["attempt"] != args.attempt or lock["user_id"] != actor.user_id
                 or lock["key_id"] != actor.api_key_id or not lead(actor, args.project)):
             raise HTTPException(409, "No matching integration for this producer")
-        finish(conn, args.project, lock, actor, args.merged)
+        finish(conn, args.project, lock, actor, args.merged, args.integration_commit)
     events.broadcast_event("merge_finished", {"project_slug": args.project}, game["owner_user_id"])
     return {"merged": args.merged, "claim_id": lock["claim_id"]}
 

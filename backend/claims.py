@@ -114,7 +114,7 @@ def expire_stale_claims(conn: sqlite3.Connection, project_slug: str = "") -> int
     return cur.rowcount or 0
 
 
-def serialize_claim(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
+def serialize_claim(row: sqlite3.Row | dict[str, Any], *, as_of: float | None = None) -> dict[str, Any]:
     d = dict(row)
     try:
         paths = json.loads(d.get("paths_json") or "[]")
@@ -126,7 +126,8 @@ def serialize_claim(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
     if d.get("state") == "active" and d.get("expires_at"):
         try:
             exp_dt = datetime.strptime(d["expires_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-            remaining_sec = max(0, int((exp_dt - datetime.now(timezone.utc)).total_seconds()))
+            now = datetime.now(timezone.utc) if as_of is None else datetime.fromtimestamp(as_of, timezone.utc)
+            remaining_sec = max(0, int((exp_dt - now).total_seconds()))
         except ValueError:
             remaining_sec = 0
     return {
@@ -348,6 +349,9 @@ def _seed_wo_counter(conn: sqlite3.Connection, project_slug: str) -> int:
         raise HTTPException(404, f"Project '{project_slug}' not found")
     current = int(prow["next_wo_number"] or 1)
     max_seen = current - 1
+    # Production includes orders that have never been claimed, reviewed or published on the board.
+    for r in conn.execute("SELECT wo FROM production_orders WHERE project_slug = ?", (project_slug,)):
+        max_seen = max(max_seen, _extract_wo_int(r["wo"]))
     for r in conn.execute("SELECT work_order FROM reviews WHERE project_slug = ? AND work_order != ''", (project_slug,)):
         max_seen = max(max_seen, _extract_wo_int(r["work_order"]))
     for r in conn.execute("SELECT work_order, target_id FROM claims WHERE project_slug = ?", (project_slug,)):
@@ -569,7 +573,8 @@ def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn) ->
     # Recheck a direct or stale board checkout under the same write lock as insertion.
     if wo:
         from production import order_states, status_owner
-        if status_owner(conn, proj) == "reviewstudio":
+        native = conn.execute("SELECT 1 FROM native_work_orders WHERE project_slug=? AND wo=?", (proj, wo)).fetchone()
+        if native or status_owner(conn, proj) == "reviewstudio":
             order = order_states(conn, proj).get(wo)
             if order and order["stage"] in ("blocked", "done"):
                 raise HTTPException(409, f"{wo} is {order['stage']}. Refresh the board before checkout.")
@@ -771,6 +776,9 @@ def complete_claim(claim_id: int, request: Request) -> dict[str, Any]:
         is_holder, is_lead = can_act_on_claim(actor, row)
         if not (is_holder or is_lead):
             raise HTTPException(403, "Only the checkout holder or a lead/owner can complete this checkout")
+        if conn.execute("SELECT 1 FROM native_work_orders WHERE project_slug=? AND wo=?",
+                        (row["project_slug"], row["work_order"])).fetchone():
+            raise HTTPException(409, "Complete this work order through the approved merge queue")
         now = utc_now()
         conn.execute(
             "UPDATE claims SET state = 'completed', closed_at = ?, closed_by_user_id = ? WHERE id = ?",
@@ -865,7 +873,7 @@ def api_next_wo(slug: str, request: Request) -> dict[str, Any]:
             raise HTTPException(403, "Share links cannot mint work orders")
         if actor.scoped_project_slug and actor.scoped_project_slug != slug:
             raise HTTPException(403, f"API key is scoped to '{actor.scoped_project_slug}', not '{slug}'")
-        if not has_project_team_access(actor, slug, "contributor"):
-            raise HTTPException(403, f"Contributor permission required for '{slug}'")
+        if not can_decide(permission_for_project(actor, slug)):
+            raise HTTPException(403, f"Project lead or owner permission required for '{slug}'")
         wo_id, num = mint_next_wo(conn, slug)
         return {"project_slug": slug, "work_order": wo_id, "number": num}
