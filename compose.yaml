@@ -1,17 +1,21 @@
 # Multi-agent Creative & Engineering ReviewStudio (FastAPI + SQLite + React).
 services:
   reviewstudio:
-    image: reviewstudio:1.25.0
+    image: reviewstudio:1.25.1
     build:
       context: .
       args:
-        VERSION: 1.25.0
+        VERSION: 1.25.1
     container_name: reviewstudio
     restart: unless-stopped
     environment:
       - TZ=${TZ:-UTC}
-      - REVIEW_STUDIO_VERSION=1.25.0
+      - REVIEW_STUDIO_GIT_KEYS=/github-keys
+      - REVIEW_STUDIO_VERSION=1.25.1
     ports:
       - "8085:8085"
     volumes:
       - ./data:/data
+      - github-keys:/github-keys
+volumes:
+  github-keys:

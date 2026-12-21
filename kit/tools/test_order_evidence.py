@@ -61,5 +61,8 @@ class EvidenceTests(unittest.TestCase):
         result = self.scan()
         self.assertTrue(result["merged"] and result["stale"])
         self.assertEqual(result["text"], self.order)
+        reviewed = subprocess.check_output(["git", "rev-parse", "wo-345"], cwd=self.root, text=True).strip()
         self.git("branch", "-d", "wo-345")
+        self.assertFalse(self.scan()["merged"])  # A subject mentioning wo-345 proves nothing.
+        self.order += f"| Revision | {reviewed} |\n"
         self.assertTrue(self.scan()["merged"])

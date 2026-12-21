@@ -1,5 +1,6 @@
 """End-to-end coordination using a disposable SQLite store and local Git game."""
 from pathlib import Path
+import test_github_fixture as github
 from tempfile import TemporaryDirectory
 import sys
 import json
@@ -63,6 +64,8 @@ def run():
         git.git(root, "config", "user.name", "Studio Test")
         git.git(root, "config", "user.email", "studio@example.invalid")
         git.git(root, "commit", "--allow-empty", "-m", "root")
+        github.transport(td, root / ".git")
+        github.connect(owner, project)
         one, two = claim(call, 1), claim(other, 2)
         assert card_for(one)["checkout_status"] == "awaiting_review"
         paths = []

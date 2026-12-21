@@ -560,6 +560,21 @@ def _run_matches_claim(run, claim):
             and run["created_by_key_id"] == claim["claimed_by_key_id"])
 
 
+def merge_queue(conn, project):
+    # Only the exact round submitted on this checkout can authorize integration.
+    return [dict(r) for r in conn.execute("""
+        SELECT c.id AS claim_id,c.branch,c.work_order,c.dept,c.claimed_by_name,c.paths_json,
+               r.id AS review_id,r.title,r.commit_sha,r.answered_at,r.answered_by_name,b.revision AS brief_revision
+        FROM claims c JOIN reviews r ON r.id=c.submitted_review AND r.project_slug=c.project_slug
+        LEFT JOIN native_review_briefs b ON b.review_id=r.id AND b.project_slug=c.project_slug AND b.wo=c.work_order
+        LEFT JOIN native_order_heads h ON h.project_slug=c.project_slug AND h.wo=c.work_order
+        WHERE c.project_slug=? AND c.state='in_review' AND r.status='approved'
+          AND (h.wo IS NULL OR h.brief_revision=b.revision)
+          AND r.answered_by_user_id IS NOT NULL AND r.answered_by_key_id IS NULL
+          AND r.commit_sha!='' AND c.branch!='' AND c.branch=r.branch
+        ORDER BY r.answered_at,c.id""", (project,))]
+
+
 def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = None,
                    include_done: bool = False, now: float | None = None) -> dict[str, Any]:
     """Assemble the production picture. Uses SELECT only; pass a read-only connection."""
@@ -575,10 +590,14 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
     owner = status_owner(conn, game)
     native = {r["wo"]: r["brief_revision"] for r in conn.execute(
         "SELECT wo,brief_revision FROM native_order_heads WHERE project_slug=?", (game,))}
-    # An imported revision may be a study or a review branch, even on a finished WO.
-    # Retain the frozen Git flag until a successful integration is recorded here.
-    integrated = {r[0] for r in conn.execute(
-        "SELECT subject FROM production_events WHERE project_slug=? AND kind='work_order_integrated'", (game,))}
+    # An imported flag, a prior checkout or a producer report cannot confirm the current merge.
+    integrated = {r["work_order"]: r for r in conn.execute("""
+        SELECT c.work_order,c.submitted_review,c.verified_main FROM claims c
+        JOIN reviews r ON r.project_slug=c.project_slug AND r.id=c.submitted_review AND r.commit_sha=c.merged_commit
+        WHERE c.project_slug=? AND c.state='completed' AND c.verified_main!='' AND c.work_order!=''
+        AND NOT EXISTS (SELECT 1 FROM claims newer WHERE newer.project_slug=c.project_slug
+                        AND newer.work_order=c.work_order AND newer.id>c.id)""", (game,))}
+    queued_reviews = {item["review_id"] for item in merge_queue(conn, game)}
     for wo in native:
         published.pop(wo, None)  # a stale board never supplies content for a native order
 
@@ -669,8 +688,6 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
     for wo in wos:
         op = imported.get(wo)
         rs_owned = owner == "reviewstudio" or wo in native
-        if wo in native and op["stage"] == "done" and not include_done:
-            continue
         git = _loads(op["git_json"], {}) if op else {}
         if not git and wo in published:
             git = published[wo]
@@ -681,8 +698,6 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
         status_n = git.get("status_n") or _status_n(git.get("status", ""))
         if not git and not op:
             status_n = ""
-        if status_n == "done" and not include_done and not (op and op["stage"] and op["stage"] != "done"):
-            continue
         my_rounds = sorted(rounds_by_wo.get(wo, []), key=lambda x: x["created_at"])
         linked = norm_review(git.get("review")) or (op["review_id"] if op else "")
         live_ids = []
@@ -734,7 +749,8 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
         approved = [x for x in live if x["status"] == "approved"]
         stale_link = bool(follows and live_round.get(linked) != linked)
         reviewer = (git.get("reviewer") or "").strip("` ")
-        merged = bool(git.get("merged")) or (wo in native and wo in integrated)
+        verified = integrated.get(wo)
+        merged = bool(verified and (not live_ids or verified["submitted_review"] in live_ids) and not wo_claims)
         findings = list(git.get("findings") or [])
         since = source_at
         stage, actor_next, step = "", "", ""
@@ -744,6 +760,10 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
             since = op["updated_at"]
         elif status_n == "done":
             stage, actor_next, step = "done", "none", "Done in Git."
+        if stage == "done" and wo_claims:
+            stage = ""
+        if stage == "done" and not include_done:
+            continue
         if stage != "done":
             # Live facts outrank a recorded stage: an open question or an undisposed answer
             # changes who acts next whatever the order header says.
@@ -799,7 +819,7 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
                                 "verify required tests, then integrate")
                     elif merged:
                         stage, actor_next = "awaiting_check", "producer"
-                        step = "Branch merged. Verify main, required tests and push, then record the disposition."
+                        step = "GitHub main confirmed. Verify required tests and record the disposition."
                     elif reviewer:
                         stage, actor_next = "awaiting_check", reviewer
                         step = f"{reviewer} owes the check" + (f": {git['gate']}" if git.get("gate") else "")
@@ -822,6 +842,11 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
                     stage, actor_next, step = "untracked", "none", "No Git record; import orders to see it."
                 else:
                     stage, actor_next, step = "unknown", "producer", f"Unrecognized status {git.get('status')!r}"
+        if not director and not pending and not pow_wow and not merged:
+            queued = next((r for r in approved if r["id"] in queued_reviews), None)
+            if queued:
+                stage, actor_next = "ready_to_integrate", "producer"
+                step = f"Merge queue · awaiting GitHub confirmation of {queued['commit_sha'][:10]} on main."
         if stale_link:
             findings.append(f"Git links {linked}, an older round; the live round is {live_round[linked]}.")
         if stage == "untracked" and not include_done:
@@ -1348,8 +1373,9 @@ def advance(conn: sqlite3.Connection, actor: Actor, body: Advance) -> dict:
     current = row["stage"] if row and row["ops_version"] > row["import_version"] else ""
     allowed = set(TRANSITIONS.get(current, set()))
     native = conn.execute("SELECT 1 FROM native_work_orders WHERE project_slug=? AND wo=?", (game, wo)).fetchone()
-    if native and body.to_stage == "done":
-        raise HTTPException(409, "Complete this implementation through the approved merge queue")
+    if body.to_stage == "done" and (native or conn.execute(
+            "SELECT 1 FROM reviews WHERE project_slug=? AND work_order=? AND commit_sha!=''", (game, wo)).fetchone()):
+        raise HTTPException(409, "Complete this implementation through the approved integration queue")
     if current and (native or status_owner(conn, game) == "reviewstudio"):
         # Events move the shown stage without a write (a checkout, a round, an answer); accept a move from it too.
         shown = next((o["stage"] for o in build_snapshot(conn, game, None, include_done=True)["orders"]

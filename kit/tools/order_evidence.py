@@ -24,12 +24,8 @@ def _refs(root):
             *options, "refs/heads").splitlines())
 
     local = heads()
-    base = next((b for b in ("main", "master") if b in local), "HEAD")
-    merged = heads("--merged=" + base)
-    subjects = _git(root, "log", "--merges", "--format=%s", base)
-    deleted = {name.lower() for name in re.findall(
-        r"(?im)^merge (?:branch )?['\"]?(wo-\d+)(?=['\" :]|$)", subjects)}
-    return local, merged, deleted
+    base = next((b for b in ("main", "master") if b in local), None)
+    return local, heads("--merged=" + base) if base else {}, base
 
 
 def clear_cache():
@@ -92,12 +88,16 @@ def _reports(root, f, text, commit):
 
 def evidence(root: Path, f: Path, local_text: str) -> dict:
     """Use the live branch only while unmerged. Resolve links on the same tree."""
-    local, ancestors, deleted = _refs(root)
+    local, ancestors, base = _refs(root)
     m = re.search(r"\(branch\s+([\w./-]+)\)", local_text.split("\n## ", 1)[0])
     branch = m[1] if m else ""
-    name = re.match(r"wo-\d+", f.name, re.I)
-    fallback = name[0].lower() if name else ""
-    merged = branch in ancestors or (branch not in local and (branch or fallback).lower() in deleted)
+    # Local branch ancestry selects the report to read. A merge subject can name
+    # a deleted or reused branch and cannot attest to any particular revision.
+    merged = branch in ancestors
+    revision = _field(local_text, "Revision")
+    if branch not in local and base and re.fullmatch(r"[0-9a-f]{7,40}", revision):
+        resolved = _git(root, "rev-parse", "--verify", revision + "^{commit}").strip()
+        merged = bool(resolved and _git(root, "merge-base", resolved, "refs/heads/" + base).strip() == resolved)
     commit = local.get(branch)
     other = _git(root, "show", commit + ":" + f.relative_to(root).as_posix()) if commit else ""
     stale = bool(merged and other and _field(other, "Status") != _field(local_text, "Status"))

@@ -207,7 +207,7 @@ def run() -> None:
         full = owner.get(f"/api/projects/{GAME}/production?include_done=true").json()
         rows = {o["wo"]: o for o in full["orders"]}
         assert rows["WO-010"]["stage"] == "done"
-        assert rows["WO-011"]["stage"] == "awaiting_check" and "Branch merged" in rows["WO-011"]["next_step"]
+        assert rows["WO-011"]["stage"] == "awaiting_check" and not rows["WO-011"]["merged"]
         assert rows["WO-011"]["findings"]
         assert "WO-010" not in {o["wo"] for o in owner.get(f"/api/projects/{GAME}/production").json()["orders"]}
         version7 = rows["WO-007"]["version"]

@@ -6,6 +6,7 @@ from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
+import test_github_fixture as github
 import secrets
 import socket
 import stat
@@ -27,6 +28,7 @@ GAME = "cross-pond"
 @contextmanager
 def server(folder: Path, port: int):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("REVIEW_STUDIO_", "REVIEW_HUB_"))}
+    github.transport(folder, folder / "origin.git", env)
     env["REVIEW_STUDIO_DATA"] = str(folder / "data")
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "app:app", "--host", "127.0.0.1", "--port", str(port), "--log-level", "error"],
@@ -125,6 +127,7 @@ def run():
             lead_agent = make_http(lead_key)
             lead_call = mcp_tool(lead_agent)
             post(owner, "projects", slug=GAME, name="Cross Pond")
+            github.connect(owner, GAME)
 
             devs = {}
             for uname, repo in (("us_dev", us_repo), ("uk_dev", uk_repo)):

@@ -46,7 +46,7 @@ Most transitions come from events ReviewStudio already sees, so nobody has to re
 | Director answers | awaiting the producer, with the answer attached |
 | Checkout released without a submission | ready, with the reason |
 
-The producer records only the judgment calls with `advance_work_order`: what an answer means (revise, verify, accept), blockers, the reviewer and evidence for a check, ready to integrate, and done. An answer still authorizes the work it asks for. Routing it and acknowledging it happen in one commit.
+The producer records only the judgment calls with `advance_work_order`: what an answer means (revise, verify, accept), blockers, the reviewer and evidence for a check, and readiness for integration. For implementation reviews, ReviewStudio alone records completion after checking the approved commit against GitHub main. An answer still authorizes the work it asks for. Routing it and acknowledging it happen in one commit.
 
 ## Git keeps a readable copy
 
@@ -108,3 +108,12 @@ Steps 0 to 2 are built in ReviewStudio 1.24.0 and the kit:
 Tests: `backend/test_status_owner.py` and `kit/tools/test_status_sync.py`.
 
 Step 3 (switching Mend River) waits on the owner's switch on the Production page.
+
+
+## GitHub verification
+
+The game owner opens **Game Setup**, creates a per-game deploy key and registers the public key with read-only access on the GitHub repository. Enter `owner/repository` and select **Verify and save**. The server needs SSH access to github.com on port 22. The GitHub host key is pinned in `backend/github_known_hosts`. The Docker image includes Git and the OpenSSH client.
+
+Keep the server key directory (`REVIEW_STUDIO_GIT_KEYS`, the `github-keys` volume in Compose) private and persistent across upgrades. Back it up separately from SQLite. SQLite stores the key identifier, public key, repository name, last confirmed GitHub main commit and check time. Remove the repository deploy key on GitHub when retiring the game.
+
+On `finish_merge`, the server fetches only the commit history of `refs/heads/main` into a disposable bare repository. The approved review commit must be an ancestor of that tip. The server rechecks the reservation, stores both commits on the checkout, records an integration event and closes the checkout in one transaction. A reported HEAD or an imported merged flag has no authority. If GitHub is unavailable or the approved commit is missing, the checkout stays queued and the producer can retry. The check runs on demand, with no polling or agent interpretation. **Check connection** refreshes the repository status without completing any work.

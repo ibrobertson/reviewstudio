@@ -33,6 +33,7 @@ import {
   Shield,
   Users,
   Factory,
+  Settings,
   Sparkles,
   Ticket,
   Trash2,
@@ -64,6 +65,7 @@ import { ReviewDetail } from './components/ReviewDetail'
 import { communitySeedFor, shareablesFor } from './communityShare'
 import { CommunityComposer, CommunityView } from './components/CommunityView'
 import { CheckoutTag, holderLabel } from './components/CheckoutTag'
+import { GameSetup } from './components/GameSetup'
 import { TeamView } from './components/TeamView'
 import { stuckReviewId } from './stuck'
 import { BoardView } from './components/BoardView'
@@ -79,7 +81,7 @@ import { NotificationBell } from './components/NotificationBell'
 import { KitUpdateBadge } from './components/KitUpdateBadge'
 import { CatchupStrip } from './components/CatchupStrip'
 
-type ViewId = 'needs' | 'reviews' | 'board' | 'team' | 'production' | 'tickets' | 'admin' | 'community'
+type ViewId = 'needs' | 'reviews' | 'board' | 'team' | 'production' | 'setup' | 'tickets' | 'admin' | 'community'
 type SortId = 'newest' | 'attention' | 'updated' | 'work_order' | 'redlines' | 'holder'
 
 interface RouteState {
@@ -93,7 +95,7 @@ function readRouteFromUrl(): RouteState {
   const qs = new URLSearchParams(window.location.search)
   const v = qs.get('view')
   const view: ViewId =
-    v === 'reviews' || v === 'board' || v === 'team' || v === 'production' || v === 'tickets' || v === 'needs' || v === 'admin' || v === 'community' ? v : 'needs'
+    v === 'reviews' || v === 'board' || v === 'team' || v === 'production' || v === 'setup' || v === 'tickets' || v === 'needs' || v === 'admin' || v === 'community' ? v : 'needs'
   return {
     projectSlug: qs.get('project') || '',
     view,
@@ -560,6 +562,7 @@ export default function App() {
     hasTeamProjects
 
   const activeProject = projects.find((p) => p.slug === projectSlug)
+  const gameOwner = !!auth?.user?.id && activeProject?.owner_user_id === auth.user.id
   const activePerm =
     projectSlug === 'all'
       ? hasOwnedProjects
@@ -582,10 +585,11 @@ export default function App() {
     if (!isActiveProjectTeam && (view === 'needs' || view === 'team' || view === 'production' || view === 'board')) {
       setView('reviews')
     }
+    if (!gameOwner && view === 'setup') setView('reviews')
     if (!canManageAccess && view === 'admin') {
       setView('reviews')
     }
-  }, [isSignedIn, projectSlug, projectsLoaded, isActiveProjectTeam, canManageAccess, view])
+  }, [isSignedIn, projectSlug, projectsLoaded, isActiveProjectTeam, canManageAccess, gameOwner, view])
 
   // Real browser history (pushState + popstate so Back/Forward work naturally!)
   useEffect(() => {
@@ -1190,6 +1194,7 @@ export default function App() {
                 ['board', 'Roadmap & Board', LayoutDashboard, 0],
                 ['team', 'Checkouts', Users, activeProject?.active_claims_count || 0],
                 ['production', 'Production', Factory, 0],
+                ...(gameOwner ? ([['setup', 'Game Setup', Settings, 0]] as const) : []),
                 ['tickets', 'Tickets & Ideas', Ticket, tickets.filter((t) => t.status === 'inbox').length],
               ] as const)
             : ([
@@ -1331,6 +1336,7 @@ export default function App() {
                       ? 'Community Hub'
                       : view === 'team' ? 'Checkouts'
                       : view === 'production' ? 'Production'
+                      : view === 'setup' ? 'Game Setup'
                       : view === 'board'
                       ? 'Roadmap & Board'
                       : view === 'admin'
@@ -2047,6 +2053,8 @@ export default function App() {
               projectSlug === 'all' ? <div className="page-title"><h1>Select a game to see checkouts</h1></div> :
               <TeamView key={projectSlug} deptName={deptName} project={projectSlug} refresh={boardRefreshKey} open={openReview} />
             )}
+
+            {view === 'setup' && gameOwner && projectSlug && <GameSetup key={projectSlug} project={projectSlug} name={projectName} />}
 
             {view === 'production' && projectSlug && (
               projectSlug === 'all' ? <div className="page-title"><h1>Select a game to see production</h1></div> :

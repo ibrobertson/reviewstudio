@@ -776,8 +776,10 @@ def complete_claim(claim_id: int, request: Request) -> dict[str, Any]:
         is_holder, is_lead = can_act_on_claim(actor, row)
         if not (is_holder or is_lead):
             raise HTTPException(403, "Only the checkout holder or a lead/owner can complete this checkout")
-        if conn.execute("SELECT 1 FROM native_work_orders WHERE project_slug=? AND wo=?",
-                        (row["project_slug"], row["work_order"])).fetchone():
+        if (conn.execute("SELECT 1 FROM native_work_orders WHERE project_slug=? AND wo=?",
+                         (row["project_slug"], row["work_order"])).fetchone()
+                or conn.execute("SELECT 1 FROM reviews WHERE id=? AND project_slug=? AND commit_sha!=''",
+                                (row["submitted_review"], row["project_slug"])).fetchone()):
             raise HTTPException(409, "Complete this work order through the approved merge queue")
         now = utc_now()
         conn.execute(

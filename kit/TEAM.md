@@ -92,6 +92,8 @@ A game can hand live status to ReviewStudio (the owner switches it on the Produc
 
 Check out a review from **All Reviews**, a work order from **Roadmap & Board** or a ticket from **Tickets & Ideas**. Open **Checkouts** to see current holders, reserved paths, deadlines, recent activity and approved commits. A human can select **Transfer** and choose a person or a specific agent. Selecting a person alone keeps the checkout human-only. An agent's `request_handoff` sends a notification according to the holder's preferences. Wait for reassignment before editing. Use **Recover checkout** on an expired item to acquire a fresh lease, then hand it to the intended agent.
 
+The game owner connects the GitHub repository once under **Game Setup**. Create the game’s deploy key and add its public half to that repository with write access disabled. Verify and save the repository. ReviewStudio checks GitHub directly after a merge attempt. Its check uses commit ancestry, so use a normal merge that retains the approved commit. A squash or rebase cannot confirm that exact revision.
+
 Use one integration clone for the team. Across machines, everyone signs into the same ReviewStudio server and shares the game repository through a normal Git remote such as `origin`. Pass `--remote origin` (or set `REVIEW_STUDIO_REMOTE=origin`) to `review_listener.py`, `team_git.py`, or the local MCP server to automate cross-machine branch sync:
 
 - **`prepare` / listener pickup:** fetches `<remote>/<base>` and `<remote>/<branch>` before creating or resuming the worktree, and fast-forwards an existing clean worktree if a teammate pushed newer commits. Diverged branches stop with an error instead of overwriting local commits.
@@ -109,9 +111,9 @@ python3 "$HOME/reviewstudio/kit/tools/team_git.py" --project mend-river merge-ne
 python3 "$HOME/reviewstudio/kit/tools/team_git.py" --project mend-river --remote origin merge-next
 ```
 
-The producer takes the oldest approved commit, checks the tip and reserved paths, checks Git for conflicts, merges locally, pushes `<base>` if `--remote` is set, then confirms completion to the server. Without `--remote`, publish the updated base through your normal Git process. A failed preflight leaves the checkout open. Request changes and submit a new round if the tip changed or needs conflict resolution.
+The producer takes the oldest approved commit, checks the tip and reserved paths, checks Git for conflicts, merges locally, pushes `<base>` if `--remote` is set, then asks the server to verify GitHub main. Without `--remote`, a local-only merge stays queued until you publish main and retry. A failed preflight leaves the checkout open. Request changes and submit a new round if the tip changed or needs conflict resolution.
 
-If a producer crashes, first confirm it has stopped and inspect the integration clone. A signed-in project lead can choose **Recover interrupted merge**. Retry from the same clone. If the approved commit is already an ancestor of the base, the command acknowledges it without a second merge (and pushes `<base>` when `--remote` is set). The queue relies on the producer reporting the Git result. Direct edits and merges outside the tools are not controlled by ReviewStudio.
+If a producer crashes, first confirm it has stopped and inspect the integration clone. A signed-in project lead can choose **Recover interrupted merge**. Retry from the same clone. If the approved commit is already an ancestor of the base, the command acknowledges it without a second merge (and pushes `<base>` when `--remote` is set). ReviewStudio independently checks the exact approved commit on GitHub main before closing the checkout. An unavailable repository or a missing commit leaves the order queued. Retry after restoring access or pushing the approved work.
 
 ## Updating your local kit and listener
 

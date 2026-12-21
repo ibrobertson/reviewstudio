@@ -466,6 +466,12 @@ def init_db() -> None:
         _ensure_column(conn, "claims", "submitted_review", "TEXT NOT NULL DEFAULT ''")
         # Manual completion also closes a checkout. Only finish_merge records the reviewed commit.
         _ensure_column(conn, "claims", "merged_commit", "TEXT NOT NULL DEFAULT ''")
+        _ensure_column(conn, "claims", "verified_main", "TEXT NOT NULL DEFAULT ''")
+        conn.execute("""CREATE TABLE IF NOT EXISTS game_github (
+            project_slug TEXT PRIMARY KEY REFERENCES projects(slug) ON DELETE CASCADE,
+            key_id TEXT NOT NULL UNIQUE, public_key TEXT NOT NULL,
+            repository TEXT NOT NULL DEFAULT '', checked_at TEXT NOT NULL DEFAULT '',
+            main_head TEXT NOT NULL DEFAULT '')""")
         _ensure_column(conn, "listeners", "kit_commit", "TEXT NOT NULL DEFAULT ''")
         # One-click kit updates: what the listener supports, the owner's choices, and the last result.
         _ensure_column(conn, "listeners", "quota_until", "INTEGER NOT NULL DEFAULT 0")

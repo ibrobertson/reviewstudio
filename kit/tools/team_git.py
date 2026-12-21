@@ -239,10 +239,7 @@ def merge_next(call, root, project, base="main", remote="", prune=False):
                     raise
         merged = True
     finally:
-        evidence = {}
-        if merged and item.get("brief_revision") is not None:
-            evidence["integration_commit"] = git(root, "rev-parse", "HEAD")
-        result = call("finish_merge", project=project, attempt=reservation["attempt"], merged=merged, **evidence)
+        result = call("finish_merge", project=project, attempt=reservation["attempt"], merged=merged)
     out = {**result, "head": git(root, "rev-parse", "HEAD")}
     if merged:
         from queue_audit import after_event

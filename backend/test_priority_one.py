@@ -5,6 +5,7 @@ from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
+import test_github_fixture as github
 import secrets
 import socket
 import subprocess
@@ -27,6 +28,7 @@ SERVER_KIT_COMMIT = "aaaa1111bbbb2222cccc3333dddd4444eeee5555"
 @contextmanager
 def server(folder: Path, port: int):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("REVIEW_STUDIO_", "REVIEW_HUB_"))}
+    github.transport(folder, folder / "origin.git", env)
     env["REVIEW_STUDIO_DATA"] = str(folder / "data")
     env["REVIEW_STUDIO_KIT_COMMIT"] = SERVER_KIT_COMMIT
     proc = subprocess.Popen(
@@ -109,6 +111,7 @@ def run():
             pw = secrets.token_urlsafe(24)
             owner_key = post(owner, "auth/setup", username="lead", display_name="Lead", password=pw)["api_key"]
             post(owner, "projects", slug=GAME, name="P1 Studio")
+            github.connect(owner, GAME)
             key_resp = post(owner, "admin/api-keys", name="dev-agent", project_slug=GAME)
             dev_key = key_resp["key"]
             dev_kid = key_resp["api_key"]["id"]

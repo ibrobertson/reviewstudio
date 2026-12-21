@@ -8,14 +8,14 @@ RUN npm run build && grep -q 'ReviewStudio home' dist/assets/index-*.js
 
 # Stage 2: Python FastAPI + SQLite + Pillow + ffmpeg runtime
 FROM python:3.12-slim
-ARG VERSION=1.25.0
+ARG VERSION=1.25.1
 # Commit of kit/ recorded in downloaded kits (.kit-origin); optional
 ARG KIT_COMMIT=unknown
 LABEL org.opencontainers.image.title="ReviewStudio" \
       org.opencontainers.image.version="${VERSION}"
 
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core curl && \
+    apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core curl git openssh-client && \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

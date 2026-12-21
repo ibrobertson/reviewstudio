@@ -181,8 +181,10 @@ For `source=reviewstudio` in Production, read the brief with
 Use `edit_work_order` with the full Markdown, `expected_revision` and a new
 retry key for a changed brief. If locked, resolve the checkout or review
 first. Keep the title and department across rounds. Include the commit
-when submitting implementation work. Use the current kit's `merge-next`
-after human approval. Skip number reservation, WO files and board updates
+when submitting implementation work. Use the current kit's `--remote origin merge-next`
+on the GitHub integration clone after human approval. ReviewStudio verifies the
+approved commit on GitHub main before closing the checkout. Leave failed
+checks queued and retry after the push or access issue is resolved. Skip number reservation, WO files and board updates
 for these orders, even when the game still uses Git for older orders.
 
 For a Git-authored order, copy `<kit>/templates/docs/studio/work-orders/WO-000-template.md`

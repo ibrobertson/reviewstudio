@@ -8,26 +8,13 @@ from pydantic import Field
 import claims
 import events
 import production
+from production import merge_queue as queue
+import github_main
 from auth import can_contribute, can_decide, permission_for_dept, permission_for_project, project_team_user_ids
 from db import get_conn, utc_now
 from work_queue import Available, Project, candidates, context, tool, visible
 
 router = APIRouter()
-
-
-def queue(conn, project):
-    # Only the exact round submitted on this checkout can authorize integration.
-    return [dict(r) for r in conn.execute("""
-        SELECT c.id AS claim_id,c.branch,c.work_order,c.dept,c.claimed_by_name,c.paths_json,
-               r.id AS review_id,r.title,r.commit_sha,r.answered_at,r.answered_by_name,b.revision AS brief_revision
-        FROM claims c JOIN reviews r ON r.id=c.submitted_review AND r.project_slug=c.project_slug
-        LEFT JOIN native_review_briefs b ON b.review_id=r.id AND b.project_slug=c.project_slug AND b.wo=c.work_order
-        LEFT JOIN native_order_heads h ON h.project_slug=c.project_slug AND h.wo=c.work_order
-        WHERE c.project_slug=? AND c.state='in_review' AND r.status='approved'
-          AND (h.wo IS NULL OR h.brief_revision=b.revision)
-          AND r.answered_by_user_id IS NOT NULL AND r.answered_by_key_id IS NULL
-          AND r.commit_sha!='' AND c.branch!='' AND c.branch=r.branch
-        ORDER BY r.answered_at,c.id""", (project,))]
 
 
 def lead(actor, project):
@@ -88,7 +75,8 @@ def dashboard(project: str, request: Request):
             title = order["title"] if order and order["title"] != item["work_order"] else ""
             dept = item["dept"] if item["dept"] != "unsure" else ""
             item.update(can_manage=manage and item["is_active"], review_id=row["submitted_review"],
-                        merged_commit=row["merged_commit"],
+                        merged_commit=row["merged_commit"] if row["verified_main"] else "",
+                        verified_main=row["verified_main"],
                         title=title or row["ticket_title"] or row["review_title"] or "",
                         display_dept=dept or (order and order["dept"]) or row["review_dept"] or "",
                         agent_key_name=row["key_name"] or "", round_label=row["round_label"] or "",
@@ -132,7 +120,7 @@ def dashboard(project: str, request: Request):
 class MergeResult(Project):
     attempt: str = Field(min_length=1)
     merged: bool
-    integration_commit: str | None = Field(None, pattern=r"^[0-9a-f]{40}([0-9a-f]{24})?$")
+    integration_commit: str | None = Field(None, description="Legacy client hint only. The server reads GitHub main.", pattern=r"^[0-9a-f]{40}([0-9a-f]{24})?$")
 
 
 @tool(Project)
@@ -157,6 +145,7 @@ def begin_merge(args, req):
         pending = queue(conn, args.project)
         if not pending:
             return {"item": None}
+        github_main.configured(conn, args.project)
         item = pending[0]
         attempt = uuid.uuid4().hex
         conn.execute("""INSERT INTO merge_locks
@@ -167,42 +156,59 @@ def begin_merge(args, req):
     return {"item": item, "attempt": attempt}
 
 
-def finish(conn, project, lock, actor, merged, integration_commit=None):
-    if merged:
-        item = next((r for r in queue(conn, project) if r["claim_id"] == lock["claim_id"]
-                     and r["review_id"] == lock["review_id"] and r["commit_sha"] == lock["commit_sha"]), None)
-        if not item:
-            raise HTTPException(409, "The pinned review is no longer eligible for integration")
-        if item["brief_revision"] is not None:
-            if not integration_commit:
-                raise HTTPException(422, "Report the integrated Git HEAD for this native work order")
-            conn.execute("""UPDATE production_orders SET stage='done',next_actor='none',next_step='Integrated.',
-                         revision=?,review_id=?,branch=?,version=version+1,ops_version=version+1,
-                         updated_at=?,updated_by=? WHERE project_slug=? AND wo=?""",
-                         (integration_commit, lock["review_id"], item["branch"], utc_now(),
-                          production._actor_name(actor), project, item["work_order"]))
-            production.record_event(conn, project, "work_order_integrated", item["work_order"],
-                                    {"claim_id": lock["claim_id"], "review_id": lock["review_id"],
-                                     "brief_revision": item["brief_revision"], "reviewed_commit": lock["commit_sha"],
-                                     "integration_commit": integration_commit}, actor)
-        conn.execute("""UPDATE claims SET state='completed',closed_at=?,closed_by_user_id=?,merged_commit=?
-                        WHERE id=? AND state='in_review'""",
-                     (utc_now(), actor.user_id, lock["commit_sha"], lock["claim_id"]))
-    conn.execute("DELETE FROM merge_locks WHERE project_slug=?", (project,))
+def _attempt(conn, args, req):
+    actor, game = context(conn, req, args.project)
+    lock = conn.execute("SELECT * FROM merge_locks WHERE project_slug=?", (args.project,)).fetchone()
+    if (not lock or lock["attempt"] != args.attempt or lock["user_id"] != actor.user_id
+            or lock["key_id"] != actor.api_key_id or not lead(actor, args.project)):
+        raise HTTPException(409, "No matching integration for this producer")
+    return actor, game, lock
+
+
+def _record_merge(conn, project, lock, actor, settings, head):
+    item = next((r for r in queue(conn, project) if r["claim_id"] == lock["claim_id"]
+                 and r["review_id"] == lock["review_id"] and r["commit_sha"] == lock["commit_sha"]), None)
+    if not item or github_main.configured(conn, project) != settings:
+        raise HTTPException(409, "The pinned review or GitHub connection changed during verification")
+    now = utc_now()
+    conn.execute("""UPDATE claims SET state='completed',closed_at=?,closed_by_user_id=?,merged_commit=?,verified_main=?
+                    WHERE id=? AND state='in_review'""",
+                 (now, actor.user_id, lock["commit_sha"], head, lock["claim_id"]))
+    conn.execute("UPDATE game_github SET main_head=?,checked_at=? WHERE project_slug=?", (head, now, project))
+    if item["work_order"] and (item["brief_revision"] is not None or production.status_owner(conn, project) == "reviewstudio"):
+        conn.execute("""UPDATE production_orders SET stage='done',next_actor='none',next_step='Verified on GitHub main.',
+                     revision=?,review_id=?,branch=?,version=version+1,ops_version=version+1,
+                     updated_at=?,updated_by=? WHERE project_slug=? AND wo=?""",
+                     (head, lock["review_id"], item["branch"], now,
+                      production._actor_name(actor), project, item["work_order"]))
+    production.record_event(conn, project, "work_order_integrated", item["work_order"],
+                            {"claim_id": lock["claim_id"], "review_id": lock["review_id"],
+                             "brief_revision": item["brief_revision"], "reviewed_commit": lock["commit_sha"],
+                             "integration_commit": head, "repository": settings["repository"]}, actor)
 
 
 @tool(MergeResult)
 def finish_merge(args, req):
-    """Report a successful Git merge, or pass merged=false to keep the checkout and retry later."""
+    """Ask ReviewStudio to verify the approved commit on GitHub main. Pass merged=false to cancel."""
+    # Never hold a SQLite write lock while contacting GitHub. Recheck the exact reservation afterwards.
+    head, failure = "", None
+    if args.merged:
+        with get_conn() as conn:
+            _, _, attempt = _attempt(conn, args, req)
+            settings = github_main.configured(conn, args.project)
+        try:
+            head = github_main.verify(settings, attempt["commit_sha"])
+        except HTTPException as exc:
+            failure = exc
     with get_conn(immediate=True) as conn:
-        actor, game = context(conn, req, args.project)
-        lock = conn.execute("SELECT * FROM merge_locks WHERE project_slug=?", (args.project,)).fetchone()
-        if (not lock or lock["attempt"] != args.attempt or lock["user_id"] != actor.user_id
-                or lock["key_id"] != actor.api_key_id or not lead(actor, args.project)):
-            raise HTTPException(409, "No matching integration for this producer")
-        finish(conn, args.project, lock, actor, args.merged, args.integration_commit)
+        actor, game, lock = _attempt(conn, args, req)
+        if head:
+            _record_merge(conn, args.project, lock, actor, settings, head)
+        conn.execute("DELETE FROM merge_locks WHERE project_slug=?", (args.project,))
     events.broadcast_event("merge_finished", {"project_slug": args.project}, game["owner_user_id"])
-    return {"merged": args.merged, "claim_id": lock["claim_id"]}
+    if failure:
+        raise failure
+    return {"merged": bool(head), "claim_id": lock["claim_id"], "verified_main": head}
 
 
 @router.post("/api/projects/{project}/unlock/{claim_id}")
@@ -214,7 +220,7 @@ def unlock(project: str, claim_id: int, request: Request):
         lock = lock_info(conn, project)
         if not lock or lock["claim_id"] != claim_id:
             raise HTTPException(409, "Refresh the integration queue")
-        finish(conn, project, lock, actor, False)
+        conn.execute("DELETE FROM merge_locks WHERE project_slug=?", (project,))
     events.broadcast_event("merge_recovered", {"project_slug": project}, game["owner_user_id"])
     return {"unlocked": claim_id}
 

@@ -1,6 +1,7 @@
 """Native WO lifecycle against the application, MCP and two clones of a throwaway Git remote."""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import test_github_fixture as github
 import secrets
 import subprocess
 import tempfile
@@ -91,6 +92,14 @@ def run():
         git.git(main, "add", "speed.txt")
         git.git(main, "commit", "-m", "Seed")
         git.git(main, "push", "-u", "origin", "main")
+        github.transport(root, bare)
+        url = BASE + "/game-setup"
+        assert lead.post(url + "/key").status_code == 403
+        assert director_key.get(url).status_code == 403
+        saved = github.connect(owner, GAME)
+        assert owner.put(url, json={"repository": "-bad/injection"}).status_code == 422
+        assert owner.put(url, json={"repository": "example/unreachable"}).status_code == 503
+        assert owner.get(url).json() == saved
         repo = init_clone(bare, root / "dev", "Developer")
         claim = dict(project_slug=GAME, target_type="wo", target_id=wo, paths=["speed.txt"])
         cid = work("claim_work", **claim)["claim"]["id"]
@@ -113,7 +122,31 @@ def run():
         assert plan("list_merge_queue", project=GAME)["queue"][0]["brief_revision"] == 2
         assert dev_key.post(f"/api/claims/{cid}/complete").status_code == 409
         assert snap()["stage"] != "done"
+        # A producer reports success before a push. Even a real approved SHA cannot prove it landed.
+        attempt = plan("begin_merge", project=GAME)["attempt"]
+        assert owner.put(url, json={"repository": "example/game"}).status_code == 409
+        wrong = mcp_call(lead_key, "tools/call", {"name": "finish_merge", "arguments": {
+            "project": GAME, "attempt": attempt, "merged": True, "integration_commit": submitted["commit_sha"]
+        }}).json()["result"]
+        assert wrong["isError"] and "does not confirm" in wrong["content"][0]["text"], wrong
+        assert not plan("list_merge_queue", project=GAME)["lock"]
+        assert not snap()["merged"] and snap()["stage"] != "done"
+        assert plan("list_merge_queue", project=GAME)["queue"][0]["review_id"] == rid
+        # A local merge and failed connection must be recoverable without another approval or merge.
+        git.git(main, "fetch", "origin", submitted["branch"])
+        git.git(main, "merge", "--no-ff", "FETCH_HEAD", "-m", "Local integration")
+        local = git.git(main, "rev-parse", "HEAD")
+        from unittest.mock import patch
+        with patch.dict("os.environ", REVIEW_STUDIO_GIT_KEYS=str(root / "missing-keys")):
+            attempt = plan("begin_merge", project=GAME)["attempt"]
+            lost = mcp_call(lead_key, "tools/call", {"name": "finish_merge", "arguments": {
+                "project": GAME, "attempt": attempt, "merged": True, "integration_commit": local
+            }}).json()["result"]
+            assert lost["isError"] and "deploy key" in lost["content"][0]["text"]
+        assert not plan("list_merge_queue", project=GAME)["lock"] and not snap()["merged"]
         result = git.merge_next(plan, main, GAME, remote="origin")
+        assert result["head"] == local
+        assert result["verified_main"] == git.git(bare, "rev-parse", "main")
         assert result["merged"] and git.git(bare, "rev-parse", "main") == result["head"]
         assert git.git(bare, "ls-tree", "-r", "--name-only", "main") == "speed.txt"
         assert git.git(bare, "show", "main:speed.txt") == "4"

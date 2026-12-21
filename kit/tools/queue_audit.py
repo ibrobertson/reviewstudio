@@ -109,7 +109,7 @@ def issues(root, orders, backlog, now):
             if not o.get("reported"):
                 add("Attach the current report before review.")
         if state in ("in progress", "in review") and o.get("_merged"):
-            add("Branch merged. Verify main, required tests and push, then record the disposition.")
+            add("Local base contains the branch. Check the suite and ReviewStudio’s GitHub confirmation.")
         if o.get("_stale"):
             add("Merged branch status differs. Main retained. Reconcile the old checkout.")
         if state == "blocked":

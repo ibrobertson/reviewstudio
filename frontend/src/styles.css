@@ -1824,3 +1824,16 @@ h1 { font-size: 24px; font-weight: 650; letter-spacing: -.035em; margin: 4px 0 6
 .work-order-brief textarea { min-height: 10rem; max-height: 50vh; resize: vertical; line-height: 1.55; }
 .work-order-brief .brief-text { overflow-wrap: anywhere; line-height: 1.6; }
 .work-order-brief .modal-body { overflow-wrap: anywhere; }
+
+.game-setup { max-width: 760px; margin: auto; }
+.game-setup .panel { display: grid; gap: 18px; padding: clamp(16px, 3vw, 28px); overflow-wrap: anywhere; }
+.game-setup header, .gs-head, .gs-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.game-setup h2 { font-size: 18px; margin-right: auto; }
+.game-setup p { color: #bcc1c7; max-width: 72ch; }
+.game-setup label, .game-setup summary { font-weight: 600; }
+.game-setup input, .game-setup code { display: block; width: 100%; min-width: 0; padding: 10px 12px; margin-top: 6px; font-weight: 400; }
+.game-setup code { background: var(--bg); border-radius: 6px; margin-bottom: 10px; user-select: all; }
+.game-setup summary { cursor: pointer; }
+.game-setup details p { margin-top: 10px; }
+.game-setup [role=status] { color: var(--green); }
+.game-setup [role=alert] { color: #ff948e; }
