@@ -153,7 +153,11 @@ curl -s -X POST {BASE_URL}/api/reviews \
   ```
   `target_type` is `feedback`, `redline` or `ticket` (`target_id` is the item's `id`, e.g. `T-20261212-101500` for a ticket).
   `@username` mentions someone who can see the item.
-- **Publish studio board & roadmap snapshot:**
+- **Read and update the game plan.** Use MCP `get_roadmap` or `GET {BASE_URL}/api/projects/<slug>/roadmap`.
+  Join confirmed feature assignments by milestone, feature and WO. A confirmed dependency runs from
+  `waiting_wo` to `prerequisite_wo`. Use `update_roadmap` for authorized plan edits. Only the signed-in
+  game owner can accept a feature target or milestone. Board uploads preserve the database plan.
+- **Publish the department board and its Markdown snapshot.**
   `POST {BASE_URL}/api/projects/<slug>/board` (or `send_review.py --game "<Game>" --board`; details in section 5)
 
 ---
@@ -291,7 +295,7 @@ curl -s -X POST {BASE_URL}/api/projects/mend-river/board \
 ```
 
 What the hub does with it:
-- Stores `board` and `roadmap_html` as the game's current snapshot (the department pages and the roadmap read it). A game that doesn't exist yet is created if your key may create games; otherwise you must own it.
+- Stores `board` and `roadmap_html` as the game's published department board snapshot. A game that doesn't exist yet is created if your key may create games; otherwise you must own it.
 - Board items are tracked, keyed by kind + id + title (spaces in `kind` become `_`, so `"pow wow"` → `pow_wow`). Republishing updates `why`, `review`, `options` and `proposal`, but never overwrites an answer the human gave that hasn't been collected yet. A `review` item whose hub review already has questions is skipped (the review carries them). The overview returns pending `stuck` rows separately in `producer_alerts`. They do not count toward Needs You. Investigate them before raising any remaining choice as a concise, evidence-backed review. Alerts expand for replies, Pow Wows or resolution and link to related reviews when available. The `review` items show as plain rows (a review already in *Reviews waiting* is not shown or counted twice); `decision`/`proposal` items stored by older kits keep their answer box. A `send` item (the producer's own to-do) is ignored.
 - Open decisions and board-made Pow Wows that are no longer in `attention` are marked resolved (a Pow Wow the human ticked stays until it has been collected).
 - Reviews listed in `resolved_reviews` and not in `attention` move from *needs review* / *Pow Wow* / *changes requested* to *approved*, unless they have uncollected feedback.

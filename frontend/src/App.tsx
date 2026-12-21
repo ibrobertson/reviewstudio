@@ -69,7 +69,7 @@ import { GameSetup } from './components/GameSetup'
 import { TeamView } from './components/TeamView'
 import { stuckReviewId } from './stuck'
 import { BoardView } from './components/BoardView'
-import { ProductionView } from './components/ProductionView'
+import { PlanningWorkspace } from './components/PlanningWorkspace'
 import { TicketModal } from './components/TicketModal'
 import { CommandPalette } from './components/CommandPalette'
 import { AuthScreen } from './components/AuthScreen'
@@ -2056,25 +2056,21 @@ export default function App() {
 
             {view === 'setup' && gameOwner && projectSlug && <GameSetup key={projectSlug} project={projectSlug} name={projectName} />}
 
-            {view === 'production' && projectSlug && (
-              projectSlug === 'all' ? <div className="page-title"><h1>Select a game to see production</h1></div> :
-              <ProductionView key={projectSlug} project={projectSlug} open={openReview}
-                isDirector={!!auth?.user?.id && activeProject?.owner_user_id === auth.user.id} />
-            )}
-
-            {/* VIEW 3: ROADMAP & BOARD */}
-            {view === 'board' && projectSlug && (
-              <BoardView
-                projectSlug={projectSlug}
-                refreshKey={boardRefreshKey}
-                onOpenDept={(depId) => {
-                  setDeptFilter(depId)
-                  setStatusFilter('all')
-                  setView('reviews')
-                }}
-                onOpenReview={(rid) => openReview(rid)}
-                onNewTicket={() => setTicketModalCtx({ open: true })}
-              />
+            {(view === 'production' || view === 'board') && projectSlug && (
+              <PlanningWorkspace key={projectSlug} project={projectSlug} open={openReview} isDirector={gameOwner}
+                view={view} refresh={boardRefreshKey} navigate={navigateView}>
+                <BoardView
+                  projectSlug={projectSlug}
+                  refreshKey={boardRefreshKey}
+                  onOpenDept={(depId) => {
+                    setDeptFilter(depId)
+                    setStatusFilter('all')
+                    setView('reviews')
+                  }}
+                  onOpenReview={(rid) => openReview(rid)}
+                  onNewTicket={() => setTicketModalCtx({ open: true })}
+                />
+              </PlanningWorkspace>
             )}
 
             {/* VIEW 4: TICKETS & FRIEND IDEAS (with attribution, Send-to-Agent forwarding, filters & delete!) */}

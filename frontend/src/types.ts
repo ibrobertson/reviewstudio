@@ -13,6 +13,7 @@ export interface ClaimItem {
   claimed_by_key_id?: number | null
   claimed_by_username?: string
   claimed_by_name: string
+  agent_key_name?: string
   agent_name: string
   branch: string
   pr_url: string

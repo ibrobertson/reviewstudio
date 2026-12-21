@@ -634,7 +634,9 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
         "SELECT * FROM production_dispositions WHERE project_slug=?", (game,))}
 
     claim_rows = [dict(c) for c in conn.execute(
-        "SELECT * FROM claims WHERE project_slug=? AND state IN ('active','in_review')", (game,))]
+        """SELECT c.*,k.name AS agent_key_name FROM claims c LEFT JOIN api_keys k
+           ON k.id=c.claimed_by_key_id AND k.created_by=c.claimed_by_user_id
+           WHERE c.project_slug=? AND c.state IN ('active','in_review')""", (game,))]
     for c in claim_rows:   # an expired lease is shown as expired without writing it
         if c["state"] == "active" and c["expires_at"] <= now_iso:
             c["state"] = "expired"
@@ -873,7 +875,8 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
                                                                       "commit_sha", "questions")} for x in live],
                        "rounds": len(my_rounds), "stale_link": stale_link},
             "pending_replies": pending, "later_answers": later,
-            "claims": [claims.serialize_claim(c, as_of=now) for c in wo_claims],
+            "claims": [dict(claims.serialize_claim(c, as_of=now), agent_key_name=c["agent_key_name"] or "")
+                       for c in wo_claims],
             "deliveries": wo_deliveries,
             "handoff": _handoff(op, run, checkpoint, live, feedback),
         })

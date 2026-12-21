@@ -39,7 +39,7 @@ class EvidenceTests(unittest.TestCase):
             self.assertTrue(result["report_errors"])
 
     def git(self, *args):
-        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
+        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=nobody",
                         "-c", "commit.gpgsign=false", *args], cwd=self.root, check=True,
                        capture_output=True)
 

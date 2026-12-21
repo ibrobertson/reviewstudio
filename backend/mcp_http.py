@@ -16,6 +16,7 @@ from pydantic import ValidationError
 from auth import require_authenticated, resolve_actor
 from db import env_str, get_conn
 import production
+import planning
 import work_queue
 
 logger = logging.getLogger("reviewstudio.mcp")
@@ -33,6 +34,7 @@ def register_handlers(handlers: dict[str, Callable[[dict[str, Any], Request], An
 TOOLS: list[dict[str, Any]] = [
     *work_queue.TOOLS,
     *production.TOOLS,
+    *planning.TOOLS,
     {
         "name": "list_projects",
         "description": "List games/projects accessible to this API key with Needs-You and active checkout counts.",
@@ -253,7 +255,7 @@ async def mcp_endpoint(request: Request) -> Response:
             {
                 "protocolVersion": MCP_PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "review-studio", "version": env_str("REVIEW_STUDIO_VERSION", "1.25.1")},
+                "serverInfo": {"name": "review-studio", "version": env_str("REVIEW_STUDIO_VERSION", "1.26.0")},
             },
         )
     if method == "ping":

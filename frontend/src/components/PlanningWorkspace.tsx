@@ -1,0 +1,123 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { req } from '../api'
+import { errorMessage } from '../utils'
+import { indexPlan, type Focus, type Plan, type Target } from './planning'
+import { ProductionView } from './ProductionView'
+import { RoadmapView } from './RoadmapView'
+
+type Props = {
+  project: string
+  isDirector: boolean
+  view: 'production' | 'board'
+  refresh: number
+  navigate: (view: 'production' | 'board') => void
+  open: (id: string) => void
+  children: ReactNode
+}
+
+export function PlanningWorkspace({ project, isDirector, view, refresh, navigate, open, children }: Props) {
+  const [data, setData] = useState<Plan>()
+  const [error, setError] = useState('')
+  const [revision, setRevision] = useState(0)
+  const reload = () => setRevision((n) => n + 1)
+  const [board, setBoard] = useState(false)
+  const [focus, setFocus] = useState<Focus>()
+  const [destination, setDestination] = useState<Target>()
+  const url = '/api/projects/' + encodeURIComponent(project) + '/roadmap'
+  useEffect(() => {
+    if (project === 'all') return
+    const controller = new AbortController()
+    let pending = false
+    async function load() {
+      if (pending) return
+      pending = true
+      try {
+        const plan = await req<Plan>(url + '?include_production=true', { signal: controller.signal })
+        if (!controller.signal.aborted) {
+          setData(plan)
+          setError('')
+        }
+      } catch (e) {
+        if (!controller.signal.aborted) setError(errorMessage(e))
+      } finally {
+        pending = false
+      }
+    }
+    load()
+    const timer = window.setInterval(load, 30000)
+    return () => {
+      controller.abort()
+      clearInterval(timer)
+    }
+  }, [url, project, revision, refresh, view])
+  const index = useMemo(() => data && indexPlan(data), [data])
+  if (project === 'all') return view === 'board' ? <>{children}</> : <h1>Select a game to see production</h1>
+  const common = { project, isDirector, open, reload }
+  function goRoadmap(t: Target) {
+    setBoard(false)
+    setDestination({ ...t })
+    navigate('board')
+  }
+  function goProduction(f: Focus) {
+    setFocus(f)
+    navigate('production')
+    window.scrollTo(0, 0)
+  }
+  return (
+    <div className="planning-workspace">
+      {error && (
+        <p role="alert">
+          {error}{' '}
+          <button className="btn" onClick={reload}>
+            Retry
+          </button>
+        </p>
+      )}
+      {view === 'board' && (
+        <div className="planning">
+          <div className="section-nav">
+            <button aria-pressed={!board} onClick={() => setBoard(false)}>
+              Roadmap
+            </button>
+            <button aria-pressed={board} onClick={() => setBoard(true)}>
+              Department board
+            </button>
+          </div>
+        </div>
+      )}
+      {view === 'board' && (board || (!index && error)) && children}
+      {!index && !error && !board && <p>Loading plan and work orders…</p>}
+      {index && (
+        <>
+          <div hidden={view !== 'board' || board}>
+            <RoadmapView
+              {...common}
+              index={index}
+              url={url}
+              visit={goProduction}
+              destination={destination}
+              back={
+                destination
+                  ? () => {
+                      navigate('production')
+                      window.scrollTo(0, 0)
+                    }
+                  : undefined
+              }
+              showBoard={() => setBoard(true)}
+            />
+          </div>
+          <div hidden={view !== 'production'}>
+            <ProductionView
+              {...common}
+              index={index}
+              focus={focus}
+              clearFocus={() => setFocus(undefined)}
+              goRoadmap={goRoadmap}
+            />
+          </div>
+        </>
+      )}
+    </div>
+  )
+}

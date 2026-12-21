@@ -37,12 +37,15 @@ export type Checkout = ClaimItem & {
 export type Recipient = {user_id: number; key_id: number | null; label: string}
 const recipientId = (p: Recipient) => p.user_id + ':' + p.key_id
 
-function agentLabel(c: Checkout) {
+export function agentLabel(c: ClaimItem) {
   if (c.claimed_by_key_id == null && !c.agent_name) return 'Human checkout'
   const labels = [c.agent_name, c.agent_key_name].map(s => s?.trim() || '')
   const reported = labels.find(s => /.+ on .+/i.test(s) && !/^producer on /i.test(s))
-  return reported?.replace(/^producer \((.+)\) on /i, '$1 on ')
-    || labels.find(s => s && !/^(producer( on .+)?|agent key)$/i.test(s)) || 'Not reported'
+  const label = reported?.replace(/^producer \((.+)\) on /i, '$1 on ')
+    || labels.find(s => s && !/^(producer( on .+)?|agent key)$/i.test(s)) || 'Agent not reported'
+  const names: Record<string, string> = { claude: 'Claude', codex: 'Codex', agy: 'Agy', antigravity: 'Agy', opencode: 'Opencode' }
+  return label.replace(/^(claude|codex|agy|antigravity|opencode)\b/i, s => names[s.toLowerCase()])
+    .replace(/ on ([a-z])/i, (_, letter) => ' on ' + letter.toUpperCase())
 }
 
 function Timestamp({c}: {c: Checkout}) {

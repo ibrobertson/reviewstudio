@@ -1,6 +1,6 @@
-# Roadmap storage · Phase 1
+# Roadmap and Production
 
-ReviewStudio stores the plan as project records and the background material as versioned Markdown. Git continues to hold the game implementation. This change adds storage and internal operations only. Existing projects start with empty roadmap tables. Startup does not read a game repository, import a board, create a checkout, change a status owner or publish a new view.
+ReviewStudio stores the plan as project records and the background material as versioned Markdown. Git continues to hold the game implementation. Production and Roadmap share a single database snapshot. Existing projects start with empty roadmap tables. Startup does not read a game repository, import a board, create a checkout, or change a status owner.
 
 ## How the records fit together
 
@@ -17,6 +17,22 @@ ReviewStudio stores the plan as project records and the background material as v
 For example, M1 could require casting at a fixed distance and M2 could require accurate casting in wind. Both can use F-001. Link WO-338 to the M1 target first. If the same fix also supports M2, link that WO again to the M2 target. The team still has one work order, one review history and at most one active checkout for that WO. Changing M2's criteria leaves M1's acceptance intact. Count distinct WO numbers when aggregating work across targets.
 
 A prerequisite is a separate relationship. WO-338 and WO-341 can both wait for WO-377. A confirmed link in the opposite direction that would produce a cycle is rejected. Removing or resolving a blocker leaves the WO and its checkout alone. Proposed links do not drive the official plan.
+
+## Using the plan
+
+Open **Production → Dependencies** to follow a waiting order down to its prerequisites. Search for a shared WO to see each parent. Expand a card for the review, brief when available, checkout details and technical findings. Leads and owners can use **Roadmap links and blockers** to change feature assignments and add or resolve prerequisites. The dependency graph and the production stage are separate. Recording a link leaves the stage, active checkout and its reservations intact.
+
+In **Roadmap & Board**, expand a milestone and feature to inspect its criteria, decision evidence and orders. Proposed links stay outside confirmed totals. A lead or owner can confirm scope. Only the signed-in game owner can record acceptance. **View dependencies** follows a blocker into Production. Use the return button to reopen the feature. **Department board** retains the published backlogs, tickets and previous Markdown roadmap.
+
+| Operation | Route under `/api/projects/{slug}/roadmap` | MCP |
+|---|---|---|
+| Read the plan, including proposed and inactive records with their versions | GET, optionally with `?include_production=true` | `get_roadmap` |
+| Apply up to 200 item, priority, assignment or dependency changes atomically | POST with a `changes` array | `update_roadmap` |
+| Record one decision with evidence for a confirmed revision | POST `/decisions` | Browser only |
+
+For MCP, supply `project` with the game slug. Read `get_production_snapshot` with `include_done` to include completed orders. Creating and revising milestones, feature criteria and current priority is available through the API and MCP. The UI supports confirmation, linking and owner decisions. An older board publication cannot populate or overwrite these relationships.
+
+Run `python test_planning.py` in `backend` to verify access, retries, rollback, per-milestone acceptance and concurrent claims.
 
 ## Reading the database
 
@@ -38,7 +54,7 @@ A document edit immediately becomes the current edition with `pending_approval`.
 
 ## Writing records
 
-Use `backend/roadmap.py` and the existing authenticated actor. The internal command types are `Item`, `Priority`, `FeatureOrder`, `Dependency`, `Document` and `Decision`. The caller resolves the actor in the same transaction. No network endpoint or MCP tool is added here.
+Use `backend/roadmap.py` and the existing authenticated actor. The internal command types are `Item`, `Priority`, `FeatureOrder`, `Dependency`, `Document` and `Decision`. The caller resolves the actor in the same transaction. The HTTP and MCP handlers in `backend/planning.py` use this service for plan changes.
 
 ```python
 with db.get_conn(immediate=True) as conn:
