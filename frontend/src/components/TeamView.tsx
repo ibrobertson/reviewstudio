@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ChevronsDownUp, ChevronsUpDown, Globe, RefreshCw, Users } from 'lucide-react'
-import { api, ApiError, req } from '../api'
+import { ApiError, req } from '../api'
 import { CheckoutCard, checkoutStatuses, type Checkout, type CheckoutStatus, type Recipient } from './CheckoutCard'
 import { errorMessage } from '../utils'
 import { TeamGuide } from './TeamGuide'
@@ -10,7 +10,6 @@ type Team = {
   teams: Record<string, Recipient[]>
   lock: {claim_id:number; started_at:string}|null
   can_unlock: boolean
-  available: {target_id:string; target_type:'wo'|'ticket'|'review'; author_name?:string; title:string; dept:string}[]
 }
 
 export function TeamView({project, refresh, open, deptName}: {deptName:(id:string)=>string; project:string; refresh:number; open:(id:string)=>void}) {
@@ -97,7 +96,7 @@ export function TeamView({project, refresh, open, deptName}: {deptName:(id:strin
       <div className="team-line checkout-tools">
         <h2><Users size={17}/> Checkout Status</h2>
         {expiring.length > 0 && <span className="co-warning">{expiring.length} expiring within 1h</span>}
-        <input aria-label="Filter checkouts" placeholder="Person, agent, task or path" value={filter} onChange={e=>setFilter(e.target.value)}/>
+        <input aria-label="Filter checkouts" placeholder="Person, agent, work order or path" value={filter} onChange={e=>setFilter(e.target.value)}/>
         <div>
           <button className="btn" disabled={shown.every(c=>expanded?.has(c.id))} onClick={()=>changeCards(shown,true)}>
             <ChevronsUpDown size={15}/>Expand all</button>
@@ -125,12 +124,6 @@ export function TeamView({project, refresh, open, deptName}: {deptName:(id:strin
           toggle={()=>changeCards([c],!expanded?.has(c.id))} department={department(c)}
           locked={lock?.claim_id===c.id} people={data.teams[c.dept] || []} busy={busy} run={run} open={open}/>)}
       </div>
-      <h2>Available work ({data.available.length})</h2>
-      {!data.available.length && <p className="muted">No unassigned tasks.</p>}
-      {data.available.filter(t=>match(t.title+' '+t.dept+' '+t.target_id)).map(t=><div className="team-line" key={t.target_type+t.target_id}>
-        <span className="pill">{t.dept}</span><strong>{t.title}</strong><span>{t.target_type}</span>{t.author_name && <span>Submitted by {t.author_name}</span>}
-        <button className="btn sm" disabled={busy} onClick={()=>run(()=>api.createClaim({project_slug:project,target_type:t.target_type,target_id:t.target_id,dept:t.dept}))}>Check out</button>
-      </div>)}
       <h2>Recent activity</h2>
       {data.claims.filter(c=>!c.is_active && match([c.claimed_by_name,c.agent_name,c.work_order,c.target_id,c.state].join(' '))).slice(0,30).map(c=>
         <div key={c.id} className="team-line"><span className="pill">{c.checkout_status === 'merged' ? checkoutStatuses.merged.label : c.state}</span>

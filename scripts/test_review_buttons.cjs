@@ -26,6 +26,18 @@ const assert = require('node:assert/strict')
     await button('Check out').click()
     await refreshed
     await page.waitForTimeout(650)
+    const team = '**/api/projects/river/team'
+    const dashboard = page.waitForResponse(team)
+    await page.locator('.sidebar .nav-item').filter({hasText:'Checkouts'}).click()
+    const snapshot = await (await dashboard).json()
+    const card = page.locator('.checkout-card')
+    await card.getByText('Review buttons', {exact:true}).waitFor()
+    assert.equal(await card.count(), 1)
+    assert.equal(snapshot.claims[0].target_type, 'review')
+    assert.equal(await page.getByRole('heading',{name:/Available work/i}).count(), 0)
+    await page.locator('.sidebar .nav-item').filter({hasText:'All Reviews'}).first().click()
+    console.log('All Reviews checkout appeared in Checkouts')
+
     // Force a second refresh in the middle of both initial load and post-submit reload.
     const detail = /\/api\/reviews\/[^/?]+$/
     let interrupt = true
@@ -78,15 +90,17 @@ const assert = require('node:assert/strict')
 
     // A transient gateway failure must clear on the next automatic team refresh.
     await page.clock.install()
-    const team = '**/api/projects/river/team'
     let revision = 0
     await page.route(team, route => route.fulfill({json:{
-      claims:[], teams:{}, queue:[], lock:null, can_unlock:false,
-      available:[{target_id:'WO-001',target_type:'wo',dept:'art',title:'Task '+(++revision)}]
+      ...snapshot,
+      claims:[{...snapshot.claims[0], title:'Task '+(++revision)}],
+      available:[{target_id:'WO-001',target_type:'wo',dept:'art',title:'Unassigned work order'}]
     }}))
     await page.goto(url+'/?project=river&view=team')
     const alert = page.locator('.team-view [role=alert]')
     await page.getByText('Task 1',{exact:true}).waitFor()
+    assert.equal(await page.getByText('Unassigned work order').count(), 0)
+    assert.equal(await button('Check out').count(), 0)
     assert.equal(await page.locator('.nav-item.active span').first().textContent(), 'Checkouts')
     assert.equal(await page.locator('.crumb strong').textContent(), 'Checkouts')
     assert.equal(await page.locator('.team-view h1').textContent(), 'Checkouts')
@@ -99,13 +113,14 @@ const assert = require('node:assert/strict')
     await page.getByText('Task 2',{exact:true}).waitFor()
     assert.equal(await alert.count(),0,'Successful polling left a stale Checkouts warning')
 
-    // A successful list refresh after a failed checkout must preserve the action error.
-    await page.route('**/api/claims', route => route.fulfill({
-      status:409, json:{detail:'Already checked out'}
+    // A successful list refresh after a failed release must preserve the action error.
+    await page.route('**/api/claims/*/release', route => route.fulfill({
+      status:409, json:{detail:'Checkout already closed'}
     }),{times:1})
-    await button('Check out').click()
+    await card.getByRole('button',{name:'Release'}).click()
+    await page.getByRole('dialog').getByRole('button',{name:'Release'}).click()
     await page.getByText('Task 3',{exact:true}).waitFor()
-    assert.equal(await alert.innerText(),'Already checked out')
+    assert.equal(await alert.innerText(),'Checkout already closed')
     console.log('Checkouts recovers from a 502 and preserves checkout errors')
   } finally { await browser.close() }
 })().catch(e=>{console.error(e);process.exitCode=1})

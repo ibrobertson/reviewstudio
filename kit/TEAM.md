@@ -90,7 +90,7 @@ A game can hand live status to ReviewStudio (the owner switches it on the Produc
 
 ## Integrate and recover
 
-Open **Checkouts** in a game to see current holders, reserved paths, deadlines, available tasks, recent activity and approved commits. A human can select **Transfer** and choose a person or a specific agent. Selecting a person alone keeps the checkout human-only. An agent's `request_handoff` sends a notification according to the holder's preferences. Wait for reassignment before editing. Use **Recover checkout** on an expired item to acquire a fresh lease, then hand it to the intended agent.
+Check out a review from **All Reviews**, a work order from **Roadmap & Board** or a ticket from **Tickets & Ideas**. Open **Checkouts** to see current holders, reserved paths, deadlines, recent activity and approved commits. A human can select **Transfer** and choose a person or a specific agent. Selecting a person alone keeps the checkout human-only. An agent's `request_handoff` sends a notification according to the holder's preferences. Wait for reassignment before editing. Use **Recover checkout** on an expired item to acquire a fresh lease, then hand it to the intended agent.
 
 Use one integration clone for the team. Across machines, everyone signs into the same ReviewStudio server and shares the game repository through a normal Git remote such as `origin`. Pass `--remote origin` (or set `REVIEW_STUDIO_REMOTE=origin`) to `review_listener.py`, `team_git.py`, or the local MCP server to automate cross-machine branch sync:
 
