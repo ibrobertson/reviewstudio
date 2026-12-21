@@ -31,6 +31,8 @@ class Brief(BaseModel):
 
 
 class NewOrder(Brief):
+    milestone_id: str = Field(min_length=1, description="Milestone of the confirmed feature target from get_roadmap.")
+    feature_id: str = Field(min_length=1, description="Confirmed feature within that milestone, e.g. F-001.")
     title: str = Field(min_length=1, max_length=200, description="Stable title without a WO number or round.")
     dept: str = Field(min_length=1, max_length=80)
 
@@ -96,6 +98,8 @@ def _save(conn, project, wo, title, actor, body, previous):
     if not previous:
         conn.execute("INSERT INTO native_work_orders VALUES (?,?,?)", (project, wo, doc_id))
     result = {"wo": wo, "title": title, "brief_revision": previous + 1}
+    if not previous:
+        result.update(milestone_id=body.milestone_id, feature_id=body.feature_id)
     op = "edit_work_order" if previous else "create_work_order"
     result["event_seq"] = production.record_event(conn, project, op, wo, result, actor)
     return production.remember(conn, project, actor, op, body, result)
@@ -103,7 +107,7 @@ def _save(conn, project, wo, title, actor, body, previous):
 
 @tool(CreateArgs)
 def create_work_order(args, req):
-    """Create a ready WO with a stable title and Markdown brief. Requires lead access. Does not check it out."""
+    """Create a ready WO for a confirmed milestone and feature from get_roadmap. Requires lead access. Does not check it out."""
     with db.get_conn(immediate=True) as conn:
         actor = production._write_context(conn, req, args.project, "lead")
         replay = production.replay(conn, args.project, actor, "create_work_order", args)
@@ -113,11 +117,16 @@ def create_work_order(args, req):
         departments = json.loads(game["departments_json"]) or db.DEFAULT_DEPARTMENTS
         if args.dept not in {d.get("id") for d in departments}:
             raise HTTPException(422, "Choose a registered game department")
+        roadmap.require_target(conn, args.project, args.feature_id, args.milestone_id)
         wo, _ = claims.mint_next_wo(conn, args.project)
         conn.execute("""INSERT INTO production_orders(project_slug,wo,title,dept,stage,next_actor,next_step,
                         version,ops_version,updated_at,updated_by)
                         VALUES (?,?,?,?,'ready','producer','Ready for assignment',1,1,?,?)""",
                      (args.project, wo, args.title, args.dept, db.utc_now(), production._actor_name(actor)))
+        # The initial link and brief share the creation event, transaction and retry receipt.
+        conn.execute("""INSERT INTO roadmap_feature_orders
+                        (project_slug,feature_id,milestone_id,wo,state,version)
+                        VALUES (?,?,?,?,'confirmed',1)""", (args.project, args.feature_id, args.milestone_id, wo))
         return _save(conn, args.project, wo, args.title, actor, args, 0)
 
 
@@ -161,7 +170,9 @@ def get_work_order(args, req):
                                (args.project, args.wo, rev))
         lead = can_decide(permission_for_project(actor, args.project))
         lock = _locked(conn, args.project, args.wo, head["stage"], actor) if lead else ""
-        return dict(wo=args.wo, title=head["title"], dept=head["dept"], latest_revision=head["brief_revision"],
+        targets = [dict(row) for row in conn.execute("""SELECT milestone_id,feature_id FROM roadmap_confirmed_orders
+                   WHERE project_slug=? AND wo=? ORDER BY milestone_id,feature_id""", (args.project, args.wo))]
+        return dict(wo=args.wo, targets=targets, title=head["title"], dept=head["dept"], latest_revision=head["brief_revision"],
                     brief_md=brief["body_md"], revision=rev, created_at=brief["created_at"],
                     author_user_id=brief["author_user_id"], author_key_id=brief["author_key_id"],
                     review_ids=[r[0] for r in reviews], locked_reason=lock,

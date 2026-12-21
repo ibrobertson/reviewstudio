@@ -78,6 +78,29 @@ def run():
         snapshot = owner.get(url+"?include_production=true").json()
         assert snapshot["items"] == plan["items"]
         assert [(o["wo"], len(o["claims"])) for o in snapshot["production"]["orders"] if o["claims"]] == [("WO-377", 1)]
+        assert snapshot["coverage"] == plan["coverage"] == {
+            "all": {"total": 3, "open": 3, "done": 0},
+            "assigned": {"total": 1, "open": 1, "done": 0},
+            "unassigned": ["WO-341", "WO-377"]}
+        assert all(t["work_orders"]["total"] == 1 for t in snapshot["items"])
+        supporting = target("feature", "F-002", milestone_id="M1", supporting=True)
+        def link(wo, state, version=0):
+            return change(feature_id="F-002", milestone_id="M1", wo=wo, state=state, expected_version=version)
+        mcp("update_roadmap", changes=[supporting, link("WO-338", "confirmed"), link("WO-341", "proposed")])
+        assert mcp("get_roadmap")["coverage"] == plan["coverage"]
+        mcp("update_roadmap", changes=[link("WO-341", "confirmed", 1)])
+        owner.post(base+"/production/orders/import", json=dict(
+            format="reviewstudio.work-orders", version=1, idempotency_key="finish-order",
+            orders=[{**orders[1], "status": "done"}])).raise_for_status()
+        current = mcp("get_roadmap")
+        assert current["coverage"]["assigned"] == {"total": 2, "open": 1, "done": 1}, current["coverage"]
+        assert next(t for t in current["items"] if t["item_id"] == "M1")["work_orders"] == current["coverage"]["assigned"]
+        assert next(t for t in current["items"] if t["item_id"] == "M2")["work_orders"]["total"] == 1
+        mcp("update_roadmap", changes=[link("WO-341", "removed", 2)])
+        assert mcp("get_roadmap")["coverage"]["unassigned"] == ["WO-341", "WO-377"]
+        mcp("update_roadmap", changes=[link("WO-341", "confirmed", 3)])
+        mcp("update_roadmap", changes=[{**supporting, **change(expected_version=1), "state": "retired"}])
+        assert mcp("get_roadmap")["coverage"]["unassigned"] == ["WO-341", "WO-377"]
         print("PASS project isolation, atomic edits, separate milestone acceptance and one checkout for shared WO")
 
 

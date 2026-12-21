@@ -56,13 +56,29 @@ def run():
         new = dict(title="Tune walking speed", dept="engineering", brief_md="# Goal\nMove at 3 m/s.",
                    idempotency_key="create-speed")
         for client in (dev, dev_key):
-            assert client.post(ORDERS, json=new).status_code == 403
-        assert lead_key.post("/api/projects/other/work-orders", json=new).status_code == 403
+            assert client.post(ORDERS, json={**new,"milestone_id":"M1","feature_id":"F-001"}).status_code == 403
+        assert lead_key.post("/api/projects/other/work-orders", json={**new,"milestone_id":"M1","feature_id":"F-001"}).status_code == 403
+        assert lead.post(ORDERS, json=new).status_code == 422
+        new.update(milestone_id="M1", feature_id="F-001")
+        assert lead.post(ORDERS, json=new).status_code == 422
+        def target(kind, item, state="confirmed", version=0, **fields):
+            return dict(kind=kind, item_id=item, state=state, title=item, outcome_md="Walk", criteria=["Check pace"],
+                        expected_version=version, idempotency_key="target-"+item+"-"+str(version), **fields)
+        plan("update_roadmap", project=GAME, changes=[
+            target("milestone", "M1"), target("milestone", "M2"),
+            target("feature", "F-001", "proposed", milestone_id="M1")])
+        assert lead.post(ORDERS, json=new).status_code == 422
+        plan("update_roadmap", project=GAME, changes=[target("feature", "F-001", version=1, milestone_id="M1")])
+        assert lead.post(ORDERS, json={**new, "milestone_id": "M2"}).status_code == 422
+        assert owner.post("/api/projects/other/work-orders", json=new).status_code == 422
         assert lead.post(ORDERS, json={**new, "dept": "unknown"}).status_code == 422
         made = plan("create_work_order", project=GAME, **new)
         wo = made["wo"]
         assert wo == "WO-001" and made["brief_revision"] == 1, made
         assert lead_key.post(ORDERS, json=new).json()["replayed"]
+        assert lead_key.post(ORDERS, json={**new, "feature_id":"F-002"}).status_code == 409
+        assert work("get_work_order", project=GAME, wo=wo)["targets"] == [{"milestone_id":"M1","feature_id":"F-001"}]
+        assert len(plan("get_roadmap",project=GAME)["links"]) == 1
         assert lead_key.post(ORDERS, json={**new, "title": "Mismatch"}).status_code == 409
         assert snap()["stage"] == "ready" and snap()["source"] == "reviewstudio"
         assert work("get_work_order", project=GAME, wo=wo)["brief_md"] == new["brief_md"]
@@ -78,6 +94,11 @@ def run():
         assert result["conflicts"][0]["wo"] == wo and result["applied"] == ["WO-040"], result
         for mode in ("reviewstudio", "git"):
             owner.post(BASE + "/production/status-owner", json={"status_owner": mode}).raise_for_status()
+            if mode == "reviewstudio":
+                blocked = {**payload, "idempotency_key": "legacy-creation",
+                           "orders": [dict(id="WO-099", title="Unplanned", status="ready")]}
+                result = lead.post(BASE + "/production/orders/import", json=blocked).json()
+                assert result["conflicts"][0]["wo"] == "WO-099" and not result["applied"]
             assert snap()["stage"] == "ready" and snap()["title"] == new["title"]
             assert wo not in {o["wo"] for o in owner.get(BASE + "/production/orders/export").json()["orders"]}
         available = work("list_available_work", project=GAME)["items"]

@@ -1,3 +1,4 @@
+import type { Target } from './planning'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { X } from 'lucide-react'
 import { MarkdownView } from './MarkdownView'
@@ -9,15 +10,21 @@ type Brief = {
   created_at: string; review_ids: string[]; can_edit: boolean; locked_reason: string
 }
 type Props = {
+  targets: Target[]
   project: string; wo: string; departments: { id: string; name: string }[]
   close: () => void; saved: (wo: string) => void; open: (id: string) => void
 }
 
-export function WorkOrderBrief({ project, wo, departments, close, saved, open }: Props) {
+export function WorkOrderBrief({ project, wo, departments, targets, close, saved, open }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [revision, select] = useState<number>()
   const [data, setData] = useState<Brief>()
   const [title, setTitle] = useState('')
+  const [milestone, setMilestone] = useState('')
+  const [feature, setFeature] = useState('')
+  const features = targets.filter(t => t.kind === 'feature')
+  const milestones = targets.filter(t => t.kind === 'milestone' && features.some(f => f.milestone_id === t.item_id))
+  const choices = features.filter(f => f.milestone_id === milestone)
   const [dept, setDept] = useState('')
   const [brief, setBrief] = useState('')
   const [editing, setEditing] = useState(!wo)
@@ -45,7 +52,7 @@ export function WorkOrderBrief({ project, wo, departments, close, saved, open }:
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!editing || busy || (wo && !data?.can_edit)) return
-    const payload = wo ? { expected_revision: data!.revision, brief_md: brief } : { title, dept, brief_md: brief }
+    const payload = wo ? { expected_revision: data!.revision, brief_md: brief } : { title, dept, brief_md: brief, milestone_id: milestone, feature_id: feature }
     const content = JSON.stringify(payload)
     if (attempt.current.content !== content) {
       const key = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
@@ -70,6 +77,15 @@ export function WorkOrderBrief({ project, wo, departments, close, saved, open }:
         {!wo ? <>
           <label>Work order title<input autoFocus required maxLength={200} value={title} onChange={e => setTitle(e.target.value)}
             placeholder="Give the work a stable, recognizable title" /></label>
+          {!milestones.length && <p role="status">Add a confirmed milestone and feature on Roadmap before creating a work order.</p>}
+          <label>Milestone<select required value={milestone} onChange={e => { setMilestone(e.target.value); setFeature('') }}>
+            <option value="">Select a milestone</option>
+            {milestones.map(m => <option key={m.item_id} value={m.item_id}>{m.item_id} · {m.title}</option>)}
+          </select></label>
+          <label>Feature<select required disabled={!milestone} value={feature} onChange={e => setFeature(e.target.value)}>
+            <option value="">Select a feature</option>
+            {choices.map(f => <option key={f.item_id} value={f.item_id}>{f.item_id} · {f.title}{f.supporting ? ' (supporting)' : ''}</option>)}
+          </select></label>
           <label>Department<select required value={dept} onChange={e => setDept(e.target.value)}>
             <option value="">Select a department</option>
             {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
@@ -97,7 +113,7 @@ export function WorkOrderBrief({ project, wo, departments, close, saved, open }:
       <div className="modal-actions">
         <button type="button" disabled={busy} className="btn" onClick={close}>{editing ? 'Cancel' : 'Close'}</button>
         {editing ? <button type="submit" className="btn primary"
-          disabled={busy || !brief.trim() || (!wo && (!title.trim() || !dept)) || brief === data?.brief_md}>
+          disabled={busy || !brief.trim() || (!wo && (!title.trim() || !dept || !choices.some(t => t.item_id === feature))) || brief === data?.brief_md}>
           {wo ? 'Save revision' : 'Create work order'}</button> : data?.can_edit &&
           <button type="button" className="btn primary" onClick={() => setEditing(true)}>Edit brief</button>}
       </div>

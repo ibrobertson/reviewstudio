@@ -1,3 +1,4 @@
+import { NewRoadmapItem } from './NewRoadmapItem'
 import { useEffect, useState } from 'react'
 import {
   ArrowLeft,
@@ -145,6 +146,10 @@ function blockers(index: Index, links: Link[]) {
 export function RoadmapView({ index, url, isDirector, reload, visit, destination, back, showBoard }: Props) {
   const { plan, items, features, byId, dept, links } = index
   const milestones = items.filter((t) => t.kind === 'milestone')
+  const [adding, setAdding] = useState<{ parent?: Target }>()
+  const [supportOpen, setSupportOpen] = useState(new Set<string>())
+  const { all: totals, assigned, unassigned } = plan.coverage
+  const canEdit = plan.production.can_author_orders
   const current = plan.priority?.current_milestone
   const currentPosition = milestones.findIndex((m) => m.item_id === current)
   const [opened, setOpen] = useState(new Set<string>())
@@ -153,6 +158,7 @@ export function RoadmapView({ index, url, isDirector, reload, visit, destination
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     if (!destination) return
+    if (destination.supporting) setSupportOpen((v) => new Set([...v, destination.milestone_id]))
     setExpanded((v) => new Set([...v, destination.milestone_id]))
     setOpen((v) => new Set([...v, targetKey(destination)]))
     const frame = requestAnimationFrame(() =>
@@ -174,6 +180,7 @@ export function RoadmapView({ index, url, isDirector, reload, visit, destination
           outcome_md: t.outcome_md,
           criteria: t.criteria,
           position: t.position,
+          supporting: t.supporting,
           milestone_id: t.kind === 'feature' ? t.milestone_id : undefined,
           expected_version: t.revision,
         }
@@ -233,13 +240,47 @@ export function RoadmapView({ index, url, isDirector, reload, visit, destination
     )
   }
 
+  function orderRow(wo: string, f?: Target, proposal?: Link) {
+    const o = byId.get(wo)
+    if (!o) return <p key={wo}>{wo} · Unavailable</p>
+    return (
+      <div key={wo}>
+        <button
+          className="wo-link"
+          onClick={() => visit(f ? { feature: f, wo } : { wo })}
+          aria-label={'Open ' + wo + ' in Production'}
+        >
+          <span className="wo-key">{o.wo}</span>
+          <strong>{o.title}</strong>
+          <span className="wo-meta">
+            <Ownership o={o} />
+            <span className="department">
+              <Layers size={14} />
+              {dept(o)}
+            </span>
+          </span>
+          <span className="wo-stage">
+            <Status o={o} />
+            <ChevronRight size={16} />
+          </span>
+        </button>
+
+        {proposal?.state === 'proposed' && f?.state === 'confirmed' && canEdit && (
+          <button className="button" disabled={busy} onClick={() => confirmPlan(f, proposal)}>
+            Confirm {o.wo} link
+          </button>
+        )}
+      </div>
+    )
+  }
+
   function feature(f: Target) {
     const key = targetKey(f),
       open = opened.has(key)
     const direct = links(f)
     const confirmed = direct.filter((l) => l.state === 'confirmed' && f.state === 'confirmed')
     const pending = direct.filter((l) => !confirmed.includes(l))
-    const done = confirmed.filter((l) => byId.get(l.wo)?.stage === 'done').length
+    const { done, total } = f.work_orders
     const blocked = confirmed.filter((l) => index.children.has(l.wo) || byId.get(l.wo)?.stage === 'blocked').length
     return (
       <section key={key} className="feature" id={key}>
@@ -251,7 +292,7 @@ export function RoadmapView({ index, url, isDirector, reload, visit, destination
           <strong>{f.title}</strong>
           <span className="f-progress">
             {confirmed.length
-              ? done + ' of ' + confirmed.length + ' WOs done'
+              ? done + ' of ' + total + ' WOs done'
               : pending.length
                 ? pending.length + ' proposed ' + (pending.length === 1 ? 'link' : 'links')
                 : 'No links'}
@@ -268,7 +309,11 @@ export function RoadmapView({ index, url, isDirector, reload, visit, destination
                 ? 'Proposed'
                 : blocked
                   ? blocked + ' blocked'
-                  : 'Needs proof'}
+                  : !total
+                    ? 'Planned'
+                    : done === total
+                      ? 'Needs proof'
+                      : 'In progress'}
           </span>
         </button>
         {open && (
@@ -300,46 +345,18 @@ export function RoadmapView({ index, url, isDirector, reload, visit, destination
                 </button>
               </div>
             )}
-            {[confirmed, pending].map(
-              (group, i) =>
-                group.length > 0 && (
-                  <div key={i}>
-                    {i === 1 && <p className="hint">Proposed links · Excluded from progress</p>}
-                    {group.map((l) => {
-                      const o = byId.get(l.wo)
-                      if (!o) return <p key={l.wo}>{l.wo} · Unavailable</p>
-                      return (
-                        <div key={l.wo}>
-                          <button
-                            className="wo-link"
-                            onClick={() => visit({ feature: f, wo: l.wo })}
-                            aria-label={'Open ' + l.wo + ' in Production'}
-                          >
-                            <span className="wo-key">{o.wo}</span>
-                            <strong>{o.title}</strong>
-                            <span className="wo-meta">
-                              <Ownership o={o} />
-                              <span className="department">
-                                <Layers size={14} />
-                                {dept(o)}
-                              </span>
-                            </span>
-                            <span className="wo-stage">
-                              <Status o={o} />
-                              <ChevronRight size={16} />
-                            </span>
-                          </button>
-                          {l.state === 'proposed' && f.state === 'confirmed' && plan.production.can_author_orders && (
-                            <button className="button" disabled={busy} onClick={() => confirmPlan(f, l)}>
-                              Confirm {o.wo} link
-                            </button>
-                          )}
-                        </div>
-                      )
-                    })}
-                  </div>
-                ),
+            {confirmed.filter((l) => byId.get(l.wo)?.stage !== 'done').map((l) => orderRow(l.wo, f))}
+            {done > 0 && (
+              <details className="completed">
+                <summary>
+                  <ChevronRight />
+                  Completed work orders ({done})
+                </summary>
+                {confirmed.filter((l) => byId.get(l.wo)?.stage === 'done').map((l) => orderRow(l.wo, f))}
+              </details>
             )}
+            {!!pending.length && <p className="hint">Proposed links · Excluded from progress</p>}
+            {pending.map((l) => orderRow(l.wo, f, l))}
           </div>
         )}
       </section>
@@ -365,9 +382,48 @@ export function RoadmapView({ index, url, isDirector, reload, visit, destination
           <MarkdownView text={plan.priority.priority_md} />
         </div>
       )}
+      <section className="coverage">
+        <div>
+          <strong>{totals.total} work orders</strong>
+          <span>
+            {totals.done} done · {totals.open} open
+          </span>
+          <span>{assigned.total} linked to features</span>
+        </div>
+        <details>
+          <summary>
+            <ChevronRight />
+            Unassigned ({unassigned.length})
+          </summary>
+          <p className="hint">
+            {unassigned.length
+              ? 'No confirmed feature link. Open an order in Production to review its links.'
+              : 'All work orders have confirmed links.'}
+          </p>
+          {unassigned.map((wo) => orderRow(wo))}
+        </details>
+      </section>
+      {adding && (
+        <NewRoadmapItem
+          url={url}
+          items={plan.items}
+          parent={adding.parent}
+          close={() => setAdding(undefined)}
+          saved={(id) => {
+            setExpanded((v) => new Set([...v, id]))
+            setAdding(undefined)
+            reload()
+          }}
+        />
+      )}
       <div className="road-label">
         <h2>Milestones</h2>
-        <span>Only confirmed work counts toward progress</span>
+        <span>Shared work orders count once per milestone and once overall.</span>
+        {canEdit && (
+          <button className="button" onClick={() => setAdding({})}>
+            Add milestone
+          </button>
+        )}
       </div>
       {!milestones.length && (
         <div className="session-panel">
@@ -383,15 +439,29 @@ export function RoadmapView({ index, url, isDirector, reload, visit, destination
           active = id === current
         const targets = features.filter((f) => f.milestone_id === id)
         const scope = targets.filter((f) => f.state === 'confirmed' && m.state === 'confirmed')
+        const required = scope.filter((f) => !f.supporting)
+        const support = scope.filter((f) => f.supporting)
+        const supportingOrders = new Set(
+          support
+            .flatMap(links)
+            .filter((l) => l.state === 'confirmed')
+            .map((l) => l.wo),
+        )
+        const showingSupport = supportOpen.has(id)
         const proposals = targets.filter((f) => !scope.includes(f))
         const official = scope.flatMap(links).filter((l) => l.state === 'confirmed')
-        const all = targets.every((f) => opened.has(targetKey(f)))
+        const all = (!support.length || showingSupport) && targets.every((f) => opened.has(targetKey(f)))
         return (
           <section key={id} className={'milestone' + (active ? ' current' : '')}>
             <button className="m-title" aria-expanded={open} onClick={() => setExpanded((v) => toggle(v, id))}>
               <ChevronRight size={17} />
               <span className="m-code">{id}</span>
               <strong>{m.title}</strong>
+              {m.work_orders.total > 0 && (
+                <span className="f-progress">
+                  {m.work_orders.done} of {m.work_orders.total} WOs done
+                </span>
+              )}
               <span className={'badge ' + (active ? 'orange' : m.decision === 'accepted' ? 'mint' : 'gray')}>
                 {active && m.decision ? 'Current · ' : ''}
                 {m.decision
@@ -413,17 +483,17 @@ export function RoadmapView({ index, url, isDirector, reload, visit, destination
                   <Flag size={15} />
                   <div>{checks(m)}</div>
                 </div>
-                {!!targets.length && (
+                {(targets.length > 0 || canEdit) && (
                   <div className="feature-controls">
                     <span>
                       {scope.length > 0 && (
                         <>
                           <b>
-                            {scope.filter((f) => f.decision === 'accepted').length} of {scope.length} features
-                            accepted
+                            {required.filter((f) => f.decision === 'accepted').length} of {required.length} required
+                            features accepted
                           </b>
                           {' · '}
-                          {new Set(official.map((l) => l.wo)).size} WOs · {blockers(index, official).size} blockers
+                          {blockers(index, official).size} blockers
                         </>
                       )}
                       {!!proposals.length && (
@@ -433,20 +503,44 @@ export function RoadmapView({ index, url, isDirector, reload, visit, destination
                         </b>
                       )}
                     </span>
-                    <button
-                      onClick={() =>
-                        setOpen((prev) => {
-                          const next = new Set(prev)
-                          for (const f of targets) all ? next.delete(targetKey(f)) : next.add(targetKey(f))
-                          return next
-                        })
-                      }
-                    >
-                      {all ? 'Collapse features' : 'Expand features'}
-                    </button>
+                    {canEdit && m.state === 'confirmed' && (
+                      <button onClick={() => setAdding({ parent: m })}>Add feature</button>
+                    )}
+                    {targets.length > 0 && (
+                      <button
+                        onClick={() => {
+                          setSupportOpen((prev) => {
+                            const next = new Set(prev)
+                            if (all) next.delete(id)
+                            else next.add(id)
+                            return next
+                          })
+                          setOpen((prev) => {
+                            const next = new Set(prev)
+                            for (const f of targets) all ? next.delete(targetKey(f)) : next.add(targetKey(f))
+                            return next
+                          })
+                        }}
+                      >
+                        {all ? 'Collapse features' : 'Expand features'}
+                      </button>
+                    )}
                   </div>
                 )}
-                {scope.map(feature)}
+                {required.map(feature)}
+                {support.length > 0 && (
+                  <>
+                    <button
+                      className="support-toggle"
+                      aria-expanded={showingSupport}
+                      onClick={() => setSupportOpen((v) => toggle(v, id))}
+                    >
+                      <ChevronRight size={16} />
+                      Supporting work · {support.length} features · {supportingOrders.size} WOs
+                    </button>
+                    {showingSupport && support.map(feature)}
+                  </>
+                )}
                 {proposals.map(feature)}
               </div>
             )}

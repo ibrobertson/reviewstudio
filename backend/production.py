@@ -430,6 +430,8 @@ def _scope(actor: Actor) -> str:
 
 def _request_hash(op: str, body: BaseModel) -> str:
     data = body.model_dump(exclude={"idempotency_key"})
+    if op == "roadmap.item" and data.get("supporting") is None:
+        data.pop("supporting", None)  # Preserve pre-1.27 retry hashes.
     return hashlib.sha256(json.dumps([op, data], sort_keys=True, default=str).encode()).hexdigest()
 
 
@@ -1103,6 +1105,13 @@ def _older_round(conn, game: str, incoming: str, stored: str) -> bool:
                 and (a["created_at"], a["rowid"]) < (b["created_at"], b["rowid"]))
 
 
+def _requires_planned_order(conn, game):
+    # Legacy Git projects can still seed a board before switching to Studio.
+    return status_owner(conn, game) == "reviewstudio" and conn.execute(
+        "SELECT 1 FROM roadmap_current WHERE project_slug=? AND kind='feature' AND state='confirmed' LIMIT 1",
+        (game,)).fetchone() is not None
+
+
 def import_orders(conn: sqlite3.Connection, game: str, actor: Actor, body: OrdersImport) -> dict:
     src = body.source or {}
     commit = re.sub(r"[^0-9a-fA-F]", "", str(src.get("commit") or ""))[:40].lower()
@@ -1120,6 +1129,7 @@ def import_orders(conn: sqlite3.Connection, game: str, actor: Actor, body: Order
     native = {r[0] for r in conn.execute("SELECT wo FROM native_work_orders WHERE project_slug=?", (game,))}
     archived = {(r["wo"], r["source_path"]) for r in conn.execute(
         "SELECT wo,source_path FROM work_order_sources WHERE project_slug=?", (game,))}
+    planned = _requires_planned_order(conn, game)
     skipped = []
     for o in body.orders:
         wo = claims.normalize_wo(o.id)
@@ -1136,6 +1146,9 @@ def import_orders(conn: sqlite3.Connection, game: str, actor: Actor, body: Order
         git["id"], git["status_n"] = wo, _status_n(o.status)
         review = norm_review(o.review)
         row = conn.execute("SELECT * FROM production_orders WHERE project_slug=? AND wo=?", (game, wo)).fetchone()
+        if not row and planned:
+            conflicts.append({"wo": wo, "reason": "Create new orders in ReviewStudio with a milestone and feature."})
+            continue
         if not row and rs_owned:
             # A new order takes its starting status from Git once; ReviewStudio owns it from then on.
             stage, nxt, step = git_base(git)
@@ -1369,6 +1382,8 @@ def advance(conn: sqlite3.Connection, actor: Actor, body: Advance) -> dict:
     row = conn.execute("SELECT * FROM production_orders WHERE project_slug=? AND wo=?", (game, wo)).fetchone()
     if not row and not can_decide(permission_for_project(actor, game)):
         raise HTTPException(403, "Only a project lead or owner can create a Production record")
+    if not row and _requires_planned_order(conn, game):
+        raise HTTPException(409, "Create the order first with a milestone and feature")
     version = row["version"] if row else 0
     if body.expected_version != version:
         raise HTTPException(409, {"error": "version_conflict", "wo": wo, "expected": body.expected_version,

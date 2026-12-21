@@ -144,7 +144,10 @@ export type Snapshot = {
   conflicts: { id: number; wo: string; kind: string; detail: string; created_at: string }[]
 }
 
+type Counts = { total: number; done: number; open: number }
 export type Target = {
+  supporting: boolean
+  work_orders: Counts
   item_id: string
   milestone_id: string
   kind: 'feature' | 'milestone'
@@ -174,6 +177,7 @@ export type Dependency = {
   reason_md: string
 }
 export type Plan = {
+  coverage: { all: Counts; assigned: Counts; unassigned: string[] }
   project: string
   production: Snapshot
   priority: { current_milestone: string | null; priority_md: string; revision: number } | null
@@ -181,7 +185,9 @@ export type Plan = {
   links: Link[]
   dependencies: Dependency[]
 }
-export type Focus = { feature: Target; wo?: string; tree?: boolean }
+export type Focus =
+  | { feature: Target; wo?: string; tree?: boolean }
+  | { feature?: undefined; wo: string; tree?: false }
 export const targetKey = (t: Target) => t.milestone_id + '-' + t.item_id
 export const stamp = (value?: string | null) =>
   value

@@ -299,7 +299,9 @@ rules so teammates' agents never collide:
    (or MCP `list_claims`). Do not pick a review, ticket, or work order someone else holds,
    and avoid overlapping a live checkout that touches the same `.tscn`/`.tres`/`.glb`/`.blend` file.
 2. **Create work orders in ReviewStudio.** Project leads, owners and their producers use
-   MCP `create_work_order` for implementation orders. The server assigns the number.
+   MCP `create_work_order` for implementation orders. Choose a confirmed `milestone_id` and
+   `feature_id` pair from `get_roadmap`. The server assigns the number and saves the link.
+   Link shared work to additional targets with `update_roadmap` using the same WO.
    For `source=reviewstudio`, use `get_work_order` and `edit_work_order` even if older
    orders still use Git. Skip WO files and board writes for these records.
    Use `next_work_order` only to reserve a number for a legacy Git order.

@@ -13,7 +13,7 @@ import db
 import production
 from auth import Actor, can_contribute, can_decide, permission_for_project
 
-_MIGRATIONS = ("001_roadmap.sql", "002_native_orders.sql", "003_order_sources.sql")
+_MIGRATIONS = ("001_roadmap.sql", "002_native_orders.sql", "003_order_sources.sql", "004_supporting_work.sql")
 _HISTORY = ("roadmap_items", "roadmap_targets", "roadmap_revisions", "roadmap_priorities", "studio_documents",
             "studio_document_revisions", "studio_document_links", "studio_decisions")
 
@@ -64,6 +64,7 @@ class Item(Change):
     outcome_md: str
     criteria: list[str]
     position: int = 0
+    supporting: bool | None = Field(None, description="Supporting features are excluded from milestone acceptance counts. Omit to preserve the previous classification.")
     state: Literal["proposed", "confirmed", "retired"] = "proposed"
 
 
@@ -181,10 +182,16 @@ def _item(conn, project: str, cmd: Item, author: tuple) -> dict:
                                    ORDER BY revision DESC LIMIT 1""", (project,)).fetchone()
         if priority and priority[0] == item_id:
             raise HTTPException(409, "Choose another current milestone first")
+    supporting = cmd.supporting
+    if supporting and not feature:
+        raise HTTPException(422, "Only feature targets can be supporting work")
+    if supporting is None and latest:
+        supporting = conn.execute("""SELECT supporting FROM roadmap_revisions WHERE project_slug=?
+            AND item_id=? AND milestone_id=? AND revision=?""", (*key, latest)).fetchone()[0]
     conn.execute("""INSERT INTO roadmap_revisions
         (project_slug,item_id,milestone_id,revision,outcome_md,criteria_json,state,position,
-         author_user_id,author_key_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
-        (*key, version, cmd.outcome_md, json.dumps(cmd.criteria), cmd.state, cmd.position, *author))
+         author_user_id,author_key_id,created_at,supporting) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (*key, version, cmd.outcome_md, json.dumps(cmd.criteria), cmd.state, cmd.position, *author, int(bool(supporting))))
     return {"item_id": item_id, "revision": version, "milestone_id": milestone_id, "state": cmd.state}
 
 
@@ -217,8 +224,18 @@ def _document(conn, project: str, cmd: Document, author: tuple) -> dict:
     return {"document_id": cmd.document_id, "revision": version}
 
 
+def require_target(conn, project, feature_id, milestone_id):
+    if not conn.execute("""SELECT 1 FROM roadmap_current f JOIN roadmap_current m
+            ON f.project_slug=m.project_slug AND f.milestone_id=m.item_id AND m.kind='milestone'
+            WHERE f.project_slug=? AND f.item_id=? AND f.milestone_id=? AND f.kind='feature'
+            AND f.state='confirmed' AND m.state='confirmed'""", (project, feature_id, milestone_id)).fetchone():
+        raise HTTPException(422, "Choose a confirmed feature in the selected milestone for this game")
+
+
 def _link(conn, project: str, cmd: FeatureOrder | Dependency) -> dict:
     if isinstance(cmd, FeatureOrder):
+        if cmd.state == "confirmed":
+            require_target(conn, project, cmd.feature_id, cmd.milestone_id)
         key = (project, cmd.feature_id, cmd.milestone_id, cmd.wo)
         current = conn.execute("""SELECT version FROM roadmap_feature_orders WHERE project_slug=?
                                   AND feature_id=? AND milestone_id=? AND wo=?""", key).fetchone()

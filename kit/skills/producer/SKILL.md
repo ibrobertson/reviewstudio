@@ -170,10 +170,13 @@ rerun `tools/install.sh`, commit.
 ## Work orders
 
 For a new ReviewStudio implementation order, call MCP `create_work_order`
-with `project`, stable `title`, registered `dept`, `brief_md` and a unique
+with `project`, stable `title`, registered `dept`, `brief_md`, a confirmed
+`milestone_id` and `feature_id` pair from `get_roadmap` and a unique
 `idempotency_key`. Retry the same request with the same key. Only project
 leads, owners and their producers may author orders. Other contributors
 can file a ticket. Creation assigns the number and makes the WO ready.
+Use `update_roadmap` to link that same WO to any other confirmed targets it supports.
+If the target is missing, establish scope with the lead or owner before issuing work.
 Check it out separately and reserve paths before dispatching.
 
 For `source=reviewstudio` in Production, read the brief with
@@ -477,7 +480,7 @@ preventing all progress.
 
 Start with `get_my_work`, `get_inbox` and `get_production_snapshot` for this game. Match your key to the checkout and the answer. A team snapshot includes other producers’ work. A browser review with no checkout goes to the poster’s default agent for this game or stays with the human.
 
-When planning or dispatching work, read `get_roadmap` for the same game. Match confirmed targets by feature and milestone, then join confirmed links by WO. Follow `waiting_wo` to its confirmed `prerequisite_wo`. Check the existing holder before dispatching shared work. Keep proposals separate. Use `update_roadmap` for authorized plan changes with the current revision or link version and a retry key per change. A resolved dependency leaves the checkout and stage intact. The game owner decides feature and milestone acceptance in the browser. If the game has no database plan, consult its published roadmap.
+When planning or dispatching work, read `get_roadmap` for the same game. Match confirmed targets by feature and milestone, then join confirmed links by WO. Follow `waiting_wo` to its confirmed `prerequisite_wo`. Check the existing holder before dispatching shared work. Use `coverage` and each target’s `work_orders` for distinct counts. Keep proposals separate and leave uncertain historical orders in Unassigned. Supporting features contribute to work totals but stay outside the required acceptance count. Use `update_roadmap` for authorized plan changes with the current revision or link version and a retry key per change. A resolved dependency leaves the checkout and stage intact. The game owner decides feature and milestone acceptance in the browser. If the game has no database plan, consult its published roadmap.
 
 For assigned feedback, confirm or acquire the checkout before dispatching work to the matching department in this kit. Use its `claim_id` with `record_worker_progress` and `advance_work_order`. Pass the current `expected_version`, exact `review_id`, current `feedback_ids`, disposition, department in `next_actor` and concrete `next_step`. The server records the disposition and acknowledgement together. Skip a separate acknowledgement for these answers. On conflict, stop dispatching and refresh ownership, version and answers. After a handoff, read the last checkpoint and start a new worker run. Only a lead or owner can mark `ready_to_integrate` or `done`.
 

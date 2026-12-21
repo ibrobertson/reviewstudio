@@ -1581,3 +1581,53 @@
 .planning .technical .line {
   min-width: 0;
 }
+
+.planning .coverage {
+  margin-top: 12px;
+  padding: 0 17px;
+  border: 1px solid #36393e;
+  border-radius: 10px;
+  background: #1c1e21;
+}
+.planning .coverage > div,
+.planning .support-toggle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 14px;
+  padding: 13px 0;
+}
+.planning .coverage span {
+  color: var(--soft);
+}
+.planning .coverage summary,
+.planning .completed summary,
+.planning .support-toggle {
+  width: 100%;
+  border-top: 1px solid #36393e;
+  padding-inline: 0;
+  color: #cbd2dd;
+  text-align: left;
+}
+.planning .support-toggle[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.planning .support-toggle:hover {
+  color: #ffae80;
+}
+.planning .m-title {
+  flex-wrap: wrap;
+}
+.plan-editor, .plan-editor label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.plan-editor {
+  gap: 16px;
+}
+.plan-editor select, .plan-editor textarea {
+  width: 100%;
+  min-width: 0;
+}

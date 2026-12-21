@@ -112,6 +112,19 @@ class RoadmapTests(unittest.TestCase):
             self.assertIsNone(c.execute("SELECT 1 FROM sqlite_master WHERE name='roadmap_items'").fetchone())
             self.assertIsNone(c.execute("SELECT 1 FROM sqlite_master WHERE name='roadmap_migrations'").fetchone())
 
+    def test_supporting_work_does_not_change_acceptance_counts(self):
+        self.milestone()
+        self.write(self.feature(supporting=True))
+        self.write(self.accept())
+        self.assertEqual(self.scalar("SELECT supporting_features FROM roadmap_progress"), 1)
+        self.assertEqual(self.scalar("SELECT feature_count FROM roadmap_progress"), 0)
+        self.assertEqual(self.scalar("SELECT accepted_features FROM roadmap_progress"), 0)
+        self.write(self.feature(item_id="F-001", version=1))
+        self.assertEqual(self.scalar("SELECT supporting_features FROM roadmap_progress"), 1)
+        self.write(self.feature(item_id="F-001", version=2, supporting=False))
+        self.assertEqual(self.scalar("SELECT feature_count FROM roadmap_progress"), 1)
+        self.assertEqual(self.scalar("SELECT accepted_features FROM roadmap_progress"), 0)
+
     def test_feature_and_milestone_decisions(self):
         self.milestone()
         self.milestone("M2")

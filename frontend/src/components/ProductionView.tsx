@@ -53,7 +53,7 @@ type Props = {
   reload: () => void
   focus?: Focus
   clearFocus: () => void
-  goRoadmap: (t: Target) => void
+  goRoadmap: (t?: Target) => void
 }
 
 function nextStep(o: Order) {
@@ -154,7 +154,7 @@ export function ProductionView({ project, isDirector, open, index, reload, focus
     ['All orders', tracked],
   ]
   const tree = tab === 'Dependencies'
-  const scope = focus && new Set(focus.wo ? [focus.wo] : index.links(focus.feature).map((l) => l.wo))
+  const scope = focus && new Set(focus.feature && !focus.wo ? index.links(focus.feature).map((l) => l.wo) : [focus.wo])
   const base = (groups.find(([key]) => key === tab)?.[1] || []).filter((o) => !scope || scope.has(o.wo))
   const text = search.trim().toLowerCase()
   const exact = base.find((o) => o.wo.toLowerCase() === text)
@@ -480,6 +480,7 @@ export function ProductionView({ project, isDirector, open, index, reload, focus
           project={project}
           wo={brief}
           departments={data.departments}
+          targets={index.items.filter((t) => t.state === 'confirmed')}
           open={open}
           close={() => showBrief(null)}
           saved={(wo) => {
@@ -712,7 +713,10 @@ export function ProductionView({ project, isDirector, open, index, reload, focus
         {focus && (
           <div className="results">
             <button onClick={() => goRoadmap(focus.feature)}>
-              ← Back to {focus.feature.milestone_id} · {focus.feature.item_id} · {focus.feature.title}
+              ← Back to{' '}
+              {focus.feature
+                ? [focus.feature.milestone_id, focus.feature.item_id, focus.feature.title].join(' · ')
+                : 'Unassigned'}
             </button>
             <button onClick={restore}>Restore Production filters</button>
           </div>

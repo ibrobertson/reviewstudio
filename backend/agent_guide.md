@@ -16,7 +16,7 @@ ownership or acceptance from prose, a branch name or a previous session.
 
 ## ReviewStudio work orders
 
-For a new implementation order, a project lead or owner (including their producer key) can call MCP `create_work_order` with `project`, a stable `title`, registered department ID `dept`, `brief_md` and a unique `idempotency_key`. Reuse the same key and payload on retry. This assigns the WO number and saves revision 1 in one transaction. Claim the order separately before dispatch.
+For a new implementation order, a project lead or owner (including their producer key) can call MCP `create_work_order` with `project`, a stable `title`, registered department ID `dept`, `milestone_id`, `feature_id`, `brief_md` and a unique `idempotency_key`. Reuse the same key and payload on retry. Choose a confirmed milestone and feature pair from `get_roadmap`. Creation saves the number, revision 1 and the first confirmed link together. Link additional targets with `update_roadmap` using the same WO. Claim the order separately before dispatch.
 
 When a Production row has `source=reviewstudio`, read it with `get_work_order(project, wo)`. Pass an optional `revision` to see earlier instructions and the reviews that used them. To revise, call `edit_work_order` with the full Markdown, `expected_revision`, and a fresh retry key. Keep the title and department fixed. Put changes and evaluation guidance in each review note.
 

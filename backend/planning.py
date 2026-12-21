@@ -15,11 +15,39 @@ PlanEdit = roadmap.Item | roadmap.Priority | roadmap.FeatureOrder | roadmap.Depe
 
 class PlanBatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    changes: list[PlanEdit] = Field(min_length=1, max_length=200)
+    changes: list[PlanEdit] = Field(min_length=1, max_length=500)
 
 
 class ItemDecision(roadmap.Decision):
     target: Literal["item"]
+
+
+def coverage(plan, orders):
+    """Use live WO stages. Count a shared order once per target, milestone and game."""
+    active = {o["wo"]: o["stage"] for o in orders if o["stage"] != "untracked"}
+    scope = {(t["milestone_id"], t["item_id"]) for t in plan["items"]
+             if t["state"] == "confirmed" and t["kind"] == "feature"}
+    grouped = {k: set() for k in scope}
+    milestones = {t["item_id"]: set() for t in plan["items"] if t["kind"] == "milestone"}
+    assigned = set()
+    for link in plan["links"]:
+        key = link["milestone_id"], link["feature_id"]
+        wo = link["wo"]
+        if link["state"] == "confirmed" and key in scope and wo in active:
+            grouped[key].add(wo)
+            milestones[key[0]].add(wo)
+            assigned.add(wo)
+
+    def counts(ids):
+        done = sum(active[wo] == "done" for wo in ids)
+        return {"total": len(ids), "done": done, "open": len(ids) - done}
+
+    for item in plan["items"]:
+        key = item["milestone_id"], item["item_id"]
+        ids = milestones[key[0]] if item["kind"] == "milestone" else grouped.get(key, set())
+        item["work_orders"] = counts(ids)
+    return {"all": counts(active), "assigned": counts(assigned),
+            "unassigned": sorted(active.keys() - assigned)}
 
 
 def read_plan(conn, game):
@@ -29,13 +57,14 @@ def read_plan(conn, game):
     priority = rows("""SELECT revision, current_milestone, priority_md
                        FROM roadmap_current_priority WHERE project_slug=?""")
     items = rows("""SELECT r.item_id,r.milestone_id,r.kind,r.title,r.outcome_md,r.criteria_json,
-                    r.state,r.position,r.revision,r.decision,r.decision_version,r.decided_at,
+                    r.state,r.position,r.supporting,r.revision,r.decision,r.decision_version,r.decided_at,
                     d.evidence_md,d.check_evidence_json
                     FROM roadmap_current r LEFT JOIN studio_decisions d
                     ON d.project_slug=r.project_slug AND d.item_id=r.item_id AND d.milestone_id=r.milestone_id
                     AND d.revision=r.revision AND d.version=r.decision_version
                     WHERE r.project_slug=? ORDER BY r.position,r.item_id,r.milestone_id""")
     for item in items:
+        item["supporting"] = bool(item["supporting"])
         item["criteria"] = json.loads(item.pop("criteria_json"))
         item["check_evidence"] = json.loads(item.pop("check_evidence_json") or "{}")
     return {
@@ -53,8 +82,10 @@ def get_plan(game: str, request: Request, include_production: bool = False):
     with production.read_only_conn() as conn:
         conn.execute("BEGIN")
         result = read_plan(conn, game)
+        snapshot = production.build_snapshot(conn, game, actor, include_done=True)
+        result["coverage"] = coverage(result, snapshot["orders"])
         if include_production:
-            result["production"] = production.build_snapshot(conn, game, actor, include_done=True)
+            result["production"] = snapshot
         return result
 
 

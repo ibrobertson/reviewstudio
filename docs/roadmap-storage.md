@@ -27,10 +27,14 @@ In **Roadmap & Board**, expand a milestone and feature to inspect its criteria, 
 | Operation | Route under `/api/projects/{slug}/roadmap` | MCP |
 |---|---|---|
 | Read the plan, including proposed and inactive records with their versions | GET, optionally with `?include_production=true` | `get_roadmap` |
-| Apply up to 200 item, priority, assignment or dependency changes atomically | POST with a `changes` array | `update_roadmap` |
+| Apply up to 500 item, priority, assignment or dependency changes atomically | POST with a `changes` array | `update_roadmap` |
 | Record one decision with evidence for a confirmed revision | POST `/decisions` | Browser only |
 
-For MCP, supply `project` with the game slug. Read `get_production_snapshot` with `include_done` to include completed orders. Creating and revising milestones, feature criteria and current priority is available through the API and MCP. The UI supports confirmation, linking and owner decisions. An older board publication cannot populate or overwrite these relationships.
+For MCP, supply `project` with the game slug. Read `get_production_snapshot` with `include_done` to include completed orders. Creating and revising milestones, feature criteria and current priority is available through the API and MCP. The UI supports milestone and feature creation, confirmation, linking and owner decisions.
+
+The plan includes `coverage.all`, `coverage.assigned` and `coverage.unassigned` (WO IDs). Each milestone and feature target includes `work_orders` with the distinct total, done and open counts from Production. Only the done stage counts as complete. The totals omit untracked references. A WO without a confirmed link to an active confirmed target remains under **Unassigned**, even if it is done. Open it in Production to check its links. Completed orders are collapsed under each feature.
+
+Set `supporting: true` on a feature target for supporting work. Omit the field on edits to preserve its role. Supporting work contributes to WO totals and appears separately from the required feature count. Completing orders never accepts a feature or milestone. An older board publication cannot populate or overwrite these relationships.
 
 Run `python test_planning.py` in `backend` to verify access, retries, rollback, per-milestone acceptance and concurrent claims.
 
@@ -86,9 +90,11 @@ Production → **New work order** saves one ready order with a versioned Markdow
 
 | MCP operation | HTTP route under `/api/projects/{project}/work-orders` |
 |---|---|
-| `create_work_order` | POST to the collection with `title`, `dept`, `brief_md` and `idempotency_key` |
+| `create_work_order` | POST to the collection with `title`, `dept`, `milestone_id`, `feature_id`, `brief_md` and `idempotency_key` |
 | `get_work_order` | GET `/{wo}` with optional `?revision=1` |
 | `edit_work_order` | PATCH `/{wo}` with `brief_md`, `expected_revision` and `idempotency_key` |
+
+Select a confirmed feature in a confirmed milestone for this game. Creation stores the order, brief and first link atomically. `get_work_order` returns the current confirmed `targets`. Use `update_roadmap` for additional links. Once ReviewStudio owns status and a confirmed feature exists, Git imports report a conflict for new orders and stage changes require an existing order. Existing legacy orders can still sync.
 
 Each review records the current brief revision. During review and integration, editing is locked. A change request allows revision by an authorized author who holds the checkout. The kit verifies the approved commit against Git and reports the resulting integration commit to ReviewStudio. The server trusts the integrating lead's report. Use the matching kit for `merge-next` and configure the remote for shared games.
 

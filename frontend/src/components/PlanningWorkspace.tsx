@@ -53,9 +53,9 @@ export function PlanningWorkspace({ project, isDirector, view, refresh, navigate
   const index = useMemo(() => data && indexPlan(data), [data])
   if (project === 'all') return view === 'board' ? <>{children}</> : <h1>Select a game to see production</h1>
   const common = { project, isDirector, open, reload }
-  function goRoadmap(t: Target) {
+  function goRoadmap(t?: Target) {
     setBoard(false)
-    setDestination({ ...t })
+    setDestination(t && { ...t })
     navigate('board')
   }
   function goProduction(f: Focus) {
