@@ -330,6 +330,11 @@ def main() -> int:
                         },
                     })
                 else:
+                    if name in ("claim_work", "claim_next_work") and isinstance(params.get("arguments"), dict):
+                        from send_review import checkout_agent
+                        label = checkout_agent(args.get("agent_name") or "")
+                        if label:
+                            args["agent_name"] = label
                     remote = _post_remote_mcp(hub, hub_key, "tools/call", params, req_id=req_id)
                     remote["id"] = req_id
                     _write_msg(remote)

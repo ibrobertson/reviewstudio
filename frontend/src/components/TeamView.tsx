@@ -1,41 +1,27 @@
 import { useEffect, useState } from 'react'
-import { GitBranch, GitMerge, Globe, RefreshCw, Users } from 'lucide-react'
+import { ChevronsDownUp, ChevronsUpDown, GitMerge, Globe, RefreshCw, Users } from 'lucide-react'
 import { api, ApiError, req } from '../api'
-import type { ClaimItem } from '../types'
+import { CheckoutCard, type Checkout, type Recipient } from './CheckoutCard'
 import { errorMessage } from '../utils'
 import { TeamGuide } from './TeamGuide'
 
-type DeliveryFailure = {
-  id: number
-  state: string
-  error_summary?: string
-  error_detail?: string
-  updated: number
-}
-
-type Row = ClaimItem & {
-  review_id: string; review_status: string; title: string; responder: string
-  can_manage: boolean; commit_sha: string; ticket_author?: string; recoverable: boolean
-  latest_failure?: DeliveryFailure | null
-}
 type Team = {
-  claims: Row[]
-  teams: Record<string, {user_id:number; key_id:number|null; label:string}[]>
+  claims: Checkout[]
+  teams: Record<string, Recipient[]>
   queue: {claim_id:number; review_id:string; commit_sha:string; title:string; answered_by_name:string}[]
   lock: {claim_id:number; started_at:string}|null
   can_unlock: boolean
   available: {target_id:string; target_type:'wo'|'ticket'|'review'; author_name?:string; title:string; dept:string}[]
 }
 
-export function TeamView({project, refresh, open}: {project:string; refresh:number; open:(id:string)=>void}) {
+export function TeamView({project, refresh, open, deptName}: {deptName:(id:string)=>string; project:string; refresh:number; open:(id:string)=>void}) {
   const [data, setData] = useState<Team>()
   const [loadError, setLoadError] = useState('')
   const [actionError, setActionError] = useState('')
   const [busy, setBusy] = useState(false)
   const [reload, setReload] = useState(0)
   const [filter, setFilter] = useState('')
-  const [handoff, setHandoff] = useState(0)
-  const [recipient, setRecipient] = useState('')
+  const [expanded, setExpanded] = useState<Set<number>>()
   const [showGuide, setShowGuide] = useState(false)
   const url = '/api/projects/' + encodeURIComponent(project)
   useEffect(() => {
@@ -46,6 +32,8 @@ export function TeamView({project, refresh, open}: {project:string; refresh:numb
         const next = await req<Team>(url+'/team')
         if (request !== latest) return
         setData(next)
+        const first = next.claims.find(c=>c.is_active)
+        if (first) setExpanded(prev=>prev ?? new Set([first.id]))
         setLoadError('')
       } catch (e) {
         if (request !== latest) return
@@ -61,12 +49,25 @@ export function TeamView({project, refresh, open}: {project:string; refresh:numb
   async function run(fn:()=>Promise<unknown>) {
     setBusy(true)
     setActionError('')
-    try { await fn(); setHandoff(0); setRecipient('') }
+    try { await fn() }
     catch (e) { setActionError(errorMessage(e)) }
     finally { setReload(n=>n+1); setBusy(false) }
   }
   const match = (text:string) => text.toLowerCase().includes(filter.trim().toLowerCase())
   const active = data?.claims.filter(c=>c.is_active) || []
+  const department = (c: Checkout) => deptName(c.display_dept || c.dept) || 'Unassigned'
+  const shown = active.filter(c=>match([c.title,c.work_order,c.target_id,c.agent_name,c.agent_key_name,
+    c.claimed_by_name,department(c),c.round_label,c.branch,...c.paths].join(' ')))
+  function changeCards(cards: Checkout[], show: boolean) {
+    setExpanded(prev=>{
+      const next = new Set(prev)
+      for (const c of cards) {
+        if (show) next.add(c.id)
+        else next.delete(c.id)
+      }
+      return next
+    })
+  }
   const expiring = active.filter(c=>c.state==='active' && c.remaining_seconds<3600)
   const lock = data?.lock
   return <section className="team-view">
@@ -99,50 +100,22 @@ export function TeamView({project, refresh, open}: {project:string; refresh:numb
       {data.queue.map((q,i)=><div className="team-line" key={q.claim_id}><span className="pill">{i+1}</span>
         <button className="btn ghost" onClick={()=>open(q.review_id)}>{q.title}</button>
         <code>{q.commit_sha.slice(0,12)}</code><span>Approved by {q.answered_by_name}</span></div>)}
-      <div className="team-line"><h2><Users size={17}/> Checkouts</h2>
-        <input aria-label="Filter team activity" placeholder="Person, agent, task or path" value={filter} onChange={e=>setFilter(e.target.value)}/></div>
-      {!active.length && <p className="muted">No open checkouts.</p>}
-      {active.filter(c=>match([c.title,c.work_order,c.target_id,c.agent_name,c.claimed_by_name,c.branch,...c.paths].join(' '))).map(c=>{
-        const people=data.teams[c.dept] || []
-        const person=people.find(p=>p.user_id+':'+p.key_id===recipient)
-        const locked=lock?.claim_id===c.id
-        const waiting=c.state==='in_review'
-        return <article key={c.id}>
-          <div className="team-line"><strong>#{c.id} · {c.title || c.work_order || c.target_id}</strong>
-            <span className={'pill '+(waiting?'green':c.remaining_seconds<3600?'red':'amber')}>
-              {waiting?'In review':Math.ceil(c.remaining_seconds/60)+' min left'}</span>
-            <span>{c.dept}</span>
-            {(c.review_id || c.target_type==='review') && <button className="btn sm" onClick={()=>open(c.review_id || c.target_id)}>Open review</button>}
-          </div>
-          <div className="team-line"><b>{c.claimed_by_name}</b>{c.agent_name || 'Human checkout'}
-            {c.branch && <code><GitBranch size={12}/> {c.branch}</code>}
-            <span>Last update {new Date(c.heartbeat_at).toLocaleString()}</span>
-          </div>
-          {c.ticket_author && <p>Submitted by {c.ticket_author}</p>}
-          {c.note && <p>{c.note}</p>}
-          <div className="team-line">{c.paths.length ? c.paths.map(p=><code key={p}>{p}</code>) : 'No paths reserved'}</div>
-          {c.latest_failure && (
-            <div className="delivery-error">
-              <div><strong>Last listener run failed:</strong> {c.latest_failure.error_summary || 'Inspect the listener worktree before retrying.'}</div>
-              {c.latest_failure.error_detail && c.latest_failure.error_detail !== c.latest_failure.error_summary && (
-                <details>
-                  <summary>Listener error log</summary>
-                  <pre>{c.latest_failure.error_detail}</pre>
-                </details>
-              )}
-            </div>
-          )}
-          {c.responder && <p>{c.review_status.replaceAll('_',' ')} · {c.responder}</p>}
-          {c.can_manage && !locked && <div className="team-line">
-            <button disabled={busy} className="btn sm" onClick={()=>{setHandoff(handoff===c.id?0:c.id);setRecipient('')}}>Hand off</button>
-            <button disabled={busy} className="btn sm" onClick={()=>{if(confirm('Release checkout #'+c.id+' and its paths?')) run(()=>api.releaseClaim(c.id))}}>Release</button>
-            {handoff===c.id && <><select aria-label="Assign to" value={recipient} onChange={e=>setRecipient(e.target.value)}>
-              <option value="">Choose a person or agent</option>
-              {people.map(p=><option key={p.user_id+':'+p.key_id} value={p.user_id+':'+p.key_id}>{p.label}</option>)}</select>
-              <button disabled={!person||busy} className="btn primary sm" onClick={()=>person && run(()=>api.reassignClaim(c.id,person.user_id,'',person.key_id))}>Transfer</button></>}
-          </div>}
-        </article>
-      })}
+      <div className="team-line checkout-tools">
+        <h2><Users size={17}/> Checkouts</h2>
+        <input aria-label="Filter team activity" placeholder="Person, agent, task or path" value={filter} onChange={e=>setFilter(e.target.value)}/>
+        <div>
+          <button className="btn" disabled={shown.every(c=>expanded?.has(c.id))} onClick={()=>changeCards(shown,true)}>
+            <ChevronsUpDown size={15}/>Expand all</button>
+          <button className="btn" disabled={!shown.some(c=>expanded?.has(c.id))} onClick={()=>changeCards(shown,false)}>
+            <ChevronsDownUp size={15}/>Collapse all</button>
+        </div>
+      </div>
+      {!shown.length && <p className="muted">{active.length ? 'No matching checkouts.' : 'No open checkouts.'}</p>}
+      <div className="checkout-list">
+        {shown.map(c=><CheckoutCard key={c.id} c={c} expanded={!!expanded?.has(c.id)}
+          toggle={()=>changeCards([c],!expanded?.has(c.id))} department={department(c)}
+          locked={lock?.claim_id===c.id} people={data.teams[c.dept] || []} busy={busy} run={run} open={open}/>)}
+      </div>
       <h2>Available work</h2>
       {!data.available.length && <p className="muted">No unassigned tasks.</p>}
       {data.available.filter(t=>match(t.title+' '+t.dept+' '+t.target_id)).map(t=><div className="team-line" key={t.target_type+t.target_id}>

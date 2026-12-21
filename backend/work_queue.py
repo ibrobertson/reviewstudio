@@ -58,7 +58,7 @@ class Available(Filter, Page):
 class Next(Filter):
     paths: list[str] = Field(default_factory=list)
     branch: str = ""
-    agent_name: str = ""
+    agent_name: str = Field("", description="Checkout agent and computer, e.g. Codex on Avern. Omit if unknown.")
     note: str = ""
 
 
@@ -116,9 +116,10 @@ def orders(game):
                 yield dept, order, str(order.get("milestone") or board.get("milestone") or "")
 
 
-def candidates(conn, actor, game, args):
+def candidates(conn, actor, game, args, *, live=None):
     project = args.project
-    live = production.order_states(conn, project)
+    if live is None:
+        live = production.order_states(conn, project)
     managed = production.status_owner(conn, project) == "reviewstudio"
     milestones = {wo: o["milestone"] for wo, o in live.items()}
     history = conn.execute("""SELECT target_type, target_id, work_order, state FROM claims

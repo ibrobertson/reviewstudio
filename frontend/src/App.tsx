@@ -2045,7 +2045,7 @@ export default function App() {
 
             {view === 'team' && projectSlug && (
               projectSlug === 'all' ? <div className="page-title"><h1>Select a game to see team activity</h1></div> :
-              <TeamView key={projectSlug} project={projectSlug} refresh={boardRefreshKey} open={openReview} />
+              <TeamView key={projectSlug} deptName={deptName} project={projectSlug} refresh={boardRefreshKey} open={openReview} />
             )}
 
             {view === 'production' && projectSlug && (

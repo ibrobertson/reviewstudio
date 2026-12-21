@@ -81,7 +81,13 @@ def run():
                                round_label="Round 2 · Side view")
         rid = submitted["review"]["id"]
         assert not dashboard()["queue"]
-        assert owner.post("/api/projects/rapids/board", json={"name":"Rapids", "board":{"resolved_reviews":[rid]}}).status_code == 200
+        board = {"resolved_reviews": [rid], "depts": {"art": {"orders": [
+            {"id": "WO-001", "title": "A birch beside the trail"}]}}}
+        assert owner.post("/api/projects/rapids/board", json={"name":"Rapids", "board":board}).status_code == 200
+        card = next(c for c in dashboard()["claims"] if c["id"] == one)
+        assert card["title"] == "A birch beside the trail" and card["display_dept"] == "art"
+        assert card["round_label"] == "Round 2 · Side view" and card["review_id"] == rid
+        assert card["review_status"] == "needs_review" and card["agent_key_name"]
         assert owner.get(f"/api/reviews/{rid}").json()["review"]["status"] == "needs_review"
         assert owner.post(f"/api/reviews/{rid}/feedback", json={"decision":"approved"}).status_code == 200
         detail = owner.get(f"/api/reviews/{rid}").json()

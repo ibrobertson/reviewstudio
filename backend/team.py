@@ -7,7 +7,8 @@ from pydantic import Field
 
 import claims
 import events
-from auth import can_decide, permission_for_project, project_team_user_ids
+import production
+from auth import can_contribute, can_decide, permission_for_dept, permission_for_project, project_team_user_ids
 from db import get_conn, utc_now
 from work_queue import Available, Project, candidates, context, tool, visible
 
@@ -41,9 +42,13 @@ def dashboard(project: str, request: Request):
         actor, game = context(conn, request, project)
         items = []
         teams = {}
+        orders = production.order_states(conn, project)
         for row in conn.execute("""SELECT c.*,r.title AS review_title,r.status AS review_status,
-                r.answered_by_name,r.commit_sha,t.title AS ticket_title,t.author_name AS ticket_author
-                FROM claims c LEFT JOIN reviews r ON r.id=c.submitted_review
+                r.round_label,r.answered_at,r.answered_by_name,r.commit_sha,r.dept AS review_dept,
+                t.title AS ticket_title,t.author_name AS ticket_author,k.name AS key_name
+                FROM claims c LEFT JOIN reviews r ON r.project_slug=c.project_slug AND
+                    r.id=COALESCE(NULLIF(c.submitted_review,''), CASE WHEN c.target_type='review' THEN c.target_id END)
+                LEFT JOIN api_keys k ON k.id=c.claimed_by_key_id AND k.created_by=c.claimed_by_user_id
                 LEFT JOIN tickets t ON c.target_type='ticket' AND t.id=c.target_id AND t.project_slug=c.project_slug
                 WHERE c.project_slug=? ORDER BY COALESCE(c.closed_at,c.heartbeat_at) DESC,c.id DESC""", (project,)):
             if not visible(actor, row):
@@ -61,8 +66,20 @@ def dashboard(project: str, request: Request):
                 ).fetchone()
                 if latest_deliv and latest_deliv["state"] == "failed":
                     fail_row = dict(latest_deliv)
-            item.update(can_manage=manage, review_id=row["submitted_review"], title=row["review_title"] or row["ticket_title"], ticket_author=row["ticket_author"],
-                        review_status=row["review_status"], responder=row["answered_by_name"], commit_sha=row["commit_sha"],
+            # A claim may have no department or carry a different one. Never change its
+            # permission or transfer scope to match the order shown on the card.
+            order = orders.get(item["work_order"])
+            if order and not can_contribute(permission_for_dept(actor, project, order["dept"])):
+                order = None
+            title = order["title"] if order and order["title"] != item["work_order"] else ""
+            dept = item["dept"] if item["dept"] != "unsure" else ""
+            item.update(can_manage=manage, review_id=row["submitted_review"],
+                        title=title or row["ticket_title"] or row["review_title"] or "",
+                        display_dept=dept or (order and order["dept"]) or row["review_dept"] or "",
+                        agent_key_name=row["key_name"] or "", round_label=row["round_label"] or "",
+                        updated_at=max(row["heartbeat_at"], row["answered_at"] or ""),
+                        ticket_author=row["ticket_author"], review_status=row["review_status"],
+                        responder=row["answered_by_name"], commit_sha=row["commit_sha"],
                         latest_failure=fail_row)
             if manage and item["is_active"] and row["dept"] not in teams:
                 ids = project_team_user_ids(conn, project, row["dept"], "contributor")
@@ -89,7 +106,7 @@ def dashboard(project: str, request: Request):
             lock = None
         return dict(claims=items, teams=teams, lock=lock, can_unlock=lead(actor, project) and actor.kind != "agent",
                     queue=[r for r in queue(conn, project) if r["claim_id"] in ids],
-                    available=list(candidates(conn, actor, game, Available(project=project))))
+                    available=list(candidates(conn, actor, game, Available(project=project), live=orders)))
 
 
 class MergeResult(Project):

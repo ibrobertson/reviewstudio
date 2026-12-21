@@ -289,6 +289,9 @@ API key (`REVIEW_STUDIO_API_KEY`, sent as `X-API-Key`, loaded from env or
   ticket, or WO (`409` if already held or paths overlap). Checkouts move
   `active` → `in_review` (lease pauses while waiting on the human) →
   `completed` (after merge) or `released`.
+- Identify your checkout with `agent_name` in the form `<harness> on <computer>`
+  (for example, `Codex on Avern`). Use the actual harness and machine. If
+  unknown, omit the field. Keep the department in `dept`.
 - **Reserve paths before editing:** pass repo-relative `paths` on checkout or
   `heartbeat_claim`. `check_conflicts` only previews — it reserves nothing.
   Passing `paths` on `heartbeat_claim` **replaces** the full list (omit it to

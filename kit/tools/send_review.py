@@ -429,6 +429,17 @@ def _collector_label(agent: str | None) -> str:
     return f"{who} ({harness}) on {machine}" if harness else f"{who} on {machine}"
 
 
+def checkout_agent(agent: str) -> str:
+    """Reuse the local collector identity when the caller only supplied a role."""
+    if agent and agent.casefold() != "producer":
+        return agent
+    label = _collector_label("producer")
+    match = re.fullmatch(r"producer \(([^)]+)\) on (.+)", label)
+    if match:
+        return f"{match[1]} on {match[2]}"
+    return label if " on " in label and not label.startswith("producer on ") else agent
+
+
 def _detect_git_branch() -> str:
     try:
         out = subprocess.run(
@@ -502,7 +513,7 @@ def claim_hub(a) -> int:
         "target_id": tid,
         "work_order": a.work_order or (tid if ttype == "wo" else ""),
         "dept": a.dept or "",
-        "agent_name": a.agent or "",
+        "agent_name": checkout_agent(a.agent or ""),
         "branch": branch,
         "pr_url": pr_url,
         "paths": list(getattr(a, "paths", None) or []),
@@ -540,7 +551,7 @@ def claim_action_hub(a, action: str, claim_id: int) -> int:
         if a.note:
             payload["note"] = a.note
         if a.agent:
-            payload["agent_name"] = a.agent
+            payload["agent_name"] = checkout_agent(a.agent)
     res = _hub_json(f"{hub}/api/claims/{claim_id}/{action}", payload, api_key=getattr(a, "api_key", ""))
     c = res.get("claim", {})
     print(f"[send_review] claim #{claim_id} {action} -> state={c.get('state', '?')}")
