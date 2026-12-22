@@ -132,3 +132,35 @@ Decisions made while building:
 - **"Matching branch tips" cannot be rebuilt exactly.** The export reads today's remote refs, so a branch merged since the snapshot shows as merged. The two-day age findings are also measured from today.
 - **Name clash:** the existing `sessions` table holds browser logins, so all new tables use the `production_` prefix.
 - **Phase 3 still needs:** worker limits, scope checks at claim and dispatch, offline expiry in local supervisors, and the Notify-only guarantee for legacy deliveries.
+
+## Department results in 1.32
+
+Each work order assignment has a stable dispatch revision and a result
+template. The revision covers the checkout and holder, branch, reserved
+paths, brief, order version, prerequisites, registered roles, checks,
+confirmed targets, document editions, review rounds and feedback IDs.
+Lease renewals and worker progress alone leave it unchanged. Standalone
+tickets and reviews stay in triage until they have a WO.
+
+`submit_department_result` verifies the active holder and scope in the
+same write transaction that appends the report and its receipt. Supplying
+the worker run ID and version also records its final checkpoint. A partial
+or blocked return records an interruption. Other workers keep their state.
+The result includes the actor, assignment context, changed paths, commit,
+checks and criterion IDs, evidence, gaps, risks and proposed next action.
+Corrections append a new result. The same idempotency key and bytes replay
+the receipt. Reusing the key for different content fails.
+
+Uploaded evidence lives under the game's uploads directory and counts
+against its storage quota. The database stores the descriptions, file
+digests and references. Access requires contributor permissions. The local
+MCP adapter only reads paths explicitly passed in the producer's files
+array. A filename alone leaves an attachment gap. ReviewStudio checks the
+reported paths, structure, evidence references and basic file formats.
+Producers still verify the actual diff, test outcomes and media content.
+
+Production shows results under expanded orders. `get_department_results`
+returns the same history newest first, including after handoff or release.
+The generated draft is a starting point for review-editor. A return never
+publishes a review, accepts a feature, releases the checkout or confirms
+integration. See the [kit procedure](../kit/TEAM.md#returning-department-results).

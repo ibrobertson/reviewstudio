@@ -90,8 +90,12 @@ git-ignored outputs). At each checkpoint return progress, evidence and next
 step to the producer for ReviewStudio. Resume from the supplied handoff and
 `git log main..HEAD`. For offline Git projects follow the local WO protocol.
 
-Return the assignment's `return_fields` to the producer with this report.
-Save a separate report file only if its path is reserved.
+For connected WO work, fill `result_template` and return it to the producer.
+Follow [Returning department results](../TEAM.md#returning-department-results).
+Preserve the WO and assignment revision. Link each check to evidence IDs.
+Include your media locations for the producer to verify. Use the following
+checklist for content. Only Git-only projects need a separate report file,
+and its path must be reserved.
 
 ```
 ## Report (<agent>, <YYYY-MM-DD>)

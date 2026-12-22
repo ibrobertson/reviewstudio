@@ -33,6 +33,7 @@ type Reply = {
   round_live?: boolean
 }
 export type Order = {
+  result_count: number
   claims: ClaimItem[]
   wo: string
   title: string

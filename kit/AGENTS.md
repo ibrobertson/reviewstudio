@@ -19,6 +19,10 @@ Use MCP `list_documents` and `get_document` for the game brief, design and depar
 
 ## Team games
 
+Every producer passes the assignment’s `result_template` to the worker and
+records its return through `submit_department_result`. Follow
+[Returning department results](TEAM.md#returning-department-results).
+
 Read [TEAM.md](TEAM.md) before dispatching. Use a distinct key per agent, verify `get_producer_brief`, read `get_inbox` and use `get_assignment` for every checkout, transfer and resume, and reserve paths before editing. Use `prepare_worktree` and `submit_worktree` in the local MCP adapter. The producer integrates approved commits with `team_git.py --project <slug> merge-next`.
 
 ## ReviewStudio (Human ↔ Agent Interface)

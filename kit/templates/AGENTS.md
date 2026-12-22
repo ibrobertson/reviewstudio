@@ -14,7 +14,7 @@ This repo uses the **ReviewStudio** game dev kit (`http://your-hub:8085`). Any A
      - **Gemini / Antigravity (`agy`):** `define_subagent` (`Name: "<role>"`, `Description` from frontmatter, `SystemPrompt` = role file body, `EnableWriteTools: true` — `false` for `code-reviewer`) → `invoke_subagent` (`TypeName: "<role>"`, `Role: "<Role> (WO-###)"`, `Prompt: ...`).
      - **OpenCode:** `task` tool (`subagent_type: "<role>"`, linked into `~/.config/opencode/agents/` by `<kit>/tools/install.sh`).
      - **Codex / other harnesses:** native subagent/worker tool with the role file body as instructions and the worktree path as working directory.
-   - Pass the verified `reviewstudio.assignment` package with the worktree. Workers return results and evidence to the producer.
+   - Pass the verified `reviewstudio.assignment` package with the worktree. Workers fill `result_template` and return evidence. The producer uses `submit_department_result` before review preparation.
 5. **Publish reviews to ReviewStudio (Producer):**
    Subagents prepare full-size media (grouped as `Subject > view`), clips, audio files, captions, and plain-English question drafts in their report; the Producer publishes them:
    ```bash

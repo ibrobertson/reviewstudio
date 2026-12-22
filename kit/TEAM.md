@@ -164,3 +164,35 @@ Resolve changes before starting a fresh run. Preserve remaining checks and
 evidence in handoffs. Return the requested `return_fields` to the producer.
 Use `advance_work_order` with exact feedback IDs and disposition for WO replies.
 Reserve file collection and local workflow instructions for Git-managed records.
+
+## Returning department results
+
+Every producer uses the same return path for active work order checkouts,
+including linked reviews and tickets. Finish routing feedback and reserving
+paths before taking the assignment revision. Pass the worker the server's
+`result_template` from `get_assignment`. Preserve the WO, assignment revision,
+criterion IDs and names. A standalone ticket or review has no WO template.
+Keep it in triage until linked to an order.
+
+1. The worker fills the template with the actual registered role, `done`,
+   `partial` or `blocked`, summary, changed paths, full Git commit if available,
+   checks, evidence, risks and next step. Include additional checks for brief
+   requirements and kit gates. Record `pass`, `fail` or `not_run` honestly.
+   Each check references evidence IDs in the same result. Text evidence uses
+   `{"id":"test","kind":"text","description":"Movement test passed"}`.
+   Screenshots, video, audio and other files also include a unique `filename`
+   with no directories. Return the result and media locations to the producer.
+2. The producer checks the actual diff and evidence. Call
+   `submit_department_result` with `project`, `claim_id`, `expected_key_id`,
+   a fresh `idempotency_key` and the filled object as `result`. Include
+   `worker_run_id` and its current `worker_run_version` together when finishing
+   a tracked run. For uploads, select the verified local paths in the local
+   MCP adapter's top-level `files` array. Missing files are flagged.
+3. An identical retry uses the same key. On conflict refresh the assignment
+   and reconcile the actual changes. Never replace a stale revision blindly.
+   Corrections use a new key and append a result. Read `get_department_results`
+   by project and WO for prior results, evidence and handoffs.
+4. Resolve `gaps` and risks before sending the generated `review_draft` to
+   review-editor. Confirm the round, player-facing wording, media and checks.
+   Only the producer publishes the cleared package through the usual review
+   procedure. Recording a return leaves approvals and merge state untouched.

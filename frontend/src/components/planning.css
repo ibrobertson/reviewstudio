@@ -1732,3 +1732,28 @@
 .planning .review-queue button {
   text-align: left;
 }
+
+.planning .result-history {
+  overflow-wrap: anywhere;
+}
+.planning .result-history p {
+  white-space: pre-wrap;
+}
+.planning .result-history summary {
+  padding: 7px 0;
+  min-height: 33px;
+  color: var(--soft);
+}
+.planning .result-history .result-status {
+  margin-left: auto;
+  text-transform: capitalize;
+}
+.planning .result-history .result-gaps {
+  border-left: 2px solid var(--amber, #dfb563);
+  padding-left: 12px;
+  margin: 12px 0;
+}
+.planning .result-history .result-gaps ul {
+  padding-left: 18px;
+  margin: 5px 0;
+}

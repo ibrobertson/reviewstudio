@@ -67,6 +67,7 @@ Everything the human must look at, listen to, or decide goes through
 media, clips, audio, captions, and plain-English question drafts in their
 report; the **producer** publishes them via `send_review.py --game "<Game>" ...`,
 reads `get_inbox` and routes the refreshed assignment to the owning role.
+Record the worker’s `result_template` through `submit_department_result`.
 Record feedback dispositions through `advance_work_order`.
 
 ## Machines

@@ -57,6 +57,38 @@ evidence in handoffs. Return the requested `return_fields` to the producer.
 Use `advance_work_order` with exact feedback IDs and disposition for WO replies.
 Reserve file collection and local workflow instructions for Git-managed records.
 
+## Returning department results
+
+Every producer uses the same return path for active work order checkouts,
+including linked reviews and tickets. Finish routing feedback and reserving
+paths before taking the assignment revision. Pass the worker the server's
+`result_template` from `get_assignment`. Preserve the WO, assignment revision,
+criterion IDs and names. A standalone ticket or review has no WO template.
+Keep it in triage until linked to an order.
+
+1. The worker fills the template with the actual registered role, `done`,
+   `partial` or `blocked`, summary, changed paths, full Git commit if available,
+   checks, evidence, risks and next step. Include additional checks for brief
+   requirements and kit gates. Record `pass`, `fail` or `not_run` honestly.
+   Each check references evidence IDs in the same result. Text evidence uses
+   `{"id":"test","kind":"text","description":"Movement test passed"}`.
+   Screenshots, video, audio and other files also include a unique `filename`
+   with no directories. Return the result and media locations to the producer.
+2. The producer checks the actual diff and evidence. Call
+   `submit_department_result` with `project`, `claim_id`, `expected_key_id`,
+   a fresh `idempotency_key` and the filled object as `result`. Include
+   `worker_run_id` and its current `worker_run_version` together when finishing
+   a tracked run. For uploads, select the verified local paths in the local
+   MCP adapter's top-level `files` array. Missing files are flagged.
+3. An identical retry uses the same key. On conflict refresh the assignment
+   and reconcile the actual changes. Never replace a stale revision blindly.
+   Corrections use a new key and append a result. Read `get_department_results`
+   by project and WO for prior results, evidence and handoffs.
+4. Resolve `gaps` and risks before sending the generated `review_draft` to
+   review-editor. Confirm the round, player-facing wording, media and checks.
+   Only the producer publishes the cleared package through the usual review
+   procedure. Recording a return leaves approvals and merge state untouched.
+
 ## Document Library
 
 Before dispatch, check the project's game brief with `list_documents`
@@ -422,21 +454,16 @@ sync, inbox collection and ordinary status messages need no editorial pass.
 review pauses only the work that depends on that answer — it takes no active
 agent slot:
 
-1. **Publish first.** When a work order reaches a human gate (or a 3–4 hour
-   check-in), use the cleared package and run `send_review.py` right away with
-   `--dept`, `--agent`, `--work-order`, `--topic`, `--thread`, `--round`, `--note`, `--supersede`,
-   and `--commit-sha` (from the work branch). Set the work order's `Review`
-   row to the review ID, set `Status: waiting on user`, publish `--board`,
-   and follow the director’s link preference.
-2. **Save handoff & free the slot.** Ensure the subagent committed its branch
-   and wrote a short `## Progress (<role>)` handoff in the work order (branch,
-   commit, evidence, open question, next step per likely answer). Preserve the
-   waiting branch/worktree (within the project branch budget) and immediately
-   dispatch a fresh session of that slot onto independent ready work.
-3. **Route replies when they arrive.** Match each collected answer or redline
-   to its original work order and round, record the human's words verbatim,
-   and dispatch the owning role back into the original worktree with the saved
-   `Progress` summary and feedback. File superseded replies as history.
+1. **Record the department return.** Use `submit_department_result` and check
+   its evidence, gaps and review draft before publication. For connected
+   games store progress in ReviewStudio. Use local WO headers only for
+   Git-managed orders.
+2. **Publish the cleared review.** Use the verified branch and commit, stable
+   title, correct thread, round and review description. Keep the worktree
+   available while the human reviews it. Free the worker slot.
+3. **Route replies.** Match exact review and feedback IDs. Apply the disposition,
+   refresh `get_assignment` and consult `get_department_results` before resuming.
+   Treat superseded replies as history.
 
 ## Git and GitHub
 
@@ -568,11 +595,10 @@ go into one commit per integration or per session end, not one commit per
 step. Agents commit their own work; the producer's commits record
 decisions and merges.
 
-**Interrupted orders** (usage limit, crash): agents checkpoint as they go
-(WIP commits on the branch and a `## Progress (<agent>)` section in the work
-order; agent files, "Checkpoint as you go"). To resume, dispatch the same
-agent in the same worktree with: `"Resuming: read the Progress section and
-git log main..HEAD, then continue."` If the harness kept the session (Claude
+**Interrupted orders.** Preserve changes in the assigned worktree. Record
+an interruption and the evidence available so far. Refresh `get_assignment`
+and the latest department result before resuming. Read the handoff and
+`git log main..HEAD` in the same worktree. If the harness kept the session (Claude
 Code headless: `claude -p --session-id <uuid>` at dispatch, then
 `claude -p --resume <uuid> "continue"`), resuming it keeps its full context.
 Uncommitted changes in a worktree are a previous attempt's: tell the agent

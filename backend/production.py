@@ -189,6 +189,26 @@ CREATE TABLE IF NOT EXISTS production_leases (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_production_one_lease
     ON production_leases(project_slug) WHERE state = 'active';
 
+-- Append one immutable report per return. The envelope includes the assignment
+-- context at submission so later edits and transfers cannot rewrite its meaning.
+CREATE TABLE IF NOT EXISTS department_results (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_slug TEXT NOT NULL REFERENCES projects(slug) ON DELETE CASCADE,
+    wo TEXT NOT NULL,
+    dept TEXT NOT NULL,
+    claim_id INTEGER NOT NULL,
+    worker_run_id INTEGER,
+    assignment_revision TEXT NOT NULL,
+    producer_user_id INTEGER NOT NULL,
+    producer_key_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    record_json TEXT NOT NULL CHECK(json_valid(record_json)),
+    role TEXT GENERATED ALWAYS AS (json_extract(record_json,'$.role')) VIRTUAL,
+    status TEXT GENERATED ALWAYS AS (json_extract(record_json,'$.status')) VIRTUAL
+);
+CREATE INDEX IF NOT EXISTS results_by_order ON department_results(project_slug,wo,id DESC);
+CREATE INDEX IF NOT EXISTS results_by_claim ON department_results(claim_id,id DESC);
+
 CREATE TABLE IF NOT EXISTS production_worker_runs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     project_slug TEXT NOT NULL REFERENCES projects(slug) ON DELETE CASCADE,
@@ -688,6 +708,8 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
                 out.append({**f, "round_live": live_round.get(rid) == rid})
         return out
 
+    result_counts = {r[0]: r[1] for r in conn.execute("""SELECT wo,count(*) FROM department_results
+        WHERE project_slug=? GROUP BY wo""", (game,))}
     wos = sorted(set(published) | set(imported) | set(rounds_by_wo) |
                  {claims.normalize_wo(c["work_order"]) for c in claim_rows if c["work_order"]} - {""},
                  key=lambda w: (int(re.sub(r"\D", "", w) or 0), w))
@@ -879,6 +901,7 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
             "review": {"linked": linked, "live": [{k: x[k] for k in ("id", "status", "round_label", "created_at",
                                                                       "commit_sha", "questions")} for x in live],
                        "rounds": len(my_rounds), "stale_link": stale_link},
+            "result_count": result_counts.get(wo, 0),
             "pending_replies": pending, "later_answers": later,
             "claims": [dict(claims.serialize_claim(c, as_of=now), agent_key_name=c["agent_key_name"] or "")
                        for c in wo_claims],

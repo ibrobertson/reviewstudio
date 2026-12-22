@@ -216,6 +216,45 @@ Use `include_document_text=true` for complete editions. Refresh before acting
 on a stale or transferred checkout. Review edit holds and changes in document
 revisions or decisions since the last worker start. This read grants no authority.
 
+## Returning department results
+
+Every producer uses the same return path for active work order checkouts,
+including linked reviews and tickets. Finish routing feedback and reserving
+paths before taking the assignment revision. Pass the worker the server's
+`result_template` from `get_assignment`. Preserve the WO, assignment revision,
+criterion IDs and names. A standalone ticket or review has no WO template.
+Keep it in triage until linked to an order.
+
+1. The worker fills the template with the actual registered role, `done`,
+   `partial` or `blocked`, summary, changed paths, full Git commit if available,
+   checks, evidence, risks and next step. Include additional checks for brief
+   requirements and kit gates. Record `pass`, `fail` or `not_run` honestly.
+   Each check references evidence IDs in the same result. Text evidence uses
+   `{"id":"test","kind":"text","description":"Movement test passed"}`.
+   Screenshots, video, audio and other files also include a unique `filename`
+   with no directories. Return the result and media locations to the producer.
+2. The producer checks the actual diff and evidence. Call
+   `submit_department_result` with `project`, `claim_id`, `expected_key_id`,
+   a fresh `idempotency_key` and the filled object as `result`. Include
+   `worker_run_id` and its current `worker_run_version` together when finishing
+   a tracked run. For uploads, select the verified local paths in the local
+   MCP adapter's top-level `files` array. Missing files are flagged.
+3. An identical retry uses the same key. On conflict refresh the assignment
+   and reconcile the actual changes. Never replace a stale revision blindly.
+   Corrections use a new key and append a result. Read `get_department_results`
+   by project and WO for prior results, evidence and handoffs.
+4. Resolve `gaps` and risks before sending the generated `review_draft` to
+   review-editor. Confirm the round, player-facing wording, media and checks.
+   Only the producer publishes the cleared package through the usual review
+   procedure. Recording a return leaves approvals and merge state untouched.
+
+The HTTP upload equivalent is multipart POST to
+`/api/projects/<game>/production/results` with JSON `metadata` and repeated
+`files` parts. Use the holding agent key. Evidence download paths in
+`get_department_results` require contributor access.
+
+## Producer checkout sequence
+
 1. Call `get_producer_brief` at startup and after a lost response. Verify `agent.key_id`. Resume your branch and check `get_inbox` before requesting more work. Calling `claim_next_work` again can reserve another task.
 2. Browse `list_available_work` with optional `dept`, `target_type` (`review`, `ticket`, `wo`, or `all`) and `milestone`. Use `list_reviews` and `list_tickets` to search by status. Review milestones follow confirmed feature links. Games without confirmed targets retain legacy milestone lookup. Lists support `limit` (1–200) and `offset`.
 3. Use `claim_work` for a specific item or `claim_next_work` for automatic assignment. The latter selects the oldest requested changes on current rounds, then inbox tickets by priority, then eligible ready orders using the roadmap. ReviewStudio-managed games use the current Production stage even when Git is behind. An empty queue returns `{"item":null,"claim":null}`. Reviews awaiting a human decision stay out of the queue.

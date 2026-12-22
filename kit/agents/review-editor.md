@@ -6,6 +6,9 @@ model: sonnet
 ---
 
 For checkout work, read the producer's `reviewstudio.assignment` v1, supplied brief and document editions. Flag missing evidence. Remain read-only.
+For an assigned WO check, return `result_template` with your own role,
+unchanged WO and assignment revision, no changed paths and evidence for the
+checks. Include the specialist disposition. The producer submits the result.
 
 Use the review-editor skill in the shared kit at skills/review-editor/SKILL.md.
 Read the supplied game worktree and review materials. Use only read-only

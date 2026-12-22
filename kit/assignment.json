@@ -15,9 +15,13 @@
     "design": ["Seek human review for brief, pillar, scope or feel changes."],
     "qa": ["Report each checkable outcome with evidence and reproduction steps."]
   },
+  "presentation_evidence": {
+    "artist": ["screenshot", "video", "glb"],
+    "sound-designer": ["audio"]
+  },
   "common": [
     "Apply STUDIO.md gates for the actual changes. Player-visible changes require QA and human review of a clip or stills.",
     "Return evidence to the producer. Only the producer coordinates submission and integration."
   ],
-  "return_fields": ["summary", "changed_paths", "revision", "checks_and_results", "evidence", "remaining_risks", "next_step"]
+  "return_fields": ["wo", "assignment_revision", "role", "status", "summary", "changed_paths", "revision", "checks_and_results", "evidence", "remaining_risks", "next_step"]
 }

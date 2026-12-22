@@ -29,6 +29,7 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+import urllib.parse
 import uuid
 from pathlib import Path
 from typing import Any
@@ -255,6 +256,28 @@ def _handle_local_create_review(hub: str, api_key: str, args: dict[str, Any]) ->
         return json.loads(resp.read().decode("utf-8"))
 
 
+def _submit_result_files(hub, api_key, args):
+    # Only explicit producer-supplied paths may be opened. Never follow paths in worker prose.
+    meta = dict(args)
+    paths = meta.pop("files")
+    expected = {e.get("filename") for e in meta["result"]["evidence"] if e.get("filename")}
+    if not isinstance(paths, list) or not 1 <= len(paths) <= 40:
+        raise ValueError("Select up to 40 evidence files")
+    files = []
+    for path in paths:
+        p = Path(path).expanduser()
+        if p.name not in expected or not p.is_file():
+            raise ValueError("Select a local file matching each declared evidence basename")
+        expected.remove(p.name)
+        files.append(("files", p.name, p.read_bytes(), "application/octet-stream"))
+    body, content_type = _encode_multipart({"metadata": json.dumps(meta)}, files)
+    project = urllib.parse.quote(meta["project"], safe="")
+    req = urllib.request.Request(f"{hub}/api/projects/{project}/production/results", data=body,
+                                  headers=_headers(api_key, {"Content-Type": content_type}), method="POST")
+    with urllib.request.urlopen(req, timeout=120) as response:
+        return json.load(response)
+
+
 def _write_msg(msg: dict[str, Any]) -> None:
     sys.stdout.write(json.dumps(msg) + "\n")
     sys.stdout.flush()
@@ -312,14 +335,26 @@ def main() -> int:
                     _write_msg(remote)
                 else:
                     tools = list((remote.get("result") or {}).get("tools") or [])
+                    for entry in tools:
+                        if entry["name"] == "submit_department_result":
+                            entry["inputSchema"]["properties"]["files"] = {
+                                "type": "array", "items": {"type": "string"}, "maxItems": 40,
+                                "description": "Explicit local evidence paths with matching filenames. Omit for text only."}
                     tools.extend([LOCAL_CREATE_REVIEW_TOOL, *WORKTREE_TOOLS])
                     _write_msg({"jsonrpc": "2.0", "id": req_id, "result": {"tools": tools}})
             elif method == "tools/call":
                 name = str(params.get("name") or "")
                 args = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
-                if name in ("create_review", "prepare_worktree", "submit_worktree"):
-                    res = (_handle_local_create_review(hub, hub_key, args) if name == "create_review"
-                           else local_worktree(name, args))
+                if name == "submit_department_result" and args.get("files") == []:
+                    args.pop("files")
+                upload = name == "submit_department_result" and "files" in args
+                if upload or name in ("create_review", "prepare_worktree", "submit_worktree"):
+                    if upload:
+                        res = _submit_result_files(hub, hub_key, args)
+                    elif name == "create_review":
+                        res = _handle_local_create_review(hub, hub_key, args)
+                    else:
+                        res = local_worktree(name, args)
                     _write_msg({
                         "jsonrpc": "2.0",
                         "id": req_id,

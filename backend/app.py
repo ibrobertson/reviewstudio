@@ -34,6 +34,7 @@ import document_library
 import team
 import github_main
 import native_orders
+import department_results
 import mcp_http
 import notifications
 import replies
@@ -42,7 +43,7 @@ from routers import auth_admin, projects, reviews, tickets_inbox
 from schemas import InboxAckIn, TicketCreate
 from security import safe_resolve_under
 
-VERSION = env_str("REVIEW_STUDIO_VERSION", "1.31.0")
+VERSION = env_str("REVIEW_STUDIO_VERSION", "1.32.0")
 STATIC_DIR = Path(env_str("REVIEW_STUDIO_STATIC", str(Path(__file__).resolve().parent.parent / "frontend" / "dist")))
 # The public starter kit (kit/ in the repo), served as /kit.tar.gz.
 KIT_DIR = Path(env_str("REVIEW_STUDIO_KIT", str(Path(__file__).resolve().parent.parent / "kit")))
@@ -345,6 +346,7 @@ app.include_router(production.router)
 app.include_router(planning.router)
 app.include_router(document_library.router)
 app.include_router(native_orders.router)
+app.include_router(department_results.router)
 app.include_router(dispatch.kit_router)
 
 
