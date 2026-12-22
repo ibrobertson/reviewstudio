@@ -8,6 +8,7 @@ import json
 from fastapi import HTTPException
 
 import claims
+import review_flow
 import db
 import producer_brief
 
@@ -145,19 +146,17 @@ def pin(conn, game, review_id, binding, claim):
             result_ids_json,paths_json,scope_json) VALUES (?,?,?,?,?,?,?)""", (game, review_id, *binding))
 
 
-def integration_checks(conn, game):
+def integration_checks(conn, game, current=None):
     """One eligibility calculation shared by the dashboard, begin_merge and post-GitHub verification."""
     import document_library
+    current = review_flow.current_rounds(conn, game) if current is None else current
     plan = None
     result = {}
     for row in conn.execute("""SELECT c.id AS claim_id,c.branch,c.work_order,c.dept,c.claimed_by_name,c.paths_json,
-            r.id AS review_id,r.title,r.commit_sha,r.answered_at,r.answered_by_name,b.revision AS brief_revision,
+            r.id AS review_id,r.work_order AS review_wo,r.title,r.commit_sha,r.answered_at,r.answered_by_name,b.revision AS brief_revision,
             c.state,r.status,r.answered_by_user_id,r.answered_by_key_id,r.branch AS review_branch,
             r.dept AS review_dept,h.brief_revision AS current_brief,d.claim_id AS pinned_claim,
-            d.paths_json AS reserved,d.scope_json,d.result_ids_json,
-            EXISTS(SELECT 1 FROM reviews newer WHERE newer.project_slug=r.project_slug
-                AND coalesce(nullif(newer.thread_key,''),newer.id)=coalesce(nullif(r.thread_key,''),r.id)
-                AND newer.status!='superseded' AND (newer.created_at,newer.rowid)>(r.created_at,r.rowid)) AS newer
+            d.paths_json AS reserved,d.scope_json,d.result_ids_json
         FROM claims c JOIN reviews r ON r.id=c.submitted_review AND r.project_slug=c.project_slug
         LEFT JOIN native_review_briefs b ON b.review_id=r.id AND b.project_slug=c.project_slug AND b.wo=c.work_order
         LEFT JOIN native_order_heads h ON h.project_slug=c.project_slug AND h.wo=c.work_order
@@ -166,7 +165,11 @@ def integration_checks(conn, game):
         reasons = []
         if row["status"] != "approved" or row["answered_by_user_id"] is None or row["answered_by_key_id"] is not None:
             reasons.append("Waiting for human approval.")
-        if row["newer"]:
+        if row["review_wo"] and claims.normalize_wo(row["review_wo"]) != claims.normalize_wo(row["work_order"]):
+            reasons.append("The submitted review belongs to another work order.")
+        if current.get(row["review_id"]) is None:
+            reasons.append("The review is no longer current.")
+        elif current[row["review_id"]] != row["review_id"]:
             reasons.append("A newer review round exists.")
         if not row["commit_sha"]:
             reasons.append("This round has no integration commit.")

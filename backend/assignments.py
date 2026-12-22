@@ -93,9 +93,8 @@ def _reviews(conn, actor, snapshot, claim, rid):
             if not review or f["assigned_key_id"] != actor.api_key_id:
                 continue
             pending[f["id"]] = {key: f[key] for key in
-                                ("id", "review_id", "decision", "answers", "comment", "created_at", "round_live")}
-            if review["status"] == "superseded":
-                pending[f["id"]]["round_live"] = False
+                                ("id", "review_id", "decision", "answers", "comment", "created_at", "round_live",
+                                 "routing", "next_action", "next_step")}
     return list(reviews.values()), list(pending.values())
 
 

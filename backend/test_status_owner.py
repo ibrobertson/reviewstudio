@@ -129,7 +129,9 @@ def run() -> None:
         follow = review("Grass follow-up", "WO-006", questions=["Darker?"], thread="grass")
         rows = snap()
         # WO-003 still owes the routing of its own approval, but the follow-up's question is not its own.
-        assert rows["WO-003"]["stage"] == "awaiting_producer" and rows["WO-003"]["review"]["live"] == [], rows["WO-003"]
+        assert rows["WO-003"]["stage"] == "awaiting_producer"
+        assert [(r["id"], r["status"]) for r in rows["WO-003"]["review"]["live"]] == [(first, "approved")]
+        assert rows["WO-003"]["pending_replies"][0]["round_live"]
         assert rows["WO-006"]["stage"] == "awaiting_director"
         three = rows["WO-003"]
         tool("advance_work_order", project=GAME, wo="WO-003", expected_version=three["version"], to_stage="blocked",

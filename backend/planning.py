@@ -151,7 +151,8 @@ def game_summary(game: str, request: Request):
             wo = claims.normalize_wo(review["work_order"])
             replies.append(dict(id=f["id"], review_id=f["review_id"], wo=wo,
                                 title=title(wo, review["title"]), round_label=review["round_label"],
-                                recipient=f["assigned_agent"],
+                                recipient=f["assigned_agent"], routing=f["routing"], round_live=f["round_live"],
+                                next_action=f["next_action"], next_step=f["next_step"],
                                 decision=f["decision"], collected=bool(f["collected_at"])))
 
         workers = [dict(wo=o["wo"], state=o["worker_state"], note=o["worker_note"],

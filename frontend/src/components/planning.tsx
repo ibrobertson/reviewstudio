@@ -1,3 +1,4 @@
+import type { FeedbackRoute } from './feedback'
 import type { DocumentEntry } from './DocumentLibrary'
 import {
   Bot,
@@ -19,7 +20,7 @@ import type { ClaimItem } from '../types'
 import { agentLabel } from './CheckoutCard'
 import './planning.css'
 
-type Reply = {
+type Reply = FeedbackRoute & {
   assigned_agent?: string
   assigned_key_id?: number | null
   id: number
@@ -30,7 +31,6 @@ type Reply = {
   created_at: string
   collected_at: string | null
   answers: { answer?: string }[]
-  round_live?: boolean
 }
 export type Order = {
   result_count: number

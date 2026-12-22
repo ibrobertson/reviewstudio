@@ -1,3 +1,4 @@
+import { recipientLabel, type FeedbackRoute } from './feedback'
 import { ActionRow, OrderLink } from './OrderLink'
 import { useEffect, useState } from 'react'
 import { Activity, ArrowRight, ArrowUpRight, ChevronRight, Inbox, Signpost } from 'lucide-react'
@@ -23,7 +24,7 @@ type Summary = {
   checkouts: number
   session_active: boolean
   workers: (Order & { state: string; note: string; checked_out: boolean })[]
-  feedback: (Order & {
+  feedback: (Order & FeedbackRoute & {
     id: number
     review_id: string
     round_label: string
@@ -87,8 +88,10 @@ function ActivityDetails({ data, navigate, open }: Pick<Props, 'navigate' | 'ope
     <div className="ov-card">
       {!data.feedback.length && <p>No pending feedback.</p>}
       {data.feedback.map(f => <ActionRow label={'Open feedback · ' + f.title} className="ov-row" key={f.id} onClick={() => open(f.review_id)}>
-        <span><span className="ov-meta"><strong>{f.wo ? <OrderLink wo={f.wo} /> : 'No WO'}</strong> {f.round_label} · {f.decision.replaceAll('_', ' ')}</span>
-          {f.title}<span className="ov-meta">{f.recipient || 'No producer assigned'} · {f.collected ? 'Collected, awaiting follow-up' : 'Awaiting pickup'}</span>
+        <span><span className="ov-meta"><strong>{f.wo ? <OrderLink wo={f.wo} /> : 'No WO'}</strong> {f.round_label} · {f.decision.replaceAll('_', ' ')}{!f.round_live && ' · Earlier round'}</span>
+          {f.title}
+          <span className="ov-step">{f.next_step}</span>
+          <span className="ov-meta">{recipientLabel(f, f.recipient)} · {f.collected ? 'Collected' : 'Awaiting pickup'}</span>
         </span><ChevronRight size={16} />
       </ActionRow>)}
     </div>

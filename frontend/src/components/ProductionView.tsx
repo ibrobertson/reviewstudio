@@ -1,3 +1,4 @@
+import { recipientLabel } from './feedback'
 import { OrderLink } from './OrderLink'
 import type { Shortcut } from './Overview'
 import { WorkOrderCard } from './WorkOrderCard'
@@ -45,8 +46,7 @@ import {
 } from './planning'
 
 type Reply = Order['pending_replies'][number]
-const recipient = (r: Reply) =>
-  r.assigned_key_id ? `${r.assigned_agent || 'Agent'} (#${r.assigned_key_id})` : 'No agent assigned'
+const recipient = (r: Reply) => recipientLabel(r, r.assigned_agent)
 const replyText = (r: Reply) =>
   [...(r.answers || []).map((a) => a.answer).filter(Boolean), r.comment].filter(Boolean).join(' · ') || r.decision
 
@@ -342,6 +342,7 @@ export function ProductionView({ shortcut, clearShortcut, project, isDirector, o
                         <button onClick={() => open(r.review_id)}>View review</button>
                       </div>
                       <p>{replyText(r)}</p>
+                      {o.next_step !== r.next_step && <p className="muted">{r.next_step}</p>}
                     </div>
                   ))}
                 </div>
@@ -896,6 +897,7 @@ export function ProductionView({ shortcut, clearShortcut, project, isDirector, o
               <strong>{recipient(r)}</strong>
               <span>{r.decision.replaceAll('_', ' ')}</span>
               <span className="muted">{replyText(r)}</span>
+              <span>{r.next_step}</span>
             </div>
           ))}
         </>

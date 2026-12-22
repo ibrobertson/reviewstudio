@@ -232,17 +232,22 @@ def active_claim_for_review(conn: sqlite3.Connection, review_row: sqlite3.Row | 
     ).fetchone()
 
 
-def review_recipient(conn, review, *, as_of=None):
+def review_assignment(conn, review, *, as_of=None):
     """An explicit checkout always wins, including one assigned to a human alone."""
     claim = active_claim_for_review(conn, review, as_of=as_of)
     if claim:
-        return claim["claimed_by_user_id"], claim["claimed_by_key_id"]
+        return claim["claimed_by_user_id"], claim["claimed_by_key_id"], "checkout", claim["id"]
     game = review["project_slug"]
     uid = review["created_by_user_id"] or project_owner_id(conn, game)
     key = review["created_by_key_id"]
-    if uid and key is None:
-        key = default_agents(conn, uid).get(game)
-    return uid, key
+    if key is not None:
+        return uid, key, "poster", None
+    key = default_agents(conn, uid).get(game) if uid else None
+    return uid, key, "default" if key else "unassigned", None
+
+
+def review_recipient(conn, review, *, as_of=None):
+    return review_assignment(conn, review, as_of=as_of)[:2]
 
 
 def active_claim_for_ticket(conn: sqlite3.Connection, project_slug: str, ticket_id: str) -> sqlite3.Row | None:

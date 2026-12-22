@@ -57,3 +57,4 @@ button.ov-row:hover, button.ov-card:hover { background: #292d32; }
   .game-overview h1 { font-size: 24px; margin-bottom: 16px; }
 }
 .ov-row.order-action-row:hover { background: #292d32; }
+.ov-step { display: block; font-size: 14px; color: #d2d5d9; font-weight: 400; margin: 4px 0; }

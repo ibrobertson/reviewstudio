@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 import assignments
 import claims
+import review_flow
 import document_library
 import db
 import game_setup
@@ -144,9 +145,9 @@ def candidates(conn, actor, game, args, *, live=None, plan=None, as_of=None):
                                 (not managed and live.get(c["work_order"], {}).get("source") != "reviewstudio")):
             busy_orders.add(c["work_order"])
 
-    # Only the newest round in a thread can create an assignment. A stale ready
-    # board entry must not reopen work waiting for review or already approved.
-    seen_threads, reviewed_orders = set(), set()
+    # A newer round on a different order never hides an outstanding change request.
+    reviewed_orders = set()
+    current = {} if args.target_type == "wo" else review_flow.current_rounds(conn, project)
     rows = () if args.target_type == "wo" and managed else conn.execute(
         "SELECT * FROM reviews WHERE project_slug = ? ORDER BY created_at DESC, rowid DESC", (project,))
     changes = []
@@ -154,10 +155,8 @@ def candidates(conn, actor, game, args, *, live=None, plan=None, as_of=None):
         wo = claims.normalize_wo(r["work_order"])
         if wo:
             reviewed_orders.add(wo)
-        thread = r["thread_key"] or r["id"]
-        if thread in seen_threads:
+        if current.get(r["id"]) != r["id"]:
             continue
-        seen_threads.add(thread)
         if args.target_type not in ("all", "review") or r["status"] != "changes_requested":
             continue
         order = live.get(wo)
@@ -330,7 +329,7 @@ def get_producer_brief(args, req):
                             "max_workers": session["max_workers"], "expires_at": session["expires_at"]} if own else {})},
             "pending_feedback": feedback, "checkouts": mine, "available": page("orders", available, args),
             "handoff": producer_brief.handoff(conn, snapshot, mine, feedback, available),
-            "instructions": "Verify key, then get_inbox. Call get_assignment for each checkout. Check older rounds manually. "
+            "instructions": "Verify key, then get_inbox. Call get_assignment for each checkout. Follow next_action and next_step. Check earlier rounds manually. "
                             "Confirm authorization, checkout, prerequisites and paths before dispatch.",
         }
 

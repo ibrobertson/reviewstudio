@@ -12,6 +12,7 @@ from fastapi import APIRouter, Request, HTTPException
 from pydantic import BaseModel, Field
 
 import claims
+import review_flow
 from auth import active_agent_key, can_contribute, permission_for_review, require_browser_user, resolve_actor
 from db import env_str, get_conn
 from work_queue import context
@@ -113,12 +114,17 @@ def latest_feedback(conn, rid):
 
 
 def discover(conn, actor, game, key, now):
+    current = review_flow.current_rounds(conn, game)
     # Coalesce pending answers into one job for the current round. Never run a superseded round.
     rows = conn.execute("""SELECT * FROM claims WHERE project_slug=? AND claimed_by_user_id=?
         AND claimed_by_key_id=? AND state IN ('active','in_review')""", (game, actor.user_id, key))
     for c in rows.fetchall():
         rid = c["submitted_review"] or (c["target_id"] if c["target_type"] == "review" else None)
         if not rid:
+            continue
+        if current.get(rid) != rid:
+            conn.execute("""UPDATE deliveries SET state='cancelled',token=NULL WHERE claim_id=?
+                            AND state IN ('queued','received','failed')""", (c["id"],))
             continue
         rev = conn.execute("SELECT * FROM reviews WHERE id=? AND project_slug=?", (rid, game)).fetchone()
         if not rev or not can_contribute(permission_for_review(actor, rev)):
@@ -270,7 +276,8 @@ def executable(conn, actor, job, mode):
     if not rev or not can_contribute(permission_for_review(actor, rev)):
         raise HTTPException(403, "Review unavailable")
     c = claims.active_claim_for_review(conn, rev)
-    return bool(c and c["id"] == job["claim_id"] and c["claimed_by_key_id"] == job["key_id"]
+    return bool(review_flow.current_rounds(conn, job["game"]).get(rev["id"]) == rev["id"]
+                and c and c["id"] == job["claim_id"] and c["claimed_by_key_id"] == job["key_id"]
                 and (not c["submitted_review"] or c["submitted_review"] == job["review_id"])
                 and latest_feedback(conn, job["review_id"]) == job["feedback_id"]
                 and c["state"] == "active" and rev["status"] in ("changes_requested","needs_review","answered"))

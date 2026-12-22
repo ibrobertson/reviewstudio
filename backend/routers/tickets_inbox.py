@@ -500,8 +500,9 @@ def get_inbox(
                 ORDER BY f.created_at ASC""",
             target_slugs,
         ).fetchall()
-        from production import status_owner
+        from production import FeedbackPlan, status_owner
         managed = {slug for slug in target_slugs if status_owner(conn, slug) == "reviewstudio"}
+        plans = {}
         feedback_items = []
         for f in fb_rows:
             rev = conn.execute("SELECT * FROM reviews WHERE id = ?", (f["review_id"],)).fetchone()
@@ -510,6 +511,16 @@ def get_inbox(
             if _should_filter_mine(f["project_slug"]) and not _matches_review_route(actor, conn, rev):
                 continue
             item = serialize_feedback(f)
+            game = f["project_slug"]
+            if game not in plans:
+                plans[game] = FeedbackPlan(conn, game, utc_now())
+            if conn.execute("""SELECT 1 FROM production_dispositions WHERE feedback_id=?
+                    UNION ALL SELECT 1 FROM feedback_entries WHERE review_id=? AND id>?
+                    AND advisory=0 AND ?=0 LIMIT 1""", (f["id"], rev["id"], f["id"], f["advisory"])).fetchone():
+                item.update(next_action="history", next_step="Already handled or corrected. Keep for reference.")
+            else:
+                guidance = plans[game].describe(rev, f["decision"])
+                item.update({k: guidance[k] for k in ("routing", "claim_id", "round_live", "next_action", "next_step")})
             item["project_slug"] = f["project_slug"]
             item["review_title"] = f["review_title"]
             item["dept"] = f["dept"]

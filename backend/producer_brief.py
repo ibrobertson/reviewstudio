@@ -153,14 +153,9 @@ def personal(conn, actor, snapshot, live, plan, registry):
             details = {"wo": wo, "title": review["title"], **route(registry, review["dept"])}
             if order and can_contribute(permission_for_dept(actor, snapshot["project"], order["dept"])):
                 details = describe(plan, registry, order)
-            # A review or ticket checkout can own the thread without a numbered order.
-            claim = claims.active_claim_for_review(conn, review, as_of=snapshot["generated_at"])
-            current = f.get("round_live") if order else None
-            if review["status"] == "superseded":
-                current = False
             answers[f["id"]] = {**details, "feedback_id": f["id"], "review_id": review["id"],
-                "round_label": review["round_label"], "round_live": current, "decision": f["decision"],
-                "collected": bool(f["collected_at"]), "claim_id": claim["id"] if claim else None}
+                "round_label": review["round_label"], "decision": f["decision"], "collected": bool(f["collected_at"]),
+                **{k: f[k] for k in ("round_live", "claim_id", "routing", "next_action", "next_step")}}
     return mine, sorted(answers.values(), key=lambda f: (f["round_live"] is not True, f["feedback_id"]))
 
 

@@ -29,8 +29,9 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 import claims
+import review_flow
 import workflow
-from auth import (Actor, can_contribute, can_decide, has_project_team_access, permission_for_project,
+from auth import (Actor, build_user_actor, can_contribute, can_decide, has_project_team_access, permission_for_project,
                   permission_for_review, require_authenticated, resolve_actor, team_project_slugs)
 from db import get_conn, parse_utc, utc_now
 import db
@@ -267,6 +268,13 @@ CREATE TABLE IF NOT EXISTS production_checkpoints (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_production_checkpoints ON production_checkpoints(project_slug, wo, id);
+
+CREATE TABLE IF NOT EXISTS review_replacements (
+    project_slug TEXT NOT NULL REFERENCES projects(slug) ON DELETE CASCADE,
+    source_id TEXT PRIMARY KEY REFERENCES reviews(id) ON DELETE CASCADE,
+    target_id TEXT NOT NULL REFERENCES reviews(id) ON DELETE CASCADE,
+    CHECK(source_id <> target_id)
+);
 
 CREATE TABLE IF NOT EXISTS production_dispositions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -641,6 +649,64 @@ def merge_queue(conn, project):
     return workflow.queue(conn, project)
 
 
+class FeedbackPlan:
+    """One game snapshot for producer inboxes, dashboard rows and assignments."""
+    def __init__(self, conn, game, now_iso):
+        self.conn, self.game, self.now = conn, game, now_iso
+        self.routes = {}
+        self.users = {}
+        self.blocked = {r[0] for r in conn.execute(
+            "SELECT DISTINCT waiting_wo FROM roadmap_active_blockers WHERE project_slug=?", (game,))}
+        # An imported flag, a prior checkout or a producer report cannot confirm the current merge.
+        self.integrated = {r["work_order"]: r for r in conn.execute("""
+            SELECT c.work_order,c.submitted_review,c.verified_main FROM claims c
+            JOIN reviews r ON r.project_slug=c.project_slug AND r.id=c.submitted_review AND r.commit_sha=c.merged_commit
+            WHERE c.project_slug=? AND c.state='completed' AND c.verified_main!='' AND c.work_order!=''
+            AND NOT EXISTS (SELECT 1 FROM claims newer WHERE newer.project_slug=c.project_slug
+                            AND newer.work_order=c.work_order AND newer.id>c.id)""", (game,))}
+        self.current = review_flow.current_rounds(conn, game)
+        self.replaced = {r[0] for r in conn.execute("SELECT source_id FROM review_replacements WHERE project_slug=?", (game,))}
+        self.integration = workflow.integration_checks(conn, game, self.current)
+        self.queued = {entry["item"]["review_id"] for entry in self.integration.values() if not entry["reasons"]}
+
+    def route(self, review):
+        uid, key, source, claim_id = claims.review_assignment(self.conn, review, as_of=self.now)
+        label = ""
+        if uid not in self.users:
+            user = self.conn.execute("SELECT * FROM users WHERE id=? AND active=1", (uid,)).fetchone()
+            self.users[uid] = build_user_actor(self.conn, user) if user else None
+        person = self.users[uid]
+        if not person or not can_contribute(permission_for_review(person, review)):
+            key, source = None, "unassigned"
+        elif key is not None:
+            agent = self.conn.execute("""SELECT name FROM api_keys WHERE id=? AND created_by=? AND revoked=0
+                AND (COALESCE(project_slug,'')='' OR project_slug=?)
+                AND (COALESCE(expires_at,'')='' OR expires_at>?)""", (key, uid, self.game, self.now)).fetchone()
+            if agent:
+                profile = db.producer_profile(self.conn, self.game, key)
+                label = profile["label"] if profile else agent["name"]
+            else:
+                key, source = None, "unassigned"
+        elif claim_id:
+            source = "human"
+        return dict(assigned_key_id=key, assigned_agent=label, routing=source, claim_id=claim_id)
+
+    def describe(self, review, decision):
+        rid = review["id"]
+        if rid not in self.routes:
+            self.routes[rid] = self.route(review)
+        route = self.routes[rid]
+        wo = claims.normalize_wo(review["work_order"])
+        current = self.current.get(rid) == rid
+        merged = self.integrated.get(wo)
+        action, text = review_flow.next_action(review, decision, current=current, route=route["routing"],
+            replaced=rid in self.replaced, checked_out=bool(route["claim_id"]),
+            entry=self.integration.get(route["claim_id"]),
+            verified=bool(merged and merged["submitted_review"] == rid), blocked=wo in self.blocked,
+            queued=rid in self.queued)
+        return dict(**route, round_live=current, next_action=action, next_step=text)
+
+
 def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = None,
                    include_done: bool = False, now: float | None = None) -> dict[str, Any]:
     """Assemble the production picture. Uses SELECT only; pass a read-only connection."""
@@ -657,25 +723,18 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
     owner = status_owner(conn, game)
     native = {r["wo"]: r["brief_revision"] for r in conn.execute(
         "SELECT wo,brief_revision FROM native_order_heads WHERE project_slug=?", (game,))}
-    # An imported flag, a prior checkout or a producer report cannot confirm the current merge.
-    integrated = {r["work_order"]: r for r in conn.execute("""
-        SELECT c.work_order,c.submitted_review,c.verified_main FROM claims c
-        JOIN reviews r ON r.project_slug=c.project_slug AND r.id=c.submitted_review AND r.commit_sha=c.merged_commit
-        WHERE c.project_slug=? AND c.state='completed' AND c.verified_main!='' AND c.work_order!=''
-        AND NOT EXISTS (SELECT 1 FROM claims newer WHERE newer.project_slug=c.project_slug
-                        AND newer.work_order=c.work_order AND newer.id>c.id)""", (game,))}
-    integration = workflow.integration_checks(conn, game)
-    queued_reviews = {entry["item"]["review_id"] for entry in integration.values() if not entry["reasons"]}
+    guidance = FeedbackPlan(conn, game, now_iso)
+    integrated, live_round = guidance.integrated, guidance.current
+    integration, queued_reviews = guidance.integration, guidance.queued
     for wo in native:
         published.pop(wo, None)  # a stale board never supplies content for a native order
 
     def visible_review(r: sqlite3.Row) -> bool:
         return actor is None or can_contribute(permission_for_review(actor, r))
 
-    # Rounds, newest first. A thread's live round is its newest round that was not superseded.
+    # Round currency is resolved across the game before permission filtering.
     review_rows = {}
     rounds: dict[str, dict] = {}
-    threads: dict[str, list[dict]] = {}
     for r in conn.execute("""SELECT id,project_slug,thread_key,round_label,title,dept,work_order,status,
                              created_by_user_id,created_by_key_id,questions_json,created_at,commit_sha,branch FROM reviews WHERE project_slug=?
                              ORDER BY created_at DESC, rowid DESC""", (game,)):
@@ -684,12 +743,6 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
         review_rows[r["id"]] = r
         view = _round_view(r)
         rounds[view["id"]] = view
-        threads.setdefault(view["thread"], []).append(view)
-    live_round = {}
-    for thread, items in threads.items():
-        live = next((x for x in items if x["status"] != "superseded"), items[0])
-        for x in items:
-            live_round[x["id"]] = live["id"]
 
     feedback: dict[str, list[dict]] = {}
     for f in conn.execute(f"""SELECT f.* FROM feedback_entries f JOIN reviews r ON r.id=f.review_id
@@ -748,7 +801,7 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
                 if (f["collected_at"] and settled_after and f["created_at"] <= settled_after
                         and rid != still_waiting):
                     continue
-                out.append({**f, "round_live": live_round.get(rid) == rid})
+                out.append({**f, **guidance.describe(review_rows[rid], f["decision"])})
         return out
 
     result_counts = {r[0]: r[1] for r in conn.execute("""SELECT wo,count(*) FROM department_results
@@ -776,13 +829,14 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
         for x in my_rounds:
             if live_round.get(x["id"]) == x["id"] and x["id"] not in live_ids:
                 live_ids.append(x["id"])
-        # Follow Git's link to its thread's live round only while that round is still this order's.
-        # A follow-up order can continue the thread; its round is not the parent's question.
-        follows = bool(linked and linked in rounds and rounds[live_round[linked]]["work_order"] in ("", wo))
+        # Legacy Git references can point to a different order. Keep the link for
+        # history, but never borrow that order's decision or pending replies.
+        linked_here = linked in rounds and rounds[linked]["work_order"] in ("", wo)
+        follows = linked_here and live_round.get(linked) in rounds
         if follows and live_round[linked] not in live_ids:
             live_ids.append(live_round[linked])
         live = [rounds[i] for i in live_ids]
-        pending = pending_for([x["id"] for x in my_rounds] + ([linked] if linked in rounds and linked not in
+        pending = pending_for([x["id"] for x in my_rounds] + ([linked] if linked_here and linked not in
                               [x["id"] for x in my_rounds] else []), source_at,
                               linked if status_n == "waiting on user" else "")
         later = [f for x in my_rounds for f in feedback.get(x["id"], []) if source_at and f["created_at"] > source_at]
@@ -850,13 +904,9 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
                 step = f"Answer review {r['id']}" + (f" ({r['questions']} question(s))" if r["questions"] else " (preview)")
                 since = r["created_at"]
             elif pending:
-                p = pending[-1]
+                p = max(pending, key=lambda f: (f["round_live"], f["created_at"], f["id"]))
                 stage, actor_next = "awaiting_producer", "producer"
-                verdict = {"answered": "answer", "approved": "approval", "changes_requested": "change request",
-                           "pow_wow": "pow wow request"}.get(p["decision"], p["decision"].replace("_", " "))
-                step = (f"Route your {verdict} on {p['review_id']}"
-                        + ("" if p["round_live"] else " (answer is on an older round)")
-                        + (" and acknowledge it" if not p["collected_at"] else ""))
+                step = p["next_step"]
                 since = p["created_at"]
             elif pow_wow:
                 stage, actor_next = "awaiting_producer", "producer"
@@ -962,12 +1012,10 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
         })
 
     # Director queue: each live round once, whether or not it belongs to an order.
-    queue, seen = [], set()
-    for thread, items in threads.items():
-        live = next((x for x in items if x["status"] != "superseded"), None)
-        if not live or live["id"] in seen or live["status"] != "needs_review":
+    queue = []
+    for rid, live in rounds.items():
+        if live_round.get(rid) != rid or live["status"] != "needs_review":
             continue
-        seen.add(live["id"])
         queue.append({"review_id": live["id"], "title": live["title"], "wo": live["work_order"],
                       "kind": "decision" if live["questions"] else "preview", "questions": live["questions"],
                       "since": live["created_at"], "dept": live["dept"]})
@@ -977,16 +1025,8 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
                         if not rounds[rid]["work_order"] or rounds[rid]["work_order"] not in order_wos
                         if f["id"] not in dispositions and not f["collected_at"]]
 
-    # Use the inbox's routing rule, without expiring checkouts on a read-only connection.
-    recipients = {}
-    for item in unlinked_pending + [f for o in rows for f in o["pending_replies"]]:
-        rid = item["review_id"]
-        if rid not in recipients:
-            key = claims.review_recipient(conn, review_rows[rid], as_of=now_iso)[1]
-            agent = conn.execute("""SELECT name FROM api_keys WHERE id=? AND revoked=0
-                AND (COALESCE(expires_at,'')='' OR expires_at>?)""", (key, now_iso)).fetchone() if key else None
-            recipients[rid] = (key if agent else None, agent["name"] if agent else "")
-        item["assigned_key_id"], item["assigned_agent"] = recipients[rid]
+    for item in unlinked_pending:
+        item.update(guidance.describe(review_rows[item["review_id"]], item["decision"]))
 
     session = _session_view(conn, game, now_iso)
     busy = {d["key_id"] for d in deliveries if d["state"] in ("received", "working")}
@@ -1091,6 +1131,37 @@ def snapshot_for(request: Request, game: str, include_done: bool = False) -> dic
         return build_snapshot(conn, game, actor, include_done=include_done)
 
 
+class Replacement(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    target_id: str = Field(min_length=1)
+    remove: bool = False
+
+
+@router.put("/reviews/{review_id}/replacement")
+def replace_round(game: str, review_id: str, body: Replacement, request: Request):
+    """Retire one decision explicitly. The other WO never inherits its approval."""
+    from events import broadcast_event
+    with get_conn(immediate=True) as conn:
+        actor = _write_context(conn, request, game)
+        _require_director(conn, actor, game, "link replacement reviews")
+        row = conn.execute("SELECT * FROM reviews WHERE project_slug=? AND id=?", (game, review_id)).fetchone()
+        if not row:
+            raise HTTPException(404, "Review not found")
+        options = review_flow.replacement_options(conn, row)
+        if body.remove:
+            if options["target"] != body.target_id:
+                raise HTTPException(409, "The replacement has changed. Refresh the review.")
+            conn.execute("DELETE FROM review_replacements WHERE source_id=?", (review_id,))
+        elif body.target_id in options["choices"]:
+            conn.execute("INSERT INTO review_replacements(project_slug,source_id,target_id) VALUES(?,?,?)",
+                         (game, review_id, body.target_id))
+        else:
+            raise HTTPException(409, "Check the current rounds, work orders and checkout before linking a replacement.")
+        record_event(conn, game, "review_replacement", review_id, body.model_dump(), actor)
+    broadcast_event("review_updated", {"project_slug": game, "review_id": review_id}, owner_user_id=actor.user_id)
+    return {"target": None if body.remove else body.target_id}
+
+
 @router.get("")
 def get_snapshot(game: str, request: Request, include_done: bool = False):
     return snapshot_for(request, game, include_done)
@@ -1174,13 +1245,13 @@ _GIT_KEYS = ("title", "status", "owner", "dept", "milestone", "gate", "reviewer"
 
 
 def _older_round(conn, game: str, incoming: str, stored: str) -> bool:
-    """True when incoming names an earlier round of the same thread than stored."""
+    """Compare revisions only within one work order and thread."""
     if not incoming or not stored or incoming == stored:
         return False
     rows = {r["id"]: r for r in conn.execute(
-        "SELECT rowid,id,thread_key,created_at FROM reviews WHERE project_slug=? AND id IN (?,?)", (game, incoming, stored))}
+        "SELECT rowid,id,thread_key,work_order,created_at FROM reviews WHERE project_slug=? AND id IN (?,?)", (game, incoming, stored))}
     a, b = rows.get(incoming), rows.get(stored)
-    return bool(a and b and (a["thread_key"] or a["id"]) == (b["thread_key"] or b["id"])
+    return bool(a and b and review_flow.scope(a) == review_flow.scope(b)
                 and (a["created_at"], a["rowid"]) < (b["created_at"], b["rowid"]))
 
 
@@ -1496,10 +1567,7 @@ def advance(conn: sqlite3.Connection, actor: Actor, body: Advance) -> dict:
         if claims.normalize_wo(review["work_order"]) not in ("", wo):
             raise HTTPException(409, f"Review {rid} belongs to {review['work_order']}")
     if review is not None:
-        newest = conn.execute("""SELECT id FROM reviews WHERE project_slug=? AND
-            COALESCE(NULLIF(thread_key,''),id)=? AND status!='superseded' ORDER BY created_at DESC, rowid DESC LIMIT 1""",
-            (game, review["thread_key"] or review["id"])).fetchone()
-        exact_live = bool(newest and newest["id"] == review["id"])
+        exact_live = review_flow.current_rounds(conn, game).get(review["id"]) == review["id"]
     else:
         exact_live = False
 

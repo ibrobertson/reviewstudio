@@ -312,6 +312,9 @@ export interface ReviewDetailPayload {
   tickets: TicketItem[]
   /** Whether this viewer may reply under feedback and redlines (owner, commenter, trusted). */
   can_reply?: boolean
+  can_manage_replacements?: boolean
+  round_live?: boolean
+  replacement?: { target: string | null; choices: string[] } | null
   thread_rounds: ThreadRound[]
   order_rounds?: ThreadRound[]
   nav: {

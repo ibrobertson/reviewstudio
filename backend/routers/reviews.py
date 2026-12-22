@@ -30,6 +30,7 @@ from auth import (
     resolve_actor,
 )
 import claims
+import review_flow
 import workflow
 from auth import answer_author
 import db
@@ -391,11 +392,7 @@ async def publish_review(
                 binding = workflow.before_publish(conn, actor, proj_slug, commit_wo, commit_thread,
                                                   title, dept, branch_name, commit_sha)
                 if supersede_previous and commit_thread:
-                    conn.execute(
-                        """UPDATE reviews SET status = 'superseded', updated_at = ?
-                           WHERE project_slug = ? AND thread_key = ? AND status IN ('needs_review', 'changes_requested')""",
-                        (utc_now(), proj_slug, commit_thread),
-                    )
+                    review_flow.supersede_previous(conn, proj_slug, commit_wo, commit_thread, utc_now())
                 conn.execute(
                     """INSERT INTO reviews
                        (id, project_slug, thread_key, round_label, title, dept, agent, work_order, note, status,
@@ -517,7 +514,7 @@ def get_review(review_id: str, request: Request) -> dict[str, Any]:
         if wo or row["thread_key"]:
             for other in conn.execute("""SELECT * FROM reviews WHERE project_slug=?
                     AND ((? != '' AND thread_key=?) OR (? != '' AND work_order=?))
-                    ORDER BY created_at DESC, id DESC""",
+                    ORDER BY created_at DESC, rowid DESC""",
                     (row["project_slug"], row["thread_key"], row["thread_key"], wo, wo)):
                 if permission_for_review(actor, other) is None:
                     continue
@@ -550,7 +547,20 @@ def get_review(review_id: str, request: Request) -> dict[str, Any]:
             if act_claim and act_claim["paths"]
             else []
         )
+        current = review_flow.current_rounds(conn, row["project_slug"])
+        manages_links = (actor.kind in ("owner", "friend") and actor.user_id is not None
+                         and actor.user_id == project_owner_id(conn, row["project_slug"]))
+        if manages_links:
+            replacement = review_flow.replacement_options(conn, row, current=current)
+        else:
+            # Related rounds can belong to departments the reader cannot see.
+            link = conn.execute("SELECT target_id FROM review_replacements WHERE source_id=?", (review_id,)).fetchone()
+            replacement = ({"target": link[0], "choices": []}
+                           if link and any(r["id"] == link[0] for r in siblings) else None)
         return {
+            "round_live": current.get(review_id) == review_id,
+            "replacement": replacement,
+            "can_manage_replacements": manages_links,
             "my_permission": perm,
             "can_decide": can_decide(perm),
             "can_contribute": can_contribute(perm),
@@ -651,6 +661,9 @@ def delete_review(review_id: str, request: Request) -> dict[str, Any]:
             raise HTTPException(404, "Review not found")
         require_project_or_site_admin(actor, row["project_slug"])
         proj_slug = row["project_slug"]
+        if conn.execute("SELECT 1 FROM review_replacements WHERE source_id=? OR target_id=?",
+                        (review_id, review_id)).fetchone():
+            raise HTTPException(409, "Remove the replacement link before deleting this review.")
         conn.execute("DELETE FROM replies WHERE review_id = ? AND target_type != 'ticket'", (review_id,))
         conn.execute("DELETE FROM reviews WHERE id = ?", (review_id,))
     # Remove disk directories only AFTER SQLite transaction commits, using safe containment checks

@@ -42,6 +42,7 @@ import {
 import type { ApiKeyRecord, AnswerItem, AuthState, MediaItem, RedlineEntry, ReviewDetailPayload, ShareableMedia, CommunitySeed } from '../types'
 import {
   api,
+  req,
   canCommentPerm,
   canContributePerm,
   canDecidePerm,
@@ -634,6 +635,24 @@ export function ReviewDetail({
       await load(true)
     } catch (ex) {
       setSubmitError(errorMessage(ex, 'Could not delete redline.'))
+    }
+  }
+
+  const changeReplacement = async (target: string, wo: string, remove: boolean) => {
+    if (!data) return
+    const { project_slug, id, work_order } = data.review
+    const question = remove
+      ? `Remove the replacement link to ${wo}? ReviewStudio will recalculate which round is current for ${work_order}.`
+      : `Replace this round of ${work_order} with the selected review on ${wo}? This round will become historical. Both work orders and their original decisions will stay on record. Approval does not transfer.`
+    if (!window.confirm(question)) return
+    setSubmitError('')
+    try {
+      await req('/api/projects/' + encodeURIComponent(project_slug) + '/production/reviews/' + encodeURIComponent(id) + '/replacement',
+        { method: 'PUT', body: JSON.stringify({ target_id: target, remove }) })
+      onMutated(remove ? 'Replacement link removed' : 'Replacement linked')
+      await load(true)
+    } catch (ex) {
+      setSubmitError(errorMessage(ex, 'Could not update replacement.'))
     }
   }
 
@@ -1232,6 +1251,9 @@ export function ReviewDetail({
         </div>
       )}
 
+      {data.replacement?.target && <p className="panel" style={{ padding: 12 }}>
+        This round was replaced by a review on {related.find(r => r.id === data.replacement?.target)?.work_order}. See Related thread below.
+      </p>}
       {related.length > 0 && (
         <details className="panel" style={{ padding: 12, marginTop: 12 }}>
           <summary>Related thread · {related.length} other {related.length === 1 ? 'review' : 'reviews'}</summary>
@@ -1242,6 +1264,10 @@ export function ReviewDetail({
                 onClick={() => confirmLeaveIfDirty(() => onOpenReview(r.id))}>
                 {r.round_label || 'Review'} · {r.title}
               </button>
+              {data.replacement?.choices.includes(r.id) &&
+                <button className="btn sm" onClick={() => changeReplacement(r.id, r.work_order, false)}>Use as replacement</button>}
+              {data.can_manage_replacements && data.replacement?.target === r.id &&
+                <button className="btn sm" onClick={() => changeReplacement(r.id, r.work_order, true)}>Remove replacement</button>}
             </div>
           ))}
         </details>
