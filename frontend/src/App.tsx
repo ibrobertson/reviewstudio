@@ -1,3 +1,5 @@
+import { OrderLink, OrderNavigation } from './components/OrderLink'
+import type { Focus } from './components/planning'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
@@ -94,6 +96,7 @@ interface RouteState {
   projectSlug: string
   view: ViewId
   shortcut?: Shortcut
+  wo?: string
   selectedReviewId: string | null
   deptFilter: string
 }
@@ -103,13 +106,15 @@ function readRouteFromUrl(): RouteState {
   const v = qs.get('view')
   const view: ViewId =
     v === 'reviews' || v === 'board' || v === 'documents' || v === 'team' || v === 'production' || v === 'setup' || v === 'tickets' || v === 'needs' || v === 'admin' || v === 'community' || v === 'activity' ? v : 'overview'
-  const section = qs.get('section')
+  const wo = view === 'production' && qs.get('project') && qs.get('project') !== 'all'
+    ? orderId({ work_order: qs.get('wo') || '' }) : ''
+  const section = wo ? null : qs.get('section')
   const shortcut = view === 'team' && section === 'queue' ? section :
     view === 'production' && (section === 'all' || section === 'open' || section === 'dependencies' || section === 'session')
       ? section : undefined
   return {
     projectSlug: qs.get('project') || '',
-    view, shortcut,
+    view, shortcut, wo,
     selectedReviewId: qs.get('review'),
     deptFilter: qs.get('dept') || '',
   }
@@ -122,6 +127,7 @@ function buildUrlFromRoute(r: RouteState): string {
     qs.set('review', r.selectedReviewId)
   } else {
     if (r.view !== 'overview') qs.set('view', r.view)
+    if (r.wo && r.view === 'production') qs.set('wo', r.wo)
     if (r.shortcut && (r.view === 'production' || r.view === 'team')) qs.set('section', r.shortcut)
     if (r.view === 'reviews' && r.deptFilter) qs.set('dept', r.deptFilter)
   }
@@ -441,6 +447,12 @@ export default function App() {
   const [projectSlug, setProjectSlug] = useState<string>(initialRoute.projectSlug)
   const [view, setView] = useState<ViewId>(initialRoute.view)
   const [shortcut, setShortcut] = useState(initialRoute.shortcut)
+  const [orderScope, setOrderScope] = useState<{ project: string; focus: Focus } | undefined>(
+    initialRoute.wo ? { project: initialRoute.projectSlug, focus: { wo: initialRoute.wo } } : undefined,
+  )
+  const focus = orderScope?.project === projectSlug ? orderScope.focus : undefined
+  const setFocus = (next?: Focus, project = projectSlug) => setOrderScope(next && { project, focus: next })
+  const focusedOrder = focus?.tree ? undefined : focus?.wo
   const [selectedReviewId, setSelectedReviewId] = useState<string | null>(initialRoute.selectedReviewId)
   const [deptFilter, setDeptFilter] = useState(initialRoute.deptFilter)
   const [triage, setTriage] = useState(false)
@@ -592,6 +604,14 @@ export default function App() {
   // If user switches to a friend's game while on a team-only view, switch cleanly to reviews
   useEffect(() => {
     if (!isSignedIn || !projectsLoaded) return
+    if (orderScope && orderScope.project !== projectSlug) {
+      setOrderScope(undefined)
+      if (view === 'production') {
+        setView('reviews')
+        flash('That work order belongs to another game.')
+      }
+      return
+    }
     if ((projectSlug === 'all' || !projectSlug) && isActiveProjectTeam && (view === 'overview' || view === 'activity')) setView('needs')
     if (!isActiveProjectTeam && (view === 'overview' || view === 'activity' || view === 'needs' || view === 'team' || view === 'production' || view === 'board' || view === 'documents')) {
       setView('reviews')
@@ -600,12 +620,12 @@ export default function App() {
     if (!canManageAccess && view === 'admin') {
       setView('reviews')
     }
-  }, [isSignedIn, projectSlug, projectsLoaded, isActiveProjectTeam, canManageAccess, gameOwner, view])
+  }, [isSignedIn, projectSlug, projectsLoaded, isActiveProjectTeam, canManageAccess, gameOwner, view, orderScope, flash])
 
   // Real browser history (pushState + popstate so Back/Forward work naturally!)
   useEffect(() => {
     if (!isSignedIn) return
-    const nextUrl = buildUrlFromRoute({ projectSlug, view, shortcut, selectedReviewId, deptFilter })
+    const nextUrl = buildUrlFromRoute({ projectSlug, view, shortcut, wo: focusedOrder, selectedReviewId, deptFilter })
     const curUrl = window.location.pathname + window.location.search
     if (!hasMountedRef.current) {
       hasMountedRef.current = true
@@ -619,7 +639,7 @@ export default function App() {
     if (nextUrl !== curUrl) {
       window.history.pushState(null, '', nextUrl)
     }
-  }, [isSignedIn, projectSlug, selectedReviewId, view, shortcut, deptFilter])
+  }, [isSignedIn, projectSlug, selectedReviewId, view, shortcut, focusedOrder, deptFilter])
 
   useEffect(() => {
     const onPop = () => {
@@ -628,6 +648,7 @@ export default function App() {
       if (r.projectSlug) setProjectSlug(r.projectSlug)
       setView(r.view)
       setShortcut(r.shortcut)
+      setFocus(r.wo ? { wo: r.wo } : undefined, r.projectSlug)
       setSelectedReviewId(r.selectedReviewId)
       setDeptFilter(r.deptFilter)
       setTriage(false)
@@ -686,12 +707,13 @@ export default function App() {
     if (isSignedIn) loadProjects()
   }, [isSignedIn, loadProjects])
 
+  const workspaceAvailable = projectsLoaded && (projectSlug === 'all' || !!activeProject || auth?.kind === 'share')
   useEffect(() => {
-    if (isSignedIn && projectSlug) loadWorkspace(projectSlug)
+    if (isSignedIn && projectSlug && workspaceAvailable) loadWorkspace(projectSlug)
     return () => {
       workspaceAbortRef.current?.abort()
     }
-  }, [isSignedIn, projectSlug, loadWorkspace])
+  }, [isSignedIn, projectSlug, workspaceAvailable, loadWorkspace])
 
   const loadProjectsRef = useRef(loadProjects)
   loadProjectsRef.current = loadProjects
@@ -1019,6 +1041,7 @@ export default function App() {
   const selectedSummary = reviews.find((r) => r.id === selectedReviewId)
 
   const navigateView = (nextView: ViewId, openKeys = false, section?: Shortcut) => {
+    setFocus(undefined)
     setShortcut(section)
     window.scrollTo(0, 0)
     setStartWithKeys(openKeys)
@@ -1033,6 +1056,7 @@ export default function App() {
     workspaceAbortRef.current?.abort()
     await api.logout().catch(() => {})
     setProjects([])
+    setFocus(undefined)
     setProjectsLoaded(false)
     setProjectSlug('')
     setReviews([])
@@ -1079,6 +1103,15 @@ export default function App() {
   const singleGame = isActiveProjectTeam && !!activeProject
   const homeView = singleGame ? 'overview' : isActiveProjectTeam ? 'needs' : 'reviews'
   return (
+    <OrderNavigation.Provider value={{
+      project: projectSlug,
+      canVisit: slug => projects.some(p => p.slug === slug && canContributePerm(p.my_permission)),
+      visit: (slug, wo) => {
+        setProjectSlug(slug)
+        navigateView('production')
+        setFocus({ wo }, slug)
+      },
+    }}>
     <div className="app">
       {/* Mobile drawer backdrop */}
       {mobileMenuOpen && (
@@ -1122,6 +1155,7 @@ export default function App() {
               aria-label="Project switcher"
               value={projectSlug}
               onChange={(e) => {
+                setFocus(undefined)
                 setProjectSlug(e.target.value)
                 setSelectedReviewId(null)
                 setDeptFilter('')
@@ -1548,7 +1582,7 @@ export default function App() {
                         <div className="queue-row" key={`pw-r-${r.id}`}>
                           <div className="queue-icon"><MessageCircle size={15} /></div>
                           <div style={{ minWidth: 0, flex: 1 }}>
-                            <div className="row-title">{r.title}</div>
+                            <div className="row-title">{r.work_order_title || r.title}</div>
                             <div className="row-meta">
                               <span className="pill amber">Pow Wow</span>
                               <span>{deptName(r.dept)}</span>
@@ -1629,12 +1663,12 @@ export default function App() {
                             </div>
                           )}
                           <div className="review-info">
-                            <div className="row-title">{r.title}</div>
+                            <div className="row-title">{r.work_order_title || r.title}</div>
                             {r.questions[0]?.q && (
                               <div className="row-preview muted">Q1: {r.questions[0].q}</div>
                             )}
                             <div className="row-meta">
-                              {r.work_order && <span className="pill mono">{r.work_order}</span>}
+                              {r.work_order && <span className="pill mono"><OrderLink wo={r.work_order} project={r.project_slug} /></span>}
                               <span className="pill">{deptName(r.dept)}</span>
                               {r.agent && <span className="pill">{r.agent}</span>}
                               {r.active_claim && <CheckoutTag claim={r.active_claim} />}
@@ -1971,7 +2005,7 @@ export default function App() {
                       <tbody>
                         {displayCards.map(({ lead, rounds }) => (
                           <tr key={lead.id} className="clickable" onClick={() => openReview(lead.id)}>
-                            <td className="mono">{lead.work_order || '—'}</td>
+                            <td className="mono">{lead.work_order ? <OrderLink wo={lead.work_order} project={lead.project_slug} /> : '—'}</td>
                             <td>
                               <strong>{lead.work_order_title || lead.title}</strong>
                               {lead.round_label && <div className="muted">{lead.round_label}</div>}
@@ -2016,7 +2050,7 @@ export default function App() {
                         </div>
                         <div className="gallery-copy">
                           <div className="row-meta">
-                            {lead.work_order && <span className="pill mono">{lead.work_order}</span>}
+                            {lead.work_order && <span className="pill mono"><OrderLink wo={lead.work_order} project={lead.project_slug} /></span>}
                             <span className={`pill ${statusPillClass(lead.status)}`}>{formatStatusLabel(lead.status)}</span>
                             <span className="pill">{deptName(lead.dept)}</span>
                             {rounds.length > 1 && <span className="pill blue">{rounds.length} rounds</span>}
@@ -2070,9 +2104,12 @@ export default function App() {
 
             {view === 'setup' && gameOwner && projectSlug && <GameSetup key={projectSlug} project={projectSlug} name={projectName} />}
 
-            {(view === 'production' || view === 'board' || view === 'documents') && projectSlug && (
-              <PlanningWorkspace key={projectSlug} shortcut={shortcut} clearShortcut={() => setShortcut(undefined)} project={projectSlug} open={openReview} isDirector={gameOwner}
-                view={view} refresh={boardRefreshKey} navigate={navigateView}>
+            {(view === 'production' || view === 'board' || view === 'documents') && projectSlug && isActiveProjectTeam && (singleGame || projectSlug === 'all') && (
+              <PlanningWorkspace key={projectSlug} focus={focus} clearFocus={() => setFocus(undefined)} shortcut={shortcut} clearShortcut={() => setShortcut(undefined)} project={projectSlug} open={openReview} isDirector={gameOwner}
+                view={view} refresh={boardRefreshKey} navigate={(target, order) => {
+                  navigateView(target)
+                  setFocus(order)
+                }}>
                 <BoardView
                   projectSlug={projectSlug}
                   refreshKey={boardRefreshKey}
@@ -2473,5 +2510,6 @@ export default function App() {
         </div>
       )}
     </div>
+    </OrderNavigation.Provider>
   )
 }

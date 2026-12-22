@@ -1,8 +1,10 @@
+import { ActionRow, OrderLink } from './OrderLink'
 import type { ReactNode } from 'react'
 import { Bot, ChevronRight, Layers, UserRound } from 'lucide-react'
 import './checkout.css'
 
 type Heading = {
+  project?: string
   id: string
   title: string
   status: ReactNode
@@ -16,7 +18,7 @@ type Heading = {
 
 // Roadmap links open Production directly. The other views expand in place.
 // Keep the tree's branch control and the checkout menu outside the heading button.
-export function WorkOrderHeading({ id, title, status, meta, stamp, subtitle, expanded, onClick, label,
+export function WorkOrderHeading({ project, id, title, status, meta, stamp, subtitle, expanded, onClick, label,
   variant = 'card' }: Heading & { variant?: 'card' | 'production' | 'roadmap' }) {
   const roadmap = variant === 'roadmap'
   const [heading, identity, name, badge, sub] = {
@@ -25,14 +27,15 @@ export function WorkOrderHeading({ id, title, status, meta, stamp, subtitle, exp
     roadmap: ['wo-link', 'wo-key', '', 'wo-stage', 'wo-meta'],
   }[variant]
   return (
-    <button type="button" className={heading} aria-label={label} aria-expanded={expanded} onClick={onClick}>
-      <span className={identity}>{!roadmap && <ChevronRight size={17} />}{id}</span>
+    <ActionRow className={heading} label={label || (expanded ? 'Collapse ' : 'Expand ') + id + ' · ' + title}
+      expanded={expanded} onClick={onClick}>
+      <span className={identity}>{!roadmap && <ChevronRight size={17} />}<OrderLink wo={id} project={project} /></span>
       {expanded && stamp}
       <strong className={name}>{title}{expanded && subtitle && <small>{subtitle}</small>}</strong>
       {!expanded && roadmap && <span className={sub}>{meta}</span>}
       <span className={badge}>{status}{roadmap && <ChevronRight size={16} />}</span>
       {!expanded && !roadmap && <span className={sub}>{meta}</span>}
-    </button>
+    </ActionRow>
   )
 }
 

@@ -1,3 +1,4 @@
+import { ActionRow, OrderLink } from './OrderLink'
 import { useEffect, useState } from 'react'
 import { Activity, ArrowRight, ArrowUpRight, ChevronRight, Inbox, Signpost } from 'lucide-react'
 import { req } from '../api'
@@ -85,18 +86,18 @@ function ActivityDetails({ data, navigate, open }: Pick<Props, 'navigate' | 'ope
     <p>All producers · {linked} linked work order{linked === 1 ? '' : 's'}. Feedback stays visible until processed, even after release.</p>
     <div className="ov-card">
       {!data.feedback.length && <p>No pending feedback.</p>}
-      {data.feedback.map(f => <button className="ov-row" key={f.id} onClick={() => open(f.review_id)}>
-        <span><span className="ov-meta"><strong>{f.wo || 'No WO'}</strong> {f.round_label} · {f.decision.replaceAll('_', ' ')}</span>
+      {data.feedback.map(f => <ActionRow label={'Open feedback · ' + f.title} className="ov-row" key={f.id} onClick={() => open(f.review_id)}>
+        <span><span className="ov-meta"><strong>{f.wo ? <OrderLink wo={f.wo} /> : 'No WO'}</strong> {f.round_label} · {f.decision.replaceAll('_', ' ')}</span>
           {f.title}<span className="ov-meta">{f.recipient || 'No producer assigned'} · {f.collected ? 'Collected, awaiting follow-up' : 'Awaiting pickup'}</span>
         </span><ChevronRight size={16} />
-      </button>)}
+      </ActionRow>)}
     </div>
     <h2>Worker activity</h2>
     {unconfirmed.length > 0 && <p>Without a recent signal · {unconfirmed.filter(w => w.checked_out).length} checked out · {unconfirmed.filter(w => !w.checked_out).length} without a checkout</p>}
     <div className="ov-card">
       {!data.workers.length && <p>No worker activity reported.</p>}
       {data.workers.map(w => <div className="ov-row" key={w.wo}>
-        <span><span className="ov-meta"><strong>{w.wo}</strong> {w.state} · {w.checked_out ? 'Checked out' : 'Not Checked Out'}</span>
+        <span><span className="ov-meta"><strong><OrderLink wo={w.wo} /></strong> {w.state} · {w.checked_out ? 'Checked out' : 'Not Checked Out'}</span>
           {w.title}<span className="ov-meta">{w.note}</span></span>
       </div>)}
     </div>
@@ -156,10 +157,10 @@ export function Overview({ project, refresh, inbox, activity, navigate, open }: 
             <button className="ov-link" onClick={() => navigate('needs')}>View all <ArrowRight size={15} /></button>
           </h2>
           <div className="ov-card">
-            {waiting.slice(0, 3).map(r => <button className="ov-row" key={r.id} onClick={() => open(r.id)}>
-              <span><span className="ov-meta"><strong>{r.work_order || 'Review'}</strong> {r.round_label}</span>
+            {waiting.slice(0, 3).map(r => <ActionRow label={'Open review · ' + r.title} className="ov-row" key={r.id} onClick={() => open(r.id)}>
+              <span><span className="ov-meta"><strong>{r.work_order ? <OrderLink wo={r.work_order} /> : 'Review'}</strong> {r.round_label}</span>
                 {r.work_order_title || r.title}</span><ChevronRight size={16} />
-            </button>)}
+            </ActionRow>)}
             {needs === 0 && <p>You're caught up.</p>}
             {needs == null && <p>Review queue unavailable.</p>}
             {needs != null && needs > Math.min(waiting.length, 3) &&
@@ -177,9 +178,9 @@ export function Overview({ project, refresh, inbox, activity, navigate, open }: 
             <button className="ov-row" onClick={showActivity}>WOs with live workers <b>{data.workers.filter(w => w.state === 'live').length}</b></button>
             <button className="ov-row" onClick={showActivity}>Pending feedback <b>{data.feedback.length}</b></button>
             <button className="ov-row" onClick={queue}>Merge queue <b>{data.queued}</b></button>
-            {data.first && <button className="ov-row" onClick={queue}>
-              <span><span className="ov-meta"><strong>{data.first.wo}</strong></span>{data.first.title}</span><ChevronRight size={16} />
-            </button>}
+            {data.first && <ActionRow label={'Open merge queue · ' + data.first.title} className="ov-row" onClick={queue}>
+              <span><span className="ov-meta"><strong><OrderLink wo={data.first.wo} /></strong></span>{data.first.title}</span><ChevronRight size={16} />
+            </ActionRow>}
           </div>
         </section>
       </div>

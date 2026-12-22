@@ -1,7 +1,7 @@
 // Run from frontend with node --experimental-strip-types --test test/reviewGroups.test.mjs on Node builds with TypeScript support.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { groupReviews } from '../src/components/reviewGroups.ts'
+import { groupReviews, orderRoute } from '../src/components/reviewGroups.ts'
 
 const review = (id, work_order, thread_key, project_slug = 'river') =>
   ({ id, work_order, thread_key, project_slug, created_at: String(id) })
@@ -28,4 +28,14 @@ test('filters pick the matching round and preserve the full visible WO history',
   assert.equal(orders[0].lead.id, 6)
   assert.deepEqual(ids(orders[0].rounds), [7, 6, 1])
   assert.deepEqual(ids(individual[0].rounds), [6])
+})
+
+test('work order links preserve project scope and reject ambiguous references', () => {
+  assert.deepEqual(orderRoute('first', 'wo_09'), { id: 'WO-009', href: '/?project=first&view=production&wo=WO-009' })
+  assert.equal(orderRoute('second', 'WO-009').href, '/?project=second&view=production&wo=WO-009')
+  assert.equal(orderRoute('first', 'WO-1042').id, 'WO-1042')
+  for (const project of ['all', '']) assert.equal(orderRoute(project, 'WO-003'), null)
+  for (const id of ['ART-011', 'Review', 'see WO-009', '', 'WO-100?project=other']) {
+    assert.equal(orderRoute('first', id), null)
+  }
 })

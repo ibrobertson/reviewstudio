@@ -1,3 +1,4 @@
+import { OrderLink } from './OrderLink'
 import { useEffect, useState } from 'react'
 import { ChevronsDownUp, ChevronsUpDown, Globe, RefreshCw, Users } from 'lucide-react'
 import { ApiError, req } from '../api'
@@ -132,7 +133,7 @@ export function TeamView({project, refresh, open, deptName, queue, clearShortcut
       <h2>Recent activity</h2>
       {data.claims.filter(c=>!c.is_active && match([c.claimed_by_name,c.agent_name,c.work_order,c.target_id,c.state].join(' '))).slice(0,30).map(c=>
         <div key={c.id} className="team-line"><span className="pill">{c.checkout_status === 'merged' ? checkoutStatuses.merged.label : c.state}</span>
-          <strong>#{c.id} · {c.work_order || c.target_id}</strong> {c.claimed_by_name} {c.agent_name}
+          <strong>#{c.id} · <OrderLink wo={c.work_order || c.target_id} /></strong> {c.claimed_by_name} {c.agent_name}
           {c.closed_at && <span>{new Date(c.closed_at).toLocaleString()}</span>}
           {c.recoverable && <button disabled={busy} className="btn sm" onClick={()=>run(()=>req('/api/claims/'+c.id+'/recover',{method:'POST'}))}>Recover checkout</button>}
         </div>)}

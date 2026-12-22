@@ -1847,3 +1847,16 @@ h1 { font-size: 24px; font-weight: 650; letter-spacing: -.035em; margin: 4px 0 6
 .game-setup details p { margin-top: 10px; }
 .game-setup [role=status] { color: var(--green); }
 .game-setup [role=alert] { color: #ff948e; }
+
+/* Stretch the primary action under the row, leaving its WO link independently usable. */
+.order-action-row { position: relative; isolation: isolate; }
+.order-action-row > button.order-row-target {
+  position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%;
+  background: none; border: 0; border-radius: inherit; padding: 0;
+}
+.order-action-row > button.order-row-target:focus-visible { outline-offset: -2px; }
+a.order-link { color: #ff935f; font-family: var(--font-mono); font-weight: 600; }
+.order-action-row a.order-link { position: relative; z-index: 2; }
+a.order-link:hover, a.order-link:focus-visible { color: #ffbb96; text-decoration: underline; }
+a.order-link:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.detail-related { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }

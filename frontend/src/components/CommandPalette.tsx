@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { OrderNavigation } from './OrderLink'
+import { orderRoute } from './reviewGroups'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
   Columns2,
@@ -63,9 +65,24 @@ export function CommandPalette({
     return () => window.clearTimeout(timer)
   }, [open])
 
+  const navigation = useContext(OrderNavigation)
   const items = useMemo<CommandItem[]>(() => {
     const q = query.trim().toLowerCase()
     const out: CommandItem[] = []
+
+    const route = navigation && orderRoute(navigation.project, q)
+    if (route && navigation.canVisit(navigation.project)) {
+      out.push({
+        id: 'act-production',
+        group: 'Action',
+        title: 'Open ' + route.id + ' in Production',
+        subtitle: reviews.find(r => r.work_order === route.id)?.work_order_title,
+        onSelect: () => {
+          onClose()
+          navigation.visit(navigation.project, route.id)
+        },
+      })
+    }
 
     const actions: CommandItem[] = [
       ...(waitingCount > 0
@@ -148,7 +165,7 @@ export function CommandPalette({
       .filter((r) => {
         if (!q) return r.status === 'needs_review' || r.status === 'pow_wow'
         const qText = (r.questions || []).map((x) => `${x.q} ${x.options.join(' ')}`).join(' ')
-        return `${r.title} ${r.id} ${r.work_order} ${r.dept} ${r.agent} ${r.thread_key} ${r.note} ${qText}`
+        return `${r.work_order_title || ''} ${r.title} ${r.id} ${r.work_order} ${r.dept} ${r.agent} ${r.thread_key} ${r.note} ${qText}`
           .toLowerCase()
           .includes(q)
       })
@@ -158,7 +175,7 @@ export function CommandPalette({
       out.push({
         id: `rev-${r.id}`,
         group: 'Review',
-        title: r.title,
+        title: r.work_order_title || r.title,
         subtitle: [r.work_order, r.dept, r.agent, r.round_label].filter(Boolean).join(' · '),
         badge: formatStatusLabel(r.status),
         badgeClass: statusPillClass(r.status),
@@ -204,7 +221,7 @@ export function CommandPalette({
     }
 
     return out.slice(0, 20)
-  }, [query, reviews, departments, tickets, waitingCount, onClose, onOpenReview, onOpenDept, onNavigate, onStartTriage, onNewTicket])
+  }, [navigation, query, reviews, departments, tickets, waitingCount, onClose, onOpenReview, onOpenDept, onNavigate, onStartTriage, onNewTicket])
 
   useEffect(() => {
     setSelectedIdx(0)

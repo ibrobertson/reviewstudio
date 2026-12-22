@@ -8,24 +8,26 @@ import { ProductionView } from './ProductionView'
 import { RoadmapView } from './RoadmapView'
 
 type Props = {
+  focus?: Focus
+  clearFocus: () => void
   shortcut?: Shortcut
   clearShortcut: () => void
   project: string
   isDirector: boolean
   view: 'production' | 'board' | 'documents'
   refresh: number
-  navigate: (view: 'production' | 'board' | 'documents') => void
+  navigate: (view: 'production' | 'board' | 'documents', focus?: Focus) => void
   open: (id: string) => void
   children: ReactNode
 }
 
-export function PlanningWorkspace({ shortcut, clearShortcut, project, isDirector, view, refresh, navigate, open, children }: Props) {
+export function PlanningWorkspace({ focus, clearFocus, shortcut, clearShortcut, project, isDirector, view, refresh, navigate, open, children }: Props) {
   const [data, setData] = useState<Plan>()
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
   const reload = () => setRevision((n) => n + 1)
   const [board, setBoard] = useState(false)
-  const [focus, setFocus] = useState<Focus>()
+  const [returnFocus, setReturnFocus] = useState<Focus>()
   const [destination, setDestination] = useState<Target>()
   const url = '/api/projects/' + encodeURIComponent(project) + '/roadmap'
   useEffect(() => {
@@ -59,6 +61,7 @@ export function PlanningWorkspace({ shortcut, clearShortcut, project, isDirector
   const common = { project, isDirector, open, reload }
   function goRoadmap(t?: Target) {
     setBoard(false)
+    setReturnFocus(view === 'production' ? focus : undefined)
     setDestination(t && { ...t })
     navigate('board')
   }
@@ -67,8 +70,7 @@ export function PlanningWorkspace({ shortcut, clearShortcut, project, isDirector
     navigate('board')
   }
   function goProduction(f: Focus) {
-    setFocus(f)
-    navigate('production')
+    navigate('production', f)
     window.scrollTo(0, 0)
   }
   return (
@@ -113,7 +115,7 @@ export function PlanningWorkspace({ shortcut, clearShortcut, project, isDirector
               back={
                 destination
                   ? () => {
-                      navigate('production')
+                      navigate('production', returnFocus)
                       window.scrollTo(0, 0)
                     }
                   : undefined
@@ -128,7 +130,7 @@ export function PlanningWorkspace({ shortcut, clearShortcut, project, isDirector
               {...common}
               index={index}
               focus={focus}
-              clearFocus={() => setFocus(undefined)}
+              clearFocus={clearFocus}
               goRoadmap={goRoadmap}
             />
           </div>

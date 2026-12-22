@@ -1,3 +1,4 @@
+import { OrderLink } from './OrderLink'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
@@ -904,7 +905,7 @@ export function ReviewDetail({
             {projectName} / {deptName(review.dept)}
             {review.work_order && (
               <>
-                {' '}/ <span className="mono">{review.work_order}</span>
+                {' '}/ <OrderLink wo={review.work_order} project={review.project_slug} beforeVisit={confirmLeaveIfDirty} />
               </>
             )}
             {triage && (
@@ -1187,7 +1188,7 @@ export function ReviewDetail({
         <div className="round-timeline">
           <span className="eyebrow" style={{ marginRight: 6 }}>
             <Layers size={12} style={{ verticalAlign: -2, marginRight: 4 }} />
-            {data.order_rounds?.length ? review.work_order : 'Thread'} ({history.length} rounds)
+            {data.order_rounds?.length ? <OrderLink wo={review.work_order} project={review.project_slug} beforeVisit={confirmLeaveIfDirty} /> : 'Thread'} ({history.length} rounds)
           </span>
           <div className="round-pills">
             {[...history].reverse().map((r, idx) => {
@@ -1235,10 +1236,13 @@ export function ReviewDetail({
         <details className="panel" style={{ padding: 12, marginTop: 12 }}>
           <summary>Related thread · {related.length} other {related.length === 1 ? 'review' : 'reviews'}</summary>
           {related.map(r => (
-            <button key={r.id} className="btn ghost sm" style={{ display: 'block', whiteSpace: 'normal', height: 'auto', textAlign: 'left' }}
-              onClick={() => confirmLeaveIfDirty(() => onOpenReview(r.id))}>
-              {r.work_order || 'No WO'} · {r.round_label || 'Review'} · {r.title}
-            </button>
+            <div key={r.id} className="detail-related">
+              {r.work_order ? <OrderLink wo={r.work_order} project={review.project_slug} beforeVisit={confirmLeaveIfDirty} /> : 'No WO'}
+              <button className="btn ghost sm" style={{ whiteSpace: 'normal', height: 'auto', textAlign: 'left' }}
+                onClick={() => confirmLeaveIfDirty(() => onOpenReview(r.id))}>
+                {r.round_label || 'Review'} · {r.title}
+              </button>
+            </div>
           ))}
         </details>
       )}

@@ -5,6 +5,13 @@ export const orderId = (r: Pick<ReviewSummary, 'work_order'>) => {
   return match ? 'WO-' + match[1].replace(/^0+(?=\d)/, '').padStart(3, '0') : ''
 }
 
+// Resolve explicit work order fields only. A title, a thread or a legacy department code is not an ID.
+export function orderRoute(project: string, work_order: string) {
+  const id = orderId({ work_order })
+  if (!id || !project || project === 'all') return null
+  return { id, href: '/?' + new URLSearchParams({ project, view: 'production', wo: id }) }
+}
+
 export type ReviewGroup = {
   lead: ReviewSummary
   rounds: ReviewSummary[]

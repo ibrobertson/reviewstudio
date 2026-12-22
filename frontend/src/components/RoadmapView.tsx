@@ -1,3 +1,4 @@
+import { OrderLink } from './OrderLink'
 import { WorkOrderHeading } from './WorkOrderCard'
 import { ProductionPlans, RelatedDocuments } from './DocumentLibrary'
 import { RoadmapEditor } from './RoadmapEditor'
@@ -9,7 +10,6 @@ import {
   ArrowLeft,
   ArrowRight,
   ChevronRight,
-  Flag,
   GitFork,
   Layers,
   Network,
@@ -191,11 +191,14 @@ export function RoadmapView({
   const current = plan.priority?.current_milestone
   const currentPosition = milestones.findIndex((m) => m.item_id === current)
   const [opened, setOpen] = useState(new Set<string>())
+  const [selection, setSelection] = useState<string>()
+  const selected = selection === 'all' ? undefined : milestones.find(m => m.item_id === (selection || current))
   const [expanded, setExpanded] = useState(new Set([current || milestones[0]?.item_id]))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     if (!destination) return
+    setSelection(destination.milestone_id)
     if (destination.supporting) setSupportOpen((v) => new Set([...v, destination.milestone_id]))
     setExpanded((v) => new Set([...v, destination.milestone_id]))
     setOpen((v) => new Set([...v, targetKey(destination)]))
@@ -262,44 +265,50 @@ export function RoadmapView({
             <button onClick={() => setHistory(t)}>History</button>
           </div>
         </div>
-        <div className="proof">
-          <div>
-            <b>{t.kind === 'feature' ? 'Acceptance criteria' : 'Exit criteria'}</b>
-            <ol className="plan-checks">
-              {t.criteria.map((c, i) => (
-                <li key={i}>
-                  <MarkdownView text={c} />
-                  {t.check_evidence[i + 1] && (
-                    <div className="check-proof">
-                      <b>Evidence</b>
-                      <MarkdownView text={t.check_evidence[i + 1]} />
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ol>
+        <details className="criteria">
+          <summary><ChevronRight size={15} />
+            {t.kind === 'feature' ? 'Acceptance criteria' : 'Milestone exit criteria'} · {t.criteria.length}
+            <span>{t.decision ? decisionLabels[t.decision] : 'Owner decision'}</span>
+          </summary>
+          <div className="proof">
+            <div>
+              <b>{t.kind === 'feature' ? 'Acceptance criteria' : 'Exit criteria'}</b>
+              <ol className="plan-checks">
+                {t.criteria.map((c, i) => (
+                  <li key={i}>
+                    <MarkdownView text={c} />
+                    {t.check_evidence[i + 1] && (
+                      <div className="check-proof">
+                        <b>Evidence</b>
+                        <MarkdownView text={t.check_evidence[i + 1]} />
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <div>
+              <b>Owner decision</b>
+              <p>
+                {t.decision
+                  ? decisionLabels[t.decision]
+                  : t.state === 'proposed'
+                    ? 'Proposal pending confirmation'
+                    : 'Acceptance not recorded'}{' '}
+                · Revision {t.revision}
+              </p>
+              {t.evidence_md && <MarkdownView text={t.evidence_md} />}
+              {t.state === 'confirmed' && isDirector && (
+                <Decision key={t.revision + '-' + t.decision_version} target={t} url={url} reload={reload} />
+              )}
+              {t.state === 'proposed' && canConfirm && plan.production.can_author_orders && (
+                <button className="button" disabled={busy} onClick={() => confirmPlan(t)}>
+                  Confirm {t.kind}
+                </button>
+              )}
+            </div>
           </div>
-          <div>
-            <b>Owner decision</b>
-            <p>
-              {t.decision
-                ? decisionLabels[t.decision]
-                : t.state === 'proposed'
-                  ? 'Proposal pending confirmation'
-                  : 'Acceptance not recorded'}{' '}
-              · Revision {t.revision}
-            </p>
-            {t.evidence_md && <MarkdownView text={t.evidence_md} />}
-            {t.state === 'confirmed' && isDirector && (
-              <Decision key={t.revision + '-' + t.decision_version} target={t} url={url} reload={reload} />
-            )}
-            {t.state === 'proposed' && canConfirm && plan.production.can_author_orders && (
-              <button className="button" disabled={busy} onClick={() => confirmPlan(t)}>
-                Confirm {t.kind}
-              </button>
-            )}
-          </div>
-        </div>
+        </details>
       </>
     )
   }
@@ -337,7 +346,7 @@ export function RoadmapView({
           )}
           {proposal?.state === 'proposed' && f?.state === 'confirmed' && canEdit && (
             <button className="button" disabled={busy} onClick={() => confirmPlan(f, proposal)}>
-              Confirm {o.wo} link
+              Confirm link
             </button>
           )}
         </div>
@@ -349,7 +358,8 @@ export function RoadmapView({
     const key = targetKey(f),
       open = opened.has(key)
     const direct = links(f)
-    const confirmed = direct.filter((l) => l.state === 'confirmed' && f.state === 'confirmed')
+    const confirmed = direct.filter(l => l.state === 'confirmed' && f.state === 'confirmed'
+      && milestones.some(m => m.item_id === f.milestone_id && m.state === 'confirmed'))
     const pending = direct.filter((l) => !confirmed.includes(l))
     const { done, total, open: outstanding } = f.work_orders
     const reviews = confirmed.flatMap(({ wo }) => {
@@ -368,31 +378,14 @@ export function RoadmapView({
           </span>
           <strong>{f.title}</strong>
           <span className="f-progress">
-            {confirmed.length
-              ? done + ' of ' + total + ' WOs done'
-              : pending.length
-                ? pending.length + ' proposed ' + (pending.length === 1 ? 'link' : 'links')
-                : 'No links'}
+            {total ? done + ' of ' + total + ' WOs done' : 'No confirmed work orders'}
+            {blocked > 0 && <span className="blocked-count"> · {blocked} blocked</span>}
+            {reviews.length > 0 && ' · ' + reviews.length + ' awaiting review'}
+            {pending.length > 0 && ' · ' + pending.length + ' proposed'}
           </span>
-          <span
-            className={
-              'badge ' +
-              (f.decision === 'accepted' ? 'mint' : blocked ? 'red' : f.state === 'proposed' ? 'gold' : 'gray')
-            }
-          >
-            {f.decision
-              ? decisionLabels[f.decision]
-              : f.state === 'proposed'
-                ? 'Proposed'
-                : blocked
-                  ? blocked + ' blocked'
-                  : reviews.length
-                    ? reviews.length + ' awaiting review'
-                    : !total
-                      ? 'Planned'
-                      : done === total
-                        ? 'Needs proof'
-                        : 'In progress'}
+          <span className={'badge ' + (f.decision === 'accepted' ? 'mint' : f.decision ? 'red' : f.supporting ? 'gray' : 'gold')}>
+            {f.decision ? decisionLabels[f.decision] : f.state === 'proposed' ? 'Proposed'
+              : f.supporting ? 'Supporting' : 'Pending acceptance'}
           </span>
         </button>
         {open && (
@@ -403,11 +396,13 @@ export function RoadmapView({
               <div className="review-queue">
                 <strong>{reviews.length} awaiting review</strong>
                 {reviews.map((r) => (
-                  <button key={r.id} onClick={() => openReview(r.id)}>
-                    {r.wo} · {r.title}
-                    {r.round_label && ' · ' + r.round_label}
-                    <ArrowRight size={14} />
-                  </button>
+                  <div key={r.id} className="review-jump">
+                    <OrderLink wo={r.wo} />
+                    <button onClick={() => openReview(r.id)}>
+                      {r.title} {r.round_label && ' · ' + r.round_label}
+                      <ArrowRight size={14} />
+                    </button>
+                  </div>
                 ))}
               </div>
             )}
@@ -418,7 +413,7 @@ export function RoadmapView({
                   <div>
                     <span>
                       <GitFork size={15} />
-                      <b>{wo}</b> blocks {[...parents].join(' and ')}
+                      <OrderLink wo={wo} /> blocks {[...parents].map(id => <OrderLink key={id} wo={id} />)}
                     </span>
                     <p>{o.title}</p>
                     <Ownership o={o} />
@@ -436,7 +431,7 @@ export function RoadmapView({
                 </b>
                 <div className="plan-tools">
                   {canEdit && f.state === 'confirmed' && <button onClick={() => setBrief(f)}>New work order</button>}
-                  {direct.length > 0 && (
+                  {confirmed.length > 0 && (
                     <button onClick={() => visit({ feature: f })}>
                       Open in Production <ArrowRight size={15} />
                     </button>
@@ -483,7 +478,7 @@ export function RoadmapView({
       )}
       <section className="coverage">
         <div>
-          <strong>{totals.total} work orders</strong>
+          <strong title="Shared work orders count once per milestone and once overall.">{totals.total} work orders</strong>
           <span>
             {totals.done} done · {totals.open} open
           </span>
@@ -545,6 +540,7 @@ export function RoadmapView({
           {...editor}
           close={() => setEditor(undefined)}
           saved={(id, supporting) => {
+            setSelection(id)
             setExpanded((v) => new Set([...v, id]))
             if (supporting) setSupportOpen((v) => new Set([...v, id]))
             setEditor(undefined)
@@ -554,7 +550,7 @@ export function RoadmapView({
       )}
       <div className="road-label">
         <h2>Milestones</h2>
-        <span>Shared work orders count once per milestone and once overall.</span>
+
         {canEdit && (
           <button className="button" onClick={() => setEditor({})}>
             Add milestone
@@ -569,7 +565,17 @@ export function RoadmapView({
           </button>
         </div>
       )}
+      {milestones.length > 1 && <div className="milestone-jumps" role="group" aria-label="Choose a milestone">
+        <button className="button" aria-pressed={!selected} onClick={() => setSelection('all')}>All milestones</button>
+        {milestones.map(m => <button key={m.item_id} className="button" title={m.title}
+          aria-pressed={selected?.item_id === m.item_id}
+          onClick={() => {
+            setSelection(m.item_id)
+            setExpanded(prev => new Set([...prev, m.item_id]))
+          }}>{m.item_id}{m.item_id === current && ' · Current'}</button>)}
+      </div>}
       {milestones.map((m, position) => {
+        if (selected && m !== selected) return null
         const id = m.item_id,
           open = expanded.has(id),
           active = id === current
@@ -583,6 +589,7 @@ export function RoadmapView({
             .filter((l) => l.state === 'confirmed')
             .map((l) => l.wo),
         )
+        const accepted = required.filter(f => f.decision === 'accepted').length
         const showingSupport = supportOpen.has(id)
         const proposals = targets.filter((f) => !scope.includes(f))
         const official = scope.flatMap(links).filter((l) => l.state === 'confirmed')
@@ -593,7 +600,7 @@ export function RoadmapView({
               <ChevronRight size={17} />
               <span className="m-code">{id}</span>
               <strong>{m.title}</strong>
-              {m.work_orders.total > 0 && (
+              {!open && m.work_orders.total > 0 && (
                 <span className="f-progress">
                   {m.work_orders.done} of {m.work_orders.total} WOs done
                 </span>
@@ -615,32 +622,21 @@ export function RoadmapView({
             </button>
             {open && (
               <div className="m-body">
-                <div className="exit">
-                  <Flag size={15} />
-                  <div>
-                    {checks(m)}
-                    <RelatedDocuments plan={plan} ids={[m.item_id]} />
+                <div className="milestone-summary">
+                  <div>{checks(m)}</div>
+                  <div className="milestone-progress">
+                    <b>Work orders</b>
+                    <span>{m.work_orders.done} of {m.work_orders.total} done</span>
+                    <progress aria-label={id + ' work orders done'} value={m.work_orders.done} max={m.work_orders.total || 1} />
+                    <b>Owner acceptance</b>
+                    <span>{required.length ? accepted + ' of ' + required.length + ' required features accepted' : 'No required features'}</span>
                   </div>
                 </div>
+                <RelatedDocuments plan={plan} ids={[m.item_id]} />
                 {(targets.length > 0 || canEdit) && (
                   <div className="feature-controls">
-                    <span>
-                      {scope.length > 0 && (
-                        <>
-                          <b>
-                            {required.filter((f) => f.decision === 'accepted').length} of {required.length} required
-                            features accepted
-                          </b>
-                          {' · '}
-                          {blockers(index, official).size} blockers
-                        </>
-                      )}
-                      {!!proposals.length && (
-                        <b>
-                          {scope.length ? ' · ' : ''}
-                          {proposals.length} proposed features
-                        </b>
-                      )}
+                    <span><b>Required features · {required.length}</b>
+                      {official.length > 0 && ' · ' + blockers(index, official).size + ' blockers across this milestone'}
                     </span>
                     {canEdit && m.state === 'confirmed' && (
                       <button onClick={() => setEditor({ parent: m })}>Add feature</button>
@@ -680,6 +676,7 @@ export function RoadmapView({
                     {showingSupport && support.map(feature)}
                   </>
                 )}
+                {proposals.length > 0 && <h3 className="proposal-label">Proposed features · {proposals.length}</h3>}
                 {proposals.map(feature)}
               </div>
             )}

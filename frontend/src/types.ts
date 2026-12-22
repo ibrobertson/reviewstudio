@@ -405,6 +405,7 @@ export interface ProjectOverviewPayload {
 }
 
 export interface BoardPayload {
+  current_milestone?: string | null
   project_slug: string
   project_name: string
   departments: DepartmentDef[]

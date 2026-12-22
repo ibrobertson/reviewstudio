@@ -594,11 +594,14 @@ def get_board(slug: str, request: Request) -> dict[str, Any]:
         tks = conn.execute(
             "SELECT * FROM tickets WHERE project_slug = ? ORDER BY created_at DESC", (slug,)
         ).fetchall()
-        active_claims = claims.active_claims_for_project(conn, slug)
+        active_claims = [c for c in claims.active_claims_for_project(conn, slug) if work_queue.visible(actor, c)]
+        priority = conn.execute("SELECT current_milestone FROM roadmap_current_priority WHERE project_slug=?",
+                                (slug,)).fetchone()
         tk_claims = {c["target_id"]: c for c in active_claims if c["target_type"] == "ticket"}
         return {
             "project_slug": p["slug"],
             "project_name": p["name"],
+            "current_milestone": priority[0] if priority else None,
             "departments": json.loads(p["departments_json"] or "[]"),
             "board": reconcile_board_with_live_hub(conn, slug, json.loads(p["board_json"] or "{}")),
             "roadmap_html": p["roadmap_html"],

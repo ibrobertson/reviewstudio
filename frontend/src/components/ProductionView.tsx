@@ -1,3 +1,4 @@
+import { OrderLink } from './OrderLink'
 import type { Shortcut } from './Overview'
 import { WorkOrderCard } from './WorkOrderCard'
 import { DepartmentResults } from './DepartmentResults'
@@ -64,9 +65,16 @@ type Props = {
 
 function nextStep(o: Order) {
   if (o.stage === 'ready') return 'Ready for assignment'
-  if (o.stage === 'done') return ''
   if (o.stage === 'claimed' && o.claims.length) return o.worker_note ? 'Worker activity unconfirmed' : ''
-  return o.next_step?.replace(/^Blocked:\s*/i, '')
+  let text = o.next_step?.replace(/^Blocked:\s*/i, '') || ''
+  for (const review of o.review.live) {
+    text = text.replaceAll(review.id, review.round_label || 'the current round')
+  }
+  return text
+}
+
+function OrderRefs({ text }: { text: string }) {
+  return <>{text.split(/(\bWO-\d+\b)/gi).map((part, i) => i % 2 ? <OrderLink key={i} wo={part} /> : part)}</>
 }
 
 export function ProductionView({ shortcut, clearShortcut, project, isDirector, open, index, reload, focus, clearFocus, goRoadmap }: Props) {
@@ -109,8 +117,13 @@ export function ProductionView({ shortcut, clearShortcut, project, isDirector, o
     setControls(shortcut === 'session')
   }, [shortcut])
   useEffect(() => {
-    if (!focus) return
+    if (!focus) {
+      if (saved && !shortcut) restore()
+      return
+    }
     setSaved((prev) => prev || { tab, search, department, stage, expanded, folded })
+    setControls(false)
+    setPending(false)
     reset(focus.tree ? 'Dependencies' : 'All orders')
     if (focus.wo && !focus.tree) expand(new Set([focus.wo]))
   }, [focus])
@@ -165,9 +178,11 @@ export function ProductionView({ shortcut, clearShortcut, project, isDirector, o
     ['Done', tracked.filter((o) => o.stage === 'done')],
     ['All orders', tracked],
   ]
-  const tree = tab === 'Dependencies'
-  const scope = focus && new Set(focus.feature && !focus.wo ? index.links(focus.feature).map((l) => l.wo) : [focus.wo])
-  const base = (groups.find(([key]) => key === tab)?.[1] || []).filter((o) => !scope || scope.has(o.wo))
+  const single = Boolean(focus?.wo && !focus.tree)
+  const tree = tab === 'Dependencies' && !single
+  const scope = focus && new Set(focus.feature && !focus.wo ? index.links(focus.feature).filter(l => l.state === 'confirmed').map(l => l.wo) : [focus.wo])
+  const reference = focus?.wo && byId.get(focus.wo)?.stage === 'untracked' ? byId.get(focus.wo) : undefined
+  const base = reference ? [reference] : (groups.find(([key]) => key === tab)?.[1] || []).filter((o) => !scope || scope.has(o.wo))
   const text = search.trim().toLowerCase()
   const exact = base.find((o) => o.wo.toLowerCase() === text)
   const shown = base.filter(
@@ -205,17 +220,17 @@ export function ProductionView({ shortcut, clearShortcut, project, isDirector, o
     const id = o.wo
     const full = expanded.has(path)
     const shared = (parents.get(id) || []).filter((wo) => wo !== parent)
+    const blockers = children.get(id) || []
     const note = shared.length > 0 && (
       <span className="shared">
         <GitFork size={14} />
-        {parent ? 'Shared with' : 'Blocks'} {shared.join(', ')}
+        {parent ? 'Shared with' : 'Blocks'} <OrderRefs text={shared.join(', ')} />
       </span>
     )
     const reviews = o.review.live
-    const related = full
-      ? index.features.filter((t) => index.links(t).some((l) => l.wo === id || family(l.wo).has(id)))
-      : []
+    const related = full ? index.features.filter(t => index.links(t).some(l => l.wo === id)) : []
     const step = nextStep(o)
+    const primary = blockers.length ? 'Waiting on ' + blockers.join(', ') : step
     return (
       <WorkOrderCard production key={path} id={id} title={o.title || id}
         expanded={full} onClick={() => expand((prev) => toggle(prev, path))}
@@ -225,23 +240,29 @@ export function ProductionView({ shortcut, clearShortcut, project, isDirector, o
           <Ownership o={o} />
           <span className="department"><Layers size={14} />{dept(o)}</span>
           {note}
-          {step && <span className="next">{step}</span>}
+          {primary && o.stage !== 'done' && <span className="next"><OrderRefs text={primary} /></span>}
           {o.since && <time>{when(o.since)}</time>}
         </>}>
         {full && (
           <>
+            <div className="facts">
+              <div><span className="label">Checkout</span><Ownership o={o} /></div>
+              <div><span className="label">Department</span><span className="field"><Layers />{dept(o)}</span></div>
+              <div><span className="label">Next actor</span>{o.next_actor || '—'}</div>
+              <div><span className="label">In this stage since</span><time>{when(o.since)}</time></div>
+            </div>
             <div className="action">
               <div>
                 <span className="label">
                   <ArrowRight size={15} />
                   {o.stage === 'blocked' ? 'Blocker' : o.stage === 'done' ? 'Outcome' : 'Next step'}
                 </span>
-                <strong>{o.next_step || step || status(o)[0]}</strong>
+                <strong><OrderRefs text={step || status(o)[0]} /></strong>
               </div>
               <div className="buttons">
                 {reviews.map((r) => (
                   <button className="button" key={r.id} onClick={() => open(r.id)}>
-                    {reviews.length === 1 ? 'Open review' : r.round_label || 'Review'} ·{' '}
+                    {r.round_label || 'Open review'} ·{' '}
                     {r.status.replaceAll('_', ' ')}
                   </button>
                 ))}
@@ -276,7 +297,12 @@ export function ProductionView({ shortcut, clearShortcut, project, isDirector, o
                 )}
               </div>
             </div>
-            {note && <div className="shared-details">{note}</div>}
+            {(blockers.length > 0 || parents.has(id)) && <div className="order-relations">
+              {([['Waiting on', blockers], ['Blocks', parents.get(id) || []]] as const).map(([label, ids]) =>
+                ids.map(wo => <div key={wo}>
+                  <span>{label}</span><OrderLink wo={wo} /><strong>{byId.get(wo)?.title}</strong>
+                </div>))}
+            </div>}
             {related.map((t) => (
               <div className="related" key={targetKey(t)}>
                 <button onClick={() => goRoadmap(t)}>
@@ -293,27 +319,6 @@ export function ProductionView({ shortcut, clearShortcut, project, isDirector, o
               .filter((l) => l.wo === id && l.state === 'confirmed' && index.features.some(
                 (f) => f.state === 'confirmed' && f.item_id === l.feature_id && f.milestone_id === l.milestone_id))
               .flatMap((l) => [l.feature_id, l.milestone_id])} />
-            <div className="facts">
-              <div>
-                <span className="label">Department</span>
-                <span className="field">
-                  <Layers />
-                  {dept(o)}
-                </span>
-              </div>
-              <div>
-                <span className="label">Checkout</span>
-                <Ownership o={o} />
-              </div>
-              <div>
-                <span className="label">Next actor</span>
-                {o.next_actor || '—'}
-              </div>
-              <div>
-                <span className="label">In this stage since</span>
-                <time>{when(o.since)}</time>
-              </div>
-            </div>
             {!!o.integration_holds?.length && o.review.live.some(r => r.status === 'approved') && (
               <div className="shared-details">Integration on hold · {o.integration_holds.join(' ')}</div>
             )}
@@ -437,14 +442,14 @@ export function ProductionView({ shortcut, clearShortcut, project, isDirector, o
     )
   }
   return (
-    <section className="team-view production-view">
+    <section className={'team-view production-view' + (single ? ' single-order' : '')}>
       <div className="page-title">
         <div>
           <div className="eyebrow">{project} / Production</div>
           <h1>Production</h1>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {briefs.length > 0 && (
+          {!single && briefs.length > 0 && (
             <select
               aria-label="Open work order brief"
               className="btn"
@@ -462,7 +467,7 @@ export function ProductionView({ shortcut, clearShortcut, project, isDirector, o
               ))}
             </select>
           )}
-          {data?.can_author_orders && (
+          {!single && data?.can_author_orders && (
             <button className="btn primary" onClick={() => showBrief('')}>
               New work order
             </button>
@@ -505,7 +510,7 @@ export function ProductionView({ shortcut, clearShortcut, project, isDirector, o
         />
       )}
       <div className="planning">
-        <div className="session-bar">
+        {!single && <div className="session-bar">
           <button className="session button" aria-expanded={controls} onClick={() => {
             if (shortcut === 'session') clearShortcut()
             setControls(!controls)
@@ -524,15 +529,16 @@ export function ProductionView({ shortcut, clearShortcut, project, isDirector, o
               {data.conflicts.length} conflicts
             </button>
           )}
-        </div>
+        </div>}
       </div>
       {pending && (
         <section className="panel">
           {!data.director_queue.length && <p>No reviews are waiting.</p>}
           {data.director_queue.map((q) => (
             <div key={q.review_id} className="team-line">
+              <OrderLink wo={q.wo} />
               <button className="btn ghost" onClick={() => open(q.review_id)}>
-                {q.wo} {q.title}
+                {byId.get(q.wo)?.title || q.title}
               </button>
               <span>
                 {q.questions ? q.questions + ' questions' : 'Preview'} · {when(q.since)}
@@ -694,7 +700,7 @@ export function ProductionView({ shortcut, clearShortcut, project, isDirector, o
               <h2>Conflicts to reconcile</h2>
               {data.conflicts.map((c) => (
                 <div key={c.id} className="team-line">
-                  <span className="pill red">{c.wo}</span>
+                  <span className="pill red"><OrderLink wo={c.wo} /></span>
                   <span>{c.detail}</span>
                   <span className="muted">{when(c.created_at)}</span>
                   <button disabled={busy} className="btn sm" onClick={() => resolve(c.id)}>
@@ -724,15 +730,21 @@ export function ProductionView({ shortcut, clearShortcut, project, isDirector, o
       <div className="planning">
         {focus && (
           <div className="results">
-            <button onClick={() => goRoadmap(focus.feature)}>
+            {focus.feature ? <button onClick={() => goRoadmap(focus.feature)}>
               ← Back to{' '}
-              {focus.feature
-                ? [focus.feature.milestone_id, focus.feature.item_id, focus.feature.title].join(' · ')
-                : 'Unassigned'}
-            </button>
-            <button onClick={restore}>Restore Production filters</button>
+              {[focus.feature.milestone_id, focus.feature.item_id, focus.feature.title].join(' · ')}
+            </button> : reference ? <span>Historical reference</span> : null}
+            {saved && saved.tab !== 'All orders' && <button onClick={restore}>← {saved.tab}</button>}
+            {saved && saved.tab === 'All orders' && (saved.department || saved.stage || saved.search) && <button onClick={restore}>Restore filters</button>}
+            <button onClick={() => select('All orders')}>All work orders ({tracked.length})</button>
+            {single && focus.wo && (parents.has(focus.wo) || children.has(focus.wo)) && (
+              <button onClick={() => { select('Dependencies'); query(focus.wo!) }}>
+                <Network size={14} /> View dependencies
+              </button>
+            )}
           </div>
         )}
+        {!single && <>
         <nav aria-label="Work order groups">
           {groups.map(([name, list]) => (
             <button key={name} aria-pressed={name === tab} onClick={() => { clearShortcut(); select(name) }}>
@@ -831,6 +843,7 @@ export function ProductionView({ shortcut, clearShortcut, project, isDirector, o
             <button onClick={() => { clearShortcut(); reset(tab) }}>Clear filters</button>
           </div>
         )}
+        </>}
         {tree ? (
           <div className="cards tree">
             <div className="hint">
@@ -843,17 +856,18 @@ export function ProductionView({ shortcut, clearShortcut, project, isDirector, o
         ) : (
           <div className="cards">{shown.map((o) => card(o, o.wo))}</div>
         )}
-        {!shown.length && <p className="empty">No matching orders in {tab.toLowerCase()}.</p>}
+        {!shown.length && <p className="empty">{focus?.wo && !byId.has(focus.wo)
+          ? 'This work order is unavailable in this game.' : 'No matching orders in ' + tab.toLowerCase() + '.'}</p>}
         {tree &&
           index.plan.dependencies
             .filter((d) => d.state === 'proposed')
             .map((d) => (
               <p className="hint" key={d.waiting_wo + d.prerequisite_wo}>
-                Proposed · {d.waiting_wo} may depend on {d.prerequisite_wo} · {d.reason_md}
+                Proposed · <OrderLink wo={d.waiting_wo} /> may depend on <OrderLink wo={d.prerequisite_wo} /> · {d.reason_md}
               </p>
             ))}
         <footer>
-          {!!references.length && (
+          {!single && !!references.length && (
             <details>
               <summary>
                 <ChevronRight />
@@ -861,7 +875,7 @@ export function ProductionView({ shortcut, clearShortcut, project, isDirector, o
               </summary>
               {references.map((o) => (
                 <span className="ref" key={o.wo}>
-                  {o.wo}
+                  <OrderLink wo={o.wo} />
                 </span>
               ))}
             </details>
@@ -871,13 +885,13 @@ export function ProductionView({ shortcut, clearShortcut, project, isDirector, o
           </span>
         </footer>
       </div>
-      {data.unlinked_pending_replies.length > 0 && (
+      {!single && data.unlinked_pending_replies.length > 0 && (
         <>
           <h2>Answers not linked to a work order</h2>
           {data.unlinked_pending_replies.map((r) => (
             <div key={r.id} className="team-line">
               <button className="btn ghost" onClick={() => open(r.review_id)}>
-                {r.review_id}
+                Open review
               </button>
               <strong>{recipient(r)}</strong>
               <span>{r.decision.replaceAll('_', ' ')}</span>

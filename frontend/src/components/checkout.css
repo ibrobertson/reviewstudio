@@ -70,7 +70,7 @@
 .checkout-dialog .co-reservations { grid-template-columns:minmax(0,1fr); }
 .checkout-dialog .co-actions .btn { padding:0 4px; }
 
-/* The header is a single keyboard target in both layouts. */
+/* Expanded layout */
 .expanded .co-heading {
   grid-template-columns:auto minmax(0,1fr) 200px; gap:8px 12px;
   border-radius:12px 12px 0 0; border-bottom:1px solid var(--edge); padding:17px 20px 17px 21px;
@@ -96,7 +96,7 @@
   border-radius:20px; background:var(--tint); color:var(--accent); border:1px solid color-mix(in srgb, var(--accent) 20%,var(--tint));
   padding:3px 9px; font-size:12.5px; line-height:1.4; font-weight:500; white-space:nowrap;
 }
-.co-more { position:absolute; top:14px; right:14px; display:grid; place-items:center; width:32px; height:32px; border-radius:6px; color:#cbd0d6; }
+.co-more { position:absolute; z-index:2; top:14px; right:14px; display:grid; place-items:center; width:32px; height:32px; border-radius:6px; color:#cbd0d6; }
 .co-more:hover { background:#363a3f; }
 .co-sub, .compact .co-fields { display:flex; flex-wrap:wrap; align-items:center; gap:7px 12px; }
 .co-sub { grid-column:1/-1; padding-left:27px; margin-right:-40px; }

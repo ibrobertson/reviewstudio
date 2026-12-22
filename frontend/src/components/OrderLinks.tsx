@@ -1,3 +1,4 @@
+import { OrderLink } from './OrderLink'
 import { useState } from 'react'
 import { ChevronRight, Network } from 'lucide-react'
 import { req } from '../api'
@@ -113,7 +114,7 @@ function LinkEditor({ index, wo, reload }: { index: Index; wo: string; reload: (
       <b>Prerequisites for {wo}</b>
       {active.map((d) => (
         <div key={d.prerequisite_wo} className="line">
-          {d.prerequisite_wo} · {byId.get(d.prerequisite_wo)?.title} · {d.reason_md}
+          <OrderLink wo={d.prerequisite_wo} /> · {byId.get(d.prerequisite_wo)?.title} · {d.reason_md}
           {d.state === 'proposed' && (
             <button className="button" disabled={busy} onClick={() => edit(d, 'confirmed')}>
               Confirm blocker

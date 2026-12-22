@@ -29,8 +29,9 @@ class ItemDecision(roadmap.Decision):
 def coverage(plan, orders):
     """Use live WO stages. Count a shared order once per target, milestone and game."""
     active = {o["wo"]: o["stage"] for o in orders if o["stage"] != "untracked"}
+    confirmed = {t["item_id"] for t in plan["items"] if t["kind"] == "milestone" and t["state"] == "confirmed"}
     scope = {(t["milestone_id"], t["item_id"]) for t in plan["items"]
-             if t["state"] == "confirmed" and t["kind"] == "feature"}
+             if t["state"] == "confirmed" and t["kind"] == "feature" and t["milestone_id"] in confirmed}
     grouped = {k: set() for k in scope}
     milestones = {t["item_id"]: set() for t in plan["items"] if t["kind"] == "milestone"}
     assigned = set()
@@ -108,8 +109,10 @@ def game_summary(game: str, request: Request):
         totals = coverage(plan, orders)["all"]
         tracked = {o["wo"]: o for o in orders if o["stage"] != "untracked"}
         unfinished = {wo for wo, o in tracked.items() if o["stage"] != "done"}
-        waiting = {d["waiting_wo"] for d in plan["dependencies"] if d["state"] == "confirmed"
-                   and d["waiting_wo"] in unfinished and d["prerequisite_wo"] in unfinished}
+        # Dispatch uses this same view. A completed prerequisite still blocks until the edge is resolved.
+        waiting = {row[0] for row in conn.execute(
+            "SELECT DISTINCT waiting_wo FROM roadmap_active_blockers WHERE project_slug=?", (game,))
+            if row[0] in unfinished}
 
         current = (plan["priority"] or {}).get("current_milestone")
         scope = [t for t in plan["items"] if t["milestone_id"] == current and t["state"] == "confirmed"]

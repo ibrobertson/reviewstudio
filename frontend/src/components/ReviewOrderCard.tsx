@@ -1,3 +1,4 @@
+import { ActionRow, OrderLink } from './OrderLink'
 import { useState, type ReactNode } from 'react'
 import { ChevronRight, FileText } from 'lucide-react'
 import { formatRelativeTime, formatStatusLabel, statusPillClass } from '../api'
@@ -22,10 +23,10 @@ export function ReviewOrderCard({ group, open, deptName, checkout, grouped, allG
   const title = lead.work_order_title || (grouped ? rounds.at(-1)!.title : lead.title)
   const claim = lead.active_claim
   const history = (r: ReviewSummary) => (
-    <button type="button" key={r.id} className="review-round" onClick={() => open(r.id)}>
+    <ActionRow key={r.id} label={'Open ' + r.title + ' · ' + r.round_label} className="review-round" onClick={() => open(r.id)}>
       <span>
         <small>
-          {orderId(r) !== orderId(lead) && <b className="mono">{r.work_order || 'No WO'} · </b>}
+          {orderId(r) !== orderId(lead) && <b className="mono">{r.work_order ? <OrderLink wo={r.work_order} project={r.project_slug} /> : 'No WO'} · </b>}
           {r.round_label || 'Review'} · {deptName(r.dept)} · {new Date(r.created_at).toLocaleString()}
         </small>
         <strong>{r.title}</strong>
@@ -33,7 +34,7 @@ export function ReviewOrderCard({ group, open, deptName, checkout, grouped, allG
       </span>
       <span className={'pill ' + statusPillClass(r.status)}>{formatStatusLabel(r.status)}</span>
       <ChevronRight size={15} />
-    </button>
+    </ActionRow>
   )
   const count = rounds.length + (rounds.length === 1 ? ' review' : ' reviews')
   const fields = team ? <WorkOrderFields holder={claim?.claimed_by_name} agent={claim ? agentLabel(claim) : undefined}
@@ -41,7 +42,7 @@ export function ReviewOrderCard({ group, open, deptName, checkout, grouped, allG
   const date = <time dateTime={lead.created_at} title={new Date(lead.created_at).toLocaleString()}>
     {formatRelativeTime(lead.created_at)}</time>
   return (
-    <WorkOrderCard id={id} title={title} expanded={expanded} onClick={() => toggle(!expanded)}
+    <WorkOrderCard project={lead.project_slug} id={id} title={title} expanded={expanded} onClick={() => toggle(!expanded)}
       stamp={<span className="co-time">{grouped && count + ' · '}{date}</span>}
       subtitle={lead.round_label}
       status={<span className={'pill ' + statusPillClass(lead.status)}>{formatStatusLabel(lead.status)}</span>}

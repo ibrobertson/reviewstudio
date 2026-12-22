@@ -1,3 +1,4 @@
+import { OrderLink } from './OrderLink'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, CheckCircle2, ExternalLink, GitBranch, Lock, Plus, Unlock } from 'lucide-react'
 import type { BoardPayload, DeptBoardData } from '../types'
@@ -162,7 +163,7 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
                 return (
                 <div key={c.id} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 12 }}>
                   <Lock size={12} color="var(--amber)" />
-                  <strong className="mono">{c.work_order || `${c.target_type}:${c.target_id}`}</strong>
+                  <strong className="mono">{c.work_order ? <OrderLink wo={c.work_order} project={c.project_slug} /> : `${c.target_type}:${c.target_id}`}</strong>
                   <span>by <strong>{c.claimed_by_name}</strong></span>
                   {c.branch && <span className="pill mono"><GitBranch size={10} /> {c.branch}</span>}
                   {prHref && (
@@ -190,7 +191,7 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
   }
 
   const deptName = (id: string) => data.departments.find((d) => d.id === id)?.name || id
-  const ms = data.board.milestone || 'M1'
+  const ms = data.board.milestone || 'Snapshot'
   const allMilestones = Array.from(
     new Set(deptEntries.flatMap(([, d]) => Object.keys(d.by_milestone || {}))),
   ).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
@@ -224,7 +225,7 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
       </div>
 
       <div className="kpis" role="group" aria-label="Work orders and checkouts">
-        <div className="kpi">Current Milestone<b className="mono">{ms}</b></div>
+        <div className="kpi">Current Milestone<b className="mono">{data.current_milestone || '—'}</b></div>
         <div className="kpi">Active Work Orders<b className="mono">{uniqueOrders.length}</b></div>
         <div className={`kpi ${waitingOrders ? 'warn' : ''}`}>WOs Waiting on You<b className="mono">{waitingOrders}</b></div>
         <div className="kpi">Active Checkouts<b className="mono">{activeClaims.length}</b></div>
@@ -260,7 +261,7 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                         <Lock size={12} color={c.state === 'in_review' ? 'var(--green)' : 'var(--amber)'} />
-                        <strong className="mono">{c.work_order || c.target_id}</strong>
+                        <strong className="mono"><OrderLink wo={c.work_order || c.target_id} project={c.project_slug} /></strong>
                         <span className={`pill ${c.state === 'in_review' ? 'green' : 'amber'}`}>
                           {c.state === 'in_review' ? 'in review' : c.target_type}
                         </span>
@@ -440,7 +441,7 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
                 const claim = claimByWo.get(o.id.toUpperCase())
                 return (
                   <tr key={o.id}>
-                    <td className="mono"><strong>{o.id}</strong></td>
+                    <td className="mono"><strong><OrderLink wo={o.id} project={data.project_slug} /></strong></td>
                     <td>{o.title}</td>
                     <td>
                       <span

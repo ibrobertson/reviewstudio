@@ -102,6 +102,10 @@ def run():
         assert home["waiting"] == 2 and home["checkouts"] == 1 and [w["state"] for w in home["workers"]] == ["unknown"]
         assert home["milestone"]["required"] == home["milestone"]["accepted"] == 1
         assert home["milestone"]["work_orders"] == plan["coverage"]["assigned"]
+        board = lead.get(base + "/board").json()
+        assert board["current_milestone"] == "M1"
+        assert len(board["active_claims"]) == home["checkouts"]
+        assert lead.get(base + "/team").json()["claims"][0]["id"] == board["active_claims"][0]["id"]
         mcp("update_roadmap", changes=[link("WO-341", "confirmed", 1)])
         owner.post(base+"/production/orders/import", json=dict(
             format="reviewstudio.work-orders", version=1, idempotency_key="finish-order",
@@ -169,6 +173,7 @@ def run():
         home = owner.get(summary).json()
         assert home["milestone"]["accepted"] == 0 and home["milestone"]["required"] == 1
         assert home["waiting"] == 0
+        assert owner.get(base + "/board").json()["current_milestone"] == "M2"
         assert owner.get(base + "/overview").json()["project"]["milestone"] == "M2"
         item, = available["available"]["orders"]
         assert item["wo"] == "WO-338" and len(item["targets"]) == 2
