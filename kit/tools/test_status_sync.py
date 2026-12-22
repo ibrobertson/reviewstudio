@@ -60,6 +60,17 @@ class SyncStatus(unittest.TestCase):
         changed = status_sync.apply(self.root, self.export, board.read_orders(self.root))
         return changed, status_sync.commit(self.root, changed, self.export)
 
+    def test_title_separators(self):
+        wo = self.root / "docs/studio/work-orders"
+        cases = [(f"{sep} Fight matrix", "Fight matrix") for sep in ("·", "—", "–", "•", ":", "-", "|")]
+        cases += [("Fight: speed — balance", "Fight: speed — balance"), ("—", "")]
+        for n, (heading, _) in enumerate(cases, start=5):
+            (wo / f"WO-{n:03}-x.md").write_text(ORDER.format(n=f"{n:03}", title=heading, status="ready"))
+        titles = {o["id"]: o["title"] for o in board.read_orders(self.root)}
+        for n, (heading, expected) in enumerate(cases, start=5):
+            with self.subTest(heading=heading):
+                self.assertEqual(titles[f"WO-{n:03}"], expected)
+
     def test_writes_once_and_flags_branch_edits(self):
         changed, sha = self.sync()
         self.assertTrue(sha)

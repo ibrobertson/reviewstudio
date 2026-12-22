@@ -1048,12 +1048,14 @@ export function AdminView({ openKeys, initialProject, auth, projects, reviews, o
         </div>
       ) : tab === 'users' && isSiteAdmin ? (
         <>
-          <form className="panel" style={{ padding: 16, marginBottom: 18 }} onSubmit={handleCreateUser}>
+          <form className="panel" style={{ padding: 16, marginBottom: 18 }} onSubmit={handleCreateUser} autoComplete="off">
             <div className="eyebrow" style={{ marginBottom: 10 }}>Create Friend Account</div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <input
                 required
                 placeholder="username (e.g. alex)"
+                name="new-friend-username"
+                autoComplete="off"
                 value={newUser.username}
                 onChange={(e) => setNewUser({ ...newUser, username: e.target.value })}
                 style={{ padding: '7px 9px', minWidth: 140 }}
@@ -1068,6 +1070,8 @@ export function AdminView({ openKeys, initialProject, auth, projects, reviews, o
                 required
                 type="password"
                 placeholder="Temporary password (15+ chars, they change it at first sign-in)"
+                name="new-friend-password"
+                autoComplete="new-password"
                 value={newUser.password}
                 onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
                 style={{ padding: '7px 9px', minWidth: 185 }}

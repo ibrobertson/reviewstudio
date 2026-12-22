@@ -65,7 +65,7 @@ def build_catchup(conn: Any, actor: Any, slug: str, since: str) -> dict[str, Any
     # New reviews still waiting for a reply
     review_rows = visible(conn.execute(
         """SELECT * FROM reviews WHERE project_slug = ? AND created_at > ?
-           AND status IN ('needs_review', 'changes_requested') ORDER BY created_at DESC""",
+           AND status = 'needs_review' ORDER BY created_at DESC""",
         (slug, since),
     ).fetchall())
     new_reviews = [{"id": r["id"], "title": r["title"], "dept": r["dept"]} for r in review_rows]

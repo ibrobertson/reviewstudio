@@ -86,6 +86,12 @@ def run_all_tests() -> None:
         # Time passes; while they're away the agent uploads, Bob comments, a run fails.
         age_visits(db)
         second_review = upload(agent, "Bank R2")
+        answered = upload(agent, "Bank R3")
+        r = alice.post(
+            f"/api/reviews/{answered}/feedback",
+            json={"decision": "changes_requested", "general_comment": "Lower it"},
+        )
+        assert r.status_code == 200, r.text
         r = bob.post(f"/api/reviews/{first_review}/feedback", json={"general_comment": "Bank lip too high"})
         assert r.status_code == 200, r.text
         with db.get_conn() as conn:
@@ -109,11 +115,11 @@ def run_all_tests() -> None:
         again = catchup(alice)
         assert again["since"] == c["since"] and again["total"] == 3, again
 
-        # Bob (a commenter, not on the team) sees the new review but not his own feedback
-        # or the team's agent runs.
+        # Bob sees the unanswered review and Alice's feedback on the other round.
+        # His own comment and the team's agent runs stay out of his catch-up.
         cb = catchup(bob)["changes"]
-        assert cb["new_reviews"]["count"] == 1, cb
-        assert cb["feedback"]["count"] == 0, cb
+        assert cb["new_reviews"]["count"] == 1 and cb["new_reviews"]["items"][0]["id"] == second_review, cb
+        assert cb["feedback"] == {"count": 1, "authors": ["alice"], "review_id": answered}, cb
         assert cb["failed_runs"]["count"] == 0 and cb["finished"]["count"] == 0, cb
 
         # Dismissing clears it, and it stays clear for the rest of the visit.

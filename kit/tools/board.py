@@ -96,7 +96,7 @@ def read_orders(root: Path) -> list[dict]:
             continue
         ev = order_evidence.evidence(root, f, f.read_text(encoding="utf-8"))
         text = ev["text"]
-        m = re.search(r"^#\s*(WO-\d+)\s*[:\-]?\s*(.*)$", text, re.M)
+        m = re.search(r"^#[ \t]*(WO-\d+)[ \t]*[:–—·•|-]*(.*)$", text, re.M)
         wo = {"file": f.relative_to(root).as_posix(), "id": m.group(1) if m else f.stem[:6],
               "title": m.group(2).strip() if m else f.stem}
         for r in rows(text.split("\n## ", 1)[0]):
