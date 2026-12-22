@@ -122,7 +122,7 @@ def list_reviews(
             params.append(thread_key)
         where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
         rows = conn.execute(
-            f"SELECT * FROM reviews {where} ORDER BY created_at DESC, id DESC", params
+            f"SELECT * FROM reviews {where} ORDER BY created_at DESC, rowid DESC", params
         ).fetchall()
         rows = [r for r in rows if permission_for_review(actor, r) is not None]
         labels = _order_labels(conn, actor, rows)
@@ -526,7 +526,7 @@ def get_review(review_id: str, request: Request) -> dict[str, Any]:
 
         # Older / Newer within same department (filtered by actor permissions!)
         dept_rows = conn.execute(
-            "SELECT * FROM reviews WHERE project_slug = ? AND dept = ? ORDER BY created_at DESC, id DESC",
+            "SELECT * FROM reviews WHERE project_slug = ? AND dept = ? ORDER BY created_at DESC, rowid DESC",
             (row["project_slug"], row["dept"]),
         ).fetchall()
         dept_ids = [r["id"] for r in dept_rows if permission_for_review(actor, r) is not None]
@@ -559,6 +559,8 @@ def get_review(review_id: str, request: Request) -> dict[str, Any]:
                            if link and any(r["id"] == link[0] for r in siblings) else None)
         return {
             "round_live": current.get(review_id) == review_id,
+            # Only link to a round already visible in this viewer's discussion.
+            "current_round_id": next((r["id"] for r in siblings if r["id"] == current.get(review_id)), None),
             "replacement": replacement,
             "can_manage_replacements": manages_links,
             "my_permission": perm,

@@ -2,12 +2,14 @@ import type { Shortcut } from './Overview'
 import { DocumentLibrary } from './DocumentLibrary'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { req } from '../api'
+import type { ReviewSummary } from '../types'
 import { errorMessage } from '../utils'
 import { indexPlan, type Focus, type Plan, type Target } from './planning'
 import { ProductionView } from './ProductionView'
 import { RoadmapView } from './RoadmapView'
 
 type Props = {
+  reviews: ReviewSummary[]
   focus?: Focus
   clearFocus: () => void
   shortcut?: Shortcut
@@ -21,7 +23,7 @@ type Props = {
   children: ReactNode
 }
 
-export function PlanningWorkspace({ focus, clearFocus, shortcut, clearShortcut, project, isDirector, view, refresh, navigate, open, children }: Props) {
+export function PlanningWorkspace({ reviews, focus, clearFocus, shortcut, clearShortcut, project, isDirector, view, refresh, navigate, open, children }: Props) {
   const [data, setData] = useState<Plan>()
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
@@ -125,6 +127,7 @@ export function PlanningWorkspace({ focus, clearFocus, shortcut, clearShortcut, 
           </div>
           <div hidden={view !== 'production'}>
             <ProductionView
+              reviews={reviews}
               shortcut={shortcut}
               clearShortcut={clearShortcut}
               {...common}

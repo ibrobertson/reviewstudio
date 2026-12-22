@@ -122,6 +122,8 @@
   min-height: 37px;
 }
 .planning .button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   padding: 0 13px;
   background: #292c30;
   border-color: #41464d;
@@ -499,6 +501,16 @@
   color: var(--soft);
   font-size: 13px;
   gap: 7px 12px;
+}
+.planning .order-history button {
+  display: block;
+  margin-top: 6px;
+  text-align: left;
+  color: #bedbff;
+  overflow-wrap: anywhere;
+}
+.planning .order-history button:hover {
+  text-decoration: underline;
 }
 .planning .line strong,
 .planning .line b {

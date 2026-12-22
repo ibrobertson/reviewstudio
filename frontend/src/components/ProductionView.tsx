@@ -4,7 +4,9 @@ import type { Shortcut } from './Overview'
 import { WorkOrderCard } from './WorkOrderCard'
 import { DepartmentResults } from './DepartmentResults'
 import { RelatedDocuments } from './DocumentLibrary'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import type { ReviewSummary } from '../types'
+import { historyByOrder } from './reviewGroups'
 import {
   ArrowRight,
   ChevronDown,
@@ -15,6 +17,7 @@ import {
   Filter,
   FolderGit2,
   GitFork,
+  History,
   Layers,
   Map,
   MessagesSquare,
@@ -25,7 +28,7 @@ import {
   Square,
   X,
 } from 'lucide-react'
-import { api, req } from '../api'
+import { api, formatStatusLabel, req, statusPillClass } from '../api'
 import { errorMessage } from '../utils'
 import { OrderLinks } from './OrderLinks'
 import { WorkOrderBrief } from './WorkOrderBrief'
@@ -51,6 +54,7 @@ const replyText = (r: Reply) =>
   [...(r.answers || []).map((a) => a.answer).filter(Boolean), r.comment].filter(Boolean).join(' · ') || r.decision
 
 type Props = {
+  reviews: ReviewSummary[]
   shortcut?: Shortcut
   clearShortcut: () => void
   project: string
@@ -77,8 +81,9 @@ function OrderRefs({ text }: { text: string }) {
   return <>{text.split(/(\bWO-\d+\b)/gi).map((part, i) => i % 2 ? <OrderLink key={i} wo={part} /> : part)}</>
 }
 
-export function ProductionView({ shortcut, clearShortcut, project, isDirector, open, index, reload, focus, clearFocus, goRoadmap }: Props) {
+export function ProductionView({ reviews: library, shortcut, clearShortcut, project, isDirector, open, index, reload, focus, clearFocus, goRoadmap }: Props) {
   const { plan, orders, byId, dept, children, parents, roots, edges, family } = index
+  const history = useMemo(() => historyByOrder(library, project), [library, project])
   const data = plan.production
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -228,6 +233,7 @@ export function ProductionView({ shortcut, clearShortcut, project, isDirector, o
       </span>
     )
     const reviews = o.review.live
+    const rounds = history.get(id) || []
     const related = full ? index.features.filter(t => index.links(t).some(l => l.wo === id)) : []
     const step = nextStep(o)
     const primary = blockers.length ? 'Waiting on ' + blockers.join(', ') : step
@@ -262,8 +268,7 @@ export function ProductionView({ shortcut, clearShortcut, project, isDirector, o
               <div className="buttons">
                 {reviews.map((r) => (
                   <button className="button" key={r.id} onClick={() => open(r.id)}>
-                    {r.round_label || 'Open review'} ·{' '}
-                    {r.status.replaceAll('_', ' ')}
+                    {r.round_label || rounds.find(round => round.id === r.id)?.title || 'Open review'} · {formatStatusLabel(r.status)}
                   </button>
                 ))}
                 {o.source === 'reviewstudio' && (
@@ -321,6 +326,29 @@ export function ProductionView({ shortcut, clearShortcut, project, isDirector, o
               .flatMap((l) => [l.feature_id, l.milestone_id])} />
             {!!o.integration_holds?.length && o.review.live.some(r => r.status === 'approved') && (
               <div className="shared-details">Integration on hold · {o.integration_holds.join(' ')}</div>
+            )}
+            {rounds.length > 0 && (
+              <details className="extra">
+                <summary>
+                  <ChevronRight />
+                  <History />
+                  Review history <span className="count">{rounds.length}</span>
+                </summary>
+                <div className="replies order-history">
+                  {rounds.map(round => (
+                    <div key={round.id}>
+                      <div className="line">
+                        <span className={`pill ${statusPillClass(round.status)}`}>{formatStatusLabel(round.status)}</span>
+                        {reviews.some(r => r.id === round.id) && <strong>Current</strong>}
+                        <time dateTime={round.created_at}>{when(round.created_at)}</time>
+                      </div>
+                      <button onClick={() => open(round.id)}>
+                        {round.round_label && round.round_label + ' · '}{round.title}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </details>
             )}
             {o.result_count > 0 && (
               <DepartmentResults url={url + '/results/' + id} count={o.result_count} />

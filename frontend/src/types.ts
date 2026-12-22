@@ -314,6 +314,7 @@ export interface ReviewDetailPayload {
   can_reply?: boolean
   can_manage_replacements?: boolean
   round_live?: boolean
+  current_round_id?: string | null
   replacement?: { target: string | null; choices: string[] } | null
   thread_rounds: ThreadRound[]
   order_rounds?: ThreadRound[]

@@ -12,6 +12,19 @@ export function orderRoute(project: string, work_order: string) {
   return { id, href: '/?' + new URLSearchParams({ project, view: 'production', wo: id }) }
 }
 
+// Production uses the visible library, independent of filters in All Reviews.
+export function historyByOrder(reviews: ReviewSummary[], project: string) {
+  const history = new Map<string, ReviewSummary[]>()
+  for (const review of reviews) {
+    if (review.project_slug !== project) continue
+    const wo = orderId(review)
+    if (!wo) continue
+    if (!history.has(wo)) history.set(wo, [])
+    history.get(wo)!.push(review)
+  }
+  return history
+}
+
 export type ReviewGroup = {
   lead: ReviewSummary
   rounds: ReviewSummary[]

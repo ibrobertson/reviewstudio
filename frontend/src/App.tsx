@@ -2108,7 +2108,7 @@ export default function App() {
               openActivity={() => navigateView('activity')} />}
 
             {(view === 'production' || view === 'board' || view === 'documents') && projectSlug && isActiveProjectTeam && (singleGame || projectSlug === 'all') && (
-              <PlanningWorkspace key={projectSlug} focus={focus} clearFocus={() => setFocus(undefined)} shortcut={shortcut} clearShortcut={() => setShortcut(undefined)} project={projectSlug} open={openReview} isDirector={gameOwner}
+              <PlanningWorkspace key={projectSlug} reviews={reviews} focus={focus} clearFocus={() => setFocus(undefined)} shortcut={shortcut} clearShortcut={() => setShortcut(undefined)} project={projectSlug} open={openReview} isDirector={gameOwner}
                 view={view} refresh={boardRefreshKey} navigate={(target, order) => {
                   navigateView(target)
                   setFocus(order)

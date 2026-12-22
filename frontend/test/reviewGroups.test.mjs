@@ -1,7 +1,7 @@
 // Run from frontend with node --experimental-strip-types --test test/reviewGroups.test.mjs on Node builds with TypeScript support.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { groupReviews, orderRoute } from '../src/components/reviewGroups.ts'
+import { groupReviews, historyByOrder, orderRoute } from '../src/components/reviewGroups.ts'
 
 const review = (id, work_order, thread_key, project_slug = 'river') =>
   ({ id, work_order, thread_key, project_slug, created_at: String(id) })
@@ -20,6 +20,12 @@ test('group by game and WO across threads, retaining independent and legacy subm
   assert.deepEqual(ids(orders[2].related), [])
   assert.deepEqual(individual.map(g => g.lead.id), ids(rows))
   assert.deepEqual(unlinked.map(g => g.lead.id), [3, 2])
+})
+
+test('production history spans discussions but excludes other games, orders and unlinked rows', () => {
+  const history = historyByOrder([...rows, review(0, 'wo_2', 'older')], 'river')
+  assert.deepEqual([...history.keys()], ['WO-002', 'WO-001'])
+  assert.deepEqual(ids(history.get('WO-002')), [7, 6, 1, 0])
 })
 
 test('filters pick the matching round and preserve the full visible WO history', () => {

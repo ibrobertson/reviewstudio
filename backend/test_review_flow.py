@@ -100,7 +100,7 @@ def run():
         readback = mcp_call(b, "tools/call", dict(name="get_review",
                              arguments=dict(review_id=a))).json()["result"]["structuredContent"]
         assert readback["replacement"]["target"] == nxt and not readback["can_manage_replacements"]
-        assert not readback["round_live"]
+        assert not readback["round_live"] and readback["current_round_id"] is None
         assert owner.get(f"/api/reviews/{a}").json()["review"]["status"] == "approved"
         assert owner.delete(f"/api/reviews/{nxt}").status_code == 409
         assert owner.put(url, json=dict(target_id=other, remove=True)).status_code == 409
@@ -115,6 +115,14 @@ def run():
         newer = submit("WO-396")
         assert current() == {unnumbered, second, newer, nxt}
         final = submit("WO-356", c)
+        assert owner.get(f"/api/reviews/{a}").json()["current_round_id"] == newer
+        assert owner.get(f"/api/reviews/{second}").json()["current_round_id"] == second
+        # Access to one historical round must not reveal the newer review.
+        viewer = post(owner, "/api/admin/users", username="reader", password=PW)["user"]["id"]
+        post(owner, f"/api/admin/users/{viewer}/grants", scope_type="review", scope_value=a,
+             project_slug=game, permission="viewer")
+        limited = login(owner.app, "reader").get(f"/api/reviews/{a}").json()
+        assert not limited["round_live"] and limited["current_round_id"] is None
         assert brief(c)[other]["next_action"] == "check_history"
         assert current() == {unnumbered, second, newer, nxt, final}
         with db.get_conn() as conn:
@@ -124,6 +132,9 @@ def run():
             assert heads[other] == final and heads[nxt] == nxt
             conn.execute("UPDATE reviews SET status='superseded' WHERE id=?", (unnumbered,))
             assert review_flow.current_rounds(conn, game)[unnumbered] is None
+        # The library and detail timeline use the same tie-breaker as current_rounds.
+        library = owner.get(f"/api/reviews?project={game}").json()["reviews"]
+        assert [r["id"] for r in library if r["work_order"] == "WO-396"] == [newer, third, second, a]
         assert unnumbered not in current()
 
         # The submitted commit retains its position across a different WO's new round.

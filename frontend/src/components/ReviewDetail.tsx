@@ -754,6 +754,7 @@ export function ReviewDetail({
     && !['blocked', 'done'].includes(review.work_order_stage || '')
   const history = data.order_rounds?.length ? data.order_rounds : thread_rounds
   const related = data.order_rounds?.length ? thread_rounds.filter(r => r.work_order !== review.work_order) : []
+  const currentRound = thread_rounds.find(r => r.id === data.current_round_id)
   const comparisons = [...history, ...related]
   const canManage = canManageProjectPerm(myPerm)
   const canComment = myPerm !== 'viewer'
@@ -1201,6 +1202,18 @@ export function ReviewDetail({
           </button>
         </div>
       </div>
+
+      {data.round_live === false && !data.replacement?.target && (
+        <div className="panel detail-related" style={{ padding: 12 }}>
+          <strong>Historical review</strong>
+          {currentRound && (
+            <button className="btn sm" style={{ whiteSpace: 'normal', height: 'auto', overflowWrap: 'anywhere' }}
+              onClick={() => confirmLeaveIfDirty(() => onOpenReview(currentRound.id))}>
+              Open current round · {currentRound.round_label || currentRound.title}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Round Timeline Bar (when part of a multi-round thread) */}
       {history.length > 1 && (
