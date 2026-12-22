@@ -11,6 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field
 import assignments
 import claims
 import document_library
+import db
+import game_setup
 import producer_brief
 import notifications
 import production
@@ -230,8 +232,11 @@ def candidates(conn, actor, game, args, *, live=None, plan=None, as_of=None):
                        title=order["title"], status="ready", targets=plan.targets.get(wo, []), **brief_reference(order))
 
 
-class BriefQuery(Project):
+class SetupQuery(Project):
     expected_key_id: int | None = Field(None, ge=1)
+
+
+class BriefQuery(SetupQuery):
     limit: int = Field(8, ge=1, le=50, description="Maximum available orders. Your checkouts and answers are separate.")
     offset: int = Field(0, ge=0)
 
@@ -243,7 +248,10 @@ class AssignmentQuery(Project):
 
 
 def _producer(args, req):
-    actor = production._authorize_read(req, args.project)
+    return _verify_producer(production._authorize_read(req, args.project), args)
+
+
+def _verify_producer(actor, args):
     if actor.kind != "agent" or not actor.api_key_id:
         raise HTTPException(403, "Use the producer's own API key")
     if args.expected_key_id is not None and actor.api_key_id != args.expected_key_id:
@@ -262,10 +270,20 @@ def get_assignment(args, req):
         return assignments.build(conn, actor, args.project, args.claim_id, args.include_document_text)
 
 
+@tool(SetupQuery)
+def get_game_setup(args, req):
+    """Fetch game rules, effective /kit roles, skills, GitHub main and your registered machine at startup.
+    Records the last setup fetch for this registration. Does not grant a session or claim work."""
+    with db.get_conn(immediate=True) as conn:
+        actor = production._write_context(conn, req, args.project)
+        _verify_producer(actor, args)
+        return game_setup.for_producer(conn, args.project, actor)
+
+
 @tool(BriefQuery)
 def get_producer_brief(args, req):
     """Read the generated handoff, your key's checkouts, next steps, pending answer IDs, confirmed targets and blockers.
-    Verify agent.key_id, then get_inbox for full feedback and other inbox items. No checkout or dispatch authorization."""
+    At startup check get_game_setup. Verify agent.key_id, then get_inbox for full feedback and other inbox items. No checkout or dispatch authorization."""
     actor = _producer(args, req)
     with production.read_only_conn() as conn:
         conn.execute("BEGIN")
@@ -302,7 +320,9 @@ def get_producer_brief(args, req):
             wo = item["work_order"]
             available.append(producer_brief.describe(plan, registry, live[wo]))
         return {
-            "project": args.project, "agent": {"key_id": actor.api_key_id, "name": actor.api_key_name},
+            "project": args.project, "agent": {"key_id": actor.api_key_id, "name": actor.api_key_name,
+                "profile": db.producer_profile(conn, args.project, actor.api_key_id)},
+            "setup_tool": "get_game_setup",
             "generated_at": snapshot["generated_at"], "cursor": snapshot["cursor"],
             "priority": plan.priority, "status_owner": snapshot["status_owner"],
             "session": {"state": "mine" if own else "another_producer" if session else "paused",

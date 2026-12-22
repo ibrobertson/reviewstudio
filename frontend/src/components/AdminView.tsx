@@ -463,6 +463,7 @@ export function AdminView({ openKeys, initialProject, auth, projects, reviews, o
     `Connect to ReviewStudio at ${hubOrigin}/mcp using Streamable HTTP MCP.`,
     'Use the value of REVIEW_STUDIO_API_KEY from your environment for the X-API-Key header. If it is missing, stop and tell me where to configure it privately. Never print the key.',
     'Call list_projects to verify access.',
+    gameSlug ? `Call get_game_setup with project=${projectArg}${defaultKey ? ` and expected_key_id=${defaultKey.id}` : ''}. Check the key, harness and computer. Stop on a mismatch. If no profile is registered, report that and leave the machine unknown.` : '',
     gameSlug ? `Call get_producer_brief with project=${projectArg}${defaultKey ? ` and expected_key_id=${defaultKey.id}` : ''}. Stop on a key mismatch.` : 'Ask me which game to use before checking assignments.',
     defaultKey ? `Confirm get_producer_brief reports agent.key_id ${defaultKey.id}. Stop if it differs.` : '',
     gameSlug ? `Call get_inbox with project=${projectArg}.` : '',
@@ -868,7 +869,7 @@ export function AdminView({ openKeys, initialProject, auth, projects, reviews, o
               <p>{defaultKey ? <><strong>{defaultKey.name}</strong> will receive your new checkouts and their feedback.</>
                 : 'Your new checkouts stay with you until you select an agent.'} Existing assignments stay unchanged.</p>
               {!eligibleKeys.length && <p className="muted">Create a key for this game in step 1 to enable routing.</p>}
-              <p className="muted">For a one-time override, open the review and choose Check Out. To transfer an existing checkout, use Checkouts → Transfer.</p>
+              <p className="muted">Register each key’s harness and computer in Game Setup → Producers. For a one-time override, open the review and choose Check Out. To transfer an existing checkout, use Checkouts → Transfer.</p>
             </> : <p>Choose or create a game you can contribute to before assigning a default agent.</p>}
             <h2>3 · Tell your agent</h2>
             <p>Paste this prompt into your agent after saving its key. The prompt contains no secret.</p>

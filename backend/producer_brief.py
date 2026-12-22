@@ -80,8 +80,17 @@ def edition_map(docs):
 def departments(snapshot):
     """Use project department IDs, with role names restricted to the kit's server registry."""
     roles = {d["id"]: set(d["agents"]) for d in db.DEFAULT_DEPARTMENTS}
-    return {d["id"]: [a for a in (d.get("agents") or []) if isinstance(a, str) and a in roles.get(d["id"], ())]
-            for d in snapshot["departments"]}
+    registry = {}
+    for d in snapshot["departments"]:
+        if not isinstance(d, dict) or not isinstance(d.get("id"), str):
+            continue
+        dept = d["id"]
+        agents = d.get("agents")
+        if not isinstance(agents, list) or dept in registry:
+            registry[dept] = []  # Ambiguous or malformed. Never infer a dispatch role.
+            continue
+        registry[dept] = list(dict.fromkeys(a for a in agents if isinstance(a, str) and a in roles.get(dept, ())))
+    return registry
 
 
 def route(registry, dept, owner=""):

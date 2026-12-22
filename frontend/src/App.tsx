@@ -595,6 +595,7 @@ export default function App() {
       : activeProject?.my_permission || overview?.project.my_permission || (isSiteAdmin ? 'owner' : 'viewer')
   const isActiveProjectOwner = canDecidePerm(activePerm) || (projectSlug === 'all' && hasOwnedProjects)
   const isActiveProjectTeam = canContributePerm(activePerm) || isActiveProjectOwner
+  const canViewSetup = !!auth?.user?.id && !!activeProject && canContributePerm(activeProject.my_permission)
   const canSubmitTicketOnActiveProject =
     isActiveProjectTeam ||
     activePerm === 'commenter' ||
@@ -616,11 +617,11 @@ export default function App() {
     if (!isActiveProjectTeam && (view === 'overview' || view === 'activity' || view === 'needs' || view === 'team' || view === 'production' || view === 'board' || view === 'documents')) {
       setView('reviews')
     }
-    if (!gameOwner && view === 'setup') setView('reviews')
+    if (!canViewSetup && view === 'setup') setView('reviews')
     if (!canManageAccess && view === 'admin') {
       setView('reviews')
     }
-  }, [isSignedIn, projectSlug, projectsLoaded, isActiveProjectTeam, canManageAccess, gameOwner, view, orderScope, flash])
+  }, [isSignedIn, projectSlug, projectsLoaded, isActiveProjectTeam, canManageAccess, canViewSetup, view, orderScope, flash])
 
   // Real browser history (pushState + popstate so Back/Forward work naturally!)
   useEffect(() => {
@@ -1254,7 +1255,7 @@ export default function App() {
               <span>Community Hub</span>
             </button>
           )}
-          {gameOwner && (
+          {canViewSetup && (
             <button className={`nav-item ${view === 'setup' && !selectedReviewId ? 'active' : ''}`} onClick={() => navigateView('setup')}>
               <Settings /> Game Setup
             </button>
@@ -2102,7 +2103,9 @@ export default function App() {
               <TeamView key={projectSlug} queue={shortcut === 'queue'} clearShortcut={() => setShortcut(undefined)} deptName={deptName} project={projectSlug} refresh={boardRefreshKey} open={openReview} />
             )}
 
-            {view === 'setup' && gameOwner && projectSlug && <GameSetup key={projectSlug} project={projectSlug} name={projectName} />}
+            {view === 'setup' && canViewSetup && projectSlug && <GameSetup key={projectSlug} project={projectSlug}
+              name={projectName} reload={loadProjects} openKeys={() => navigateView('admin', true)}
+              openActivity={() => navigateView('activity')} />}
 
             {(view === 'production' || view === 'board' || view === 'documents') && projectSlug && isActiveProjectTeam && (singleGame || projectSlug === 'all') && (
               <PlanningWorkspace key={projectSlug} focus={focus} clearFocus={() => setFocus(undefined)} shortcut={shortcut} clearShortcut={() => setShortcut(undefined)} project={projectSlug} open={openReview} isDirector={gameOwner}

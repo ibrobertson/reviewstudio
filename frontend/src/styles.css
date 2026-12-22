@@ -1860,3 +1860,37 @@ a.order-link { color: #ff935f; font-family: var(--font-mono); font-weight: 600; 
 a.order-link:hover, a.order-link:focus-visible { color: #ffbb96; text-decoration: underline; }
 a.order-link:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
 .detail-related { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+
+.game-setup { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.game-setup .page-title { margin-bottom: 0; }
+.game-setup .panel { gap: 14px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.gs-nav { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+.gs-nav button { padding: 10px 15px; color: #bcc1c7; border: 0; border-bottom: 2px solid transparent; background: transparent; font-weight: 600; cursor: pointer; }
+.gs-nav button[aria-pressed=true] { color: white; border-color: var(--orange); }
+.gs-nav button:hover, .gs-metrics button:hover, .gs-dept summary:hover { background: var(--hover); }
+.gs-pair, .gs-metrics { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.gs-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.gs-metrics > * { background: var(--bg); padding: 14px; color: #bcc1c7; text-align: left; border: 1px solid var(--line); border-radius: 9px; font-size: 13px; }
+.gs-metrics button { cursor: pointer; }
+.gs-metrics strong { display: block; color: var(--text); font-size: 19px; }
+.game-setup .gs-warning { color: #f7bd62; }
+.gs-form { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.game-setup select, .game-setup textarea { padding: 10px 12px; width: 100%; display: block; margin-top: 6px; font-weight: 400; }
+.game-setup textarea { resize: vertical; }
+.game-setup code { white-space: pre-wrap; }
+.gs-row, .gs-rule, .gs-dept { border-top: 1px solid var(--line); }
+.gs-row { display: flex; justify-content: space-between; gap: 8px; align-items: center; flex-wrap: wrap; padding-top: 12px; }
+.gs-row > span, .gs-dept summary span + span { color: #bcc1c7; font-weight: normal; }
+.gs-rule { display: grid; grid-template-columns: 152px 1fr; gap: 10px; padding-top: 12px; }
+.gs-dept summary { padding: 12px 4px; }
+.gs-dept summary span:first-child { display: inline-block; width: 150px; }
+.gs-dept[open] { padding-bottom: 15px; }
+.gs-dept[open] summary { padding-bottom: 0; }
+@media (max-width: 640px) {
+  .gs-nav button { padding: 8px 5px; font-size: 12px; flex: 1; }
+  .gs-metrics { gap: 6px; }
+  .gs-metrics > * { font-size: 12px; padding: 8px; }
+  .gs-metrics strong { font-size: 14px; }
+  .gs-rule, .gs-pair { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .gs-dept summary span + span { display: block; margin-left: 16px; }
+}

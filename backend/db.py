@@ -51,17 +51,18 @@ MAX_FILE_MB = env_int("REVIEW_STUDIO_MAX_FILE_MB", 100, lo=1)
 MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024
 MAX_DATA_URL_BYTES = env_int("REVIEW_STUDIO_MAX_DATA_URL_MB", 15, lo=1) * 1024 * 1024
 
-DEFAULT_DEPARTMENTS = [
-    {"id": "design", "name": "Design", "agents": ["designer"]},
-    {"id": "engineering", "name": "Engineering", "agents": ["gameplay-engineer"]},
-    {"id": "systems", "name": "Systems", "agents": ["systems-engineer"]},
-    {"id": "art", "name": "Art", "agents": ["artist", "art-director"]},
-    {"id": "tech-art", "name": "Tech art", "agents": ["tech-artist"]},
-    {"id": "audio", "name": "Audio", "agents": ["sound-designer"]},
-    {"id": "qa", "name": "QA", "agents": ["qa", "code-reviewer"]},
-    {"id": "pipeline", "name": "Pipeline", "agents": []},
-    {"id": "release", "name": "Release", "agents": ["producer"]},
-]
+DEFAULT_DEPARTMENTS = json.loads(
+    (Path(__file__).resolve().parents[1] / "kit" / "review-site" / "departments.json").read_text()
+)
+
+
+def producer_profile(conn, project, key_id):
+    if not key_id:
+        return None
+    row = conn.execute("""SELECT harness,computer FROM producer_profiles
+                          WHERE project_slug=? AND key_id=?""", (project, key_id)).fetchone()
+    return dict(row, label=f"{row['harness']} on {row['computer']}") if row else None
+
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -260,6 +261,16 @@ CREATE TABLE IF NOT EXISTS api_keys (
     last_used_at TEXT NOT NULL DEFAULT '',
     revoked INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS producer_profiles (
+    project_slug TEXT NOT NULL REFERENCES projects(slug) ON DELETE CASCADE,
+    key_id INTEGER NOT NULL REFERENCES api_keys(id) ON DELETE CASCADE,
+    harness TEXT NOT NULL,
+    computer TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    last_setup_at TEXT,
+    PRIMARY KEY(project_slug, key_id)
 );
 
 CREATE TABLE IF NOT EXISTS default_agents (

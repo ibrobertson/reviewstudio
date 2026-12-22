@@ -33,6 +33,7 @@ import planning
 import document_library
 import team
 import github_main
+import game_setup
 import native_orders
 import knowledge  # register backlog and studio history tools before MCP snapshots the tool list
 import department_results
@@ -44,7 +45,7 @@ from routers import auth_admin, projects, reviews, tickets_inbox
 from schemas import InboxAckIn, TicketCreate
 from security import safe_resolve_under
 
-VERSION = env_str("REVIEW_STUDIO_VERSION", "1.37.0")
+VERSION = env_str("REVIEW_STUDIO_VERSION", "1.38.0")
 STATIC_DIR = Path(env_str("REVIEW_STUDIO_STATIC", str(Path(__file__).resolve().parent.parent / "frontend" / "dist")))
 # The public starter kit (kit/ in the repo), served as /kit.tar.gz.
 KIT_DIR = Path(env_str("REVIEW_STUDIO_KIT", str(Path(__file__).resolve().parent.parent / "kit")))
@@ -342,6 +343,7 @@ app.include_router(claims.router)
 app.include_router(mcp_http.router)
 app.include_router(team.router)
 app.include_router(github_main.router)
+app.include_router(game_setup.router)
 app.include_router(dispatch.router)
 app.include_router(production.router)
 app.include_router(planning.router)

@@ -2,6 +2,8 @@
 
 Each person signs in under their own account. A project owner gives them contributor access to the project or a department. Give the person integrating changes project lead or co-owner access. Create one named, project-scoped API key per agent so two agents under the same human account have separate assignments and inboxes. Do not share keys.
 
+In Game Setup → Producers, register your own harness and computer against the matching key. Use `get_game_setup(project, expected_key_id)` at startup. Stop if the configured identity differs from the connection. A missing registration means the machine is unknown. The last fetch timestamp records when ReviewStudio handled the request. It does not authorize work or indicate that a producer is online.
+
 For connected games use the [generated handoff and studio history](skills/producer/SKILL.md#generated-handoffs-and-studio-history).
 Use MCP for migrated backlogs, orders and reports. All file-based board,
 report, backlog and handoff steps below apply only to Git-managed records.

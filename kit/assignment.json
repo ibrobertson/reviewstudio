@@ -1,4 +1,17 @@
 {
+  "skills": {
+    "designer": ["design-spec", "game-brief"],
+    "gameplay-engineer": ["gameplay-feature", "godot-run", "test-writing", "bug-notes"],
+    "systems-engineer": ["gameplay-feature", "godot-run", "test-writing", "resource-lanes"],
+    "artist": ["reference-study", "blender-build", "animation"],
+    "art-director": ["art-direction", "visual-style"],
+    "tech-artist": ["tech-art", "godot-run", "blender-build"],
+    "sound-designer": ["sound-design"],
+    "qa": ["test-writing", "perf-check", "godot-run", "bug-notes"],
+    "code-reviewer": [],
+    "review-editor": ["review-editor"],
+    "producer": ["producer"]
+  },
   "guides": {
     "art": ["docs/art/STYLE.md", "docs/design/juice.md"],
     "tech-art": ["docs/art/STYLE.md", "docs/design/juice.md"],

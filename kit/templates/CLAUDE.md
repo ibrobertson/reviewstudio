@@ -2,7 +2,7 @@
 
 <One paragraph: what the game is, the core loop, the feel it's going for.>
 
-Follow the kit producer skill and TEAM.md. Verify `get_producer_brief`,
+Follow the kit producer skill and TEAM.md. Check your key and registered machine with `get_game_setup`. Verify `get_producer_brief`,
 read `get_inbox`, then call `get_assignment` on checkout, transfer and resume.
 Use the current ReviewStudio game brief and linked editions. File instructions
 apply only to Git-owned documents. Obtain human approval for brief changes (game-brief skill), logging each change. Before every

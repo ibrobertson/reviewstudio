@@ -27,7 +27,7 @@ from auth import (
     resolve_actor,
     team_project_slugs,
 )
-from db import get_conn, utc_now
+from db import producer_profile, get_conn, utc_now
 import events
 import notifications
 from security import validate_http_url
@@ -627,6 +627,9 @@ def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn) ->
                          else default_agents(conn, actor.user_id).get(proj))
         if holder_key_id is not None:
             agent_name = active_agent_key(conn, actor.user_id, proj, holder_key_id)["name"]
+    profile = producer_profile(conn, proj, holder_key_id)
+    if profile:
+        agent_name = profile["label"]
     try:
         cur = conn.execute(
             """INSERT INTO claims
@@ -703,6 +706,10 @@ def heartbeat_claim(claim_id: int, body: ClaimHeartbeatIn, request: Request) -> 
         new_pr = row["pr_url"] if new_pr_val is None else new_pr_val
         new_note = row["note"] if body.note is None else body.note.strip()[:500]
         new_agent = row["agent_name"] if body.agent_name is None else body.agent_name.strip()[:80]
+        if body.agent_name is not None:
+            profile = producer_profile(conn, row["project_slug"], row["claimed_by_key_id"])
+            if profile:
+                new_agent = profile["label"]
         if body.paths is None:
             try:
                 raw_p = json.loads(row["paths_json"] or "[]")
@@ -855,6 +862,9 @@ def reassign_claim(claim_id: int, body: ClaimReassignIn, request: Request) -> di
         agent_name = ""
         if body.key_id is not None:
             agent_name = active_agent_key(conn, body.user_id, proj, body.key_id)["name"]
+            profile = producer_profile(conn, proj, body.key_id)
+            if profile:
+                agent_name = profile["label"]
         prev_uid = row["claimed_by_user_id"]
         # Preserve the previous worker's token solely for shutdown acknowledgement.
         # The invalidation trigger cancels the remaining unstarted deliveries.

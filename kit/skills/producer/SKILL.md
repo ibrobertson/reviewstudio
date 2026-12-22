@@ -32,6 +32,8 @@ authoritative record before acting on the discrepancy.
 
 ## Generated handoffs and studio history
 
+At startup, call `get_game_setup(project, expected_key_id)` when available. Verify the key and any registered harness and computer against this connection. Stop on a mismatch. If the profile is empty, keep the machine unknown and direct the user to Game Setup → Producers. Use the returned department roles, skills and workflow. A setup fetch records contact only and grants no authority.
+
 Read `get_producer_brief` at startup and after each change. Its `handoff`
 summarizes this key’s checkouts, outstanding feedback IDs and the next three
 eligible orders. Each checkout’s `resume` includes the checkpoint, remaining
@@ -599,7 +601,7 @@ preventing all progress.
 
 ### Production sessions in ReviewStudio
 
-1. Call `get_producer_brief(project, expected_key_id)` with the game slug and selected numeric key ID when known. Verify `agent.key_id`. Stop on a mismatch. For older servers without the tool, use `get_my_work`, `get_production_snapshot` and `get_roadmap`.
+1. Check `get_game_setup` at startup as described above. Call `get_producer_brief(project, expected_key_id)` with the game slug and selected numeric key ID when known. Verify `agent.key_id`. Stop on a mismatch. For older servers without the tool, use `get_my_work`, `get_production_snapshot` and `get_roadmap`.
 2. Call `get_inbox(project, mine=true)` for the actual answers, redlines, decisions, tickets and replies. Match `pending_feedback` by review ID and feedback ID. Inspect corrections and earlier rounds separately with `get_review`. A missing or false `round_live` requires verification. Approvals, questions and requests for changes require different responses. Never treat an old answer as a new assignment.
 3. Resume your own `checkouts` with `get_assignment`. Compare the WO, claim ID, stage and worker state. Inspect the full snapshot for a handoff or missing context. Verify an unknown or stale worker before starting another. Use the returned department and `role` with its registered kit instructions. If the role is empty, resolve it from the department's registered roles and the brief before dispatch. Never give implementation work to a read-only reviewer.
 4. `available.orders` previews ready WOs. The current milestone and confirmed prerequisites guide ordering. Use `priority.priority_md` for the director's intent and `get_roadmap` for criteria and broader planning. Only confirmed links count. Use `list_available_work` for review, ticket or department searches. Availability grants no permission.

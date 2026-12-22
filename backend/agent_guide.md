@@ -16,6 +16,8 @@ ownership or acceptance from prose, a branch name or a previous session.
 
 ## Generated handoffs and studio history
 
+At startup, call `get_game_setup(project, expected_key_id)` when available. Verify the key and any registered harness and computer against this connection. Stop on a mismatch. If the profile is empty, keep the machine unknown and direct the user to Game Setup → Producers. Use the returned department roles, skills and workflow. A setup fetch records contact only and grants no authority.
+
 Read `get_producer_brief` at startup and after each change. Its `handoff`
 summarizes this key’s checkouts, outstanding feedback IDs and the next three
 eligible orders. Each checkout’s `resume` includes the checkpoint, remaining
@@ -57,7 +59,7 @@ Skip number reservation, board writes and WO files for these orders. Submit a pi
 
 In **All Reviews → Agent setup**, create or reuse a key for this game. Save it privately as `REVIEW_STUDIO_API_KEY` in your agent’s environment. Choose **Default agent** for this game, then use **Copy connection prompt**. Paste the prompt into your agent. It includes the game and expected key ID. Keep the key itself out of chat.
 
-> Connect to ReviewStudio at {BASE_URL}/mcp using Streamable HTTP MCP. Read REVIEW_STUDIO_API_KEY from your environment for the X-API-Key header. Never display the key. Call list_projects and get_producer_brief for my game with the selected expected_key_id. Verify agent.key_id against my selected key before calling get_inbox. Report assigned reviews and pending feedback without claiming or acknowledging anything.
+> Connect to ReviewStudio at {BASE_URL}/mcp using Streamable HTTP MCP. Read REVIEW_STUDIO_API_KEY from your environment for the X-API-Key header. Never display the key. Call list_projects, get_game_setup and get_producer_brief for my game with the selected expected_key_id. Verify agent.key_id against my selected key before calling get_inbox. Report assigned reviews and pending feedback without claiming or acknowledging anything.
 
 New browser checkouts route to your selection. Open a review to override it once. Use **Checkouts → Transfer** for existing checkouts. Manual pickup is the default. For automatic pickup use **Review delivery → Copy listener prompt**. Follow the current starter kit’s TEAM.md to run tools/review_listener.py on the developer’s machine. For collaborators on separate machines sharing a Git remote, pass `--remote origin` (or set `REVIEW_STUDIO_REMOTE=origin`) so `review_listener.py`, `team_git.py`, and the local MCP worktree tools fetch before work and push branches on submit/merge. Test with **Send test review**. The listener supports Codex, Claude Code, Agy CLI (stream-json) and custom stdin clients. Automatic edits require explicit opt-in, an execution client and reserved paths.
 
