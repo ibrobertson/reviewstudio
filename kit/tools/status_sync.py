@@ -32,6 +32,14 @@ tools (`advance_work_order`, `record_worker_progress`), then run `board.py --syn
 """
 
 
+ARCHIVED = "<!-- reviewstudio: git-records-archived -->"
+
+
+def archived(root: Path) -> bool:
+    marker = root / MARKER
+    return marker.is_file() and ARCHIVED in marker.read_text(encoding="utf-8").splitlines()
+
+
 def owned(root: Path) -> bool:
     return (root / MARKER).is_file()
 

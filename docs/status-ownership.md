@@ -117,3 +117,13 @@ The game owner opens **Game Setup**, creates a per-game deploy key and registers
 Keep the server key directory (`REVIEW_STUDIO_GIT_KEYS`, the `github-keys` volume in Compose) private and persistent across upgrades. Back it up separately from SQLite. SQLite stores the key identifier, public key, repository name, last confirmed GitHub main commit and check time. Remove the repository deploy key on GitHub when retiring the game.
 
 On `finish_merge`, the server fetches only the commit history of `refs/heads/main` into a disposable bare repository. The approved review commit must be an ancestor of that tip. The server rechecks the reservation, stores both commits on the checkout, records an integration event and closes the checkout in one transaction. A reported HEAD or an imported merged flag has no authority. If GitHub is unavailable or the approved commit is missing, the checkout stays queued and the producer can retry. The check runs on demand, with no polling or agent interpretation. **Check connection** refreshes the repository status without completing any work.
+
+## After the final brief moves
+
+Once the migration has been verified and the producer handoff reports zero
+remaining Git briefs, mark the historical checkout by adding the exact line
+`<!-- reviewstudio: git-records-archived -->` in `docs/studio/STATUS-OWNER.md`.
+This tells offline tools to skip the legacy post-merge audit and refuse
+board generation, status sync and dispatch from old files. It grants no
+permissions and changes no ReviewStudio records. Keep the existing status
+marker alone during partial migrations.

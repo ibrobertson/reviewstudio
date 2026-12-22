@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""board.py: the studio board, built from the work-order files (the single
-source of truth), plus a backlog summary. See STUDIO.md.
+"""board.py: the legacy studio board for games with Git-managed work orders. See STUDIO.md.
 
     python <kit>/tools/board.py                 # print the board (run inside a game repo)
     python <kit>/tools/board.py --write         # also rewrite docs/studio/BOARD.md
@@ -604,6 +603,15 @@ def main() -> int:
     if not (root / "docs/studio").is_dir():
         print(f"no docs/studio in {root} (apply the kit first)", file=sys.stderr)
         return 2
+    # Explicit, offline cutover marker. A post-merge hook may run without a producer key.
+    import status_sync
+    if status_sync.archived(root):
+        message = "Git studio records are archived. Use ReviewStudio get_producer_brief and get_roadmap."
+        if a.audit and not any((a.write, a.next, a.handoff, a.parallel is not None, a.check, a.attention,
+                                a.html, a.export_orders, a.sync_status, a.install_merge_check)):
+            print(message, file=sys.stderr)
+            return 0
+        p.error(message)
     if a.install_merge_check:
         try:
             print(qa.install_merge_check(root))
@@ -630,7 +638,6 @@ def main() -> int:
         print(f"WO-{n:03d}")
         return 0
     if a.sync_status:
-        import status_sync
         if not a.game:
             p.error("Provide --game for --sync-status")
         branch = subprocess.run(["git", "-C", str(root), "rev-parse", "--abbrev-ref", "HEAD"],
@@ -678,7 +685,6 @@ def main() -> int:
         return 0
     if a.audit or a.handoff or a.write or a.html or a.attention:
         findings = qa.issues(root, orders, backlog, time.time())
-        import status_sync
         if status_sync.owned(root):
             findings += status_sync.hand_edits(root)
         for ident, reason in findings:

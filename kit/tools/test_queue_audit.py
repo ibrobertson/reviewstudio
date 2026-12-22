@@ -20,6 +20,20 @@ class QueueTests(unittest.TestCase):
         self.o["review started"] = "2026-12-19T12:00:00+00:00"
         self.now = audit.stamp("2026-12-20T12:00:00+00:00")
 
+    def test_archived_records_do_not_feed_the_queue(self):
+        import status_sync
+        marker = self.root / status_sync.MARKER
+        marker.write_text(status_sync.MARKER_TEXT)
+        self.assertFalse(status_sync.archived(self.root))
+        marker.write_text(status_sync.ARCHIVED + "\n")
+        with patch.object(board, "read_orders", side_effect=AssertionError("read historical orders")):
+            with patch("sys.argv", ["board.py", "--root", str(self.root), "--audit"]):
+                self.assertEqual(board.main(), 0)
+            for flag in ("--handoff", "--sync-status", "--write", "--next", "--html=frozen.html", "--parallel=2"):
+                with patch("sys.argv", ["board.py", "--root", str(self.root), flag]), self.assertRaises(SystemExit) as err:
+                    board.main()
+                self.assertNotEqual(err.exception.code, 0)
+
     def issues(self, *others, backlog=()):
         return audit.issues(self.root, [self.o, *others], backlog, self.now)
 
