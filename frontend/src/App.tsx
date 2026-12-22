@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Activity,
+  Network,
+  Map as MapIcon,
   AlertTriangle,
   ArrowRight,
   Box,
@@ -68,6 +71,7 @@ import { communitySeedFor, shareablesFor } from './communityShare'
 import { CommunityComposer, CommunityView } from './components/CommunityView'
 import { CheckoutTag, holderLabel } from './components/CheckoutTag'
 import { GameSetup } from './components/GameSetup'
+import { Overview, type Shortcut } from './components/Overview'
 import { TeamView } from './components/TeamView'
 import { stuckReviewId } from './stuck'
 import { BoardView } from './components/BoardView'
@@ -83,12 +87,13 @@ import { NotificationBell } from './components/NotificationBell'
 import { KitUpdateBadge } from './components/KitUpdateBadge'
 import { CatchupStrip } from './components/CatchupStrip'
 
-type ViewId = 'needs' | 'reviews' | 'board' | 'documents' | 'team' | 'production' | 'setup' | 'tickets' | 'admin' | 'community'
+type ViewId = 'overview' | 'activity' | 'needs' | 'reviews' | 'board' | 'documents' | 'team' | 'production' | 'setup' | 'tickets' | 'admin' | 'community'
 type SortId = 'newest' | 'attention' | 'updated' | 'work_order' | 'redlines' | 'holder'
 
 interface RouteState {
   projectSlug: string
   view: ViewId
+  shortcut?: Shortcut
   selectedReviewId: string | null
   deptFilter: string
 }
@@ -97,10 +102,14 @@ function readRouteFromUrl(): RouteState {
   const qs = new URLSearchParams(window.location.search)
   const v = qs.get('view')
   const view: ViewId =
-    v === 'reviews' || v === 'board' || v === 'documents' || v === 'team' || v === 'production' || v === 'setup' || v === 'tickets' || v === 'needs' || v === 'admin' || v === 'community' ? v : 'needs'
+    v === 'reviews' || v === 'board' || v === 'documents' || v === 'team' || v === 'production' || v === 'setup' || v === 'tickets' || v === 'needs' || v === 'admin' || v === 'community' || v === 'activity' ? v : 'overview'
+  const section = qs.get('section')
+  const shortcut = view === 'team' && section === 'queue' ? section :
+    view === 'production' && (section === 'all' || section === 'open' || section === 'dependencies' || section === 'session')
+      ? section : undefined
   return {
     projectSlug: qs.get('project') || '',
-    view,
+    view, shortcut,
     selectedReviewId: qs.get('review'),
     deptFilter: qs.get('dept') || '',
   }
@@ -112,7 +121,8 @@ function buildUrlFromRoute(r: RouteState): string {
   if (r.selectedReviewId) {
     qs.set('review', r.selectedReviewId)
   } else {
-    if (r.view !== 'needs') qs.set('view', r.view)
+    if (r.view !== 'overview') qs.set('view', r.view)
+    if (r.shortcut && (r.view === 'production' || r.view === 'team')) qs.set('section', r.shortcut)
     if (r.view === 'reviews' && r.deptFilter) qs.set('dept', r.deptFilter)
   }
   return qs.toString() ? `/?${qs.toString()}` : '/'
@@ -430,6 +440,7 @@ export default function App() {
   const [projectsLoaded, setProjectsLoaded] = useState(false)
   const [projectSlug, setProjectSlug] = useState<string>(initialRoute.projectSlug)
   const [view, setView] = useState<ViewId>(initialRoute.view)
+  const [shortcut, setShortcut] = useState(initialRoute.shortcut)
   const [selectedReviewId, setSelectedReviewId] = useState<string | null>(initialRoute.selectedReviewId)
   const [deptFilter, setDeptFilter] = useState(initialRoute.deptFilter)
   const [triage, setTriage] = useState(false)
@@ -529,9 +540,6 @@ export default function App() {
         const me = await api.getMe()
         if (!active) return
         setAuth(me)
-        if (me.authenticated && !me.is_privileged && initialRoute.view === 'needs' && !initialRoute.selectedReviewId) {
-          setView('reviews')
-        }
       } catch (ex) {
         if (!active) return
         setConnectionErr(`Cannot reach ReviewStudio API: ${ex}`)
@@ -543,7 +551,7 @@ export default function App() {
     return () => {
       active = false
     }
-  }, [initialRoute.view, initialRoute.selectedReviewId])
+  }, [])
 
   const isSignedIn = Boolean(auth && auth.authenticated && !auth.needs_setup)
   const isSiteAdmin = Boolean((auth?.is_site_admin || auth?.is_owner) && isSignedIn)
@@ -583,8 +591,9 @@ export default function App() {
 
   // If user switches to a friend's game while on a team-only view, switch cleanly to reviews
   useEffect(() => {
-    if (!isSignedIn || !projectSlug || !projectsLoaded) return
-    if (!isActiveProjectTeam && (view === 'needs' || view === 'team' || view === 'production' || view === 'board' || view === 'documents')) {
+    if (!isSignedIn || !projectsLoaded) return
+    if ((projectSlug === 'all' || !projectSlug) && isActiveProjectTeam && (view === 'overview' || view === 'activity')) setView('needs')
+    if (!isActiveProjectTeam && (view === 'overview' || view === 'activity' || view === 'needs' || view === 'team' || view === 'production' || view === 'board' || view === 'documents')) {
       setView('reviews')
     }
     if (!gameOwner && view === 'setup') setView('reviews')
@@ -596,7 +605,7 @@ export default function App() {
   // Real browser history (pushState + popstate so Back/Forward work naturally!)
   useEffect(() => {
     if (!isSignedIn) return
-    const nextUrl = buildUrlFromRoute({ projectSlug, view, selectedReviewId, deptFilter })
+    const nextUrl = buildUrlFromRoute({ projectSlug, view, shortcut, selectedReviewId, deptFilter })
     const curUrl = window.location.pathname + window.location.search
     if (!hasMountedRef.current) {
       hasMountedRef.current = true
@@ -610,7 +619,7 @@ export default function App() {
     if (nextUrl !== curUrl) {
       window.history.pushState(null, '', nextUrl)
     }
-  }, [isSignedIn, projectSlug, selectedReviewId, view, deptFilter])
+  }, [isSignedIn, projectSlug, selectedReviewId, view, shortcut, deptFilter])
 
   useEffect(() => {
     const onPop = () => {
@@ -618,6 +627,7 @@ export default function App() {
       const r = readRouteFromUrl()
       if (r.projectSlug) setProjectSlug(r.projectSlug)
       setView(r.view)
+      setShortcut(r.shortcut)
       setSelectedReviewId(r.selectedReviewId)
       setDeptFilter(r.deptFilter)
       setTriage(false)
@@ -817,8 +827,9 @@ export default function App() {
     [departments],
   )
 
-  const waitingReviews = overview?.reviews_waiting || []
-  const needsCount = overview?.counts.needs_you || 0
+  const inbox = overview?.project.slug === projectSlug ? overview : null
+  const waitingReviews = inbox?.reviews_waiting || []
+  const needsCount = inbox?.counts.needs_you || 0
   const waitingIds = new Set(waitingReviews.map((r) => r.id))
   const pending = overview?.quick_decisions || []
   const producerAlerts = overview?.producer_alerts ?? pending.filter(d => d.kind === 'stuck')
@@ -1007,7 +1018,9 @@ export default function App() {
 
   const selectedSummary = reviews.find((r) => r.id === selectedReviewId)
 
-  const navigateView = (nextView: ViewId, openKeys = false) => {
+  const navigateView = (nextView: ViewId, openKeys = false, section?: Shortcut) => {
+    setShortcut(section)
+    window.scrollTo(0, 0)
     setStartWithKeys(openKeys)
     setView(nextView)
     setSelectedReviewId(null)
@@ -1058,13 +1071,13 @@ export default function App() {
         onAuthenticated={(actor) => {
           setAuth(actor)
           setShareError('')
-          if (!actor.is_privileged) setView('reviews')
         }}
       />
     )
   }
 
-  const homeView = isActiveProjectTeam ? 'needs' : 'reviews'
+  const singleGame = isActiveProjectTeam && !!activeProject
+  const homeView = singleGame ? 'overview' : isActiveProjectTeam ? 'needs' : 'reviews'
   return (
     <div className="app">
       {/* Mobile drawer backdrop */}
@@ -1139,15 +1152,15 @@ export default function App() {
             </select>
             <small>
               {activePerm === 'owner'
-                ? overview?.project.milestone
-                  ? `Milestone ${overview.project.milestone}`
+                ? inbox?.project.milestone
+                  ? `Milestone ${inbox.project.milestone}`
                   : 'Game Owner'
                 : auth.kind === 'share'
                   ? `Shared link (${auth.share?.permission || 'viewer'})`
                   : `${activeProject?.owner_display_name ? `${activeProject.owner_display_name}'s game · ` : ''}${formatRoleLabel(activePerm)}`}
             </small>
             {isActiveProjectOwner && activeStorageQuotaMb > 0 && (
-              <div style={{ marginTop: 5 }} title={`Storage used: ${formatBytes(activeStorageUsed)} of ${activeStorageQuotaMb} MB limit`}>
+              <div className="sidebar-storage" style={{ marginTop: 5 }} title={`Storage used: ${formatBytes(activeStorageUsed)} of ${activeStorageQuotaMb} MB limit`}>
                 <div className="progress-track" style={{ height: 4 }}>
                   <div
                     className="progress-fill"
@@ -1169,12 +1182,14 @@ export default function App() {
           <div className="sidebar-label">Workspace</div>
           {(isActiveProjectTeam
             ? ([
-                ['needs', 'Needs You', Inbox, needsCount],
-                ['reviews', 'All Reviews', Grid2X2, overview?.counts.total_reviews || reviews.length],
-                ['board', 'Roadmap & Board', LayoutDashboard, 0],
-                ['team', 'Checkouts', Users, activeProject?.active_claims_count || 0],
-                ['production', 'Production', Factory, 0],
-                ...(gameOwner ? ([['setup', 'Game Setup', Settings, 0]] as const) : []),
+                ...(singleGame ? ([['overview', 'Overview', LayoutDashboard, 0]] as const) : []),
+                ['board', 'Roadmap', MapIcon, 0],
+                ...(singleGame ? ([
+                  ['production', 'Production', Factory, 0],
+                  ['team', 'Checkouts', Users, activeProject.active_claims_count || 0],
+                ] as const) : []),
+                ['reviews', 'All Reviews', Grid2X2, inbox?.counts.total_reviews || reviews.length],
+                ...(singleGame ? ([['documents', 'Documents', FileText, 0]] as const) : []),
                 ['tickets', 'Tickets & Ideas', Ticket, tickets.filter((t) => t.status === 'inbox').length],
               ] as const)
             : ([
@@ -1186,13 +1201,13 @@ export default function App() {
           ).map(([id, label, Icon, badge]) => (
             <button
               key={id}
-              className={`nav-item ${(view === id || (id === 'board' && view === 'documents')) && !selectedReviewId ? 'active' : ''}`}
+              className={`nav-item ${view === id && !selectedReviewId ? 'active' : ''}`}
               onClick={() => navigateView(id)}
             >
               <Icon />
               <span>{label}</span>
               {badge > 0 && (
-                <span className={`count mono ${id === 'needs' ? 'alert' : ''}`}>{badge}</span>
+                <span className="count mono">{badge}</span>
               )}
             </button>
           ))}
@@ -1203,6 +1218,11 @@ export default function App() {
             >
               <Users />
               <span>Community Hub</span>
+            </button>
+          )}
+          {gameOwner && (
+            <button className={`nav-item ${view === 'setup' && !selectedReviewId ? 'active' : ''}`} onClick={() => navigateView('setup')}>
+              <Settings /> Game Setup
             </button>
           )}
           {canManageAccess && (
@@ -1216,34 +1236,22 @@ export default function App() {
           )}
         </div>
 
-        <div className="sidebar-section departments">
-          <div className="sidebar-label">Departments</div>
-          {departments.map((d) => (
-            <button
-              key={d.id}
-              className={`nav-item ${view === 'reviews' && !selectedReviewId && deptFilter === d.id ? 'active' : ''}`}
-              onClick={() => {
-                setDeptFilter(d.id)
-                setStatusFilter('all')
-                setSelectedReviewId(null)
-                setView('reviews')
-                setMobileMenuOpen(false)
-              }}
-            >
-              <i
-                className={`dept-dot ${
-                  d.waiting_reviews > 0 || (d.board?.waiting || 0) > 0
-                    ? 'waiting'
-                    : d.pow_wow_reviews > 0
-                      ? 'pow'
-                      : ''
-                }`}
-              />
-              <span>{d.name}</span>
-              <span className="count mono">{d.review_count || '—'}</span>
+        {isActiveProjectTeam && (
+          <div className="sidebar-section quick-access">
+            <div className="sidebar-label">Quick access</div>
+            <button className={`nav-item ${view === 'needs' && !selectedReviewId ? 'active' : ''}`} onClick={() => navigateView('needs')}>
+              <Inbox /> Needs You {needsCount > 0 && <span className="count mono alert">{needsCount}</span>}
             </button>
-          ))}
-        </div>
+            {singleGame && <>
+              <button className="nav-item" onClick={() => navigateView('production', false, 'dependencies')}>
+                <Network /> Dependencies
+              </button>
+              <button className={`nav-item ${view === 'activity' && !selectedReviewId ? 'active' : ''}`} onClick={() => navigateView('activity')}>
+                <Activity /> Producer activity
+              </button>
+            </>}
+          </div>
+        )}
 
         <div className="sidebar-foot">
           <span
@@ -1304,6 +1312,8 @@ export default function App() {
             <strong>
               {selectedReviewId
                 ? selectedSummary?.work_order_title || selectedSummary?.title || selectedReviewId
+                : view === 'overview' ? 'Overview'
+                : view === 'activity' ? 'Producer activity'
                 : view === 'needs'
                   ? 'Needs You'
                   : view === 'reviews'
@@ -1319,7 +1329,7 @@ export default function App() {
                       : view === 'setup' ? 'Game Setup'
                       : view === 'documents' ? 'Document Library'
                       : view === 'board'
-                      ? 'Roadmap & Board'
+                      ? 'Roadmap'
                       : view === 'admin'
                         ? isSiteAdmin
                           ? 'Admin & Sharing'
@@ -1422,6 +1432,12 @@ export default function App() {
                 onCompose={() => setComposer({ open: true })}
                 onFlash={(m) => flash(m)}
               />
+            )}
+
+            {singleGame && (view === 'overview' || view === 'activity') && (
+              <Overview key={projectSlug} project={projectSlug} refresh={boardRefreshKey} inbox={inbox}
+                activity={view === 'activity'} open={openReview}
+                navigate={(target, section) => navigateView(target, false, section)} />
             )}
 
             {/* VIEW 1: NEEDS YOU */}
@@ -2049,13 +2065,13 @@ export default function App() {
 
             {view === 'team' && projectSlug && (
               projectSlug === 'all' ? <div className="page-title"><h1>Select a game to see checkouts</h1></div> :
-              <TeamView key={projectSlug} deptName={deptName} project={projectSlug} refresh={boardRefreshKey} open={openReview} />
+              <TeamView key={projectSlug} queue={shortcut === 'queue'} clearShortcut={() => setShortcut(undefined)} deptName={deptName} project={projectSlug} refresh={boardRefreshKey} open={openReview} />
             )}
 
             {view === 'setup' && gameOwner && projectSlug && <GameSetup key={projectSlug} project={projectSlug} name={projectName} />}
 
             {(view === 'production' || view === 'board' || view === 'documents') && projectSlug && (
-              <PlanningWorkspace key={projectSlug} project={projectSlug} open={openReview} isDirector={gameOwner}
+              <PlanningWorkspace key={projectSlug} shortcut={shortcut} clearShortcut={() => setShortcut(undefined)} project={projectSlug} open={openReview} isDirector={gameOwner}
                 view={view} refresh={boardRefreshKey} navigate={navigateView}>
                 <BoardView
                   projectSlug={projectSlug}
@@ -2334,7 +2350,7 @@ export default function App() {
                   await loadProjects()
                   if (selectSlug) {
                     setProjectSlug(selectSlug)
-                    setView('needs')
+                    setView('overview')
                   }
                 }}
               />

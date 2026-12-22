@@ -1,3 +1,4 @@
+import type { Shortcut } from './Overview'
 import { WorkOrderCard } from './WorkOrderCard'
 import { DepartmentResults } from './DepartmentResults'
 import { RelatedDocuments } from './DocumentLibrary'
@@ -49,6 +50,8 @@ const replyText = (r: Reply) =>
   [...(r.answers || []).map((a) => a.answer).filter(Boolean), r.comment].filter(Boolean).join(' · ') || r.decision
 
 type Props = {
+  shortcut?: Shortcut
+  clearShortcut: () => void
   project: string
   isDirector: boolean
   open: (id: string) => void
@@ -66,7 +69,7 @@ function nextStep(o: Order) {
   return o.next_step?.replace(/^Blocked:\s*/i, '')
 }
 
-export function ProductionView({ project, isDirector, open, index, reload, focus, clearFocus, goRoadmap }: Props) {
+export function ProductionView({ shortcut, clearShortcut, project, isDirector, open, index, reload, focus, clearFocus, goRoadmap }: Props) {
   const { plan, orders, byId, dept, children, parents, roots, edges, family } = index
   const data = plan.production
   const [error, setError] = useState('')
@@ -99,6 +102,12 @@ export function ProductionView({ project, isDirector, open, index, reload, focus
     expand(new Set())
     fold(new Set())
   }
+  useEffect(() => {
+    if (!shortcut) return
+    select(shortcut === 'dependencies' ? 'Dependencies' : shortcut === 'session' ? 'Follow-ups' : 'All orders')
+    if (shortcut === 'open') setStage('open')
+    setControls(shortcut === 'session')
+  }, [shortcut])
   useEffect(() => {
     if (!focus) return
     setSaved((prev) => prev || { tab, search, department, stage, expanded, folded })
@@ -164,7 +173,7 @@ export function ProductionView({ project, isDirector, open, index, reload, focus
   const shown = base.filter(
     (o) =>
       (!department || o.dept === department) &&
-      (!stage || o.stage === stage) &&
+      (stage === 'open' ? o.stage !== 'done' : !stage || o.stage === stage) &&
       (exact
         ? o === exact
         : [
@@ -497,7 +506,10 @@ export function ProductionView({ project, isDirector, open, index, reload, focus
       )}
       <div className="planning">
         <div className="session-bar">
-          <button className="session button" aria-expanded={controls} onClick={() => setControls(!controls)}>
+          <button className="session button" aria-expanded={controls} onClick={() => {
+            if (shortcut === 'session') clearShortcut()
+            setControls(!controls)
+          }}>
             {session ? <Play size={15} /> : <CirclePause size={15} />} Producer session ·{' '}
             {session ? 'Active' : 'Paused'}
             {!!auth.pending_requests.length && ' · ' + auth.pending_requests.length + ' requests'}
@@ -723,7 +735,7 @@ export function ProductionView({ project, isDirector, open, index, reload, focus
         )}
         <nav aria-label="Work order groups">
           {groups.map(([name, list]) => (
-            <button key={name} aria-pressed={name === tab} onClick={() => select(name)}>
+            <button key={name} aria-pressed={name === tab} onClick={() => { clearShortcut(); select(name) }}>
               {name === 'Dependencies' && <Network size={15} />}
               {name}
               <span className="count">{name === 'Dependencies' ? edges.length : list.length}</span>
@@ -755,10 +767,12 @@ export function ProductionView({ project, isDirector, open, index, reload, focus
               aria-label="Stage"
               onChange={(e) => {
                 fold(new Set())
+                if (shortcut === 'open') clearShortcut()
                 setStage(e.target.value)
               }}
             >
               <option value="">All stages</option>
+              <option value="open">All open ({base.filter(o => o.stage !== 'done').length})</option>
               {Object.keys(stages)
                 .filter((k) => stage === k || base.some((o) => o.stage === k))
                 .map((k) => (
@@ -814,7 +828,7 @@ export function ProductionView({ project, isDirector, open, index, reload, focus
         {filtered && (
           <div className="results">
             {shown.length} of {base.length} orders {tree && '· Showing related orders for context'}
-            <button onClick={() => reset(tab)}>Clear filters</button>
+            <button onClick={() => { clearShortcut(); reset(tab) }}>Clear filters</button>
           </div>
         )}
         {tree ? (

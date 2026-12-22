@@ -25,6 +25,7 @@ from auth import (
     team_project_slugs,
 )
 import claims
+import work_queue
 import db
 from db import DEFAULT_DEPARTMENTS, ensure_project, get_conn, utc_now
 from deps import (
@@ -106,7 +107,8 @@ def list_projects(request: Request) -> dict[str, Any]:
             board = json.loads(p["board_json"] or "{}") if is_team else {}
             storage_used = db.project_storage_bytes(slug) if (is_proj_owner or can_manage_project(permission_for_project(actor, slug))) else 0
             quota_mb = int(p["storage_quota_mb"]) if p["storage_quota_mb"] is not None else db.DEFAULT_QUOTA_MB
-            active_claims_count = len(claims.active_claims_for_project(conn, slug)) if is_team else 0
+            active_claims_count = sum(1 for c in claims.active_claims_for_project(conn, slug)
+                                      if work_queue.visible(actor, c)) if is_team else 0
             out.append({
                 "slug": slug,
                 "name": p["name"],
@@ -309,10 +311,12 @@ def project_overview(slug: str, request: Request) -> dict[str, Any]:
             )
             quota_mb = int(p["storage_quota_mb"]) if p["storage_quota_mb"] is not None else db.DEFAULT_QUOTA_MB
             can_see_storage = is_proj_owner or can_manage_project(permission_for_project(actor, slug))
+            priority = conn.execute("SELECT current_milestone FROM roadmap_current_priority WHERE project_slug=?",
+                                    (slug,)).fetchone() if is_team_view else None
             project_meta = {
                 "slug": p["slug"],
                 "name": p["name"],
-                "milestone": board.get("milestone", ""),
+                "milestone": (priority[0] or "") if priority else board.get("milestone", ""),
                 "board_updated_at": p["board_updated_at"] if is_team_view else "",
                 "my_permission": my_perm,
                 "storage_used_bytes": db.project_storage_bytes(slug) if can_see_storage else 0,

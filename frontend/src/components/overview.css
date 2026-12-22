@@ -1,0 +1,58 @@
+.game-overview { color: var(--text); overflow-wrap: anywhere; --label: #abb5bf; }
+.game-overview h1 { margin: 0 0 22px; font-size: 28px; line-height: 1.2; letter-spacing: -.03em; }
+.game-overview h2 { display: flex; gap: 9px; align-items: center; margin: 26px 0 13px; font-size: 18px; font-weight: 600; }
+.game-overview h2 > svg, .game-overview p, .ov-row > svg { color: var(--label); }
+.game-overview svg { flex: none; }
+.game-overview small { font-size: 12px; color: var(--label); background: var(--hover); border-radius: 4px; padding: 1px 7px; }
+.ov-card { min-width: 0; border-radius: 13px; border: 1px solid #34383c; background: var(--panel); }
+.ov-card > p { margin: 16px 18px; }
+.ov-goal { display: grid; grid-template-columns: 1.35fr 1fr; gap: 30px; align-items: center; padding: 24px 26px; }
+.ov-goal > div, .ov-panels > section { min-width: 0; }
+.ov-label, .ov-meta strong { color: #ff814f; }
+.ov-label { display: flex; align-items: center; gap: 9px; font-weight: 650; font-size: 11px; letter-spacing: .09em; text-transform: uppercase; }
+.ov-goal h2 { display: block; margin: 9px 0; font-size: 23px; line-height: 1.3; }
+.ov-goal h2 span { color: var(--dim); }
+.ov-goal .md-body { max-height: 7.7em; overflow: auto; }
+.ov-goal .md-body p { color: #c5cbd2; font-size: 14.5px; margin: 0; }
+.ov-link { display: inline-flex; align-items: center; gap: 8px; padding: 0; background: none; border: 0; color: #87c4ff; font-size: 13.5px; font-weight: 500; margin-left: auto; }
+.ov-goal .ov-link { margin-top: 14px; }
+.ov-link:hover { text-decoration: underline; }
+.ov-progress { border-left: 1px solid #42474c; padding: 7px 0 7px 28px; }
+.ov-progress > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 5px; }
+.ov-progress b { font-weight: 550; }
+.ov-progress span { color: #bcc5ce; }
+.ov-progress .ov-track, .ov-progress .ov-segments { height: 7px; margin-top: 9px; border-radius: 5px; flex-wrap: nowrap; }
+.ov-progress .ov-track { background: #383e43; margin-bottom: 20px; }
+.ov-track i, .ov-segments i.accepted { background: #7cc6b2; border-radius: inherit; }
+.ov-segments i { flex: 1; background: #383e43; border-radius: 2px; box-shadow: inset 0 0 0 1px #505961; }
+.ov-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.ov-metrics .ov-card { padding: 15px 18px; text-align: left; color: var(--label); font-size: 13px; }
+.ov-metrics svg { float: right; }
+.ov-metrics b { display: block; font-size: 23px; line-height: 1.2; margin-top: 6px; color: var(--text); font-weight: 600; }
+.ov-panels { display: grid; grid-template-columns: 1.55fr 1fr; gap: 21px; }
+.ov-row { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; text-align: left; border: 0; color: var(--text); background: none; padding: 14px 18px; font-size: 15px; font-weight: 500; }
+.ov-row:first-child { border-radius: 12px 12px 0 0; }
+.ov-row:last-child { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
+.ov-row + .ov-row { border-top: 1px solid #34383c; }
+button.ov-row:hover, button.ov-card:hover { background: #292d32; }
+.ov-meta { display: block; font-size: 13px; color: var(--label); font-weight: 400; margin: 2px 0; }
+.ov-meta strong { font-family: var(--font-mono); margin-right: 6px; }
+.ov-producer .ov-row { font-size: 14px; padding-block: 13px; font-weight: 400; }
+.ov-producer b { font-family: var(--font-mono); }
+.ov-state { display: inline-flex; align-items: center; gap: 6px; background: #2a2e33; border: 1px solid #505961; padding: 3px 10px; border-radius: 18px; color: #c8d0d8; font-size: 12px; }
+.ov-state::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.ov-state.active { color: #7cc6b2; }
+@media (max-width: 1110px) {
+  .ov-metrics .ov-card { padding: 12px; }
+  .ov-panels { grid-template-columns: 1.2fr 1fr; }
+  .ov-goal { gap: 17px; padding: 18px; }
+  .ov-progress { padding-left: 17px; }
+}
+@media (max-width: 970px) {
+  .ov-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .ov-panels, .ov-goal { grid-template-columns: 1fr; gap: 0; }
+  .ov-progress { border: 0; border-top: 1px solid #42474c; padding: 16px 0 0; margin-top: 16px; }
+  .ov-progress .ov-track { margin-bottom: 13px; }
+  .ov-row { padding: 12px; }
+  .game-overview h1 { font-size: 24px; margin-bottom: 16px; }
+}

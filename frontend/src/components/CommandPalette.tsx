@@ -32,7 +32,7 @@ interface CommandPaletteProps {
   waitingCount: number
   onOpenReview: (id: string) => void
   onOpenDept: (deptId: string) => void
-  onNavigate: (view: 'needs' | 'reviews' | 'board' | 'tickets') => void
+  onNavigate: (view: 'overview' | 'needs' | 'reviews' | 'board' | 'tickets') => void
   onStartTriage: () => void
   onNewTicket: () => void
 }
@@ -90,6 +90,15 @@ export function CommandPalette({
         onSelect: () => {
           onClose()
           onNewTicket()
+        },
+      },
+      {
+        id: 'act-overview',
+        group: 'Action',
+        title: 'Go to Overview',
+        onSelect: () => {
+          onClose()
+          onNavigate('overview')
         },
       },
       {
@@ -238,7 +247,7 @@ export function CommandPalette({
     if (id === 'act-ticket') return <Plus size={14} color="var(--orange)" />
     if (id === 'act-needs') return <Inbox size={14} />
     if (id === 'act-reviews') return <Grid2X2 size={14} />
-    if (id === 'act-board') return <LayoutDashboard size={14} />
+    if (id === 'act-board' || id === 'act-overview') return <LayoutDashboard size={14} />
     if (group === 'Department') return <Columns2 size={14} />
     if (group === 'Ticket') return <Ticket size={14} />
     return <ArrowRight size={14} />

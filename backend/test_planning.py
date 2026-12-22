@@ -34,6 +34,12 @@ def run():
         denied = mcp_call(agent, "tools/call", {"name": "get_producer_brief", "arguments": {"project": "other"}})
         assert denied.json()["result"]["isError"]
         assert lead.get("/api/projects/other/roadmap").status_code == 403
+        assert lead.get("/api/projects/other/roadmap/summary").status_code == 403
+        assert agent.get("/api/projects/other/roadmap/summary").status_code == 403
+        summary = url + "/summary"
+        empty = owner.get(summary).json()
+        assert empty["milestone"] is None and empty["orders"]["total"] == 0
+        assert not empty["feedback"] and not empty["queued"] and empty["first"] is None
         assert not owner.get(url).json()["items"]
         orders = [dict(id="WO-"+n, title="Order "+n, status="ready") for n in ("338","341","377")]
         owner.post(base+"/production/orders/import", json=dict(
@@ -90,6 +96,12 @@ def run():
             return change(feature_id="F-002", milestone_id="M1", wo=wo, state=state, expected_version=version)
         mcp("update_roadmap", changes=[supporting, link("WO-338", "confirmed"), link("WO-341", "proposed")])
         assert mcp("get_roadmap")["coverage"] == plan["coverage"]
+        mcp("update_roadmap", changes=[change(current_milestone="M1", priority_md="First")])
+        home = lead.get(summary).json()
+        assert home["orders"] == plan["coverage"]["all"]
+        assert home["waiting"] == 2 and home["checkouts"] == 1 and [w["state"] for w in home["workers"]] == ["unknown"]
+        assert home["milestone"]["required"] == home["milestone"]["accepted"] == 1
+        assert home["milestone"]["work_orders"] == plan["coverage"]["assigned"]
         mcp("update_roadmap", changes=[link("WO-341", "confirmed", 1)])
         owner.post(base+"/production/orders/import", json=dict(
             format="reviewstudio.work-orders", version=1, idempotency_key="finish-order",
@@ -151,9 +163,13 @@ def run():
         mcp("update_roadmap", changes=[
             change(waiting_wo="WO-338", prerequisite_wo="WO-377", state="resolved",
                    expected_version=1, reason_md="Verified"),
-            change(current_milestone="M2", priority_md="Try the revised route")])
+            change(current_milestone="M2", priority_md="Try the revised route", expected_version=1)])
         available = mcp("get_producer_brief")
         assert available["priority"]["current_milestone"] == "M2"
+        home = owner.get(summary).json()
+        assert home["milestone"]["accepted"] == 0 and home["milestone"]["required"] == 1
+        assert home["waiting"] == 0
+        assert owner.get(base + "/overview").json()["project"]["milestone"] == "M2"
         item, = available["available"]["orders"]
         assert item["wo"] == "WO-338" and len(item["targets"]) == 2
         assert mcp("list_available_work", target_type="wo")["items"][0]["milestone"] == "M2"

@@ -12,14 +12,19 @@ type Team = {
   can_unlock: boolean
 }
 
-export function TeamView({project, refresh, open, deptName}: {deptName:(id:string)=>string; project:string; refresh:number; open:(id:string)=>void}) {
+export function TeamView({project, refresh, open, deptName, queue, clearShortcut}: {queue?:boolean; clearShortcut:()=>void; deptName:(id:string)=>string; project:string; refresh:number; open:(id:string)=>void}) {
   const [data, setData] = useState<Team>()
   const [loadError, setLoadError] = useState('')
   const [actionError, setActionError] = useState('')
   const [busy, setBusy] = useState(false)
   const [reload, setReload] = useState(0)
   const [filter, setFilter] = useState('')
-  const [category, setCategory] = useState<CheckoutStatus | 'open'>('open')
+  const [category, setCategory] = useState<CheckoutStatus | 'open'>(queue ? 'merge_queue' : 'open')
+  useEffect(() => { if (queue) setCategory('merge_queue') }, [queue])
+  function selectCategory(next: CheckoutStatus | 'open') {
+    if (queue && next !== 'merge_queue') clearShortcut()
+    setCategory(next)
+  }
   const [expanded, setExpanded] = useState<Set<number>>()
   const [showGuide, setShowGuide] = useState(false)
   const url = '/api/projects/' + encodeURIComponent(project)
@@ -105,8 +110,8 @@ export function TeamView({project, refresh, open, deptName}: {deptName:(id:strin
         </div>
       </div>
       <div className="checkout-filters" role="group" aria-label="Filter checkouts by status">
-        <button aria-pressed={category === 'open'} onClick={()=>setCategory('open')}>All open <b>{counts.open}</b></button>
-        {categories.map(key=><button key={key} aria-pressed={category === key} onClick={()=>setCategory(key)}>
+        <button aria-pressed={category === 'open'} onClick={()=>selectCategory('open')}>All open <b>{counts.open}</b></button>
+        {categories.map(key=><button key={key} aria-pressed={category === key} onClick={()=>selectCategory(key)}>
           {checkoutStatuses[key].label} <b>{counts[key]}</b>
         </button>)}
       </div>

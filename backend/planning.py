@@ -5,10 +5,13 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+import claims
 import db
 import document_library
 import production
 import roadmap
+import work_queue
+from auth import can_contribute, permission_for_dept
 
 router = APIRouter(prefix="/api/projects/{game}/roadmap")
 PlanEdit = roadmap.Item | roadmap.Priority | roadmap.FeatureOrder | roadmap.Dependency
@@ -91,6 +94,73 @@ def get_plan(game: str, request: Request, include_production: bool = False):
             result["production"] = snapshot
             result["documents"] = document_library.catalog(conn, game)
         return result
+
+
+@router.get("/summary")
+def game_summary(game: str, request: Request):
+    """Use the same snapshot and permissions as Roadmap, without sending every order."""
+    actor = production._authorize_read(request, game)
+    with production.read_only_conn() as conn:
+        conn.execute("BEGIN")
+        plan = read_plan(conn, game)
+        snapshot = production.build_snapshot(conn, game, actor, include_done=True)
+        orders = snapshot["orders"]
+        totals = coverage(plan, orders)["all"]
+        tracked = {o["wo"]: o for o in orders if o["stage"] != "untracked"}
+        unfinished = {wo for wo, o in tracked.items() if o["stage"] != "done"}
+        waiting = {d["waiting_wo"] for d in plan["dependencies"] if d["state"] == "confirmed"
+                   and d["waiting_wo"] in unfinished and d["prerequisite_wo"] in unfinished}
+
+        current = (plan["priority"] or {}).get("current_milestone")
+        scope = [t for t in plan["items"] if t["milestone_id"] == current and t["state"] == "confirmed"]
+        target = next((t for t in scope if t["kind"] == "milestone"), None)
+        milestone = None
+        if target:
+            required = [f for f in scope if f["kind"] == "feature" and not f["supporting"]]
+            milestone = {k: target[k] for k in ("item_id", "title", "outcome_md", "work_orders")}
+            milestone.update(required=len(required), accepted=sum(f["decision"] == "accepted" for f in required))
+
+        # Include ticket and review checkouts too. Never expire a lease as a side effect of reading.
+        active = {c["id"] for c in conn.execute("""SELECT * FROM claims WHERE project_slug=?
+                  AND (state='in_review' OR (state='active' AND expires_at>?))""",
+                  (game, snapshot["generated_at"])) if work_queue.visible(actor, c)}
+
+        def title(wo, fallback):
+            order = tracked.get(wo)
+            if order and can_contribute(permission_for_dept(actor, game, order["dept"])):
+                return order["title"].removeprefix("· ").strip()
+            return fallback
+
+        queue = [q for q in production.merge_queue(conn, game) if q["claim_id"] in active]
+        first = None
+        if queue:
+            wo = queue[0]["work_order"]
+            first = {"wo": wo, "title": title(wo, queue[0]["title"])}
+
+        # One answer can be referenced by multiple orders. Link it to its original review once.
+        feedback = {f["id"]: f for f in snapshot["unlinked_pending_replies"]}
+        for order in orders:
+            feedback.update((f["id"], f) for f in order["pending_replies"])
+        replies = []
+        for f in feedback.values():
+            review = conn.execute("SELECT work_order,title,round_label FROM reviews WHERE project_slug=? AND id=?",
+                                  (game, f["review_id"])).fetchone()
+            wo = claims.normalize_wo(review["work_order"])
+            replies.append(dict(id=f["id"], review_id=f["review_id"], wo=wo,
+                                title=title(wo, review["title"]), round_label=review["round_label"],
+                                recipient=f["assigned_agent"],
+                                decision=f["decision"], collected=bool(f["collected_at"])))
+
+        workers = [dict(wo=o["wo"], state=o["worker_state"], note=o["worker_note"],
+                        checked_out=any(c["id"] in active for c in o["claims"]),
+                        title=title(o["wo"], o["wo"]))
+                   for o in orders if o["worker_state"] != "none"
+                   and can_contribute(permission_for_dept(actor, game, o["dept"]))]
+        session = snapshot["authorization"]["session"]
+        return dict(milestone=milestone, orders=totals, waiting=len(waiting), checkouts=len(active),
+                    session_active=bool(session and not session["expired"]),
+                    workers=workers,
+                    feedback=replies, queued=len(queue), first=first)
 
 
 @router.get("/history")

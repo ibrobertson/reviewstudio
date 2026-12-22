@@ -43,6 +43,11 @@ def run():
             assert r.status_code == 200, r.text
             return r.json()
 
+        def summary():
+            response = owner.get(f"/api/projects/{project}/roadmap/summary")
+            response.raise_for_status()
+            return response.json()
+
         def card_for(cid):
             return next(c for c in dashboard()["claims"] if c["id"] == cid)
 
@@ -118,12 +123,20 @@ def run():
 
         assert card_for(one)["checkout_status"] == "merge_queue" and card_for(one)["queue_position"] == 1
 
+        home = summary()
+        assert home["queued"] == 1 and home["first"] == {"wo": "WO-001", "title": card["title"]}
+        assert home["checkouts"] == sum(c["is_active"] for c in dashboard()["claims"])
+        reply, = [f for f in home["feedback"] if f["review_id"] == rid]
+        assert reply["round_label"] == card["round_label"] and reply["decision"] == "approved"
+        assert reply["wo"] == "WO-001" and reply["title"] == card["title"] and not reply["collected"]
+
         def begin(client):
             return mcp_call(client, "tools/call", {"name":"begin_merge", "arguments":{"project":project}}).json()["result"]
         with ThreadPoolExecutor(2) as pool:
             results = list(pool.map(begin, (first, second)))
         assert sum(not r["isError"] for r in results) == 1
         assert card_for(one)["checkout_status"] == "merge_queue"
+        assert summary()["queued"] == 1
         assert owner.post(f"/api/claims/{one}/release").status_code == 409
         assert owner.post(f"/api/reviews/{rid}/feedback", json={"decision":"changes_requested"}).status_code == 409
         assert first.post(f"/api/projects/{project}/unlock/{one}").status_code == 403
@@ -133,6 +146,9 @@ def run():
         merged = card_for(one)
         assert merged["checkout_status"] == "merged" and not merged["can_manage"]
         assert merged["merged_commit"] == revised["commit_sha"] and merged["queue_position"] is None
+        after = summary()
+        assert after["first"] is None and after["queued"] == 0
+        assert after["checkouts"] == home["checkouts"] - 1
         assert (root / "assets/1").read_text() == "wider crown"
         assert not dashboard()["queue"] and not dashboard()["lock"]
         assert not git.merge_next(call, root, project)["merged"]

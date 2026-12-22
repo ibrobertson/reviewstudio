@@ -165,17 +165,26 @@ h1, h2, h3, p { margin: 0; }
   border-radius: 4px;
   font-weight: 600;
 }
-.departments { margin-top: 22px; padding-bottom: 16px; }
-.dept-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  border: 1px solid #5d646d;
-  margin: 0 4px;
-  flex: none;
+.quick-access { margin: 18px 0 12px; }
+@media (max-height: 740px) {
+  .sidebar .brand { height: 46px; }
+  .sidebar .workspace { margin-bottom: 10px; padding-block: 6px; }
+  .sidebar .nav-item { height: 30px; }
+  .sidebar .quick-access { margin: 9px 0; }
+  .sidebar .sidebar-foot { padding-block: 7px; }
 }
-.dept-dot.waiting { background: var(--red); border-color: var(--red); box-shadow: 0 0 6px rgba(229, 83, 75, .5); }
-.dept-dot.pow { background: var(--amber); border-color: var(--amber); }
+@media (max-height: 645px) {
+  .sidebar .sidebar-storage { display: none; }
+  .sidebar .nav-item { height: 27px; }
+  .sidebar .sidebar-label { margin-bottom: 2px; }
+  .sidebar .workspace small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (max-height: 570px) and (min-width: 761px) {
+  .sidebar .sidebar-label { display: none; }
+  .sidebar .nav-item { height: 25px; }
+  .sidebar .workspace { margin-bottom: 4px; }
+  .sidebar .quick-access { margin: 4px 0; }
+}
 
 .sidebar-foot {
   margin-top: auto;
