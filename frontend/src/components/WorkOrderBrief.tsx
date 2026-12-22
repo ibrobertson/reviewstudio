@@ -11,17 +11,18 @@ type Brief = {
 }
 type Props = {
   targets: Target[]
+  initialTarget?: Target
   project: string; wo: string; departments: { id: string; name: string }[]
   close: () => void; saved: (wo: string) => void; open: (id: string) => void
 }
 
-export function WorkOrderBrief({ project, wo, departments, targets, close, saved, open }: Props) {
+export function WorkOrderBrief({ project, wo, departments, targets, initialTarget, close, saved, open }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [revision, select] = useState<number>()
   const [data, setData] = useState<Brief>()
   const [title, setTitle] = useState('')
-  const [milestone, setMilestone] = useState('')
-  const [feature, setFeature] = useState('')
+  const [milestone, setMilestone] = useState(initialTarget?.milestone_id || '')
+  const [feature, setFeature] = useState(initialTarget?.item_id || '')
   const features = targets.filter(t => t.kind === 'feature')
   const milestones = targets.filter(t => t.kind === 'milestone' && features.some(f => f.milestone_id === t.item_id))
   const choices = features.filter(f => f.milestone_id === milestone)

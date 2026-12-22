@@ -57,6 +57,7 @@ class Change(BaseModel):
 
 
 class Item(Change):
+    expected_decision_version: int | None = Field(None, ge=0, description="Guard edits against a new owner decision.")
     kind: Literal["milestone", "feature"]
     item_id: str | None = None  # generated when omitted, or supplied by a future import
     milestone_id: str | None = None
@@ -84,6 +85,7 @@ class Document(Change):
 
 
 class FeatureOrder(Change):
+    expected_revision: int | None = Field(None, gt=0, description="Feature revision seen when selecting this link.")
     feature_id: str
     milestone_id: str
     wo: str
@@ -165,6 +167,11 @@ def _item(conn, project: str, cmd: Item, author: tuple) -> dict:
     latest = conn.execute("""SELECT coalesce(max(revision),0) FROM roadmap_revisions
                              WHERE project_slug=? AND item_id=? AND milestone_id=?""", key).fetchone()[0]
     version = _expect(latest, cmd)
+    if cmd.expected_decision_version is not None:
+        decision = conn.execute("""SELECT decision_version FROM roadmap_current
+                                   WHERE project_slug=? AND item_id=? AND milestone_id=?""", key).fetchone()
+        if (decision[0] if decision else 0) != cmd.expected_decision_version:
+            raise HTTPException(409, "The owner decision changed. Review it before saving a new revision.")
     identity = conn.execute("SELECT title FROM roadmap_items WHERE project_slug=? AND item_id=?",
                             (project, item_id)).fetchone()
     if not identity:
@@ -236,6 +243,12 @@ def _link(conn, project: str, cmd: FeatureOrder | Dependency) -> dict:
     if isinstance(cmd, FeatureOrder):
         if cmd.state == "confirmed":
             require_target(conn, project, cmd.feature_id, cmd.milestone_id)
+        if cmd.expected_revision is not None:
+            target = conn.execute("""SELECT revision FROM roadmap_current WHERE project_slug=?
+                                     AND item_id=? AND milestone_id=? AND kind='feature'""",
+                                  (project, cmd.feature_id, cmd.milestone_id)).fetchone()
+            if not target or target[0] != cmd.expected_revision:
+                raise HTTPException(409, "Feature scope changed. Review the latest revision before assigning work.")
         key = (project, cmd.feature_id, cmd.milestone_id, cmd.wo)
         current = conn.execute("""SELECT version FROM roadmap_feature_orders WHERE project_slug=?
                                   AND feature_id=? AND milestone_id=? AND wo=?""", key).fetchone()

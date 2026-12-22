@@ -1,4 +1,7 @@
-import { NewRoadmapItem } from './NewRoadmapItem'
+import { RoadmapEditor } from './RoadmapEditor'
+import { RoadmapAssignment, type Assignment } from './RoadmapAssignment'
+import { RoadmapHistory, decisionLabels } from './RoadmapHistory'
+import { WorkOrderBrief } from './WorkOrderBrief'
 import { useEffect, useState } from 'react'
 import {
   ArrowLeft,
@@ -22,13 +25,13 @@ type Props = {
   url: string
   isDirector: boolean
   reload: () => void
+  open: (id: string) => void
   visit: (f: Focus) => void
   destination?: Target
   back?: () => void
   showBoard: () => void
 }
 
-const decisionLabels = { accepted: 'Accepted', changes_requested: 'Changes requested', reopened: 'Reopened' }
 const intentKey = () => Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
 
 function Decision({ target, url, reload }: { target: Target; url: string; reload: () => void }) {
@@ -36,6 +39,7 @@ function Decision({ target, url, reload }: { target: Target; url: string; reload
   const [error, setError] = useState('')
   const [intent, setIntent] = useState<{ decision: keyof typeof decisionLabels; key: string }>()
   const [evidence, setEvidence] = useState('')
+  const [proof, setProof] = useState<Record<string, string>>({})
   const accepted = target.decision === 'accepted'
   async function submit() {
     if (busy || !intent || !evidence.trim()) return
@@ -51,6 +55,7 @@ function Decision({ target, url, reload }: { target: Target; url: string; reload
           decision: intent.decision,
           expected_version: target.decision_version,
           evidence_md: evidence.trim(),
+          check_evidence: Object.fromEntries(Object.entries(proof).filter(([, v]) => v.trim())),
           idempotency_key: intent.key,
         }),
       })
@@ -65,6 +70,8 @@ function Decision({ target, url, reload }: { target: Target; url: string; reload
   }
   const start = (decision: keyof typeof decisionLabels) => {
     setError('')
+    setProof({})
+    setEvidence('')
     setIntent({ decision, key: intentKey() })
   }
   const action =
@@ -94,6 +101,7 @@ function Decision({ target, url, reload }: { target: Target; url: string; reload
             onClose={() => setIntent(undefined)}
           >
             <form
+              className="plan-editor"
               onSubmit={(e) => {
                 e.preventDefault()
                 submit()
@@ -102,11 +110,20 @@ function Decision({ target, url, reload }: { target: Target; url: string; reload
               <b>
                 {target.title} · Revision {target.revision}
               </b>
-              <ul>
-                {target.criteria.map((c, i) => (
-                  <li key={i}>{c}</li>
-                ))}
-              </ul>
+              {target.criteria.map((c, i) => (
+                <label key={i}>
+                  Criterion {i + 1} · {c}
+                  <textarea
+                    rows={2}
+                    placeholder="Optional evidence for this criterion"
+                    value={proof[i + 1] || ''}
+                    onChange={(e) => {
+                      setProof({ ...proof, [i + 1]: e.target.value })
+                      setIntent({ ...intent, key: intentKey() })
+                    }}
+                  />
+                </label>
+              ))}
               <label>
                 Decision evidence
                 <textarea
@@ -143,10 +160,29 @@ function blockers(index: Index, links: Link[]) {
   return waiting
 }
 
-export function RoadmapView({ index, url, isDirector, reload, visit, destination, back, showBoard }: Props) {
+export function RoadmapView({
+  index,
+  url,
+  isDirector,
+  reload,
+  visit,
+  open: openReview,
+  destination,
+  back,
+  showBoard,
+}: Props) {
   const { plan, items, features, byId, dept, links } = index
   const milestones = items.filter((t) => t.kind === 'milestone')
-  const [adding, setAdding] = useState<{ parent?: Target }>()
+  const [editor, setEditor] = useState<{ parent?: Target; target?: Target }>()
+  const [history, setHistory] = useState<Target>()
+  const [assignment, setAssignment] = useState<Assignment>()
+  const [brief, setBrief] = useState<Target>()
+  const [notice, setNotice] = useState('')
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(''), 4500)
+    return () => window.clearTimeout(timer)
+  }, [notice])
   const [supportOpen, setSupportOpen] = useState(new Set<string>())
   const { all: totals, assigned, unassigned } = plan.coverage
   const canEdit = plan.production.can_author_orders
@@ -167,12 +203,24 @@ export function RoadmapView({ index, url, isDirector, reload, visit, destination
     return () => cancelAnimationFrame(frame)
   }, [destination])
 
+  function saved(message: string) {
+    setNotice(message)
+    setError('')
+    reload()
+  }
+
   async function confirmPlan(t: Target, link?: Link) {
     if (busy) return
     const label = link ? link.wo + ' for ' + t.item_id : t.item_id + ' · ' + t.title
     if (!confirm('Confirm ' + label + ' in ' + t.milestone_id + '? Acceptance is a separate owner decision.')) return
     const change = link
-      ? { feature_id: t.item_id, milestone_id: t.milestone_id, wo: link.wo, expected_version: link.version }
+      ? {
+          feature_id: t.item_id,
+          milestone_id: t.milestone_id,
+          wo: link.wo,
+          expected_version: link.version,
+          expected_revision: t.revision,
+        }
       : {
           item_id: t.item_id,
           kind: t.kind,
@@ -183,6 +231,7 @@ export function RoadmapView({ index, url, isDirector, reload, visit, destination
           supporting: t.supporting,
           milestone_id: t.kind === 'feature' ? t.milestone_id : undefined,
           expected_version: t.revision,
+          expected_decision_version: t.decision_version,
         }
     setBusy(true)
     setError('')
@@ -204,16 +253,29 @@ export function RoadmapView({ index, url, isDirector, reload, visit, destination
       t.kind === 'milestone' || milestones.some((m) => m.item_id === t.milestone_id && m.state === 'confirmed')
     return (
       <>
-        <MarkdownView text={t.outcome_md} />
+        <div className="plan-scope">
+          <MarkdownView text={t.outcome_md} />
+          <div className="plan-tools">
+            {canEdit && <button onClick={() => setEditor({ target: t })}>Edit {t.kind}</button>}
+            <button onClick={() => setHistory(t)}>History</button>
+          </div>
+        </div>
         <div className="proof">
           <div>
             <b>{t.kind === 'feature' ? 'Acceptance criteria' : 'Exit criteria'}</b>
-            {t.criteria.map((c, i) => (
-              <div key={i}>
-                <MarkdownView text={c} />
-                {t.check_evidence[i + 1] && <MarkdownView text={t.check_evidence[i + 1]} />}
-              </div>
-            ))}
+            <ol className="plan-checks">
+              {t.criteria.map((c, i) => (
+                <li key={i}>
+                  <MarkdownView text={c} />
+                  {t.check_evidence[i + 1] && (
+                    <div className="check-proof">
+                      <b>Evidence</b>
+                      <MarkdownView text={t.check_evidence[i + 1]} />
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ol>
           </div>
           <div>
             <b>Owner decision</b>
@@ -244,7 +306,7 @@ export function RoadmapView({ index, url, isDirector, reload, visit, destination
     const o = byId.get(wo)
     if (!o) return <p key={wo}>{wo} · Unavailable</p>
     return (
-      <div key={wo}>
+      <div className="road-order" key={wo}>
         <button
           className="wo-link"
           onClick={() => visit(f ? { feature: f, wo } : { wo })}
@@ -265,11 +327,29 @@ export function RoadmapView({ index, url, isDirector, reload, visit, destination
           </span>
         </button>
 
-        {proposal?.state === 'proposed' && f?.state === 'confirmed' && canEdit && (
-          <button className="button" disabled={busy} onClick={() => confirmPlan(f, proposal)}>
-            Confirm {o.wo} link
-          </button>
-        )}
+        <div className="plan-tools">
+          {!f &&
+            o.review.live
+              .filter((r) => r.status === 'needs_review')
+              .map((r) => (
+                <button key={r.id} onClick={() => openReview(r.id)}>
+                  Review {r.round_label || wo}
+                </button>
+              ))}
+          {canEdit && !proposal && (o.source === 'import' || o.source === 'reviewstudio') && (
+            <button
+              aria-label={(f ? 'Manage links for ' : 'Assign ') + wo}
+              onClick={() => setAssignment({ order: o, source: f, index })}
+            >
+              {f ? 'Manage links' : 'Assign'}
+            </button>
+          )}
+          {proposal?.state === 'proposed' && f?.state === 'confirmed' && canEdit && (
+            <button className="button" disabled={busy} onClick={() => confirmPlan(f, proposal)}>
+              Confirm {o.wo} link
+            </button>
+          )}
+        </div>
       </div>
     )
   }
@@ -280,7 +360,13 @@ export function RoadmapView({ index, url, isDirector, reload, visit, destination
     const direct = links(f)
     const confirmed = direct.filter((l) => l.state === 'confirmed' && f.state === 'confirmed')
     const pending = direct.filter((l) => !confirmed.includes(l))
-    const { done, total } = f.work_orders
+    const { done, total, open: outstanding } = f.work_orders
+    const reviews = confirmed.flatMap(({ wo }) => {
+      const order = byId.get(wo)
+      return order
+        ? order.review.live.filter((r) => r.status === 'needs_review').map((r) => ({ ...r, wo, title: order.title }))
+        : []
+    })
     const blocked = confirmed.filter((l) => index.children.has(l.wo) || byId.get(l.wo)?.stage === 'blocked').length
     return (
       <section key={key} className="feature" id={key}>
@@ -309,17 +395,31 @@ export function RoadmapView({ index, url, isDirector, reload, visit, destination
                 ? 'Proposed'
                 : blocked
                   ? blocked + ' blocked'
-                  : !total
-                    ? 'Planned'
-                    : done === total
-                      ? 'Needs proof'
-                      : 'In progress'}
+                  : reviews.length
+                    ? reviews.length + ' awaiting review'
+                    : !total
+                      ? 'Planned'
+                      : done === total
+                        ? 'Needs proof'
+                        : 'In progress'}
           </span>
         </button>
         {open && (
           <div className="f-body">
             {checks(f)}
-            {[...blockers(index, direct)].map(([wo, parents]) => {
+            {reviews.length > 0 && (
+              <div className="review-queue">
+                <strong>{reviews.length} awaiting review</strong>
+                {reviews.map((r) => (
+                  <button key={r.id} onClick={() => openReview(r.id)}>
+                    {r.wo} · {r.title}
+                    {r.round_label && ' · ' + r.round_label}
+                    <ArrowRight size={14} />
+                  </button>
+                ))}
+              </div>
+            )}
+            {[...blockers(index, confirmed)].map(([wo, parents]) => {
               const o = byId.get(wo)!
               return (
                 <div className="dependency" key={wo}>
@@ -337,12 +437,19 @@ export function RoadmapView({ index, url, isDirector, reload, visit, destination
                 </div>
               )
             })}
-            {direct.length > 0 && (
+            {(direct.length > 0 || (canEdit && f.state === 'confirmed')) && (
               <div className="f-links">
-                <b>Work orders</b>
-                <button onClick={() => visit({ feature: f })}>
-                  Open in Production <ArrowRight size={15} />
-                </button>
+                <b>
+                  Work orders · {outstanding} open · {done} done
+                </b>
+                <div className="plan-tools">
+                  {canEdit && f.state === 'confirmed' && <button onClick={() => setBrief(f)}>New work order</button>}
+                  {direct.length > 0 && (
+                    <button onClick={() => visit({ feature: f })}>
+                      Open in Production <ArrowRight size={15} />
+                    </button>
+                  )}
+                </div>
               </div>
             )}
             {confirmed.filter((l) => byId.get(l.wo)?.stage !== 'done').map((l) => orderRow(l.wo, f))}
@@ -397,22 +504,58 @@ export function RoadmapView({ index, url, isDirector, reload, visit, destination
           </summary>
           <p className="hint">
             {unassigned.length
-              ? 'No confirmed feature link. Open an order in Production to review its links.'
+              ? canEdit
+                ? 'Choose Assign to link a work order to a confirmed feature.'
+                : 'These work orders have no confirmed feature link.'
               : 'All work orders have confirmed links.'}
           </p>
           {unassigned.map((wo) => orderRow(wo))}
         </details>
       </section>
-      {adding && (
-        <NewRoadmapItem
+      {notice && (
+        <div className="plan-notice" role="status">
+          {notice}
+          <button onClick={() => setNotice('')}>Dismiss</button>
+        </div>
+      )}
+      {history && <RoadmapHistory url={url} target={history} close={() => setHistory(undefined)} />}
+      {assignment && (
+        <RoadmapAssignment
+          {...assignment}
+          url={url}
+          close={() => setAssignment(undefined)}
+          saved={(msg) => {
+            setAssignment(undefined)
+            saved(msg)
+          }}
+        />
+      )}
+      {brief && (
+        <WorkOrderBrief
+          project={plan.project}
+          wo=""
+          initialTarget={brief}
+          targets={items.filter((t) => t.state === 'confirmed')}
+          departments={plan.production.departments}
+          open={openReview}
+          close={() => setBrief(undefined)}
+          saved={(wo) => {
+            setBrief(undefined)
+            saved(wo + ' created and ready for checkout.')
+          }}
+        />
+      )}
+      {editor && (
+        <RoadmapEditor
           url={url}
           items={plan.items}
-          parent={adding.parent}
-          close={() => setAdding(undefined)}
-          saved={(id) => {
+          {...editor}
+          close={() => setEditor(undefined)}
+          saved={(id, supporting) => {
             setExpanded((v) => new Set([...v, id]))
-            setAdding(undefined)
-            reload()
+            if (supporting) setSupportOpen((v) => new Set([...v, id]))
+            setEditor(undefined)
+            saved(editor.target ? 'Saved a new revision of ' + editor.target.title : 'Plan updated for ' + id)
           }}
         />
       )}
@@ -420,7 +563,7 @@ export function RoadmapView({ index, url, isDirector, reload, visit, destination
         <h2>Milestones</h2>
         <span>Shared work orders count once per milestone and once overall.</span>
         {canEdit && (
-          <button className="button" onClick={() => setAdding({})}>
+          <button className="button" onClick={() => setEditor({})}>
             Add milestone
           </button>
         )}
@@ -504,7 +647,7 @@ export function RoadmapView({ index, url, isDirector, reload, visit, destination
                       )}
                     </span>
                     {canEdit && m.state === 'confirmed' && (
-                      <button onClick={() => setAdding({ parent: m })}>Add feature</button>
+                      <button onClick={() => setEditor({ parent: m })}>Add feature</button>
                     )}
                     {targets.length > 0 && (
                       <button

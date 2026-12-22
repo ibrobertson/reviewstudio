@@ -24,11 +24,22 @@ Open **Production → Dependencies** to follow a waiting order down to its prere
 
 In **Roadmap & Board**, expand a milestone and feature to inspect its criteria, decision evidence and orders. Proposed links stay outside confirmed totals. A lead or owner can confirm scope. Only the signed-in game owner can record acceptance. **View dependencies** follows a blocker into Production. Use the return button to reopen the feature. **Department board** retains the published backlogs, tickets and previous Markdown roadmap.
 
+### Managing the roadmap
+
+Expand a feature to see its outcome, checks, blocking orders, reviews awaiting feedback and current decision. **New work order** starts a brief with that feature and milestone selected. The author can change the selection before creation.
+
+- Leads and owners can use **Edit feature** or **Edit milestone**. The ID and title stay fixed. Revising one target keeps its other milestones intact. The new revision has its own decision. Use **History** to read earlier criteria, owner decisions and evidence.
+- Use **Assign** in Unassigned to link a work order. Under a feature, **Manage links** offers **Move**, **Also link** and **Remove link**. Move replaces the selected link in one transaction. Also link keeps the current links. Removing the last confirmed link returns the order to Unassigned. These actions preserve checkout, review, dependencies, and stage.
+- The game owner can add evidence for each criterion when making a decision. A review decision and a milestone decision remain independent.
+
 | Operation | Route under `/api/projects/{slug}/roadmap` | MCP |
 |---|---|---|
+| Read all revisions and decisions for one target | GET /history with `item_id` and `milestone_id` | HTTP only |
 | Read the plan, including proposed and inactive records with their versions | GET, optionally with `?include_production=true` | `get_roadmap` |
 | Apply up to 500 item, priority, assignment or dependency changes atomically | POST with a `changes` array | `update_roadmap` |
 | Record one decision with evidence for a confirmed revision | POST `/decisions` | Browser only |
+
+To move work through the API, submit the source link as `removed` and the destination as `confirmed` in the same batch. Send each link’s own `expected_version` (even for previously removed links) and the selected feature’s `expected_revision`. For scope edits include `expected_decision_version` from the item. A stale version rolls back the batch. Read the latest plan before trying again.
 
 For MCP, supply `project` with the game slug. Read `get_production_snapshot` with `include_done` to include completed orders. Creating and revising milestones, feature criteria and current priority is available through the API and MCP. The UI supports milestone and feature creation, confirmation, linking and owner decisions.
 

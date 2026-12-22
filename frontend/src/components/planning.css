@@ -1631,3 +1631,104 @@
   width: 100%;
   min-width: 0;
 }
+
+.planning .plan-scope,
+.planning .plan-tools,
+.planning .plan-notice,
+.planning .review-queue,
+.planning .review-queue button {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 15px;
+}
+.planning .plan-scope,
+.planning .plan-notice {
+  justify-content: space-between;
+}
+.planning .plan-scope > .md-body {
+  flex: 1 1 330px;
+}
+.planning .plan-tools button,
+.planning .review-queue button,
+.planning .plan-notice button {
+  font-size: 13px;
+  color: #abcdfa;
+  min-height: 28px;
+}
+.planning .plan-tools button:hover,
+.planning .review-queue button:hover,
+.planning .plan-notice button:hover {
+  color: white;
+  text-decoration: underline;
+}
+.planning .road-order {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  gap: 0 16px;
+  border-top: 1px solid #35383d;
+}
+.planning .road-order .wo-link {
+  border: none;
+}
+.planning .road-order .plan-tools {
+  justify-content: flex-end;
+}
+.planning .plan-checks {
+  padding-left: 18px;
+  margin: 6px 0;
+  font-size: 13px;
+  color: #cad0d8;
+}
+.planning .check-proof,
+.plan-history section {
+  padding-left: 12px;
+  border-left: 2px solid #627ea0;
+}
+.planning .review-queue,
+.planning .plan-notice {
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #202e3c;
+  margin: 12px 0;
+  font-size: 13px;
+}
+.planning .plan-notice {
+  position: fixed;
+  bottom: 16px;
+  right: 20px;
+  max-width: min(540px, 90vw);
+  z-index: 10;
+  border: 1px solid #456386;
+}
+.plan-history details {
+  border-top: 1px solid #393b40;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.plan-history summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 14px 0;
+  color: #b5d2fa;
+}
+.plan-history section {
+  margin: 16px 0;
+}
+.plan-editor {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+@container (max-width: 840px) {
+  .planning .road-order {
+    grid-template-columns: minmax(0,1fr);
+  }
+  .planning .road-order .plan-tools:not(:empty) {
+    margin: -5px 0 6px;
+  }
+}
+
+.planning .review-queue button {
+  text-align: left;
+}

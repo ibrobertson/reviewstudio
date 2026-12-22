@@ -2,7 +2,7 @@
 import json
 from typing import Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 import db
@@ -87,6 +87,38 @@ def get_plan(game: str, request: Request, include_production: bool = False):
         if include_production:
             result["production"] = snapshot
         return result
+
+
+@router.get("/history")
+def history(game: str, item_id: str, milestone_id: str, request: Request):
+    """Load the exact checks and decisions for a single target only when requested."""
+    production._authorize_read(request, game)
+    key = game, item_id, milestone_id
+    with production.read_only_conn() as conn:
+        conn.execute("BEGIN")
+        revisions = {}
+        for r in conn.execute("""SELECT r.revision,r.created_at,r.outcome_md,r.criteria_json,r.supporting,r.state,
+                                u.display_name AS author, r.author_key_id IS NOT NULL AS via_agent
+                                FROM roadmap_revisions r LEFT JOIN users u ON u.id=r.author_user_id
+                                WHERE r.project_slug=? AND r.item_id=? AND r.milestone_id=?
+                                ORDER BY r.revision DESC""", key):
+            item = dict(r)
+            item["criteria"] = json.loads(item.pop("criteria_json"))
+            item["supporting"] = bool(item["supporting"])
+            item["via_agent"] = bool(item["via_agent"])
+            item["decisions"] = []
+            revisions[r["revision"]] = item
+        if not revisions:
+            raise HTTPException(404, "Roadmap target not found")
+        for r in conn.execute("""SELECT d.revision,d.version,d.decision,d.decided_at,d.evidence_md,
+                                d.check_evidence_json,u.display_name AS author
+                                FROM studio_decisions d LEFT JOIN users u ON u.id=d.actor_user_id
+                                WHERE d.project_slug=? AND d.item_id=? AND d.milestone_id=?
+                                ORDER BY d.revision DESC,d.version DESC""", key):
+            decision = dict(r)
+            decision["check_evidence"] = json.loads(decision.pop("check_evidence_json"))
+            revisions[r["revision"]]["decisions"].append(decision)
+        return {"revisions": list(revisions.values())}
 
 
 @router.post("")

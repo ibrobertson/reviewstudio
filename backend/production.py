@@ -430,8 +430,11 @@ def _scope(actor: Actor) -> str:
 
 def _request_hash(op: str, body: BaseModel) -> str:
     data = body.model_dump(exclude={"idempotency_key"})
-    if op == "roadmap.item" and data.get("supporting") is None:
-        data.pop("supporting", None)  # Preserve pre-1.27 retry hashes.
+    # Omitted optional fields must preserve receipts issued to older producers.
+    if op == "roadmap.item" or op == "roadmap.featureorder":
+        for name in ("supporting", "expected_decision_version", "expected_revision"):
+            if data.get(name) is None:
+                data.pop(name, None)
     return hashlib.sha256(json.dumps([op, data], sort_keys=True, default=str).encode()).hexdigest()
 
 

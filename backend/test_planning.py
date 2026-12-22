@@ -101,6 +101,44 @@ def run():
         mcp("update_roadmap", changes=[link("WO-341", "confirmed", 3)])
         mcp("update_roadmap", changes=[{**supporting, **change(expected_version=1), "state": "retired"}])
         assert mcp("get_roadmap")["coverage"]["unassigned"] == ["WO-341", "WO-377"]
+        history = url + "/history?item_id=F-001&milestone_id=M1"
+        assert agent.get(history.replace("/game/", "/other/")).status_code == 403
+        assert owner.get(history.replace("/game/", "/other/")).status_code == 404
+        assert owner.get(history.replace("M1", "M2")).json()["revisions"][0]["decisions"] == []
+        edit = target("feature", "F-001", milestone_id="M1", expected_version=1,
+                      expected_decision_version=0, supporting=True)
+        assert lead.post(url, json={"changes": [edit]}).status_code == 409
+        edit["expected_decision_version"] = 1
+        edit["criteria"] = ["Try the revised route"]
+        lead.post(url, json={"changes": [edit]}).raise_for_status()
+        latest, first = agent.get(history).json()["revisions"]
+        assert latest["revision"] == 2 and latest["supporting"] and latest["decisions"] == []
+        assert latest["criteria"] == edit["criteria"] and first["criteria"] == ["Play"]
+        assert first["decisions"][0]["check_evidence"] == {"1": "Passed"}
+        assert first["decisions"][0]["decision"] == "accepted"
+        assert lead.post(url, json={"changes": [{**edit, **change(expected_version=1)}]}).status_code == 409
+        # Move a checked-out WO. Even if the second edit conflicts, the first must roll back.
+        source = change(feature_id="F-001", milestone_id="M1", wo="WO-377",
+                        expected_revision=2, state="confirmed")
+        destination = change(feature_id="F-001", milestone_id="M2", wo="WO-377",
+                             expected_revision=1, state="confirmed")
+        lead.post(url, json={"changes": [source]}).raise_for_status()
+        remove = {**source, **change(expected_version=1), "state": "removed"}
+        for stale in ({"expected_revision": 2}, {"expected_version": 1}):
+            assert lead.post(url, json={"changes": [remove, {**destination, **stale}]}).status_code == 409
+            assert [l["milestone_id"] for l in mcp("get_roadmap")["links"] if l["wo"] == "WO-377"] == ["M1"]
+        move = {"changes": [remove, destination]}
+        lead.post(url, json=move).raise_for_status()
+        assert all(r["replayed"] for r in lead.post(url, json=move).json()["results"])
+        current = owner.get(url+"?include_production=true").json()
+        assert [(l["milestone_id"], l["state"]) for l in current["links"] if l["wo"] == "WO-377"] == [
+            ("M1", "removed"), ("M2", "confirmed")]
+        def checkout(data):
+            row = next(o for o in data["production"]["orders"] if o["wo"] == "WO-377")
+            assert len(row["claims"]) == 1
+            return row["claims"][0]["id"], row["stage"], row["review"]
+
+        assert checkout(snapshot) == checkout(current)
         print("PASS project isolation, atomic edits, separate milestone acceptance and one checkout for shared WO")
 
 
