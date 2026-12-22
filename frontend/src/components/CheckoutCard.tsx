@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, Bot, CheckCheck, ChevronRight, CircleCheck, Clock3, Ellipsis, FileText, Folder,
-  GitBranch, GitMerge, Layers, RotateCcw, UserRound } from 'lucide-react'
+import { AlertTriangle, CheckCheck, ChevronRight, CircleCheck, Clock3, Ellipsis, FileText, Folder,
+  GitBranch, GitMerge, RotateCcw } from 'lucide-react'
 import { api } from '../api'
 import type { ClaimItem } from '../types'
 import { Modal } from './Modal'
-import './checkout.css'
+import { WorkOrderCard, WorkOrderFields } from './WorkOrderCard'
 
 export const checkoutStatuses = {
   awaiting_review: {label:'Awaiting Review', tone:'blue', icon:Clock3},
@@ -45,7 +45,7 @@ export function agentLabel(c: ClaimItem) {
   const reported = labels.find(s => /.+ on .+/i.test(s) && !/^producer on /i.test(s))
   const label = reported?.replace(/^producer \((.+)\) on /i, '$1 on ')
     || labels.find(s => s && !/^(producer( on .+)?|agent key)$/i.test(s)) || 'Agent not reported'
-  const names: Record<string, string> = { claude: 'Claude', codex: 'Codex', agy: 'Agy', antigravity: 'Agy', opencode: 'Opencode' }
+  const names: Record<string, string> = { claude: 'Claude', codex: 'Codex', agy: 'Agy', antigravity: 'Agy', opencode: 'OpenCode' }
   return label.replace(/^(claude|codex|agy|antigravity|opencode)\b/i, s => names[s.toLowerCase()])
     .replace(/ on ([a-z])/i, (_, letter) => ' on ' + letter.toUpperCase())
 }
@@ -133,11 +133,7 @@ export function CheckoutCard({c, department, expanded, toggle, locked, busy, peo
       <button className="btn co-release" disabled={busy} onClick={() => setDialog('release')}>Release</button>
     </>}
   </div>
-  const fields = <span className="co-fields">
-    <span><small>Checked out by</small><span><UserRound size={15}/>{c.claimed_by_name}</span></span>
-    <span><small>Agent</small><span><Bot size={15}/>{agent}</span></span>
-    <span><small>Department</small><span><Layers size={15}/>{department}</span></span>
-  </span>
+  const fields = <WorkOrderFields holder={c.claimed_by_name} agent={agent} department={department}/>
   const stamp = <Timestamp c={c}/>
   const warnings = <>
     {failure && <span className="co-warning"><AlertTriangle size={14}/>Listener failed</span>}
@@ -153,16 +149,10 @@ export function CheckoutCard({c, department, expanded, toggle, locked, busy, peo
         <details><summary>Listener error log</summary><pre>{failure.error_detail}</pre></details>}
     </div>}
   </>
-  return <article className={'checkout-card '+(expanded ? 'expanded' : 'compact')} aria-label={id+' · '+title}>
-    <button className="co-heading" onClick={toggle} aria-expanded={expanded} aria-label={(expanded?'Collapse ':'Expand ')+id+' · '+title+' · '+status.label+position}>
-      <span className="co-id"><ChevronRight size={17}/>{id}</span>
-      {expanded && stamp}
-      <span className="co-title">{title}{expanded && c.round_label && <small>{c.round_label}</small>}</span>
-      <span className="co-badge">
-        <span className={'co-status '+status.tone}><status.icon size={14}/>{status.label}{position}</span>
-      </span>
-      {!expanded && <span className="co-sub">{fields}{warnings}{stamp}</span>}
-    </button>
+  return <WorkOrderCard id={id} title={title} expanded={expanded} onClick={toggle} stamp={stamp}
+    subtitle={c.round_label} meta={<>{fields}{warnings}{stamp}</>}
+    label={(expanded?'Collapse ':'Expand ')+id+' · '+title+' · '+status.label+position}
+    status={<span className={'co-status '+status.tone}><status.icon size={14}/>{status.label}{position}</span>}>
     {!expanded ? <button className="co-more" aria-label={'Actions for '+id} aria-haspopup="dialog" onClick={() => setDialog('menu')}><Ellipsis size={19}/></button> :
     <>
       {fields}
@@ -215,5 +205,5 @@ export function CheckoutCard({c, department, expanded, toggle, locked, busy, peo
         </div>
       </>}
     </Modal>}
-  </article>
+  </WorkOrderCard>
 }

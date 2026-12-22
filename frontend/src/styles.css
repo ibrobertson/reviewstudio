@@ -1480,7 +1480,8 @@ h1 { font-size: 24px; font-weight: 650; letter-spacing: -.035em; margin: 4px 0 6
 }
 
 @media (max-width: 1100px) {
-  .workspace-grid { grid-template-columns: 1fr; }
+  /* Long diff lines scroll inside the card, including in the single-column layout. */
+  .workspace-grid { grid-template-columns: minmax(0, 1fr); }
   .feedback { position: static; max-height: none; }
   .gallery { grid-template-columns: repeat(2, 1fr); }
   .media-grid.cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

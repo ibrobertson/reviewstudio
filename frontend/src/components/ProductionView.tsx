@@ -1,3 +1,4 @@
+import { WorkOrderCard } from './WorkOrderCard'
 import { DepartmentResults } from './DepartmentResults'
 import { RelatedDocuments } from './DocumentLibrary'
 import { useEffect, useState } from 'react'
@@ -207,30 +208,17 @@ export function ProductionView({ project, isDirector, open, index, reload, focus
       : []
     const step = nextStep(o)
     return (
-      <article key={path} data-wo={id} className={full ? 'expanded' : 'compact'}>
-        <button className="summary" aria-expanded={full} onClick={() => expand((prev) => toggle(prev, path))}>
-          <span className="identity">
-            <ChevronRight size={17} />
-            {id}
-          </span>
-          {full && <span className="round">{reviews[0]?.round_label || o.owner || dept(o)}</span>}
-          <strong className="title">{o.title || id}</strong>
-          <span className="status">
-            <Status o={o} />
-          </span>
-          {!full && (
-            <span className="sub">
-              <Ownership o={o} />
-              <span className="department">
-                <Layers size={14} />
-                {dept(o)}
-              </span>
-              {note}
-              {step && <span className="next">{step}</span>}
-              {o.since && <time>{when(o.since)}</time>}
-            </span>
-          )}
-        </button>
+      <WorkOrderCard production key={path} id={id} title={o.title || id}
+        expanded={full} onClick={() => expand((prev) => toggle(prev, path))}
+        stamp={<span className="round">{reviews[0]?.round_label || o.owner || dept(o)}</span>}
+        status={<Status o={o} />}
+        meta={<>
+          <Ownership o={o} />
+          <span className="department"><Layers size={14} />{dept(o)}</span>
+          {note}
+          {step && <span className="next">{step}</span>}
+          {o.since && <time>{when(o.since)}</time>}
+        </>}>
         {full && (
           <>
             <div className="action">
@@ -403,7 +391,7 @@ export function ProductionView({ project, isDirector, open, index, reload, focus
             </details>
           </>
         )}
-      </article>
+      </WorkOrderCard>
     )
   }
 

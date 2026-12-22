@@ -376,7 +376,8 @@ def serialize_review_summaries(conn: sqlite3.Connection, rows: list[sqlite3.Row]
         ).fetchall():
             thread_counts[(p, tr["thread_key"])] = int(tr["n"])
         for cl in conn.execute(
-            """SELECT c.*, u.username AS claimed_by_username, r.id AS linked_review, r.thread_key AS linked_thread
+            """SELECT c.*, u.username AS claimed_by_username, r.id AS linked_review,
+                      CASE WHEN coalesce(r.work_order, '') = '' THEN r.thread_key END AS linked_thread
                FROM claims c JOIN users u ON u.id=c.claimed_by_user_id
                LEFT JOIN tickets t ON c.target_type='ticket' AND t.project_slug=c.project_slug AND t.id=c.target_id
                LEFT JOIN reviews r ON r.project_slug=c.project_slug
@@ -414,7 +415,7 @@ def serialize_review_summaries(conn: sqlite3.Connection, rows: list[sqlite3.Row]
         act_claim = claims_by_rev.get((row["project_slug"], row["id"])) or (
             claims_by_wo.get((row["project_slug"], wo)) if wo else None
         )
-        if tk and not act_claim:
+        if tk and not wo and not act_claim:
             act_claim = claims_by_thread.get((row["project_slug"], tk))
         latest_fb = latest_fb_by_rev.get(row["id"])
         out.append({

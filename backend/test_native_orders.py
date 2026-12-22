@@ -184,7 +184,10 @@ def run():
                                remote="origin", round_label="Round 1")["review"]
         rid = submitted["id"]
         assert submitted["brief_revision"] == 2 and snap()["stage"] == "awaiting_director"
-        assert owner.get("/api/reviews/"+rid).json()["review"]["brief_revision"] == 2
+        detail = owner.get("/api/reviews/"+rid).json()["review"]
+        assert detail["brief_revision"] == 2 and detail["work_order_title"] == new["title"]
+        library = owner.get("/api/reviews", params={"project": GAME}).json()["reviews"]
+        assert next(r for r in library if r["id"] == rid)["work_order_title"] == new["title"]
         assert work("get_work_order", project=GAME, wo=wo)["review_ids"] == [rid]
         assert lead.patch(f"{ORDERS}/{wo}", json={**edit, "expected_revision": 2, "idempotency_key": "edit-again"}).status_code == 409
         assert not plan("list_merge_queue", project=GAME)["queue"]

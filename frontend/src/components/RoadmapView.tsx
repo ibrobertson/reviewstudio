@@ -1,3 +1,4 @@
+import { WorkOrderHeading } from './WorkOrderCard'
 import { ProductionPlans, RelatedDocuments } from './DocumentLibrary'
 import { RoadmapEditor } from './RoadmapEditor'
 import { RoadmapAssignment, type Assignment } from './RoadmapAssignment'
@@ -308,26 +309,15 @@ export function RoadmapView({
     if (!o) return <p key={wo}>{wo} · Unavailable</p>
     return (
       <div className="road-order" key={wo}>
-        <button
-          className="wo-link"
+        <WorkOrderHeading variant="roadmap" id={wo} title={o.title}
           onClick={() => visit(f ? { feature: f, wo } : { wo })}
-          aria-label={'Open ' + wo + ' in Production'}
-        >
-          <span className="wo-key">{o.wo}</span>
-          <strong>{o.title}</strong>
-          <span className="wo-meta">
+          label={'Open ' + wo + ' in Production'}
+          status={<Status o={o} />}
+          meta={<>
             <Ownership o={o} />
-            <span className="department">
-              <Layers size={14} />
-              {dept(o)}
-            </span>
-          </span>
-          <span className="wo-stage">
-            <Status o={o} />
-            <ChevronRight size={16} />
-          </span>
-        </button>
-
+            <span className="department"><Layers size={14} />{dept(o)}</span>
+          </>}
+        />
         <div className="plan-tools">
           {!f &&
             o.review.live

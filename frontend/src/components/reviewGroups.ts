@@ -1,0 +1,47 @@
+import type { ReviewSummary } from '../types'
+
+export const orderId = (r: Pick<ReviewSummary, 'work_order'>) => {
+  const match = /^WO[-_ ]?(\d+)$/i.exec(r.work_order?.trim())
+  return match ? 'WO-' + match[1].replace(/^0+(?=\d)/, '').padStart(3, '0') : ''
+}
+
+export type ReviewGroup = {
+  lead: ReviewSummary
+  rounds: ReviewSummary[]
+  related: ReviewSummary[]
+}
+
+export function groupReviews(reviews: ReviewSummary[], matches: (r: ReviewSummary) => boolean) {
+  // The API returns newest first. Apply all filters to one submission, then retain
+  // its visible history. Thread links provide context only, never WO membership.
+  const groups = new Map<string, ReviewGroup>()
+  const threads = new Map<string, ReviewSummary[]>()
+  const individual: ReviewGroup[] = []
+  const unlinked: ReviewGroup[] = []
+  const key = (r: ReviewSummary, id: string) => JSON.stringify([r.project_slug, id])
+  for (const review of reviews) {
+    if (review.thread_key) {
+      const thread = key(review, review.thread_key)
+      if (!threads.has(thread)) threads.set(thread, [])
+      threads.get(thread)!.push(review)
+    }
+    if (!matches(review)) continue
+    const card = { lead: review, rounds: [review], related: [] }
+    individual.push(card)
+    const wo = orderId(review)
+    if (!wo) unlinked.push(card)
+    else if (!groups.has(key(review, wo))) groups.set(key(review, wo), { lead: review, rounds: [], related: [] })
+  }
+  for (const r of reviews) {
+    const group = groups.get(key(r, orderId(r)))
+    if (group) group.rounds.push(r)
+  }
+  for (const group of groups.values()) {
+    const { lead, rounds } = group
+    const keys = new Set(rounds.map(r => r.thread_key).filter(Boolean))
+    group.related = Array.from(keys).flatMap(k => threads.get(key(lead, k)) || [])
+      .filter(r => orderId(r) !== orderId(lead))
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+  }
+  return { orders: [...groups.values()], individual, unlinked }
+}

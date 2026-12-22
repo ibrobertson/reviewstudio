@@ -210,11 +210,13 @@ def active_claim_for_review(conn: sqlite3.Connection, review_row: sqlite3.Row | 
         expire_stale_claims(conn, proj)
     rid = review_row["id"]
     wo = normalize_wo(review_row["work_order"] or "")
+    # A discussion can span multiple orders. Only unnumbered rounds share a thread reservation.
     thread = review_row["thread_key"] or ""
     return conn.execute(
         """WITH rounds AS (
                SELECT id FROM reviews WHERE project_slug = :project
-               AND (id = :rid OR (:thread != '' AND thread_key = :thread))
+               AND (id = :rid OR (:wo = '' AND :thread != '' AND thread_key = :thread
+                    AND coalesce(work_order, '') = ''))
            )
            SELECT claims.*, users.username AS claimed_by_username
            FROM claims JOIN users ON users.id = claims.claimed_by_user_id

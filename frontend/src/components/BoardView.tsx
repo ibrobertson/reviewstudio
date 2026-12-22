@@ -195,7 +195,8 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
     new Set(deptEntries.flatMap(([, d]) => Object.keys(d.by_milestone || {}))),
   ).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
 
-  const totals = deptEntries.reduce(
+  // Published backlog totals and active work orders count different records.
+  const backlog = deptEntries.reduce(
     (acc, [, d]) => {
       acc.open += d.open || 0
       acc.cur_open += d.cur_open || 0
@@ -204,10 +205,10 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
       acc.total += d.total || 0
       return acc
     },
-    { open: 0, cur_open: 0, in_progress: 0, waiting: 0, done: 0, total: 0 },
+    { open: 0, cur_open: 0, in_progress: 0, done: 0, total: 0 },
   )
-  totals.waiting = uniqueOrders.filter((o) => o.status === 'waiting on user').length
-  const pctDone = totals.total > 0 ? Math.round((totals.done / totals.total) * 100) : 0
+  const waitingOrders = uniqueOrders.filter((o) => o.status === 'waiting on user').length
+  const pctDone = backlog.total > 0 ? Math.round((backlog.done / backlog.total) * 100) : 0
   const woStatuses = Array.from(new Set(uniqueOrders.map((o) => o.status)))
 
   return (
@@ -220,25 +221,13 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
             Milestone progress, department backlogs, active work orders, and filed tickets.
           </p>
         </div>
-        {data.board.updated && (
-          <div className="date mono">Snapshot {data.board.updated}</div>
-        )}
       </div>
 
-      <div className="kpis">
+      <div className="kpis" role="group" aria-label="Work orders and checkouts">
         <div className="kpi">Current Milestone<b className="mono">{ms}</b></div>
-        <div className="kpi">Open<b className="mono">{totals.open}</b></div>
-        <div className="kpi">{ms} Open<b className="mono">{totals.cur_open}</b></div>
-        <div className="kpi">In Progress<b className="mono">{totals.in_progress}</b></div>
-        <div className={`kpi ${totals.waiting ? 'warn' : ''}`}>Waiting on You<b className="mono">{totals.waiting}</b></div>
-        <div className="kpi">Checked Out<b className="mono">{activeClaims.length}</b></div>
-        <div className="kpi">
-          Done ({pctDone}%)
-          <b className="mono">{totals.done}</b>
-          <div className="progress-track" style={{ marginTop: 6 }}>
-            <div className="progress-fill" style={{ width: `${pctDone}%` }} />
-          </div>
-        </div>
+        <div className="kpi">Active Work Orders<b className="mono">{uniqueOrders.length}</b></div>
+        <div className={`kpi ${waitingOrders ? 'warn' : ''}`}>WOs Waiting on You<b className="mono">{waitingOrders}</b></div>
+        <div className="kpi">Active Checkouts<b className="mono">{activeClaims.length}</b></div>
       </div>
 
       {claimErr && (
@@ -334,6 +323,21 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
 
       <div className="section-head">
         <h2>Backlog Summary by Department</h2>
+        {data.board.updated && <span className="subcount mono">Backlog snapshot {data.board.updated}</span>}
+      </div>
+      <div className="kpis" role="group" aria-label="Backlog entries">
+        <div className="kpi">Open Entries<b className="mono">{backlog.open}</b></div>
+        <div className="kpi">{ms} Open Entries<b className="mono">{backlog.cur_open}</b></div>
+        <div className="kpi">In Progress<b className="mono">{backlog.in_progress}</b></div>
+        <div className="kpi">
+          Done ({pctDone}%)
+          <b className="mono">{backlog.done}</b>
+          <div className="progress-track" style={{ marginTop: 6 }}>
+            <div className="progress-fill" style={{ width: `${pctDone}%` }} />
+          </div>
+        </div>
+      </div>
+      <div className="section-head">
         <span className="subcount">Click any row to filter that department's reviews</span>
       </div>
       <div className="panel" style={{ marginBottom: 26, overflowX: 'auto' }}>
@@ -347,7 +351,7 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
                 <th key={m} className="num">{m} Open</th>
               ))}
               <th className="num">In Progress</th>
-              <th className="num">Waiting</th>
+              <th className="num">Waiting WOs</th>
               <th className="num">Done</th>
               <th className="num">Total</th>
             </tr>

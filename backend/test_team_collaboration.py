@@ -551,6 +551,32 @@ def run_all_tests() -> None:
         assert not queue(other, target_type="review", milestone="M1")
         assert not call(alice_agent, "list_tickets", dept="engineering")["tickets"]
 
+        # Related reviews can be owned independently when they have different WOs.
+        def related(wo, title):
+            meta = dict(project_slug="mend-river", project="Mend River", dept="art",
+                        title=title, thread_key="shared-discussion", work_order=wo)
+            response = alice_agent.post("/api/reviews", data={"metadata": json.dumps(meta)})
+            response.raise_for_status()
+            return response.json()["review"]["id"]
+
+        first_id = related("WO-661", "First illustration")
+        second_id = related("WO-662", "Second illustration")
+        target = dict(project_slug="mend-river", target_type="review", target_id=first_id)
+        owner.post("/api/claims", json=target).raise_for_status()
+        rows = library(owner)
+        assert rows[first_id]["active_claim"] and not rows[second_id]["active_claim"]
+        detail = owner.get("/api/reviews/" + second_id).json()
+        assert not detail["active_claim"]
+        assert [r["id"] for r in detail["order_rounds"]] == [second_id]
+        assert {r["work_order"] for r in detail["thread_rounds"]} == {"WO-661", "WO-662"}
+        with db.get_conn() as conn:
+            import claims
+            row = conn.execute("SELECT * FROM reviews WHERE id=?", (second_id,)).fetchone()
+            assert claims.review_recipient(conn, row)[1] == row["created_by_key_id"]
+        alice_agent.post("/api/claims", json={**target, "target_id": second_id}).raise_for_status()
+        rows = library(owner)
+        assert rows[first_id]["active_claim"]["id"] != rows[second_id]["active_claim"]["id"]
+
     print("PASS test_team_collaboration")
 
 

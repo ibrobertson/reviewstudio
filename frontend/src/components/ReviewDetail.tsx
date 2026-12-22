@@ -428,9 +428,10 @@ export function ReviewDetail({
 
   // Load sibling round when user selects it for cross-round compare or opens Previous Round drawer
   const prevRound = useMemo(() => {
-    if (!data || data.thread_rounds.length <= 1) return null
-    const myIdx = data.thread_rounds.findIndex((r) => r.id === data.review.id)
-    if (myIdx >= 0 && myIdx + 1 < data.thread_rounds.length) return data.thread_rounds[myIdx + 1]
+    if (!data) return null
+    const rounds = data.order_rounds?.length ? data.order_rounds : data.thread_rounds
+    const myIdx = rounds.findIndex((r) => r.id === data.review.id)
+    if (myIdx >= 0 && myIdx + 1 < rounds.length) return rounds[myIdx + 1]
     return null
   }, [data])
 
@@ -729,7 +730,11 @@ export function ReviewDetail({
   const { review, media, attachments, feedback_history, redlines, tickets, thread_rounds, nav } = data
   const myPerm = data.my_permission || (auth?.is_privileged ? 'owner' : 'viewer')
   const isOwner = data.can_decide ?? canDecidePerm(myPerm)
-  const canContribute = data.can_contribute ?? canContributePerm(myPerm)
+  const canContribute = (data.can_contribute ?? canContributePerm(myPerm))
+    && !['blocked', 'done'].includes(review.work_order_stage || '')
+  const history = data.order_rounds?.length ? data.order_rounds : thread_rounds
+  const related = data.order_rounds?.length ? thread_rounds.filter(r => r.work_order !== review.work_order) : []
+  const comparisons = [...history, ...related]
   const canManage = canManageProjectPerm(myPerm)
   const canComment = myPerm !== 'viewer'
   const canReply = data.can_reply ?? canComment
@@ -881,7 +886,7 @@ export function ReviewDetail({
       : imageMedia
   const leftImg = leftPool[Math.min(leftIdx, Math.max(0, leftPool.length - 1))]
   const rightImg = imageMedia[Math.min(rightIdx, Math.max(0, imageMedia.length - 1))]
-  const canCompare = imageMedia.length >= 2 || (imageMedia.length >= 1 && thread_rounds.length > 1)
+  const canCompare = imageMedia.length >= 2 || (imageMedia.length >= 1 && comparisons.length > 1)
 
   const redlineCountFor = (mediaId: number) => redlines.filter((r) => r.media_id === mediaId).length
   const hasAnyProposal = review.questions.some((q) => q.proposal >= 0 && q.options[q.proposal])
@@ -908,7 +913,9 @@ export function ReviewDetail({
               </span>
             )}
           </div>
-          <h1>{review.title}</h1>
+          <h1>{review.work_order_title || review.title}</h1>
+          {review.work_order_title && review.title !== review.work_order_title &&
+            <div className="muted">{review.title}</div>}
           {review.answered_by_name && <div className="muted">Answered by {review.answered_by_name} · {review.answered_at && formatRelativeTime(review.answered_at)}</div>}
           {review.commit_sha && <div className="mono" title={review.commit_sha}>Commit {review.commit_sha.slice(0, 12)}</div>}
           <div className="detail-meta">
@@ -1176,14 +1183,14 @@ export function ReviewDetail({
       </div>
 
       {/* Round Timeline Bar (when part of a multi-round thread) */}
-      {thread_rounds.length > 1 && (
+      {history.length > 1 && (
         <div className="round-timeline">
           <span className="eyebrow" style={{ marginRight: 6 }}>
             <Layers size={12} style={{ verticalAlign: -2, marginRight: 4 }} />
-            Thread ({thread_rounds.length} rounds)
+            {data.order_rounds?.length ? review.work_order : 'Thread'} ({history.length} rounds)
           </span>
           <div className="round-pills">
-            {[...thread_rounds].reverse().map((r, idx) => {
+            {[...history].reverse().map((r, idx) => {
               const isCurrent = r.id === review.id
               return (
                 <button
@@ -1224,6 +1231,17 @@ export function ReviewDetail({
         </div>
       )}
 
+      {related.length > 0 && (
+        <details className="panel" style={{ padding: 12, marginTop: 12 }}>
+          <summary>Related thread · {related.length} other {related.length === 1 ? 'review' : 'reviews'}</summary>
+          {related.map(r => (
+            <button key={r.id} className="btn ghost sm" style={{ display: 'block', whiteSpace: 'normal', height: 'auto', textAlign: 'left' }}
+              onClick={() => confirmLeaveIfDirty(() => onOpenReview(r.id))}>
+              {r.work_order || 'No WO'} · {r.round_label || 'Review'} · {r.title}
+            </button>
+          ))}
+        </details>
+      )}
       {/* Collapsible Previous Round Feedback & Redlines Drawer */}
       {showPrevRoundDrawer && prevRound && (
         <div className="panel prev-round-drawer">
@@ -1430,7 +1448,7 @@ export function ReviewDetail({
               {/* Shared Compare Selector Bar for BOTH Side-by-Side and Wipe */}
               {(mode === 'wipe' || mode === 'side') && canCompare && (
                 <div className="wipe-controls" style={{ padding: '10px 14px', borderBottom: '1px solid var(--line)', marginBottom: 0 }}>
-                  {thread_rounds.length > 1 && (
+                  {comparisons.length > 1 && (
                     <select
                       aria-label="Left comparison round"
                       value={leftSourceRoundId}
@@ -1441,11 +1459,11 @@ export function ReviewDetail({
                       style={{ fontSize: 12 }}
                     >
                       <option value="">Left: This round</option>
-                      {thread_rounds
+                      {comparisons
                         .filter((r) => r.id !== review.id)
                         .map((r) => (
                           <option key={r.id} value={r.id}>
-                            Left: {r.round_label || r.title}
+                            Left: {r.work_order && r.work_order + ' · '}{r.round_label || r.title}
                           </option>
                         ))}
                     </select>

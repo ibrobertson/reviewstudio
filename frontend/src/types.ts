@@ -123,7 +123,13 @@ export interface FeedbackEntry {
   active_claim?: ClaimItem | null
 }
 
-export interface ReviewSummary {
+export interface OrderLabel {
+  work_order_title?: string
+  work_order_dept?: string
+  work_order_stage?: string
+}
+
+export interface ReviewSummary extends OrderLabel {
   can_contribute?: boolean
   commit_sha?: string
   diff_stat?: string
@@ -262,6 +268,7 @@ export interface TicketItem {
 }
 
 export interface ThreadRound {
+  work_order: string
   id: string
   title: string
   round_label: string
@@ -275,7 +282,7 @@ export interface ReviewDetailPayload {
   can_contribute?: boolean
   active_claim?: ClaimItem | null
   path_warnings?: PathWarning[]
-  review: {
+  review: OrderLabel & {
     answered_by_name?: string
     answered_at?: string | null
     commit_sha?: string
@@ -306,6 +313,7 @@ export interface ReviewDetailPayload {
   /** Whether this viewer may reply under feedback and redlines (owner, commenter, trusted). */
   can_reply?: boolean
   thread_rounds: ThreadRound[]
+  order_rounds?: ThreadRound[]
   nav: {
     older_id: string | null
     newer_id: string | null

@@ -61,6 +61,8 @@ import {
   statusPillClass,
 } from './api'
 import { copyTextToClipboard, errorMessage } from './utils'
+import { ReviewOrderCard } from './components/ReviewOrderCard'
+import { groupReviews, orderId } from './components/reviewGroups'
 import { ReviewDetail } from './components/ReviewDetail'
 import { communitySeedFor, shareablesFor } from './communityShare'
 import { CommunityComposer, CommunityView } from './components/CommunityView'
@@ -373,7 +375,7 @@ function ReviewCheckout({ review, userId, refresh, showTag = true }: {
 }) {
   const [busy, setBusy] = useState(false)
   const claim = review.active_claim
-  if (!claim && !review.can_contribute) return null
+  if (!claim && (!review.can_contribute || ['blocked', 'done'].includes(review.work_order_stage || ''))) return null
   const mine = claim && claim.claimed_by_user_id === userId
   const canRelease = mine && !claim.claimed_by_key_id && claim.target_type === 'review' && claim.state === 'active'
 
@@ -401,7 +403,7 @@ function ReviewCheckout({ review, userId, refresh, showTag = true }: {
   return (
     <div className="review-checkout">
       {claim && showTag && <CheckoutTag claim={claim} />}
-      {claim?.agent_name && <span className="muted">{claim.agent_name}</span>}
+      {claim?.agent_name && showTag && <span className="muted">{claim.agent_name}</span>}
       {(!claim || canRelease) && (
         <button
           type="button"
@@ -447,9 +449,9 @@ export default function App() {
   const [agentFilter, setAgentFilter] = useState('')
   const [holderFilter, setHolderFilter] = useState('')
   useEffect(() => setHolderFilter(''), [projectSlug])
-  const [hideSuperseded, setHideSuperseded] = useState(true)
-  const [groupedByThread, setGroupedByThread] = useState(true)
-  const [libraryLayout, setLibraryLayout] = useState<'grid' | 'list'>('grid')
+  const [hideSuperseded, setHideSuperseded] = useState(false)
+  const [reviewMode, setReviewMode] = useState<'orders' | 'individual' | 'unlinked'>('orders')
+  const [libraryLayout, setLibraryLayout] = useState<'cards' | 'grid' | 'list'>('cards')
   const [sortBy, setSortBy] = useState<SortId>('newest')
   const [showRecent, setShowRecent] = useState(true)
 
@@ -920,8 +922,7 @@ export default function App() {
     }
   }, [holderFilter, holders])
 
-  // Group into threads FIRST, then filter—so round pills stay intact even when filtering by status!
-  const displayCards = useMemo(() => {
+  const reviewGroups = useMemo(() => {
     const needle = search.trim().toLowerCase()
     const matchesHolder = ({ active_claim: claim }: ReviewSummary) => {
       if (!holderFilter) return true
@@ -932,9 +933,10 @@ export default function App() {
     }
     const matchesSearch = (r: ReviewSummary) => {
       if (!needle) return true
+      if (/^wo[-_ ]?\d+$/.test(needle)) return orderId(r) === orderId({ work_order: needle })
       const qText = (r.questions || []).map((x) => `${x.q} ${x.options.join(' ')}`).join(' ')
       if (r.active_claim && holderLabel(r.active_claim).toLowerCase().includes(needle)) return true
-      return `${r.title} ${r.id} ${r.work_order} ${r.dept} ${r.agent} ${r.note} ${r.thread_key} ${qText}`
+      return `${r.work_order_title || ''} ${r.title} ${r.id} ${r.work_order} ${r.dept} ${r.agent} ${r.note} ${r.thread_key} ${qText}`
         .toLowerCase()
         .includes(needle)
     }
@@ -946,35 +948,13 @@ export default function App() {
       return matchesHolder(r) && matchesSearch(r)
     }
 
-    let cards: Array<{ lead: ReviewSummary; rounds: ReviewSummary[] }>
-    if (!groupedByThread) {
-      cards = reviews.filter(matchesReview).map((r) => ({ lead: r, rounds: [r] }))
-    } else {
-      const byKey = new Map<string, ReviewSummary[]>()
-      const order: string[] = []
-      for (const r of reviews) {
-        const key = r.thread_key ? `thread:${r.project_slug}:${r.thread_key}` : `single:${r.id}`
-        if (!byKey.has(key)) {
-          byKey.set(key, [])
-          order.push(key)
-        }
-        byKey.get(key)!.push(r)
-      }
-      cards = []
-      for (const k of order) {
-        const rounds = byKey.get(k)!
-        const lead = rounds[0]
-        if (deptFilter && lead.dept !== deptFilter) continue
-        if (agentFilter && !rounds.some((r) => r.agent === agentFilter)) continue
-        if (statusFilter === 'all' && hideSuperseded && lead.status === 'superseded') continue
-        if (statusFilter !== 'all' && !rounds.some((r) => r.status === statusFilter)) continue
-        if (needle && !rounds.some(matchesSearch)) continue
-        // If filtering by a specific status, prefer showing the matching round as lead
-        const displayLead = statusFilter !== 'all' ? rounds.find((r) => r.status === statusFilter) || lead : lead
-        if (matchesHolder(displayLead)) cards.push({ lead: displayLead, rounds })
-      }
-    }
+    return groupReviews(reviews, matchesReview)
+  }, [reviews, statusFilter, hideSuperseded, deptFilter, agentFilter, holderFilter, auth?.user?.id, search])
 
+  // Games and shared libraries with no numbered orders should open on their reviews.
+  const mode = reviewMode === 'orders' && !reviews.some(orderId) ? 'individual' : reviewMode
+  const displayCards = useMemo(() => {
+    const cards = [...reviewGroups[mode]]
     const attnRank = (s: string) =>
       s === 'needs_review' ? 0 : s === 'pow_wow' ? 1 : s === 'changes_requested' ? 2 : s === 'answered' ? 3 : 4
 
@@ -1001,7 +981,7 @@ export default function App() {
       return b.lead.created_at.localeCompare(a.lead.created_at)
     })
     return cards
-  }, [reviews, groupedByThread, statusFilter, hideSuperseded, deptFilter, agentFilter, holderFilter, auth?.user?.id, search, sortBy])
+  }, [reviewGroups, mode, sortBy])
 
   const filteredTickets = useMemo(() => {
     const q = ticketSearch.trim().toLowerCase()
@@ -1323,7 +1303,7 @@ export default function App() {
             {projectName} <span style={{ padding: '0 6px', color: '#555b61' }}>/</span>{' '}
             <strong>
               {selectedReviewId
-                ? selectedSummary?.title || selectedReviewId
+                ? selectedSummary?.work_order_title || selectedSummary?.title || selectedReviewId
                 : view === 'needs'
                   ? 'Needs You'
                   : view === 'reviews'
@@ -1823,7 +1803,10 @@ export default function App() {
                     <div className="eyebrow">{projectName} / LIBRARY</div>
                     <h1>{deptFilter ? `${deptName(deptFilter)} Reviews` : 'All Reviews'}</h1>
                     <p className="subtitle">
-                      Filter by status, department, agent, or checkout holder. Group multi-round reviews into threads or switch to dense list view.
+                      {mode === 'orders'
+                        ? 'Expand a work order for its reviews. The badge shows the latest matching review.'
+                        : mode === 'individual' ? 'One entry per submission, including earlier rounds.'
+                        : 'Reviews with no WO number or an older department reference.'}
                     </p>
                   </div>
                   {isActiveProjectTeam && canManageAccess && (
@@ -1908,17 +1891,17 @@ export default function App() {
                       onClick={() => setHideSuperseded((h) => !h)}
                       title="Hide superseded earlier rounds"
                     >
-                      {hideSuperseded ? 'Hiding superseded' : 'Showing superseded'}
+                      {hideSuperseded ? 'Hiding superseded' : 'Hide superseded'}
                     </button>
                   )}
-                  <button
-                    className={`btn sm ${groupedByThread ? 'selected' : ''}`}
-                    style={{ marginLeft: 'auto' }}
-                    onClick={() => setGroupedByThread((g) => !g)}
-                  >
-                    <Layers size={13} /> {groupedByThread ? 'Threads' : 'Flat'}
-                  </button>
                   <div className="seg-group" role="group" aria-label="Layout">
+                    <button
+                      className={`btn sm ${libraryLayout === 'cards' ? 'selected' : ''}`}
+                      onClick={() => setLibraryLayout('cards')}
+                      title="Expandable cards"
+                    >
+                      <Layers size={13} />
+                    </button>
                     <button
                       className={`btn sm ${libraryLayout === 'grid' ? 'selected' : ''}`}
                       onClick={() => setLibraryLayout('grid')}
@@ -1936,12 +1919,25 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="section-head">
-                  <h2>{displayCards.length} {groupedByThread ? 'threads / reviews' : 'reviews'}</h2>
-                  <span className="subcount mono">({reviews.length} total in project)</span>
+                <div className="checkout-filters review-modes" role="group" aria-label="Group reviews">
+                  {([['orders', 'Work orders'], ['individual', 'Individual reviews'], ['unlinked', 'Without a WO']] as const).map(([id, name]) => (
+                    <button key={id} aria-pressed={mode === id} disabled={id === 'orders' && !reviews.some(orderId)}
+                      onClick={() => { setReviewMode(id); if (id === 'individual') setSortBy('newest') }}>
+                      {name} <b>{reviewGroups[id].length}</b>
+                    </button>
+                  ))}
                 </div>
 
-                {libraryLayout === 'list' ? (
+                {libraryLayout === 'cards' ? (
+                  <div className="review-orders">
+                    {displayCards.map(group => (
+                      <ReviewOrderCard key={mode + ':' + group.lead.id} group={group} open={openReview}
+                        grouped={mode === 'orders'} deptName={deptName} team={isActiveProjectTeam}
+                        allGames={projectSlug === 'all'}
+                        checkout={<ReviewCheckout review={group.lead} userId={auth.user?.id} refresh={refreshAll} showTag={false} />} />
+                    ))}
+                  </div>
+                ) : libraryLayout === 'list' ? (
                   <div className="panel" style={{ overflowX: 'auto' }}>
                     <table className="table">
                       <thead>
@@ -1961,7 +1957,8 @@ export default function App() {
                           <tr key={lead.id} className="clickable" onClick={() => openReview(lead.id)}>
                             <td className="mono">{lead.work_order || '—'}</td>
                             <td>
-                              <strong>{lead.title}</strong>
+                              <strong>{lead.work_order_title || lead.title}</strong>
+                              {lead.round_label && <div className="muted">{lead.round_label}</div>}
                           {lead.answered_by_name && <div className="muted">Answered by {lead.answered_by_name}</div>}
                               {rounds.length > 1 && (
                                 <span className="pill blue" style={{ marginLeft: 7 }}>{rounds.length} rounds</span>
@@ -2006,10 +2003,10 @@ export default function App() {
                             {lead.work_order && <span className="pill mono">{lead.work_order}</span>}
                             <span className={`pill ${statusPillClass(lead.status)}`}>{formatStatusLabel(lead.status)}</span>
                             <span className="pill">{deptName(lead.dept)}</span>
-                            {lead.active_claim && <CheckoutTag claim={lead.active_claim} />}
                             {rounds.length > 1 && <span className="pill blue">{rounds.length} rounds</span>}
                           </div>
-                          <h3>{lead.title}</h3>
+                          <h3>{lead.work_order_title || lead.title}</h3>
+                          {lead.round_label && <div className="muted">{lead.round_label}</div>}
                           {lead.answered_by_name && <div className="muted">Answered by {lead.answered_by_name}</div>}
                           {lead.note && <div className="gallery-note">{lead.note}</div>}
                           <div className="row-meta">
@@ -2019,7 +2016,7 @@ export default function App() {
                             {lead.redline_count > 0 && <span>· {lead.redline_count} redlines</span>}
                             <span style={{ marginLeft: 'auto' }}>{formatRelativeTime(lead.created_at)}</span>
                           </div>
-                          <ReviewCheckout review={lead} userId={auth.user?.id} refresh={refreshAll} showTag={false} />
+                          <ReviewCheckout review={lead} userId={auth.user?.id} refresh={refreshAll} />
                           {rounds.length > 1 && (
                             <div className="thread-rounds-strip" onClick={(e) => e.stopPropagation()}>
                               {rounds.slice(0, 5).map((rd, idx) => (

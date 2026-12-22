@@ -66,6 +66,29 @@ from storage import (
 
 router = APIRouter()
 
+
+def _order_labels(conn, actor, rows):
+    """Only expose canonical order metadata to contributors in the order department."""
+    if actor.kind == "share":
+        return {}
+    labels = {}
+    orders = {}
+    for row in rows:
+        if claims.WO_NUM_RE.fullmatch(row["work_order"] or ""):
+            orders.setdefault(row["project_slug"], set()).add(claims.normalize_wo(row["work_order"]))
+    for game, numbers in orders.items():
+        query = "SELECT wo,title,dept,stage FROM production_orders WHERE project_slug=?"
+        args = [game]
+        if len(numbers) == 1:
+            query += " AND wo=?"
+            args.extend(numbers)
+        for order in conn.execute(query, args):
+            if can_contribute(permission_for_dept(actor, game, order["dept"])):
+                labels[game, order["wo"]] = dict(work_order_title=order["title"],
+                    work_order_dept=order["dept"], work_order_stage=order["stage"])
+    return labels
+
+
 @router.get("/api/reviews")
 def list_reviews(
     request: Request,
@@ -101,14 +124,17 @@ def list_reviews(
             f"SELECT * FROM reviews {where} ORDER BY created_at DESC, id DESC", params
         ).fetchall()
         rows = [r for r in rows if permission_for_review(actor, r) is not None]
+        labels = _order_labels(conn, actor, rows)
         if q.strip():
             needle = q.strip().lower()
             rows = [
                 r for r in rows
-                if needle in f"{r['title']} {r['id']} {r['work_order']} {r['dept']} {r['agent']} {r['note']} {r['thread_key']}".lower()
+                if needle in labels.get((r["project_slug"], claims.normalize_wo(r["work_order"])), {}).get("work_order_title", "").lower()
+                or needle in f"{r['title']} {r['id']} {r['work_order']} {r['dept']} {r['agent']} {r['note']} {r['thread_key']}".lower()
             ]
         items = serialize_review_summaries(conn, rows)
         for item, row in zip(items, rows):
+            item.update(labels.get((row["project_slug"], claims.normalize_wo(row["work_order"])), {}))
             item["can_contribute"] = actor.kind != "share" and can_contribute(permission_for_review(actor, row))
         return {"reviews": items, "total": len(items)}
 
@@ -484,26 +510,22 @@ def get_review(review_id: str, request: Request) -> dict[str, Any]:
         else:
             ticket_rows = []
 
-        # Sibling rounds in the same thread (filtered by actor permissions!)
-        siblings = []
-        if row["thread_key"]:
-            sib_rows = conn.execute(
-                """SELECT * FROM reviews
-                   WHERE project_slug = ? AND thread_key = ?
-                   ORDER BY created_at DESC, id DESC""",
-                (row["project_slug"], row["thread_key"]),
-            ).fetchall()
-            siblings = [
-                {
-                    "id": s["id"],
-                    "title": s["title"],
-                    "round_label": s["round_label"],
-                    "status": s["status"],
-                    "created_at": s["created_at"],
-                }
-                for s in sib_rows
-                if permission_for_review(actor, s) is not None
-            ]
+        # Preserve discussion links for sharing. Previous/next rounds for a WO
+        # follow its explicit order number, even across multiple discussions.
+        siblings, order_rounds = [], []
+        wo = row["work_order"] if claims.WO_NUM_RE.fullmatch(row["work_order"] or "") else ""
+        if wo or row["thread_key"]:
+            for other in conn.execute("""SELECT * FROM reviews WHERE project_slug=?
+                    AND ((? != '' AND thread_key=?) OR (? != '' AND work_order=?))
+                    ORDER BY created_at DESC, id DESC""",
+                    (row["project_slug"], row["thread_key"], row["thread_key"], wo, wo)):
+                if permission_for_review(actor, other) is None:
+                    continue
+                info = {k: other[k] for k in ("id", "title", "work_order", "round_label", "status", "created_at")}
+                if row["thread_key"] and other["thread_key"] == row["thread_key"]:
+                    siblings.append(info)
+                if wo and other["work_order"] == wo:
+                    order_rounds.append(info)
 
         # Older / Newer within same department (filtered by actor permissions!)
         dept_rows = conn.execute(
@@ -536,6 +558,7 @@ def get_review(review_id: str, request: Request) -> dict[str, Any]:
             "path_warnings": path_warnings,
             "review": {
                 **answer_fields(row),
+                **_order_labels(conn, actor, [row]).get((row["project_slug"], claims.normalize_wo(row["work_order"])), {}),
                 "commit_sha": row["commit_sha"],
                 "brief_revision": conn.execute("SELECT (SELECT revision FROM native_review_briefs WHERE review_id=?)",
                                                (review_id,)).fetchone()[0],
@@ -570,6 +593,7 @@ def get_review(review_id: str, request: Request) -> dict[str, Any]:
             "tickets": [{**serialize_ticket(t), "replies": tk_replies.get(str(t["id"]), [])} for t in ticket_rows],
             "can_reply": can_reply,
             "thread_rounds": siblings,
+            "order_rounds": order_rounds,
             "nav": {
                 "older_id": older_id,
                 "newer_id": newer_id,
