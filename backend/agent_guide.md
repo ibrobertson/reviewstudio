@@ -342,12 +342,13 @@ Use `get_producer_brief` with `project` and optional numeric `expected_key_id` a
 
 ## Production sessions (portable handoffs)
 
-The director decides when production runs. These tools are the same for Codex, Claude Code, Agy and custom clients (see `docs/production-sessions.md`).
+The director decides when production runs. These tools are the same for Codex, Claude Code, Agy, OpenCode and custom clients (see `docs/production-sessions.md`).
 
 1. For team-wide details beyond the personal briefing, use the read-only `get_production_snapshot`. It lists each order's stage, next actor and next step, the director's queue (each live round once), outstanding answers, checkouts, runners, the current session and the last handoff, and a `cursor`. After a disconnect, `get_production_events` replays events after that cursor.
 2. To run production, call `request_production_session` with `client`, optional `scope`, `max_workers` and `duration_minutes`. This never authorizes anything. Only the game's owner approves it, signed in to ReviewStudio in a browser. Then call `acquire_producer_session` with the returned `grant_id` and the same `client` to receive a `lease_id` and `fence`.
 3. Pass `lease_id` and `fence` on writes for your approved session and stay within its scope. `heartbeat_producer_session` reports `cancel: true` once the director stops the session or it expires; stop issuing work then. A heartbeat never extends the authorization.
-4. Record each worker checkpoint with `record_worker_progress`: branch, revision, gate, next step, incomplete checks, evidence and any interruption. A native resume id is optional; another client must be able to continue from the record alone.
+4. Before dispatch, call `record_worker_progress` with the claim, a role from `get_assignment.result_roles` and your client (`codex`, `claude`, `agy`, `opencode` or `custom`). Use the checkout branch and reserved paths. Each role can have one unfinished worker. On conflict, refresh the assignment and check with the existing worker. Use `worker_run_id` and `expected_version` for updates. After a transfer, start a fresh run from the saved handoff.
+   Omitted notes, evidence and incomplete checks survive partial updates. Send an empty list to clear evidence or incomplete checks. Record each worker checkpoint with `record_worker_progress`: branch, revision, gate, next step, incomplete checks, evidence and any interruption. A native resume id is optional; another client must be able to continue from the record alone.
 5. Route answers and move orders with `advance_work_order` at the order's `version`. List the answer ids in `feedback_ids` with a `disposition`; the disposition and the acknowledgement are written together. `ready_to_integrate` needs the director's approval of the live round plus test evidence, and `done` needs the pushed integration commit.
 6. Finish with `end_production_session`, giving a summary and next steps. Every mutation takes an `idempotency_key`; repeat the same key after a lost response.
 

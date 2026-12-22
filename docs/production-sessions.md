@@ -184,3 +184,17 @@ For a human-confirmed transfer or release the browser sends the observed
 unfinished run IDs and versions in `stopped_workers`. A new progress event
 invalidates that confirmation. The server records only a confirmed stop.
 No listener, automatic transfer, background poll or AI approval is involved.
+
+## Producer workflow regression test
+
+Run `python backend/test_producer_workflow.py` with the backend dependencies,
+Git and a configured Git author. The test uses a temporary database, loopback
+HTTP server, four separate user keys, the shipped stdio adapter and a local
+bare Git remote. It needs no model accounts or production credentials.
+
+It races four producers for one checkout, transfers it across the four client
+identities and back, and checks that a stale worker cannot resume. It exercises
+parallel QA, interruption, feedback routing, department results, review editing,
+two review rounds and verification against the test remote's main branch.
+Completion updates roadmap counts while feature and milestone decisions stay
+unchanged. Test each installed harness separately for native MCP connectivity.

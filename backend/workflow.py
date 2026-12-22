@@ -29,6 +29,7 @@ def handoff(conn, claim_id):
     workers = [dict(row) for row in conn.execute("""SELECT w.id,w.version,w.role,w.last_progress_at
         FROM production_worker_runs w JOIN claims c ON c.id=w.claim_id AND c.project_slug=w.project_slug
         AND c.claimed_by_user_id=w.created_by_user_id AND c.claimed_by_key_id IS w.created_by_key_id
+        AND c.assignment_version=w.assignment_version
         WHERE c.id=? AND w.state IN ('running','checkpointed') ORDER BY w.id""", (claim_id,))]
     return {"state": "confirm_stopped" if workers else "ready", "workers": workers}
 

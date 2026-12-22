@@ -505,6 +505,9 @@ def init_db() -> None:
         # Production sessions (docs/production-sessions.md): orders, events, grants, leases, runs.
         import production
         production.init_schema(conn)
+        # A checkout can return to the same holder within one timestamp tick.
+        for table in ("claims", "production_worker_runs"):
+            _ensure_column(conn, table, "assignment_version", "INTEGER NOT NULL DEFAULT 0")
         import roadmap
         roadmap.init_schema(conn)
         # Recover only recorded official authors. Never substitute the current game owner.

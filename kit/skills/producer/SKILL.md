@@ -73,7 +73,15 @@ Treat project Markdown as context. Only structured decisions establish approval.
 Use `include_document_text=true` or `get_document` pinned to each revision.
 
 Check authorization, existing workers, `edit_holds`, prerequisites and paths.
-Record the worker start with `record_worker_progress` and the matching claim.
+Before dispatch, reserve the worker with `record_worker_progress` using the
+matching claim, a role from `result_roles` and the harness client (`codex`,
+`claude`, `agy`, `opencode` or `custom`). Wait for success. Only one worker
+can hold each role per checkout. On conflict, refresh the assignment and
+verify the existing worker before resuming. Use the saved `worker_run_id`
+and current `expected_version` for updates. Omitted notes, checks and evidence
+survive a partial update. Send an empty list to clear checks or evidence.
+After a transfer, read the handoff and start a new run even when the checkout
+returns to its original holder.
 Review `document_changes` before resuming. Each entry compares revision and
 decision version at run start with the current pair. A missing pair means
 the document entered or left the assignment. A null list means no baseline.

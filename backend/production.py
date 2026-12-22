@@ -43,7 +43,7 @@ FORMAT_VERSION = 1
 EVENT_VERSION = 1
 LISTENER_LEASE = 120          # seconds; matches dispatch.LEASE
 WORKER_STALE = 30 * 60        # a worker with no progress for this long is shown as stale, never as stopped
-CLIENTS = ("codex", "claude", "agy", "custom", "manual")
+ProductionClient = Literal["codex", "claude", "agy", "opencode", "custom", "manual"]
 
 STAGES = ("proposed", "ready", "claimed", "running", "in_progress", "awaiting_check", "awaiting_director",
           "awaiting_producer", "ready_to_integrate", "blocked", "done")
@@ -488,9 +488,15 @@ def _scope(actor: Actor) -> str:
     return f"u{actor.user_id}:k{actor.api_key_id or 0}"
 
 
-def _request_hash(op: str, body: BaseModel) -> str:
+def _request_hash(op: str, body: BaseModel, *, legacy=False) -> str:
     data = body.model_dump(exclude={"idempotency_key"})
     # Omitted optional fields must preserve receipts issued to older producers.
+    prefix = ""
+    if not legacy and op == "record_worker_progress" and body.worker_run_id:
+        # Sending an empty list clears it. Omitting that field retains the saved checkpoint.
+        changes = sorted(body.model_fields_set & {"gate", "note", "evidence", "incomplete_checks", "client"})
+        prefix = "checkpoint-v2:"
+        data["updated_fields"] = changes
     if op == "submit_department_result":
         for name in ("reviewed_result_ids", "editor_decision"):
             if not data["result"].get(name):
@@ -499,7 +505,7 @@ def _request_hash(op: str, body: BaseModel) -> str:
         for name in ("supporting", "expected_decision_version", "expected_revision"):
             if data.get(name) is None:
                 data.pop(name, None)
-    return hashlib.sha256(json.dumps([op, data], sort_keys=True, default=str).encode()).hexdigest()
+    return prefix + hashlib.sha256(json.dumps([op, data], sort_keys=True, default=str).encode()).hexdigest()
 
 
 def replay(conn: sqlite3.Connection, game: str, actor: Actor, op: str, body: BaseModel) -> dict | None:
@@ -508,7 +514,8 @@ def replay(conn: sqlite3.Connection, game: str, actor: Actor, op: str, body: Bas
                        (game, _scope(actor), body.idempotency_key)).fetchone()
     if not row:
         return None
-    if row["op"] != op or row["request_hash"] != _request_hash(op, body):
+    legacy = op == "record_worker_progress" and not row["request_hash"].startswith("checkpoint-v2:")
+    if row["op"] != op or row["request_hash"] != _request_hash(op, body, legacy=legacy):
         raise HTTPException(409, "This idempotency key was already used for a different request")
     result = json.loads(row["response_json"])
     result["replayed"] = True
@@ -625,6 +632,7 @@ def _run_matches_claim(run, claim):
     if not claim or not run["claim_id"]:
         return not claim and not run["claim_id"]
     return (run["claim_id"] == claim["id"]
+            and run["assignment_version"] == claim["assignment_version"]
             and run["created_by_user_id"] == claim["claimed_by_user_id"]
             and run["created_by_key_id"] == claim["claimed_by_key_id"])
 
@@ -714,9 +722,9 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
     runs = {}
     for r in conn.execute("SELECT * FROM production_worker_runs WHERE project_slug=? ORDER BY id", (game,)):
         runs.setdefault(r["wo"], []).append(dict(r))
-    checkpoints = {}
+    checkpoints, checkpoints_by_run = {}, {}
     for c in conn.execute("SELECT * FROM production_checkpoints WHERE project_slug=? ORDER BY id", (game,)):
-        checkpoints[c["wo"]] = dict(c)
+        checkpoints[c["wo"]] = checkpoints_by_run[c["worker_run_id"]] = dict(c)
     conflicts = [dict(c) for c in conn.execute(
         "SELECT * FROM production_conflicts WHERE project_slug=? AND resolved_at IS NULL ORDER BY id", (game,))]
 
@@ -784,8 +792,15 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
         wo_deliveries = [d for d in deliveries if d["claim_id"] in holders
                          and d["key_id"] == holders[d["claim_id"]]["claimed_by_key_id"]]
         wo_runs = runs.get(wo, [])
-        run = wo_runs[-1] if wo_runs else None
-        checkpoint = checkpoints.get(wo)
+        # A finished parallel check must not hide the worker that is still running.
+        active_run = max((r for r in wo_runs if r["state"] in ("running", "checkpointed") and
+                          (any(_run_matches_claim(r, c) for c in wo_claims) if wo_claims else r["claim_id"] is None)),
+                         key=lambda r: (r["last_progress_at"], r["id"]), default=None)
+        checkpoint = checkpoints_by_run.get(active_run["id"]) if active_run else checkpoints.get(wo)
+        run = active_run or next((r for r in reversed(wo_runs)
+                                  if checkpoint and r["id"] == checkpoint["worker_run_id"]), None)
+        if run is None and wo_runs:
+            run = wo_runs[-1]
 
         # Worker state: live only on a recent signal. Silence is "unknown" or "stale", never "stopped".
         worker_state, worker_note = "none", ""
@@ -795,9 +810,7 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
                         and now - d["updated"] < LISTENER_LEASE for d in working)
             worker_state = "live" if fresh else "unknown"
             worker_note = "listener confirmed work" if fresh else "delivery recorded without a current worker heartbeat"
-        elif (run and run["state"] in ("running", "checkpointed")
-              and (any(_run_matches_claim(run, c) for c in wo_claims)
-                   if wo_claims else run["claim_id"] is None)):
+        elif active_run:
             age = _age_seconds(run["last_progress_at"], now)
             worker_state = "live" if age is not None and age < WORKER_STALE else "stale"
             worker_note = f"{run['client'] or 'worker'} run #{run['id']} last progress {run['last_progress_at']}"
@@ -1040,6 +1053,7 @@ def _handoff(op, run, checkpoint, live, feedback) -> dict:
         "worker_run": {k: run[k] for k in ("id", "role", "client", "agent_name", "state", "claim_id",
                                            "native_resume_id", "last_progress_at", "version")} if run else None,
         "checkpoint_id": checkpoint["id"] if checkpoint else None,
+        "note": checkpoint["note"] if checkpoint else "",
         "latest_reply": latest_reply,
     }
 
@@ -1596,7 +1610,7 @@ class Progress(BaseModel):
     worker_run_id: int | None = Field(None, description="Omit to start a new run")
     expected_version: int | None = Field(None, description="Required when updating an existing run")
     role: str = Field("", max_length=60)
-    client: Literal["codex", "claude", "agy", "custom", "manual"] = "custom"
+    client: ProductionClient = "custom"
     agent_name: str = Field("", max_length=80)
     claim_id: int | None = None
     branch: str = Field("", max_length=200)
@@ -1615,6 +1629,52 @@ class Progress(BaseModel):
     idempotency_key: str = Field(min_length=8, max_length=100)
 
 
+def _worker_update(conn, body, claim, wo, paths, run):
+    """Validate the live reservation and preserve fields omitted from a partial checkpoint."""
+    import producer_brief
+
+    updates = {}
+    if run:
+        if run["role"] and body.role and run["role"] != body.role:
+            raise HTTPException(409, "Worker role changed. Start a separate run for the new role.")
+        defaults = dict(client=run["client"], gate=run["gate"], evidence=_loads(run["evidence_json"], []),
+                        incomplete_checks=_loads(run["incomplete_checks_json"], []))
+        if "note" not in body.model_fields_set:
+            last = conn.execute("""SELECT note FROM production_checkpoints WHERE project_slug=?
+                AND wo=? AND worker_run_id=? ORDER BY id DESC LIMIT 1""", (body.project, wo, run["id"])).fetchone()
+            defaults["note"] = last[0] if last else ""
+        updates = {k: v for k, v in defaults.items() if k not in body.model_fields_set}
+    if not claim or not workflow.managed(conn, body.project, wo):
+        return body.model_copy(update=updates)
+    order = conn.execute("""SELECT p.dept,p.owner,g.departments_json FROM production_orders p
+        JOIN projects g ON g.slug=p.project_slug WHERE p.project_slug=? AND p.wo=?""", (body.project, wo)).fetchone()
+    registry = producer_brief.departments({"departments": _loads(order["departments_json"], []) or db.DEFAULT_DEPARTMENTS})
+    dept = order["dept"] or claim["dept"]
+    role = body.role or (run and run["role"]) or producer_brief.route(registry, dept, order["owner"])["role"] or ""
+    active = body.state in ("running", "checkpointed")
+    if (not run or active) and role and role not in producer_brief.result_roles(registry, dept):
+        raise HTTPException(422, "Choose a registered result role from get_assignment")
+    if not run or active or body.branch:
+        branch = body.branch or (run and run["branch"]) or claim["branch"]
+        if branch != claim["branch"]:
+            raise HTTPException(409, "Worker branch differs from the checkout reservation")
+        updates["branch"] = branch
+    if not run or active or paths:
+        reserved = _loads(claim["paths_json"], [])
+        for path in paths or (_loads(run["paths_json"], []) if run else []):
+            if not any(path == p or path.startswith(p + "/") for p in reserved):
+                raise HTTPException(409, "Worker path is outside the checkout reservation")
+    if active:
+        handoff = workflow.handoff(conn, claim["id"])
+        if handoff["state"] == "locked":
+            raise HTTPException(409, "Integration is in progress on this checkout")
+        for worker in handoff["workers"]:
+            if (worker["id"] != body.worker_run_id and
+                    (not role or not worker["role"] or role == worker["role"])):
+                raise HTTPException(409, "A worker already holds this role. Resume its current run or interrupt it first.")
+    return body.model_copy(update=dict(updates, role=role))
+
+
 def progress(conn: sqlite3.Connection, actor: Actor, body: Progress) -> dict:
     game, wo = body.project, claims.normalize_wo(body.wo)
     if not claims.WO_NUM_RE.fullmatch(wo):
@@ -1631,11 +1691,13 @@ def progress(conn: sqlite3.Connection, actor: Actor, body: Progress) -> dict:
     now = utc_now()
     lease_id = lease["id"] if lease else None
     if body.worker_run_id is None:
-        cur = conn.execute("""INSERT INTO production_worker_runs(project_slug,wo,lease_id,claim_id,role,client,agent_name,
+        body = _worker_update(conn, body, claim, wo, paths, None)
+        cur = conn.execute("""INSERT INTO production_worker_runs(project_slug,wo,lease_id,claim_id,assignment_version,role,client,agent_name,
             branch,revision,paths_json,state,gate,next_step,incomplete_checks_json,evidence_json,interruption,
             native_resume_id,last_progress_at,version,created_by_user_id,created_by_key_id,created_at,updated_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?)""",
-            (game, wo, lease_id, claim_id, body.role, body.client, body.agent_name, body.branch, body.revision,
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?)""",
+            (game, wo, lease_id, claim_id, claim["assignment_version"] if claim else 0,
+             body.role, body.client, body.agent_name, body.branch, body.revision,
              json.dumps(paths), body.state, body.gate, body.next_step, json.dumps(body.incomplete_checks),
              json.dumps(body.evidence), body.interruption, body.native_resume_id, now, actor.user_id,
              actor.api_key_id, now, now))
@@ -1652,6 +1714,7 @@ def progress(conn: sqlite3.Connection, actor: Actor, body: Progress) -> dict:
                                       "expected": body.expected_version, "current": run["version"]})
         if run["state"] in ("done", "abandoned"):
             raise HTTPException(409, "This worker run is closed. Start a new run.")
+        body = _worker_update(conn, body, claim, wo, paths, run)
         run_id, version = run["id"], run["version"] + 1
         conn.execute("""UPDATE production_worker_runs SET lease_id=COALESCE(?,lease_id),claim_id=COALESCE(?,claim_id),
             role=COALESCE(NULLIF(?,''),role),client=?,agent_name=COALESCE(NULLIF(?,''),agent_name),
@@ -1707,7 +1770,7 @@ def post_progress(game: str, body: Progress, request: Request):
 class SessionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     project: str = Field(min_length=1)
-    client: Literal["codex", "claude", "agy", "custom", "manual"]
+    client: ProductionClient
     scope: list[str] = Field(default_factory=list, max_length=100,
                              description="Work-order ids, or empty for the director to choose")
     max_workers: int = Field(1, ge=1, le=16)
@@ -1762,7 +1825,7 @@ class Decision(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     approve: bool
     holder_key_id: int | None = Field(None, description="The agent key that may start the session; defaults to the requester")
-    client: Literal["codex", "claude", "agy", "custom", "manual"] | None = None
+    client: ProductionClient | None = None
     max_workers: int | None = Field(None, ge=1, le=16)
     duration_minutes: int | None = Field(None, ge=5, le=24 * 60)
     note: str = Field("", max_length=500)
@@ -1844,7 +1907,7 @@ class Acquire(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     project: str = Field(min_length=1)
     grant_id: int
-    client: Literal["codex", "claude", "agy", "custom", "manual"]
+    client: ProductionClient
     idempotency_key: str = Field(min_length=8, max_length=100)
 
 
@@ -2013,8 +2076,9 @@ _tool("acquire_producer_session", Acquire, acquire_producer_session,
 _tool("heartbeat_producer_session", LeaseRef, heartbeat_producer_session,
       "Renew session liveness and learn whether to stop. Never extends the authorization window.")
 _tool("record_worker_progress", Progress, record_worker_progress,
-      "Record progress on your checkout with claim_id. Start a new run after handoff. Include branch, revision, gate, next step, evidence and any "
-      "interruption, so any client can resume. Does not extend a session.")
+      "Before dispatch, record progress with claim_id and one of get_assignment's result_roles. Use the reserved branch and paths. "
+      "Update a run with worker_run_id and expected_version. Omitted checks, evidence and note are retained. "
+      "Start a new run after transfer. Does not extend a session.")
 _tool("advance_work_order", Advance, advance_work_order,
       "Advance your checkout at its expected version. Routes assigned answers on the exact "
       "round and acknowledges them in the same commit. Only a lead or owner can mark ready_to_integrate or done, with evidence.")

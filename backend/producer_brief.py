@@ -92,6 +92,12 @@ def route(registry, dept, owner=""):
     return {"dept": dept, "role": role, "department_roles": agents}
 
 
+def result_roles(registry, dept):
+    """Use one role list for assignments, worker checkpoints and department results."""
+    return sorted((set(registry.get(dept, [])) - {"producer"})
+                  | (set(registry.get("qa", [])) & {"qa", "code-reviewer"}) | {"review-editor"})
+
+
 def describe(plan, registry, order):
     wo = order["wo"]
     docs = [{k: d[k] for k in ("document_id", "revision", "approval_status")}

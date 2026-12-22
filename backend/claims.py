@@ -139,6 +139,7 @@ def serialize_claim(row: sqlite3.Row | dict[str, Any], *, as_of: float | None = 
         "dept": d.get("dept") or "",
         "claimed_by_user_id": d["claimed_by_user_id"],
         "claimed_by_key_id": d.get("claimed_by_key_id"),
+        "assignment_version": d.get("assignment_version", 0),
         "claimed_by_name": d.get("claimed_by_name") or "",
         "claimed_by_username": d.get("claimed_by_username") or "",
         "agent_name": d.get("agent_name") or "",
@@ -861,7 +862,7 @@ def reassign_claim(claim_id: int, body: ClaimReassignIn, request: Request) -> di
         conn.execute(
             """UPDATE claims
                SET claimed_by_user_id = ?, claimed_by_key_id = ?, claimed_by_name = ?, agent_name = ?,
-                   note = ?, heartbeat_at = ?, expires_at = ?, assigned_at = ?
+                   note = ?, heartbeat_at = ?, expires_at = ?, assigned_at = ?, assignment_version = assignment_version + 1
                WHERE id = ?""",
             (target_user["id"], body.key_id, new_name, agent_name, new_note, now, exp, now, claim_id),
         )
