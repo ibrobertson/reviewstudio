@@ -450,7 +450,7 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
                                 : ''
                         }`}
                       >
-                        {o.status}
+                          {o.waits_for?.length ? `Waiting for ${o.waits_for.join(', ')}` : o.status}
                       </span>
                     </td>
                     <td>
@@ -462,7 +462,8 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
                         <button
                           className="btn ghost sm"
                           disabled={o.checkout_blocked || busyClaimKey === `wo:${o.id}`}
-                          title={o.checkout_blocked ? `Checkout unavailable while ${o.status}` : undefined}
+                          title={o.waits_for?.length ? 'Waiting for ' + o.waits_for.join(', ') :
+                            o.checkout_blocked ? `Checkout unavailable while ${o.status}` : undefined}
                           onClick={() => quickCheckout('wo', o.id, o.dept)}
                         >
                           <Lock size={11} /> Check Out

@@ -328,7 +328,10 @@ def collect_hub(a) -> int:
         fname = fb.get("suggested_filename") or f"answers_{fb['review_id']}.md"
         dest = inbox / fname
         dest.write_text(fb["markdown"], encoding="utf-8")
-        fb_ids.append(fb["id"])
+        if fb.get("requires_disposition"):
+            print(f"[send_review] {fb['work_order']} feedback {fb['id']} remains in MCP until advance_work_order")
+        else:
+            fb_ids.append(fb["id"])
         print(f"[send_review] answers -> {dest}")
 
     decisions = data.get("decisions", [])

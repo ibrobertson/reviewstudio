@@ -124,6 +124,9 @@ def run():
         repo = init_clone(bare, root / "dev", "Developer")
         claim = dict(project_slug=GAME, target_type="wo", target_id=wo, paths=["speed.txt"])
         cid = work("claim_work", **claim)["claim"]["id"]
+        package = work("get_assignment", project=GAME, claim_id=cid)
+        assert package["brief"] == dict(source="reviewstudio", revision=2, body_md=edit["brief_md"])
+        assert package["checkout"]["paths"] == ["speed.txt"] and package["order"]["title"] == new["title"]
         assert work("get_my_work", project=GAME)["claims"][0]["brief_revision"] == 2
         assert snap()["stage"] == "claimed" and snap()["claims"][0]["dept"] == "engineering"
         assert owner.post("/api/claims", json=claim).status_code == 409

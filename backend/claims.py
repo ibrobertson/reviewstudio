@@ -497,6 +497,14 @@ def publish_claim(claim: dict, owner_uid: int | None) -> None:
     _broadcast("claim_created", {"project_slug": claim["project_slug"], "claim": claim}, owner_uid)
 
 
+def require_clear_dependencies(conn, project: str, wo: str) -> None:
+    """Recheck the shared roadmap inside the write transaction, including direct checkouts."""
+    waiting = [r[0] for r in conn.execute("""SELECT prerequisite_wo FROM roadmap_active_blockers
+        WHERE project_slug=? AND waiting_wo=? ORDER BY prerequisite_wo""", (project, wo))]
+    if waiting:
+        raise HTTPException(409, f"{wo} is waiting for {', '.join(waiting)}. Refresh the roadmap.")
+
+
 def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn) -> dict:
     """Caller holds BEGIN IMMEDIATE through selection and insertion, publishes after commit."""
     ttype = body.target_type.strip().lower()
@@ -585,6 +593,8 @@ def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn) ->
                     raise HTTPException(403, "Contributor access required for this department")
                 if ttype == "wo":
                     dept = order["dept"]
+
+        require_clear_dependencies(conn, proj, wo)
 
     paths = normalize_paths(body.paths, validate=True)
     warnings = find_path_warnings(conn, proj, paths)

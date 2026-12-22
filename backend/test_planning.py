@@ -144,6 +144,10 @@ def run():
         # Shared WO-338 waits on 377, so neither milestone can dispatch it yet.
         assert mcp("get_producer_brief")["available"]["total"] == 0
         assert mcp("claim_next_work", target_type="wo", milestone="M1")["claim"] is None
+        direct = dict(project_slug="game", target_type="wo", target_id="WO-338")
+        rejected = agent.post("/api/claims", json=direct)
+        assert rejected.status_code == 409 and "WO-377" in rejected.text
+        assert mcp_call(agent, "tools/call", {"name": "claim_work", "arguments": direct}).json()["result"]["isError"]
         mcp("update_roadmap", changes=[
             change(waiting_wo="WO-338", prerequisite_wo="WO-377", state="resolved",
                    expected_version=1, reason_md="Verified"),
@@ -159,7 +163,15 @@ def run():
         mcp("update_roadmap", changes=[change(feature_id="F-001", milestone_id="M1",
             wo="WO-338", state="removed", expected_version=1)])
         assert not mcp("list_available_work", target_type="wo", milestone="M1")["items"]
-        assert mcp("claim_next_work", target_type="wo", milestone="M2")["claim"]["work_order"] == "WO-338"
+        held = mcp("claim_next_work", target_type="wo", milestone="M2")["claim"]
+        assert held["work_order"] == "WO-338"
+        mcp("update_roadmap", changes=[change(waiting_wo="WO-338", prerequisite_wo="WO-377",
+            state="confirmed", expected_version=2, reason_md="More checks")])
+        pack = mcp("get_assignment", claim_id=held["id"])
+        assert pack["waits_for"] == ["WO-377"] and "blocked" in pack["edit_holds"]
+        progress = dict(project="game", wo="WO-338", claim_id=held["id"], next_step="Verify", idempotency_key="try-runner")
+        failed = mcp_call(agent, "tools/call", {"name": "record_worker_progress", "arguments": progress}).json()["result"]
+        assert failed["isError"] and "WO-377" in failed["content"][0]["text"]
         assert not mcp("get_producer_brief")["available"]["total"]
         print("PASS project isolation, atomic edits, separate milestone acceptance and one checkout for shared WO")
 

@@ -65,5 +65,10 @@ for tool in godot blender python3; do
 done
 echo "GODOT=${GODOT:-unset}  BLENDER=${BLENDER:-unset}"
 hosts="${XDG_CONFIG_HOME:-$HOME/.config}/claude-gamedev-kit/hosts.env"
-[ -f "$hosts" ] && echo "hosts: $(grep -v '^#' "$hosts" | tr '\n' ' ')" || echo "hosts: none ($hosts; see SETUP.md)"
+# The file can include private producer credentials, including during auto-update.
+if [ -f "$hosts" ]; then
+  echo "Host configuration found."
+else
+  echo "Host configuration missing. See SETUP.md."
+fi
 echo "Kit: $KIT"

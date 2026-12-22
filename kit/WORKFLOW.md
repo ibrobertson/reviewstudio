@@ -55,6 +55,12 @@ surprises go in the game's `docs/LEARNINGS.md`, general ones in the kit's
 
 ## Ground rules (everyone)
 
+Follow [the shared assignment](TEAM.md#one-assignment-per-checkout) in all
+connected games. Read `get_producer_brief` and `get_inbox` first. Use
+`get_assignment` after checkout and for every handoff or resume. Migrated
+paths below identify library documents. File procedures, including
+collection, apply only to Git-owned records.
+
 - Read the game repo's `CLAUDE.md`, `docs/GAME_BRIEF.md`, `docs/README.md`
   and the relevant `docs/design/` file before changing anything. No approved
   brief → run `game-brief` first.
@@ -221,7 +227,7 @@ report; the **producer** publishes and collects them inside the game repo:
 python3 <kit>/tools/send_review.py --game "<Game>" --dept <department> --agent <role> --work-order WO-### \
     --topic "<exact work order title>" --round "Round <N>" --note "<what changed and what to evaluate>" --ask "Question || opt A || *proposed opt B" \
     a.png:"Subject > view" ... --attach <files shown>
-python3 <kit>/tools/send_review.py --game "<Game>" --collect   # answers, decisions, redlines and tickets
+python3 <kit>/tools/send_review.py --game "<Game>" --collect   # legacy file collection only
 python3 <kit>/tools/send_review.py --game "<Game>" --watch     # stream live ReviewStudio events (Producer Monitor)
 python3 <kit>/tools/send_review.py --game "<Game>" --board     # board, roadmap, department numbers, Needs you
 ```

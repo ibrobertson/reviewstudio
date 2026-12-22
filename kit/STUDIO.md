@@ -70,7 +70,7 @@ stop sending them.
 
 **How the human answers.** Quick answers go in ReviewStudio's answer form on
 each review, saved live on the server for the producer to collect
-(`send_review.py --collect`) and apply. Anything that needs discussion is a
+(`get_inbox`) and apply. Anything that needs discussion is a
 **Pow Wow**: the human ticks Pow Wow instead of answering (or says "pow wow"),
 and the producer talks it through with them in chat (skill `pow-wow`), then
 records the decision with their words. The human never talks to department
@@ -84,9 +84,9 @@ agents directly; agents get decisions through the docs and work orders.
 |---|---|---|---|---|
 | `designer` | Design | Game design and level design: rules as checkable outcomes, tuning tables, acceptance criteria, river/level layouts | `docs/design/`, level layout data | design-spec, game-brief (draft only) |
 | `gameplay-engineer` | Engineering | Player-facing systems and UI logic: casting, line, fight, fish AI, hatches, tackle, progression, menus | `scripts/` gameplay folders (see the game's ownership map), `test/` for its systems | gameplay-feature, godot-run, test-writing, bug-notes |
-| `systems-engineer` | Engineering | World and simulation (flow field, terrain, river generation, seasons/weather, saves), plus kit tools and the test harness | `scripts/world/`, save code, `test/` harness, kit `tools/` | gameplay-feature, godot-run, test-writing, resource-lanes |
+| `systems-engineer` | Systems | World and simulation (flow field, terrain, river generation, seasons/weather, saves), plus kit tools and the test harness | `scripts/world/`, save code, `test/` harness, kit `tools/` | gameplay-feature, godot-run, test-writing, resource-lanes |
 | `artist` | Art | Environment, creatures and props, built in Blender from scripts | `art/src/`, `art/reference/`, `assets/models/` | reference-study, blender-build, animation |
-| `tech-artist` | Art | Shaders, VFX, Blender-to-Godot import, LOD, matching the render in-engine | `shaders/`, VFX scenes, material/import setup | tech-art, godot-run, blender-build |
+| `tech-artist` | Tech art | Shaders, VFX, Blender-to-Godot import, LOD, matching the render in-engine | `shaders/`, VFX scenes, material/import setup | tech-art, godot-run, blender-build |
 | `art-director` | Art | Keeps `docs/art/STYLE.md`, pre-checks art with `docs/ART-CHECKLIST.md`, prepares reviews, writes scene briefs. **Never approves art** | `docs/art/` (briefs, STYLE.md edits after the human decides) | art-direction, visual-style |
 | `sound-designer` | Audio | Ambience, SFX, mix, music later; finds CC0 sounds or builds them | `assets/audio/`, `docs/audio/SOUND.md`, audio buses | sound-design |
 | `qa` | QA | Playtests features against design, performance against budget, bug-note triage | `test/` scenes it writes, QA reports | test-writing, perf-check, godot-run, bug-notes |
@@ -125,6 +125,13 @@ code-reviewer that knows that codebase's bug history); the project one wins.
   WIP commits merge as they are.
 
 ## The producer loop
+
+For connected games use [one assignment per checkout](TEAM.md#one-assignment-per-checkout).
+The producer verifies the key, reads the inbox and fetches `get_assignment`
+on checkout, resume and transfer. Supply the assignment and worktree to the
+registered role. Reports and progress return to the producer. ReviewStudio
+owns native briefs, linked editions, decisions, dependencies and feedback.
+The file workflow below applies only to Git-owned records.
 
 1. **Roadmap** (`docs/studio/ROADMAP.md`): milestones from the brief. Usually
    M1 the smallest playable slice, M2 the MVP, M3 stretch. Each milestone
@@ -170,8 +177,7 @@ The human is the main source of new work. They file tickets three ways:
 - **In chat**: "ticket: ..." or any request that isn't for right now.
 - **Redlines** on a review image (those belong to that review's work order).
 
-The producer collects them (`send_review.py --collect`, run inside the game
-repo: tickets land in `docs/studio/inbox/`), and **files every ticket** the
+The producer reads them through `get_inbox` and **files every ticket** the
 same session: a new backlog row (source `ticket T-...`), a change to an
 existing row, a roadmap change (scope: confirm with the human first), or an
 answer if it was a question. Then it moves the ticket to `inbox/filed/` with
@@ -319,15 +325,12 @@ rules so teammates' agents never collide:
    and pause expiring once in review. Use a distinct API key per agent. Reserve all files
    or folders before editing. A heartbeat that includes paths replaces the entire list.
    If checkout or renewal fails, stop editing and resolve the conflict with the holder.
-4. **Collect only your own inbox:** Use `send_review.py --game "<Game>" --collect --mine`
-   (or MCP `get_inbox` with `mine=true`) so you only pick up feedback/redlines routed to your
-   checkouts or reviews and never steal a teammate's items. Unclaimed tickets stay in the shared
-   pool until claimed.
+4. Read your own `get_inbox` and refresh `get_assignment`. Apply WO replies
+   through `advance_work_order` with review ID, feedback IDs and disposition.
 5. **Deliver on a branch (+ optional PR); leave `BOARD.md` for `main`:** Push your work-order
    branch (`git push -u origin wo-###`), optionally open a PR with `gh pr create --fill`, and
-   upload the review round (branch and PR URL attach automatically). Feature branches only touch
-   their own `docs/studio/work-orders/WO-###.md` — regenerate `docs/studio/BOARD.md` and
-   publish `--board` on `main` after merging so PRs don't conflict on board files.
+   upload the review round (branch and PR URL attach automatically). Keep changes within reserved paths.
+   For Git-managed boards regenerate and publish the board on main after merging.
 6. **Scene & asset hygiene:** Prefer modular sub-scenes (`.tscn` per prop/system) over one
    monolithic scene, keep orders to one session so branches merge promptly, and mark checkouts
    completed (`--complete <id>`) after merge.

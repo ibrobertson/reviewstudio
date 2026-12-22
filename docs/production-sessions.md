@@ -127,7 +127,7 @@ Decisions made while building:
 
 - **Automatic listeners act on answers without a session, as intended.** An answer is permission to act on it (corrected December 20, 2026), so `dispatch.py` running the round's revision when an answer arrives is correct. Phase 3 should keep that path open and gate only work no answer asked for. The dashboard lists which runners act on answers.
 - **Some GET routes write.** `GET /dispatch/{key}` queues deliveries and `work_queue.context` expires claims. The snapshot avoids both. Keep them out of any future read path.
-- **Board uploads can still approve rounds.** `publish_board` honors `resolved_reviews` for rounds without a pinned commit. The kit now sends none, but a custom client could. Phase 2 imports do not use this path; consider removing it.
+- **Board uploads cannot approve rounds.** ReviewStudio ignores legacy `resolved_reviews` for all review types.
 - **The published board omits done orders** and most header fields, so the server could not explain closed work. The versioned export fills that gap.
 - **"Matching branch tips" cannot be rebuilt exactly.** The export reads today's remote refs, so a branch merged since the snapshot shows as merged. The two-day age findings are also measured from today.
 - **Name clash:** the existing `sessions` table holds browser logins, so all new tables use the `production_` prefix.

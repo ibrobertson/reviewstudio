@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 import db
+import producer_brief
 import production
 import roadmap
 
@@ -76,9 +77,17 @@ def list_documents(game: str, request: Request, search: str = "", kind: str = ""
     if not 1 <= limit <= 200 or offset < 0 or len(search) > 300:
         raise HTTPException(422, "Invalid document search or page")
     with production.read_only_conn() as conn:
-        docs = [d for d in catalog(conn, game, search.strip())
+        conn.execute("BEGIN")
+        entries = catalog(conn, game, search.strip())
+        if wo:
+            plan = producer_brief.DispatchPlan(conn, game)
+            plan.documents = entries
+            order = conn.execute("SELECT dept FROM production_orders WHERE project_slug=? AND wo=?",
+                                 (game, wo)).fetchone()
+            entries = plan.documents_for(wo, order["dept"] if order else "")
+        docs = [d for d in entries
                 if (not kind or d["kind"] == kind) and (not approval_status or d["approval_status"] == approval_status)
-                and (not item_id or item_id in d["item_ids"]) and (not wo or wo in d["work_orders"])]
+                and (not item_id or item_id in d["item_ids"])]
     return {"documents": docs[offset:offset+limit], "total": len(docs)}
 
 
@@ -148,7 +157,7 @@ def _handler(model, route):
 TOOLS = [
     {"name": "list_documents", "inputSchema": Search.model_json_schema(),
      "description": "Find current game documents by text, kind, approval_status, item_id or WO (wo). "
-                    "Returns metadata and explicit links without Markdown."},
+                    "WO includes confirmed target links, game briefs and department guides. Returns metadata only."},
     {"name": "get_document", "inputSchema": Read.model_json_schema(),
      "description": "Read the latest Markdown, links, decisions and edition history. For long documents use "
                     "length and next_offset in characters, pinning revision for subsequent reads."},

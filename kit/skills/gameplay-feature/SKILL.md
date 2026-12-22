@@ -3,6 +3,11 @@ name: gameplay-feature
 description: Implement a gameplay or systems feature in Godot 4 from a work order and its design file - plan, build in the owning scripts folder, test, verify on the engine machine, log values for QA. Use for any engineering work order or gameplay bug fix.
 ---
 
+For connected games use the producer's `get_assignment` editions. Treat a
+migrated Markdown path as a document ID. Ask the producer for missing text
+and return proposed edits for `save_document`. Only structured decisions
+establish approval. File edits below apply only to Git-owned content.
+
 # Building a feature
 
 1. **Read**: the work order, the design file's rules and tuning, the scripts

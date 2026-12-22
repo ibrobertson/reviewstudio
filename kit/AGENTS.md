@@ -19,7 +19,7 @@ Use MCP `list_documents` and `get_document` for the game brief, design and depar
 
 ## Team games
 
-Read [TEAM.md](TEAM.md) before dispatching. Use a distinct key per agent, resume with `get_producer_brief`, and reserve paths before editing. Use `prepare_worktree` and `submit_worktree` in the local MCP adapter. The producer integrates approved commits with `team_git.py --project <slug> merge-next`.
+Read [TEAM.md](TEAM.md) before dispatching. Use a distinct key per agent, verify `get_producer_brief`, read `get_inbox` and use `get_assignment` for every checkout, transfer and resume, and reserve paths before editing. Use `prepare_worktree` and `submit_worktree` in the local MCP adapter. The producer integrates approved commits with `team_git.py --project <slug> merge-next`.
 
 ## ReviewStudio (Human ↔ Agent Interface)
 - For every linked review, [reuse the exact work order title](REVIEW-SITE.md#work-order-titles-and-review-rounds). Keep the WO number separate. Identify the iteration in `round_label` and explain what changed and what to evaluate in `note`.
@@ -30,7 +30,7 @@ Read [TEAM.md](TEAM.md) before dispatching. Use a distinct key per agent, resume
   ```bash
   curl -s http://your-hub:8085/api/agent-guide
   ```
-- Inside any game repo (run by the **Producer** in studio mode):
+- Legacy Git workflow only. For managed work use [the shared assignment](TEAM.md#one-assignment-per-checkout).
   ```bash
   KIT="${KIT:-$HOME/reviewstudio/kit}"  # Set KIT to your installed copy if different
   python3 "$KIT"/tools/send_review.py --game "<Game>" --collect --mine   # pull human answers, redlines, decisions, tickets

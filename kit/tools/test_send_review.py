@@ -760,7 +760,10 @@ class TestEndToEndNoNetwork(unittest.TestCase):
 
     def test_hub_collect_audio_comments_model3d_and_ticket_attachment(self) -> None:
         inbox_payload = {
-            "feedback": [],
+            "feedback": [
+                dict(id=91, review_id="round1", work_order="WO-021", markdown="Review", requires_disposition=True),
+                dict(id=92, review_id="round2", markdown="Legacy"),
+            ],
             "decisions": [],
             "redlines": [
                 {
@@ -852,7 +855,8 @@ class TestEndToEndNoNetwork(unittest.TestCase):
         tk_png = repo_root / "docs/studio/inbox" / "ticket_20261209-221500_shoreline-seam.png"
         self.assertEqual(tk_png.read_bytes(), b"\x89PNG-ticket-shot")
         self.assertIn("attachment: ticket_20261209-221500_shoreline-seam.png", tk_md.read_text(encoding="utf-8"))
-        # All IDs acknowledged
+        # Managed feedback stays pending for an atomic disposition.
+        self.assertEqual(acked[0]["feedback_ids"], [92])
         self.assertEqual(acked[0]["redline_ids"], [10, 11])
         self.assertEqual(acked[0]["ticket_ids"], ["T-20261209-221500"])
 

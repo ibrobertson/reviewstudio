@@ -1,0 +1,23 @@
+{
+  "guides": {
+    "art": ["docs/art/STYLE.md", "docs/design/juice.md"],
+    "tech-art": ["docs/art/STYLE.md", "docs/design/juice.md"],
+    "audio": ["docs/audio/SOUND.md"],
+    "qa": ["docs/qa/core-loops.md"],
+    "design": ["docs/design/README.md"]
+  },
+  "checks": {
+    "engineering": ["Run godot_check and tests. Request code-reviewer for non-trivial diffs."],
+    "systems": ["Run godot_check and tests. Request code-reviewer for non-trivial diffs."],
+    "art": ["Obtain an art-director pre-check and human visual review. Review every stage for unapproved styles."],
+    "tech-art": ["Check code and tests where applicable. Obtain art-director and human visual review."],
+    "audio": ["Run audio_check.py and submit listening samples for human review."],
+    "design": ["Seek human review for brief, pillar, scope or feel changes."],
+    "qa": ["Report each checkable outcome with evidence and reproduction steps."]
+  },
+  "common": [
+    "Apply STUDIO.md gates for the actual changes. Player-visible changes require QA and human review of a clip or stills.",
+    "Return evidence to the producer. Only the producer coordinates submission and integration."
+  ],
+  "return_fields": ["summary", "changed_paths", "revision", "checks_and_results", "evidence", "remaining_risks", "next_step"]
+}

@@ -52,6 +52,19 @@ def run():
         mcp("update_roadmap", changes=edits)
         native = mcp("create_work_order", title="Work", dept="engineering", brief_md="Native instructions",
                      milestone_id="M1", feature_id="F-001", idempotency_key="native-create")
+        def board_rows():
+            depts = owner.get(base+"/board").json()["board"]["depts"]
+            return [o for d in depts.values() for o in d["orders"] if o["id"] == native["wo"]]
+
+        assert board_rows()[0]["title"] == "Work"  # No published board or status switch required.
+        owner.post(base+"/production/status-owner", json={"status_owner": "reviewstudio"}).raise_for_status()
+        stale = {"id": native["wo"], "title": "Archive", "status": "done"}
+        board = dict(depts=dict(art=dict(orders=[stale], backlog_html="<p>Backlog</p>"),
+                                engineering=dict(orders=orders+[stale])))
+        owner.post(base+"/board", json={"board": board}).raise_for_status()
+        current, = board_rows()
+        assert current["title"] == "Work" and current["status"] == "ready"
+        assert "Backlog" in owner.get(base+"/board").json()["board"]["depts"]["art"]["backlog_html"]
         url = base + "/documents"
         reserved = "work-order/" + native["wo"]
         assert owner.get(url+"/detail", params={"document_id": reserved}).status_code == 404
@@ -83,12 +96,29 @@ def run():
         brief = mcp("get_producer_brief")
         order = next(o for o in brief["available"]["orders"] if o["wo"] == "WO-338")
         assert order["documents"] == [dict(key, revision=1, approval_status="pending_approval")]
+        # Feature links resolve through the same confirmed plan in all three tools.
+        assert mcp("list_documents", wo=native["wo"])["documents"] == [entry]
+        held = mcp("claim_next_work", target_type="wo", wo=native["wo"])["claim"]
+        def assignment(**kwargs):
+            return mcp("get_assignment", claim_id=held["id"], **kwargs)
+        pack = assignment()
+        assert pack["documents"] == [entry] and pack["targets"][0]["criteria"] == ["Play"]
+        assert pack["brief"]["body_md"] == "Native instructions"
+        assert assignment(include_document_text=True)["documents"][0]["body_md"] == doc["body_md"]
+        assert pack["document_changes"] is None
+        mcp("record_worker_progress", claim_id=held["id"], wo=native["wo"], next_step="Read",
+            idempotency_key="start-worker")
+        assert assignment()["document_changes"] == []
         choice = change(target="document", target_id=doc["document_id"], revision=1,
                         decision="accepted", evidence_md="Read and checked")
         for denied in (agent, lead):
             assert denied.post(url+"/decisions", json=choice).status_code == 403
         owner.post(url+"/decisions", json=choice).raise_for_status()
         assert owner.post(url+"/decisions", json=dict(choice, idempotency_key=uuid4().hex)).status_code == 409
+        assert assignment()["documents"][0]["approval_status"] == "accepted"
+        assert assignment()["document_changes"] == [dict(key, at_start=[1,0], now=[1,1])]
+        assert "recheck_documents" in assignment()["edit_holds"]
+        assert assignment()["documents"][0]["decision_evidence_md"] == "Read and checked"
         update = dict(doc, idempotency_key=uuid4().hex, expected_version=1, body_md="New", item_ids=[], work_orders=[])
         del update["source_commit"]
         assert lead.post(url, json=update).status_code == 409
@@ -96,6 +126,8 @@ def run():
         lead.post(url, json=update).raise_for_status()
         assert owner.post(url+"/decisions", json=dict(choice, idempotency_key=uuid4().hex)).status_code == 409
         assert lead.post(url, json=dict(update, idempotency_key=uuid4().hex)).status_code == 409
+        assert not assignment()["documents"]
+        assert assignment()["document_changes"] == [dict(key, at_start=[1,0], now=None)]
         latest = mcp("get_document", **key)
         assert latest["revision"] == 2 and latest["body_md"] == "New" and not latest["via_agent"]
         assert latest["approval_status"] == "pending_approval" and not latest["decisions"]

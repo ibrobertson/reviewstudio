@@ -62,7 +62,7 @@ def format_timecode(sec: float | None) -> str:
 
 def reconcile_board_with_live_hub(conn: sqlite3.Connection, slug: str, board: dict[str, Any]) -> dict[str, Any]:
     """Overlay live Hub review/decision states onto the cached board_json snapshot."""
-    if not board or not isinstance(board, dict):
+    if not isinstance(board, dict):
         return board
 
     rev_rows = conn.execute(
@@ -112,27 +112,62 @@ def reconcile_board_with_live_hub(conn: sqlite3.Connection, slug: str, board: di
         return False
 
     from production import GIT_STATUS, order_states, status_owner
-    live = order_states(conn, slug) if status_owner(conn, slug) == "reviewstudio" else {}
+    managed = status_owner(conn, slug) == "reviewstudio"
+    has_native = conn.execute("SELECT 1 FROM native_work_orders WHERE project_slug=? LIMIT 1", (slug,)).fetchone()
+    live = order_states(conn, slug) if managed or has_native else {}
+    authoritative = {wo: o for wo, o in live.items() if o["source"] == "reviewstudio"
+                     or (managed and o["source"] == "import")}
+    blockers = {}
+    for wo, prerequisite in conn.execute("""SELECT waiting_wo,prerequisite_wo FROM roadmap_active_blockers
+            WHERE project_slug=? ORDER BY prerequisite_wo""", (slug,)):
+        blockers.setdefault(wo, []).append(prerequisite)
+
+    # Preserve published backlog statistics and file-only games. Replace all copies
+    # of a database WO with one live row under its current department.
     depts = board.get("depts")
-    if isinstance(depts, dict):
-        for bd in depts.values():
-            if not isinstance(bd, dict):
+    if not isinstance(depts, dict):
+        depts = {}
+    context = {}
+    for bd in depts.values():
+        if not isinstance(bd, dict) or not isinstance(bd.get("orders"), list):
+            continue
+        kept = []
+        for o in bd["orders"]:
+            if not isinstance(o, dict):
                 continue
-            orders = bd.get("orders")
-            if isinstance(orders, list):
-                for o in orders:
-                    if not isinstance(o, dict):
-                        continue
-                    current = live.get(claims.normalize_wo(str(o.get("id", ""))))
-                    if current:
-                        stage = current["stage"]
-                        o["status"] = "queued for agent" if stage == "awaiting_producer" else GIT_STATUS.get(stage, stage)
-                        o["checkout_blocked"] = stage in ("blocked", "done")
-                    elif _order_answered_on_hub(o):
-                        o["status"] = "queued for agent"
-                bd["waiting"] = sum(
-                    1 for o in orders if isinstance(o, dict) and o.get("status") == "waiting on user"
-                )
+            wo = claims.normalize_wo(str(o.get("id", "")))
+            if wo in authoritative:
+                context[wo] = o.get("context", {})
+                continue
+            if _order_answered_on_hub(o):
+                o["status"] = "queued for agent"
+            if wo in blockers:
+                o.update(checkout_blocked=True, waits_for=blockers[wo])
+            kept.append(o)
+        bd["orders"] = kept
+    for wo, o in sorted(authoritative.items()):
+        stage = o["stage"]
+        if stage in ("done", "untracked"):
+            continue
+        dept = o["dept"] or "unsure"
+        if not isinstance(depts.get(dept), dict):
+            depts[dept] = dict(total=0, open=0, done=0, cur_open=0, in_progress=0,
+                               by_milestone={}, backlog_html="")
+        bd = depts[dept]
+        if not isinstance(bd.get("orders"), list):
+            bd["orders"] = []
+        status = "queued for agent" if stage == "awaiting_producer" else GIT_STATUS.get(stage, stage)
+        reviews = o["review"]["live"]
+        bd["orders"].append(dict(id=wo, title=o["title"], owner=o["owner"], status=status,
+            gate=o["gate"], reviewer=o["reviewer"], revision=o["revision"],
+            review=reviews[-1]["id"] if reviews else o["review"]["linked"],
+            context=context.get(wo, {}) if o["source"] == "import" else {},
+            checkout_blocked=stage == "blocked" or wo in blockers, waits_for=blockers.get(wo, [])))
+    if depts:
+        board["depts"] = depts
+        for bd in depts.values():
+            if isinstance(bd, dict) and isinstance(bd.get("orders"), list):
+                bd["waiting"] = sum(o.get("status") == "waiting on user" for o in bd["orders"])
 
     attention = board.get("attention")
     if isinstance(attention, list):

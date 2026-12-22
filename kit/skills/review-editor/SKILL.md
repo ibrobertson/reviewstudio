@@ -53,8 +53,9 @@ publish, change status, approve a gate or answer on the director's behalf.
 
 ## READY package
 
-For a linked work order, copy its title verbatim from the heading, omitting
-the WO number and separator. Ask the producer for the heading if missing.
+For a linked order copy `order.title` verbatim from the producer's assignment.
+For a Git-only order use the heading without the WO number and separator.
+Ask the producer for the current record if missing.
 Use a short player-facing title for a standalone review.
 
 Identify the iteration in the round label (e.g. `Round 2`). A companion view

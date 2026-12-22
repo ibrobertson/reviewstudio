@@ -3,6 +3,11 @@ name: visual-style
 description: Work out a game's overall visual style with the user - style family, shape language, palette, materials, lighting, animation feel, VFX/UI, and the technical budgets that follow - by asking structured questions and rendering style tests to choose between, then lock it into docs/art/STYLE.md (the art bible). Use at the start of a game, before the first model/animation/scene brief, when the look feels inconsistent, or when the user asks "what should this look like?".
 ---
 
+For connected games use the producer's `get_assignment` editions. Treat a
+migrated Markdown path as a document ID. Ask the producer for missing text
+and return proposed edits for `save_document`. Only structured decisions
+establish approval. File edits below apply only to Git-owned content.
+
 # Visual style
 
 STYLE.md is law for every asset: models, textures, animation, VFX, UI. Scene

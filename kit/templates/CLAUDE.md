@@ -2,10 +2,10 @@
 
 <One paragraph: what the game is, the core loop, the feel it's going for.>
 
-**Start with `docs/README.md`** (the index of every doc). **The game brief,
-`docs/GAME_BRIEF.md`, is the source of truth** for premise, pillars, core
-loop and scope: read it every session; change it only with the human's
-explicit approval (game-brief skill), logging each change. Before every
+Follow the kit producer skill and TEAM.md. Verify `get_producer_brief`,
+read `get_inbox`, then call `get_assignment` on checkout, transfer and resume.
+Use the current ReviewStudio game brief and linked editions. File instructions
+apply only to Git-owned documents. Obtain human approval for brief changes (game-brief skill), logging each change. Before every
 feature or asset, say what you'll build, which pillar it serves and any
 assumption; if the brief doesn't cover it or conflicts, stop and ask. Read
 the existing code before asking the human a design question.
@@ -66,8 +66,8 @@ Everything the human must look at, listen to, or decide goes through
 **ReviewStudio** (kit `REVIEW-SITE.md`). Department agents prepare full-size
 media, clips, audio, captions, and plain-English question drafts in their
 report; the **producer** publishes them via `send_review.py --game "<Game>" ...`,
-collects answers/redlines/tickets with `--collect`, routes replies back to the
-owning role, and publishes the roadmap and Needs you list with `--board`.
+reads `get_inbox` and routes the refreshed assignment to the owning role.
+Record feedback dispositions through `advance_work_order`.
 
 ## Machines
 

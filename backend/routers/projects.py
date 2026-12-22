@@ -645,34 +645,11 @@ def publish_board(slug: str, body: BoardPublishIn, request: Request) -> dict[str
         )
         claims.bump_wo_counter_from_board(conn, slug, clean_board)
 
-        # Reconcile linked review statuses against the authoritative studio board:
-        # if a work order moved out of 'waiting on user' (e.g., ready/in progress/done after chat/Pow Wow),
-        # clear its linked review from Needs You / Pow Wow unless there is fresh uncollected actionable feedback.
-        waiting_review_ids = {
-            norm_review_id(item.get("review"))
-            for item in clean_board.get("attention", [])
-            if item.get("review")
-        }
-        for rid in map(norm_review_id, clean_board.get("resolved_reviews", [])):
-            if not rid or rid in waiting_review_ids:
-                continue
-            rev = conn.execute("SELECT status,commit_sha FROM reviews WHERE id = ? AND project_slug = ?", (rid, slug)).fetchone()
-            # Published Git boards never approve a pinned commit on a person's behalf.
-            if not rev or rev["commit_sha"] or rev["status"] not in ("needs_review", "pow_wow", "changes_requested"):
-                continue
-            uncollected = conn.execute(
-                """SELECT 1 FROM feedback_entries
-                   WHERE review_id = ? AND collected_at IS NULL
-                     AND (COALESCE(advisory, 0) = 0 OR forwarded_at IS NOT NULL)
-                   LIMIT 1""",
-                (rid,),
-            ).fetchone()
-            if not uncollected:
-                conn.execute(
-                    "UPDATE reviews SET status = 'approved', updated_at = ? WHERE id = ?",
-                    (now, rid),
-                )
+        # Older publishers send resolved_reviews when a WO leaves their waiting list.
+        # That is never evidence of a reviewer decision, even for a text-only round.
 
+        waiting_review_ids = {norm_review_id(item["review"]) for item in clean_board.get("attention", [])
+                              if item.get("review")}
         # Sync board attention items into `decisions` table cleanly per unique question
         incoming_keys: set[str] = set()
         for item in clean_board.get("attention", []):

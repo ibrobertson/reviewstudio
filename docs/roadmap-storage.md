@@ -163,3 +163,20 @@ The command opens the source read-only. It uses SQLite backup to create a privat
 The separate `backend/order_pilot.py` operator command takes a game slug, full Git commit and explicit list of reviewed WO numbers. Run `--prepare /path/to/repository` against the rehearsal database. Keep its JSON output private. It includes full source text. Take a verified database backup before activation. Use the same arguments with the JSON on standard input for `--preview` and then `--apply`. Preview rolls back. Activation commits the group atomically or aborts on drift, checkout, missing brief, changed review state or projection differences. An identical retry returns the previous event.
 
 The first brief and the original file each have a source path, commit and checksum in `work_order_sources`. Imported documents use the reserved author ID 0 for system imports. A later edit records the actual editor. Existing Git files remain archival. Full publications skip their exact WO and path pair. New conflicting paths are rejected. Use the matching kit for approved integration. Reverting the application alone cannot restore an older workflow after new edits.
+
+## Checkout assignments
+
+`get_assignment` builds `reviewstudio.assignment` version 1 in one read-only
+transaction scoped to the game's current checkout holder and key. The same
+reader supports work orders, linked reviews, tickets and handoffs. It
+selects the current native revision or a Git reference for imported orders.
+Confirmed targets contribute their own criteria and document links. The
+game brief and guides declared in `kit/assignment.json` supplement those
+links without creating roadmap relationships. Document editions are current
+even when pending approval. A first worker progress event stores each
+document ID with its revision and decision version. Later assignment reads
+report changes against that baseline, including additions and removals.
+
+Board publication cannot approve a review. Open confirmed prerequisites
+prevent checkout and starting work. Checkpointing remains available.
+See [the shared producer procedure](../kit/TEAM.md#one-assignment-per-checkout).

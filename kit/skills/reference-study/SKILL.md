@@ -3,6 +3,11 @@ name: reference-study
 description: Before building any asset (fish, tree, rock, prop, creature, terrain piece), find good reference models and photos, download them, inspect how they are built in Blender, and write a STUDY.md of what to learn from them, then show the user a reference review. Use at the start of every new asset or asset type, when a build keeps looking wrong, or when the user asks for references.
 ---
 
+For connected games use the producer's `get_assignment` editions. Treat a
+migrated Markdown path as a document ID. Ask the producer for missing text
+and return proposed edits for `save_document`. Only structured decisions
+establish approval. File edits below apply only to Git-owned content.
+
 # Reference study (before every asset)
 
 Every asset starts from references, not from primitives. Look at how good

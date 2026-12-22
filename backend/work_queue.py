@@ -8,6 +8,7 @@ from typing import Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+import assignments
 import claims
 import document_library
 import producer_brief
@@ -235,15 +236,36 @@ class BriefQuery(Project):
     offset: int = Field(0, ge=0)
 
 
-@tool(BriefQuery)
-def get_producer_brief(args, req):
-    """Read your key's checkouts, pending answer IDs, confirmed targets, blockers and available WO preview.
-    Verify agent.key_id, then get_inbox for full feedback and other inbox items. No checkout or dispatch authorization."""
+class AssignmentQuery(Project):
+    claim_id: int = Field(gt=0)
+    expected_key_id: int | None = Field(None, ge=1)
+    include_document_text: bool = False
+
+
+def _producer(args, req):
     actor = production._authorize_read(req, args.project)
     if actor.kind != "agent" or not actor.api_key_id:
         raise HTTPException(403, "Use the producer's own API key")
     if args.expected_key_id is not None and actor.api_key_id != args.expected_key_id:
         raise HTTPException(409, "Producer key changed. Verify your connection before continuing.")
+    return actor
+
+
+@tool(AssignmentQuery)
+def get_assignment(args, req):
+    """Read the current holder's standard assignment after checkout, transfer and before resume or dispatch.
+    Includes the brief, department, paths, gates, blockers, reviews and pending feedback. No write or authorization."""
+    actor = _producer(args, req)
+    with production.read_only_conn() as conn:
+        conn.execute("BEGIN")
+        return assignments.build(conn, actor, args.project, args.claim_id, args.include_document_text)
+
+
+@tool(BriefQuery)
+def get_producer_brief(args, req):
+    """Read your key's checkouts, pending answer IDs, confirmed targets, blockers and available WO preview.
+    Verify agent.key_id, then get_inbox for full feedback and other inbox items. No checkout or dispatch authorization."""
+    actor = _producer(args, req)
     with production.read_only_conn() as conn:
         conn.execute("BEGIN")
         game = conn.execute("SELECT board_json FROM projects WHERE slug=?", (args.project,)).fetchone()
@@ -270,7 +292,7 @@ def get_producer_brief(args, req):
                         **({"lease_id": session["id"], "fence": session["fence"], "scope": session["scope"],
                             "max_workers": session["max_workers"], "expires_at": session["expires_at"]} if own else {})},
             "pending_feedback": feedback, "checkouts": mine, "available": page("orders", available, args),
-            "instructions": "Verify key, then get_inbox. Check older rounds manually. Availability is a preview. "
+            "instructions": "Verify key, then get_inbox. Call get_assignment for each checkout. Check older rounds manually. "
                             "Confirm authorization, checkout, prerequisites and paths before dispatch.",
         }
 
@@ -285,7 +307,7 @@ def list_available_work(args, req):
 
 @tool(Next)
 def claim_next_work(args, req):
-    """Atomically reserve eligible work. With target_type=wo and wo, return claim=null if that order is unavailable."""
+    """Atomically reserve eligible work. Call get_assignment with claim.id. A null claim means refresh."""
     selected = claims.normalize_wo(args.wo)
     if args.wo and (args.target_type != "wo" or not claims.WO_NUM_RE.fullmatch(args.wo.upper())):
         raise HTTPException(422, "Select a WO-### with target_type=wo")
@@ -383,7 +405,7 @@ def activity(args, req, personal):
 
 @tool(Page)
 def get_my_work(args, req):
-    """Resume this key's checkouts. For a brief_revision, fetch the instructions with get_work_order."""
+    """Resume this key's checkouts. Use get_assignment with each current claim ID."""
     return activity(args, req, True)
 
 

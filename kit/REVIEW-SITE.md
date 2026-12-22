@@ -27,8 +27,8 @@ There are two ways agents connect to ReviewStudio:
    - **The Producer is the sole publisher and collector.** It publishes only
      READY packages to ReviewStudio (`send_review.py`), links the
      review ID in the work order, frees the subagent onto independent work,
-     watches/collects human replies (`--watch` / `--collect`), and routes each
-     reply back to the right subagent.
+     reads `get_inbox` and routes the refreshed `get_assignment` result to
+     the registered department. Reserve `--collect` for legacy records.
 2. **Team / direct MCP mode (collaborators or standalone agents):**
    - Individual agents pick up checkouts, submit rounds, and coordinate via MCP
      or `review_listener.py`. See [TEAM.md](TEAM.md).
@@ -71,12 +71,12 @@ Use the same three fields across harnesses, departments and handoffs.
 
 | Field | MCP / HTTP | send_review.py | Rule |
 |---|---|---|---|
-| Work order title | `title` | `--topic` | Copy the title from the work order heading exactly, without the WO number or separator. Keep it through acceptance. |
+| Work order title | `title` | `--topic` | Copy assignment `order.title` exactly. Use the heading without the WO number only for offline Git. Keep it through acceptance. |
 | Review round | `round_label` | `--round` | Start at `Round 1`. Advance for each new iteration. A companion view can share the number, e.g. `Round 2 · Fixed view`. |
 | Review description | `note` | `--note` | Say what changed and what needs evaluation. For the first round, describe what is ready to review. |
 
 Keep the WO number in `work_order` and preserve the existing approval thread
-(`thread_key`). If past review titles differ, use the work order heading for
+(`thread_key`). If past review titles differ, use the current WO title for
 future submissions. Standalone reviews can use a short descriptive title.
 
 ## Commands (Producer, run inside the game repo)

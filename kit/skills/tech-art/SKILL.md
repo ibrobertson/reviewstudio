@@ -3,6 +3,11 @@ name: tech-art
 description: Shaders, VFX, Blender-to-Godot import, materials, LOD, lighting presets and matching an approved render in Godot. Use when art meets the engine - water and foliage shaders, rise rings, wakes, splashes, importing an approved asset, time-of-day light, performance of visuals.
 ---
 
+For connected games use the producer's `get_assignment` editions. Treat a
+migrated Markdown path as a document ID. Ask the producer for missing text
+and return proposed edits for `save_document`. Only structured decisions
+establish approval. File edits below apply only to Git-owned content.
+
 # Tech art
 
 After integration, send the producer a matched in-game screenshot and a

@@ -3,6 +3,11 @@ name: game-brief
 description: The FIRST step for every game. Interview the user about the game (premise, player fantasy, pillars, core loop, key mechanics, audience, scope, references, what it is not), write docs/GAME_BRIEF.md, play it back and get explicit approval. Also maintains the brief afterwards - any change only with the user's input and approval, logged. Use before any other game work, whenever a request seems to conflict with or go beyond the brief, and when the user wants to change the game's direction.
 ---
 
+For connected games use the producer's `get_assignment` editions. Treat a
+migrated Markdown path as a document ID. Ask the producer for missing text
+and return proposed edits for `save_document`. Only structured decisions
+establish approval. File edits below apply only to Git-owned content.
+
 # Game brief
 
 **Nothing gets built for a game until `docs/GAME_BRIEF.md` exists and the

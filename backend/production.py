@@ -1402,6 +1402,8 @@ def advance(conn: sqlite3.Connection, actor: Actor, body: Advance) -> dict:
         shown = next((o["stage"] for o in build_snapshot(conn, game, None, include_done=True)["orders"]
                       if o["wo"] == wo), current)
         allowed |= TRANSITIONS.get(shown, set())
+    if body.to_stage == "running":
+        claims.require_clear_dependencies(conn, game, wo)
     if body.to_stage not in allowed:
         raise HTTPException(409, f"{wo} cannot move from {current or 'its Git status'} to {body.to_stage}")
 
@@ -1556,6 +1558,10 @@ def progress(conn: sqlite3.Connection, actor: Actor, body: Progress) -> dict:
     claim_id = claim["id"] if claim else None
     if body.claim_id is not None and body.claim_id != claim_id:
         raise HTTPException(409, "Checkout is no longer active for this work order")
+    # A dependency can be added to an existing checkout. Still allow a worker to
+    # record its checkpoint or interruption while the producer resolves the blocker.
+    if body.state == "running":
+        claims.require_clear_dependencies(conn, game, wo)
     paths = claims.normalize_paths(body.paths, validate=bool(body.paths))
     now = utc_now()
     lease_id = lease["id"] if lease else None
@@ -1599,9 +1605,15 @@ def progress(conn: sqlite3.Connection, actor: Actor, body: Progress) -> dict:
         (game, run_id, wo, lease_id, run["branch"], run["revision"], body.gate, body.next_step,
          json.dumps(body.incomplete_checks), json.dumps(body.evidence), body.interruption, body.note,
          _actor_name(actor), now))
+    dispatch = {}
+    if version == 1 and claim:
+        import producer_brief
+        order = conn.execute("SELECT dept FROM production_orders WHERE project_slug=? AND wo=?", (game, wo)).fetchone()
+        dept = (order and order["dept"]) or claim["dept"]
+        dispatch = {"claim_id": claim_id, "editions": producer_brief.editions(conn, game, wo, dept)}
     seq = record_event(conn, game, "worker_progress", wo,
                        {"worker_run_id": run_id, "version": version, "state": body.state, "checkpoint": cur.lastrowid,
-                        "client": body.client, "branch": run["branch"], "revision": run["revision"]},
+                        "client": body.client, "branch": run["branch"], "revision": run["revision"], **dispatch},
                        actor, lease_id)
     return {"worker_run_id": run_id, "version": version, "checkpoint_id": int(cur.lastrowid), "event": seq,
             "authorization_extended": False}

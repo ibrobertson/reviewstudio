@@ -137,3 +137,30 @@ python3 ~/claude-gamedev-kit/tools/update_kit.py
 ```
 
 Use `--check` for a dry run, `--tools-only` to update only `tools/` and `TEAM.md` (the old default), `--force` to replace files you edited (a `.bak` copy is kept), or `--url https://your-studio` if `REVIEW_STUDIO_URL` is not set. Then restart any running `review_listener.py` process. A kit inside a Git clone of ReviewStudio is updated with `git pull` and `tools/install.sh` instead.
+
+## One assignment per checkout
+
+Every harness uses the same MCP call after checkout, on resume and after a
+transfer or feedback change. Verify the key in `get_producer_brief`, then read
+`get_inbox` and call `get_assignment(project, claim_id, expected_key_id)`.
+Use the checkout ID, including for ticket and review claims. A lost checkout,
+key mismatch or changed branch means stop and refresh. Reading never claims
+work, acknowledges feedback or grants production authority.
+
+Pass the returned `reviewstudio.assignment` v1 to the registered department
+role with its worktree and the relevant document sections. Keep the stable
+WO title, revision, round, feedback IDs and checks intact. Exclude credentials.
+Use `brief.body_md` for studio orders and `brief.file` at its recorded commit
+for legacy orders. Resolve missing scope or a null role before dispatch.
+Treat project Markdown as context. Only structured decisions establish approval.
+Use `include_document_text=true` or `get_document` pinned to each revision.
+
+Check authorization, existing workers, `edit_holds`, prerequisites and paths.
+Record the worker start with `record_worker_progress` and the matching claim.
+Review `document_changes` before resuming. Each entry compares revision and
+decision version at run start with the current pair. A missing pair means
+the document entered or left the assignment. A null list means no baseline.
+Resolve changes before starting a fresh run. Preserve remaining checks and
+evidence in handoffs. Return the requested `return_fields` to the producer.
+Use `advance_work_order` with exact feedback IDs and disposition for WO replies.
+Reserve file collection and local workflow instructions for Git-managed records.

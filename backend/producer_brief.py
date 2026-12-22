@@ -1,10 +1,14 @@
 """Project-scoped dispatch context shared by MCP discovery and atomic queue selection."""
 from collections import defaultdict
 import json
+from pathlib import Path
 
 import claims
 import db
 from auth import can_contribute, permission_for_dept, permission_for_review
+
+
+RULES = json.loads((Path(__file__).resolve().parents[1] / "kit" / "assignment.json").read_text())
 
 
 class DispatchPlan:
@@ -30,10 +34,16 @@ class DispatchPlan:
                 title=t["title"], revision=t["revision"], supporting=bool(t["supporting"])))
         self.waits_for = defaultdict(list)
         self.blocks = defaultdict(list)
-        for waiting, prerequisite in conn.execute("""SELECT waiting_wo,prerequisite_wo FROM roadmap_dependencies
-                WHERE project_slug=? AND state='confirmed' ORDER BY waiting_wo,prerequisite_wo""", (project,)):
+        for waiting, prerequisite in conn.execute("""SELECT waiting_wo,prerequisite_wo FROM roadmap_active_blockers
+                WHERE project_slug=? ORDER BY waiting_wo,prerequisite_wo""", (project,)):
             self.waits_for[waiting].append(prerequisite)
             self.blocks[prerequisite].append(waiting)
+
+    def documents_for(self, wo, dept=""):
+        items = {t[k] for t in self.targets.get(wo, ()) for k in ("milestone_id", "feature_id")}
+        guides = RULES["guides"].get(dept, ())
+        return [d for d in self.documents if wo in d["work_orders"] or items.intersection(d["item_ids"])
+                or d["kind"] == "game-brief" or d["document_id"] in guides]
 
     def milestones(self, wo, legacy):
         ids = list(dict.fromkeys(t["milestone_id"] for t in self.targets.get(wo, ())))
@@ -55,6 +65,18 @@ class DispatchPlan:
         return not self.waits_for.get(wo) and (not self.planned or bool(self.targets.get(wo)))
 
 
+def editions(conn, project, wo, dept):
+    """Snapshot references only. A run retains the editions it started with across checkpoints."""
+    import document_library
+    plan = DispatchPlan(conn, project)
+    plan.documents = document_library.catalog(conn, project)
+    return edition_map(plan.documents_for(wo, dept))
+
+
+def edition_map(docs):
+    return {d["document_id"]: [d["revision"], d["decision_version"]] for d in docs}
+
+
 def departments(snapshot):
     """Use project department IDs, with role names restricted to the kit's server registry."""
     roles = {d["id"]: set(d["agents"]) for d in db.DEFAULT_DEPARTMENTS}
@@ -72,9 +94,8 @@ def route(registry, dept, owner=""):
 
 def describe(plan, registry, order):
     wo = order["wo"]
-    items = {t[k] for t in plan.targets.get(wo, ()) for k in ("milestone_id", "feature_id")}
-    docs = [{k: d[k] for k in ("document_id", "revision", "approval_status")} for d in plan.documents
-            if wo in d["work_orders"] or items.intersection(d["item_ids"])]
+    docs = [{k: d[k] for k in ("document_id", "revision", "approval_status")}
+            for d in plan.documents_for(wo, order["dept"])]
     return {
         "documents": docs,
         "wo": wo, "title": order["title"], "version": order["version"], "source": order["source"],

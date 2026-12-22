@@ -3,6 +3,11 @@ name: art-direction
 description: Turn the user's art direction for a game scene or asset into a written scene brief (under docs/art/), and review renders or screenshots against it. Use before building any new scene or asset, when the user describes a mood/look, or when asked "does this look right?".
 ---
 
+For connected games use the producer's `get_assignment` editions. Treat a
+migrated Markdown path as a document ID. Ask the producer for missing text
+and return proposed edits for `save_document`. Only structured decisions
+establish approval. File edits below apply only to Git-owned content.
+
 # Art direction
 
 The brief is the contract between the user's taste and what gets built. No

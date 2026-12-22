@@ -3,6 +3,11 @@ name: sound-design
 description: Design and implement game audio in Godot - audio bible, sourcing CC0 or generated sounds, buses, 3D players, sounds driven by game data, and verifying every sound with audio_check.py since Claude cannot hear. Use for any audio work order.
 ---
 
+For connected games use the producer's `get_assignment` editions. Treat a
+migrated Markdown path as a document ID. Ask the producer for missing text
+and return proposed edits for `save_document`. Only structured decisions
+establish approval. File edits below apply only to Git-owned content.
+
 # Sound design
 
 You can't hear. Your verification channel is numbers and pictures, and the

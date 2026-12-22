@@ -3,6 +3,11 @@ name: pow-wow
 description: A Pow Wow is the human and the producer (the main session) talking a question through in chat, for anything too big for the review site's answer box - design choices with trade-offs, art direction, scope, toolkit proposals. Use when the human says "pow wow" (optionally naming a topic), when they ticked Pow Wow on a question on the review site, or when the producer needs a real discussion before a decision.
 ---
 
+For connected games use the producer's `get_assignment` editions. Treat a
+migrated Markdown path as a document ID. Ask the producer for missing text
+and return proposed edits for `save_document`. Only structured decisions
+establish approval. File edits below apply only to Git-owned content.
+
 # Pow Wow: talk it through with the human
 
 The answer box on the review site is for quick answers. When the human ticks

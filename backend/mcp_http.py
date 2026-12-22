@@ -55,7 +55,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "claim_work",
-        "description": "Atomically check out a review, ticket, or work order (24h renewable lease). Returns 409 if already held or if a declared path overlaps another checkout.",
+        "description": "Atomically check out a review, ticket, or work order (24h renewable lease). Call get_assignment with claim.id. A conflict or open prerequisite returns 409.",
         "inputSchema": {
             "type": "object",
             "required": ["project_slug", "target_type", "target_id"],
@@ -257,7 +257,7 @@ async def mcp_endpoint(request: Request) -> Response:
             {
                 "protocolVersion": MCP_PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "review-studio", "version": env_str("REVIEW_STUDIO_VERSION", "1.30.0")},
+                "serverInfo": {"name": "review-studio", "version": env_str("REVIEW_STUDIO_VERSION", "1.31.0")},
             },
         )
     if method == "ping":

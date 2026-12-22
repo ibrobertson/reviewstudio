@@ -51,7 +51,7 @@ def run():
                         idempotency_key=token, **args)
 
         # The published board lags the authoritative stage in both directions.
-        orders = [dict(id=f"WO-{n:03}", title=f"Pines {n}", status="ready", owner="artist", dept="art")
+        orders = [dict(id=f"WO-{n:03}", title=f"Pines {n}", status="ready", owner="artist", dept="art", file=f"orders/WO-{n:03}.md")
                   for n in range(1, 5)]
         post(owner, f"/api/projects/{game}/board", name="Stream", board=dict(depts=dict(art=dict(orders=orders))))
         post(lead, base+"/orders/import", format="reviewstudio.work-orders", version=1, idempotency_key="import-1000",
@@ -91,6 +91,16 @@ def run():
         assert [o["work_order"] for o in tool(lead, "list_available_work", target_type="wo")["items"]] == ["WO-004"]
         assert brief(b)["session"] == {"state": "another_producer"}
         assert brief(b)["checkouts"][0]["role"] == "artist" and not brief(c)["checkouts"]
+        query = dict(claim_id=claim["id"])
+        tool(c, "get_assignment", 403, **query)
+        tool(lead, "get_assignment", 403, **query)
+        tool(b, "get_assignment", 409, expected_key_id=cid, **query)
+        pack = tool(b, "get_assignment", expected_key_id=bid, **query)
+        assert pack["format"] == "reviewstudio.assignment" and pack["version"] == 1
+        assert pack["role"] == "artist" and pack["dept"] == "art" and "no_reserved_paths" in pack["edit_holds"]
+        assert pack["checkout"]["claimed_by_key_id"] == bid and pack["order"]["wo"] == "WO-002"
+        assert pack["brief"] == dict(source="git", file="orders/WO-002.md", commit="1"*40)
+        assert pack["checks"] and "evidence" in pack["return_fields"]
         work = dict(wo="WO-002", next_step="Check foam", claim_id=claim["id"])
         run = tool(b, "record_worker_progress", **work, idempotency_key="worker-0001")
         tool(c, "record_worker_progress", 409, **work, idempotency_key="wrong-agent")
@@ -100,6 +110,14 @@ def run():
         meta = dict(project_slug=game, project="Stream", dept="art", title="Water", work_order="WO-002")
         rid = owner.post("/api/reviews", data={"metadata": json.dumps(meta)}).json()["review"]["id"]
 
+        # Even an old publisher assigning an explicit resolved ID cannot approve an unpinned text round.
+        def outdated_publish():
+            post(owner, f"/api/projects/{game}/board", name="Stream",
+                 board=dict(depts=dict(art=dict(orders=orders)), resolved_reviews=[rid]))
+
+        outdated_publish()
+        assert owner.get(f"/api/reviews/{rid}").json()["review"]["status"] == "needs_review"
+
         def answer(words):
             return post(owner, f"/api/reviews/{rid}/feedback", decision="changes_requested",
                         general_comment=words)["feedback"]["id"]
@@ -108,7 +126,10 @@ def run():
             return [r["id"] for r in tool(agent, "get_inbox")["feedback"]]
 
         collected = answer("Bring the rocks forward")
+        assert tool(b, "get_inbox")["feedback"][0]["requires_disposition"]
         post(b, "/api/inbox/ack", feedback_ids=[collected])
+        outdated_publish()
+        assert owner.get(f"/api/reviews/{rid}").json()["review"]["status"] == "changes_requested"
         old = answer("Raise the rocks")
         latest = answer("Correction: lower the rocks")
         assert inbox(b) == [latest] and not inbox(c) and not inbox(lead)
@@ -119,6 +140,9 @@ def run():
         assert (item["claim_id"], item["feedback_id"], item["review_id"]) == (claim["id"], latest, rid)
         assert item["round_live"] and item["worker_state"] == "live" and inbox(b) == [latest]
         assert not brief(c)["pending_feedback"] and not brief(lead)["pending_feedback"]
+        pack = tool(b, "get_assignment", **query)
+        assert [f["id"] for f in pack["pending_feedback"]] == [latest] and inbox(b) == [latest]
+        assert "worker_run" not in pack["handoff"] and pack["reviews"][0]["id"] == rid
         args = dict(review_id=rid, claim_id=claim["id"], disposition="revise", feedback_ids=[latest])
         advance(b, "WO-002", "running", "old-collected", 409, **{**args, "feedback_ids": [collected]})
         advance(b, "WO-002", "running", "stale-answer", 409, **{**args, "feedback_ids": [latest, old]})
@@ -133,6 +157,10 @@ def run():
         newest = answer("More foam")
         assert order("WO-002")["worker_state"] == "live"
         post(robin, f"/api/claims/{claim['id']}/reassign", user_id=uid, key_id=cid)
+        tool(b, "get_assignment", 403, **query)
+        pack = tool(c, "get_assignment", **query)
+        assert [f["id"] for f in pack["pending_feedback"]] == [newest]
+        assert pack["agent"]["key_id"] == cid and "latest_reply" not in pack["handoff"]
         assert inbox(c) == [newest] and not inbox(b)
         assert not brief(b)["pending_feedback"] and not brief(b)["checkouts"]
         assert brief(c)["pending_feedback"][0]["feedback_id"] == newest
@@ -147,6 +175,7 @@ def run():
         advance(b, "WO-002", "running", "late-write", 409, **{**args, "feedback_ids": [newest]})
         assert advance(c, "WO-002", "running", "new-owner", **{**args, "feedback_ids": [newest]})["acked"] == [newest]
         post(c, f"/api/claims/{claim['id']}/release")
+        tool(c, "get_assignment", 409, **query)
         tool(c, "record_worker_progress", 403, **work, idempotency_key="after-release")
         assert order("WO-002")["worker_state"] != "live"
         available = tool(c, "list_available_work")["items"]
@@ -179,6 +208,18 @@ def run():
         assert tool(b, "list_tickets", milestone="M7")["tickets"][0]["targets"][0]["feature_id"] == "F-009"
         assert tool(b, "list_reviews", milestone="M7")["reviews"][0]["id"] == rid
         assert tool(b, "list_available_work", target_type="review", milestone="M7")["items"][0]["target_id"] == rid
+        held = tool(b, "claim_next_work", target_type="ticket")["claim"]
+        pack = tool(b, "get_assignment", claim_id=held["id"])
+        assert pack["ticket"]["review_id"] == rid and pack["reviews"][0]["id"] == rid
+        assert pack["pending_feedback"][0]["id"] == final and pack["targets"][0]["milestone_id"] == "M7"
+        post(b, f"/api/claims/{held['id']}/release")
+        review = tool(b, "claim_next_work", target_type="review")["claim"]
+        pack = tool(b, "get_assignment", claim_id=review["id"])
+        assert pack["reviews"][0]["id"] == rid and pack["order"]["wo"] == "WO-003"
+        import db
+        with db.get_conn() as conn:
+            conn.execute("UPDATE claims SET expires_at='2000-01-01T00:00:00Z' WHERE id=?", (review["id"],))
+        tool(b, "get_assignment", 409, claim_id=review["id"])
         print("PASS producer ownership, corrections, live availability and handoffs")
 
 

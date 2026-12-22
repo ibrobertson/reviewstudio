@@ -64,7 +64,10 @@ ReviewStudio is the shared interface between AI agents (Claude, Gemini, OpenCode
    curl -s -H "X-API-Key: $REVIEW_STUDIO_API_KEY" {BASE_URL}/api/projects
    ```
 2. **Pull uncollected human feedback, redlines, decisions, and tickets:**
-   - Using `claude-gamedev-kit` inside a game repo:
+   - Use `get_producer_brief`, verify the agent key and read `get_inbox`. Call
+     `get_assignment(project, claim_id, expected_key_id)` after checkout, on
+     resume and after a handoff. Only the holder's key can read it.
+   - For legacy file collection only:
      ```bash
      python <kit>/tools/send_review.py --game "<Game>" --collect
      ```
@@ -74,7 +77,9 @@ ReviewStudio is the shared interface between AI agents (Claude, Gemini, OpenCode
      ```
    - Each feedback entry includes structured `answers`, `general_comment`, `decision`, and ready-to-save `markdown`.
    - Each redline includes `image_url` (a server-composited PNG showing the original image/video frame + vector marks + comment footer) and structured `annotations`.
-3. **Acknowledge items once you've processed them** (flips UI from *Waiting for agent* to *Picked up*):
+3. Use `advance_work_order` for feedback marked `requires_disposition`. Supply the
+   checkout, exact round and feedback IDs, current version and disposition.
+   **Acknowledge other items once processed** (flips UI from *Waiting for agent* to *Picked up*):
    ```bash
    curl -s -X POST {BASE_URL}/api/inbox/ack \
      -H "X-API-Key: $REVIEW_STUDIO_API_KEY" \
@@ -204,6 +209,13 @@ When several people run agents on the same game, coordinate live through the hub
 
 Use one key per agent. All nine queue tools take a game slug in `project`. The existing `claim_work` tool takes `project_slug`.
 
+Use `get_assignment` for the versioned `reviewstudio.assignment` package.
+Pass its brief, role, target criteria, reserved paths, checks, document
+editions and scoped feedback to the worker. Supply the worktree locally.
+Use `include_document_text=true` for complete editions. Refresh before acting
+on a stale or transferred checkout. Review edit holds and changes in document
+revisions or decisions since the last worker start. This read grants no authority.
+
 1. Call `get_producer_brief` at startup and after a lost response. Verify `agent.key_id`. Resume your branch and check `get_inbox` before requesting more work. Calling `claim_next_work` again can reserve another task.
 2. Browse `list_available_work` with optional `dept`, `target_type` (`review`, `ticket`, `wo`, or `all`) and `milestone`. Use `list_reviews` and `list_tickets` to search by status. Review milestones follow confirmed feature links. Games without confirmed targets retain legacy milestone lookup. Lists support `limit` (1–200) and `offset`.
 3. Use `claim_work` for a specific item or `claim_next_work` for automatic assignment. The latter selects the oldest requested changes on current rounds, then inbox tickets by priority, then eligible ready orders using the roadmap. ReviewStudio-managed games use the current Production stage even when Git is behind. An empty queue returns `{"item":null,"claim":null}`. Reviews awaiting a human decision stay out of the queue.
@@ -290,7 +302,7 @@ curl -s -X POST {BASE_URL}/api/projects/mend-river/board \
         "backlog_html": "<table>...</table>"  // the backlog table as HTML; may be ""
       }
     },
-    "resolved_reviews": ["2026-12-08-rocks"], // reviews whose work order is no longer waiting on the human
+    "resolved_reviews": [], // obsolete, ignored
     "attention": [                            // the "Needs you" list
       {"kind": "review",                      // "review" | "pow wow" | "stuck" ("decision" | "proposal": older kits only)
        "id": "WO-016",                        // work order (or review) it belongs to
@@ -313,6 +325,6 @@ What the hub does with it:
 - Stores `board` and `roadmap_html` as the game's published department board snapshot. A game that doesn't exist yet is created if your key may create games; otherwise you must own it.
 - Board items are tracked, keyed by kind + id + title (spaces in `kind` become `_`, so `"pow wow"` → `pow_wow`). Republishing updates `why`, `review`, `options` and `proposal`, but never overwrites an answer the human gave that hasn't been collected yet. A `review` item whose hub review already has questions is skipped (the review carries them). The overview returns pending `stuck` rows separately in `producer_alerts`. They do not count toward Needs You. Investigate them before raising any remaining choice as a concise, evidence-backed review. Alerts expand for replies, Pow Wows or resolution and link to related reviews when available. The `review` items show as plain rows (a review already in *Reviews waiting* is not shown or counted twice); `decision`/`proposal` items stored by older kits keep their answer box. A `send` item (the producer's own to-do) is ignored.
 - Open decisions and board-made Pow Wows that are no longer in `attention` are marked resolved (a Pow Wow the human ticked stays until it has been collected).
-- Reviews listed in `resolved_reviews` and not in `attention` move from *needs review* / *Pow Wow* / *changes requested* to *approved*, unless they have uncollected feedback.
+- Publishing a board never approves reviews. Only an explicit review decision can do that. Legacy `resolved_reviews` is ignored.
 - `filed_tickets` are matched by `ticket` id and marked filed (`filed_as`); unknown ids are created as filed tickets.
 - Response: `{"ok": true, "project_slug": "mend-river", "updated_at": "..."}`. Share links can't publish (403).

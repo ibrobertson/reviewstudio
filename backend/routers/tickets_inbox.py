@@ -500,6 +500,8 @@ def get_inbox(
                 ORDER BY f.created_at ASC""",
             target_slugs,
         ).fetchall()
+        from production import status_owner
+        managed = {slug for slug in target_slugs if status_owner(conn, slug) == "reviewstudio"}
         feedback_items = []
         for f in fb_rows:
             rev = conn.execute("SELECT * FROM reviews WHERE id = ?", (f["review_id"],)).fetchone()
@@ -512,6 +514,12 @@ def get_inbox(
             item["review_title"] = f["review_title"]
             item["dept"] = f["dept"]
             item["work_order"] = f["work_order"]
+            # The file collector must leave WO answers for the producer's atomic disposition.
+            wo = claims.normalize_wo(f["work_order"])
+            item["requires_disposition"] = bool(wo and conn.execute("""SELECT 1 FROM production_orders p
+                LEFT JOIN native_order_heads n USING(project_slug,wo)
+                WHERE p.project_slug=? AND p.wo=? AND (? OR n.wo IS NOT NULL)""",
+                (f["project_slug"], wo, f["project_slug"] in managed)).fetchone())
             item["markdown"] = render_answers_markdown(rev, f)
             item["suggested_filename"] = (
                 f"answers_{f['review_id']}_friend_{f['id']}.md"

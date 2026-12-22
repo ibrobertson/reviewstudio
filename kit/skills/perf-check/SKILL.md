@@ -3,6 +3,11 @@ name: perf-check
 description: Measure Godot performance on the engine machine against the budget in STYLE.md (resolution, fps, frame time, draw calls, triangles, memory) with a probe scene, before and after changes. Use for any visual or world change, before milestones, and when something feels slow.
 ---
 
+For connected games use the producer's `get_assignment` editions. Treat a
+migrated Markdown path as a document ID. Ask the producer for missing text
+and return proposed edits for `save_document`. Only structured decisions
+establish approval. File edits below apply only to Git-owned content.
+
 # Performance check
 
 Measure, don't guess. The budget is in the game's `docs/art/STYLE.md`

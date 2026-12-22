@@ -61,7 +61,7 @@ game in two months directing Claude, and from Mend River):
 |---|---|---|
 | Producer | `producer` | Run the studio: roadmap, backlogs, work orders, dispatch, gates, integration, reporting |
 | | `pow-wow` | Talk a question through with the human in chat when the answer box isn't enough (they tick **Pow Wow** or say "pow wow"); record the decision |
-| | `game-brief` | **Always first.** Write and get approval for `docs/GAME_BRIEF.md`; change it only with approval |
+| | `game-brief` | **Always first.** Use the current ReviewStudio game brief and its decision. Use `docs/GAME_BRIEF.md` for Git-only games |
 | | `apply-kit` | Install the kit into a game repo (docs, studio folders, tests, Godot addon) |
 | Design | `design-spec` | Design per system as rules with checkable outcomes, tuning tables; level layouts |
 | Engineering | `gameplay-feature` | Build a feature from a work order: plan, implement, test, verify |

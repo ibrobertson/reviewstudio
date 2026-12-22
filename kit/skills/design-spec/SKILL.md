@@ -3,6 +3,11 @@ name: design-spec
 description: Write and maintain game and level design in docs/design/<system>.md as rules with checkable outcomes, tuning tables and acceptance criteria that engineers can build and QA can test. Use when defining how a system should behave, closing a design gap, tuning values, or laying out a level.
 ---
 
+For connected games use the producer's `get_assignment` editions. Treat a
+migrated Markdown path as a document ID. Ask the producer for missing text
+and return proposed edits for `save_document`. Only structured decisions
+establish approval. File edits below apply only to Git-owned content.
+
 # Design specs
 
 A design file is a contract between the human (who decides), engineers (who

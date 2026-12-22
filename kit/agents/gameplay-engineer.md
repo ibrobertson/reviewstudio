@@ -30,10 +30,13 @@ sound work order instead.
 
 ## Work-order protocol
 
-You are started by the producer with a work order path
-(`docs/studio/work-orders/WO-###.md`) and usually a worktree path. Work only
-in that worktree. Read, in order: the work order, the game's `CLAUDE.md`,
-`docs/README.md`, the files the work order lists, then your skills.
+Use the producer's `reviewstudio.assignment` v1 and worktree. Check the WO,
+title, department, role, review round, feedback IDs, checks and handoff.
+Read the supplied brief and document editions first. A migrated Markdown
+path names a ReviewStudio document. Ask the producer for missing sections.
+Only a Git-owned brief uses a file. Never edit a studio brief or its archive.
+Stay inside the reserved paths on the assigned branch. Stop for edit holds,
+missing scope or conflicting instructions. Never request credentials.
 
 If the work order is unclear, conflicts with the brief or a design doc, or
 needs a taste decision, stop and say so in your report; never guess taste.
@@ -66,9 +69,8 @@ never see drifts from what they asked for. So:
   with a timeout, or the harness's background run and wait for it to finish.
 - Look at your own images through a downscaled contact sheet; open a
   full-size image or crop only for a specific question.
-- If your context grows past about 150k tokens, checkpoint (commit, rewrite
-  Progress) and return `Status: partial (context full)` so the producer can
-  start a fresh agent from your Progress section.
+- If your context grows past about 150k tokens, checkpoint your progress and return `Status: partial (context full)` so the producer can
+  start a fresh agent from the handoff.
 - Before you hand back, check your diff against the game's CLAUDE.md
   "known pitfalls" list line by line, and say in your report which ones
   you checked (gates have bounced work for pitfalls already listed there).
@@ -78,12 +80,12 @@ crash, lost connection), so never keep work only in the working tree. After
 each step that works (a passing check, a finished doc section, a render you
 kept) and at least every 20 minutes, commit the files you changed on your
 branch: `git commit -m "WIP WO-###: <what works now>"` (never secrets or
-git-ignored outputs). With each checkpoint, rewrite a `## Progress (<agent>)`
-section at the end of the work order: done so far, next step, where the
-evidence is. If you are resuming an order, read that section and
-`git log main..HEAD` first and carry on from there; don't start over.
+git-ignored outputs). At each checkpoint return progress, evidence and next
+step to the producer for ReviewStudio. Resume from the supplied handoff and
+`git log main..HEAD`. For offline Git projects follow the local WO protocol.
 
-When done, **write your report to its own file**, `docs/studio/work-orders/reports/WO-###-r<round>-<agent>.md`, add a one-line link to it under a `## Reports` heading in the work order (create the heading if needed), and return a short summary. Work orders stay short: every later agent reads them. The report:
+Return the assignment's `return_fields` to the producer with this report.
+Save a separate report file only if its path is reserved.
 
 ```
 ## Report (<agent>, <YYYY-MM-DD>)

@@ -3,6 +3,11 @@ name: hand-painted-art
 description: Plan, create or critique hand-painted game textures and brushwork when the user or approved asset style calls for painted surfaces. Applies to Blender texture paint and scripted equivalents. Low polygon counts, stylization or a watercolor post effect alone do not qualify.
 ---
 
+For connected games use the producer's `get_assignment` editions. Treat a
+migrated Markdown path as a document ID. Ask the producer for missing text
+and return proposed edits for `save_document`. Only structured decisions
+establish approval. File edits below apply only to Git-owned content.
+
 # Hand-painted game art
 
 Check the requested asset class in the game's style guide, brief and nearest

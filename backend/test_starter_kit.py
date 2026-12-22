@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import shutil
 import subprocess
 import sys
@@ -18,7 +19,23 @@ KIT = Path(__file__).resolve().parent.parent / "kit"
 def run_all_tests() -> None:
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
+        if shutil.which("bash") and sys.platform != "win32":
+            hosts = tmp / ".config/claude-gamedev-kit/hosts.env"
+            hosts.parent.mkdir(parents=True)
+            hosts.write_text("REVIEW_STUDIO_API_KEY=private-test-value\n")
+            install = subprocess.run(["bash", str(KIT / "tools/install.sh")], check=True,
+                env={"HOME": str(tmp), "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
+            assert "private-test-value" not in install.stdout + install.stderr
+            assert (tmp/".agents/agents/review-editor.md").is_file()
         client = make_client(tmp)
+        import db
+        assert json.loads((KIT/"review-site/departments.json").read_text()) == db.DEFAULT_DEPARTMENTS
+        rules = json.loads((KIT/"assignment.json").read_text())
+        assert (rules["guides"].keys() | rules["checks"].keys()) <= {d["id"] for d in db.DEFAULT_DEPARTMENTS}
+        for department in db.DEFAULT_DEPARTMENTS:
+            for role in department["agents"]:
+                if role != "producer":
+                    assert "reviewstudio.assignment" in (KIT/"agents"/(role+".md")).read_text()
 
         # Owner exists (so the hub is not in open setup mode).
         r = client.post("/api/auth/setup", json={"username": "alice", "password": "correct horse battery staple"})
