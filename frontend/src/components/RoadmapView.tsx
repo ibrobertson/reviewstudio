@@ -1,3 +1,4 @@
+import { RelatedDocuments } from './DocumentLibrary'
 import { RoadmapEditor } from './RoadmapEditor'
 import { RoadmapAssignment, type Assignment } from './RoadmapAssignment'
 import { RoadmapHistory, decisionLabels } from './RoadmapHistory'
@@ -407,6 +408,7 @@ export function RoadmapView({
         {open && (
           <div className="f-body">
             {checks(f)}
+            <RelatedDocuments plan={plan} ids={[f.item_id]} />
             {reviews.length > 0 && (
               <div className="review-queue">
                 <strong>{reviews.length} awaiting review</strong>
@@ -595,7 +597,7 @@ export function RoadmapView({
         const official = scope.flatMap(links).filter((l) => l.state === 'confirmed')
         const all = (!support.length || showingSupport) && targets.every((f) => opened.has(targetKey(f)))
         return (
-          <section key={id} className={'milestone' + (active ? ' current' : '')}>
+          <section key={id} id={targetKey(m)} className={'milestone' + (active ? ' current' : '')}>
             <button className="m-title" aria-expanded={open} onClick={() => setExpanded((v) => toggle(v, id))}>
               <ChevronRight size={17} />
               <span className="m-code">{id}</span>
@@ -624,7 +626,10 @@ export function RoadmapView({
               <div className="m-body">
                 <div className="exit">
                   <Flag size={15} />
-                  <div>{checks(m)}</div>
+                  <div>
+                    {checks(m)}
+                    <RelatedDocuments plan={plan} ids={[m.item_id]} />
+                  </div>
                 </div>
                 {(targets.length > 0 || canEdit) && (
                   <div className="feature-controls">

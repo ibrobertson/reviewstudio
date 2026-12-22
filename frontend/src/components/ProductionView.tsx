@@ -1,3 +1,4 @@
+import { RelatedDocuments } from './DocumentLibrary'
 import { useEffect, useState } from 'react'
 import {
   ArrowRight,
@@ -290,6 +291,10 @@ export function ProductionView({ project, isDirector, open, index, reload, focus
                 </button>
               </div>
             ))}
+            <RelatedDocuments plan={plan} wo={id} ids={plan.links
+              .filter((l) => l.wo === id && l.state === 'confirmed' && index.features.some(
+                (f) => f.state === 'confirmed' && f.item_id === l.feature_id && f.milestone_id === l.milestone_id))
+              .flatMap((l) => [l.feature_id, l.milestone_id])} />
             <div className="facts">
               <div>
                 <span className="label">Department</span>

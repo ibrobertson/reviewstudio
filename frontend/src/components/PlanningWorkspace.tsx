@@ -1,3 +1,4 @@
+import { DocumentLibrary } from './DocumentLibrary'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { req } from '../api'
 import { errorMessage } from '../utils'
@@ -8,9 +9,9 @@ import { RoadmapView } from './RoadmapView'
 type Props = {
   project: string
   isDirector: boolean
-  view: 'production' | 'board'
+  view: 'production' | 'board' | 'documents'
   refresh: number
-  navigate: (view: 'production' | 'board') => void
+  navigate: (view: 'production' | 'board' | 'documents') => void
   open: (id: string) => void
   children: ReactNode
 }
@@ -58,6 +59,10 @@ export function PlanningWorkspace({ project, isDirector, view, refresh, navigate
     setDestination(t && { ...t })
     navigate('board')
   }
+  function showTab(departments: boolean) {
+    setBoard(departments)
+    navigate('board')
+  }
   function goProduction(f: Focus) {
     setFocus(f)
     navigate('production')
@@ -73,20 +78,26 @@ export function PlanningWorkspace({ project, isDirector, view, refresh, navigate
           </button>
         </p>
       )}
-      {view === 'board' && (
+      {view !== 'production' && (
         <div className="planning">
           <div className="section-nav">
-            <button aria-pressed={!board} onClick={() => setBoard(false)}>
+            <button aria-pressed={view === 'board' && !board} onClick={() => showTab(false)}>
               Roadmap
             </button>
-            <button aria-pressed={board} onClick={() => setBoard(true)}>
+            <button aria-pressed={view === 'board' && board} onClick={() => showTab(true)}>
               Department board
+            </button>
+            <button aria-pressed={view === 'documents'} onClick={() => navigate('documents')}>
+              Documents
             </button>
           </div>
         </div>
       )}
       {view === 'board' && (board || (!index && error)) && children}
       {!index && !error && !board && <p>Loading plan and work orders…</p>}
+      {view === 'documents' && index && (
+        <DocumentLibrary {...common} index={index} visit={goProduction} goRoadmap={goRoadmap} />
+      )}
       {index && (
         <>
           <div hidden={view !== 'board' || board}>

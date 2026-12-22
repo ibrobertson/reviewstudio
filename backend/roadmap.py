@@ -84,6 +84,12 @@ class Document(Change):
     work_orders: list[str]
 
 
+class LibraryEdition(Document):
+    expected_decision_version: int = Field(ge=0)
+    source_commit: str | None = Field(None, pattern=r"^[a-f0-9]{40}$",
+                                      description="Optional Git source for an initial import by a lead or owner.")
+
+
 class FeatureOrder(Change):
     expected_revision: int | None = Field(None, gt=0, description="Feature revision seen when selecting this link.")
     feature_id: str
@@ -215,9 +221,18 @@ def _priority(conn, project: str, cmd: Priority, author: tuple) -> dict:
 
 
 def _document(conn, project: str, cmd: Document, author: tuple) -> dict:
-    head = conn.execute("""SELECT kind,revision FROM studio_current_documents
+    head = conn.execute("""SELECT kind,revision,decision_version FROM studio_current_documents
                            WHERE project_slug=? AND document_id=?""", (project, cmd.document_id)).fetchone()
     version = _expect(head["revision"] if head else 0, cmd)
+    if isinstance(cmd, LibraryEdition):
+        if (head["decision_version"] if head else 0) != cmd.expected_decision_version:
+            raise HTTPException(409, "Owner decision changed. Read the latest edition before saving.")
+        if head and cmd.source_commit:
+            raise HTTPException(422, "Source commit is only valid on initial import")
+        if any(not v.strip() or "\x00" in v for v in (cmd.body_md, cmd.title, cmd.kind, cmd.document_id)):
+            raise HTTPException(422, "Document fields must contain text without null characters")
+        if cmd.document_id.strip() != cmd.document_id or cmd.kind.strip() != cmd.kind:
+            raise HTTPException(422, "Remove surrounding whitespace from document ID and kind")
     if head and head["kind"] != cmd.kind:
         raise HTTPException(409, "Document kind cannot change")
     if not head:
@@ -228,7 +243,10 @@ def _document(conn, project: str, cmd: Document, author: tuple) -> dict:
     conn.executemany("INSERT INTO studio_document_links VALUES (?,?,?,?,?)",
                      [(*key, item, None) for item in cmd.item_ids] +
                      [(*key, None, wo) for wo in cmd.work_orders])
-    return {"document_id": cmd.document_id, "revision": version}
+    result = {"document_id": cmd.document_id, "revision": version}
+    if isinstance(cmd, LibraryEdition) and cmd.source_commit:
+        result["source_commit"] = cmd.source_commit
+    return result
 
 
 def require_target(conn, project, feature_id, milestone_id):
@@ -311,7 +329,11 @@ def apply_change(conn: sqlite3.Connection, project: str, actor: Actor, cmd: Comm
     if not conn.in_transaction:
         conn.execute("BEGIN IMMEDIATE")
     _require_access(conn, project, actor, cmd)
-    if isinstance(cmd, Document) and cmd.document_id.startswith(("work-order/", "work-order-archive/")):
+    reserved = ("work-order", "work-order-archive")
+    if ((isinstance(cmd, Document) and (cmd.document_id.lower().split("/")[0] in reserved
+                                      or cmd.kind.lower() in reserved))
+            or (isinstance(cmd, Decision) and cmd.target == "document"
+                and cmd.target_id.lower().split("/")[0] in reserved)):
         raise HTTPException(409, "Use the work order editor to change a native brief")
     op = "roadmap." + type(cmd).__name__.lower()
     previous = production.replay(conn, project, actor, op, cmd)

@@ -17,6 +17,7 @@ from auth import require_authenticated, resolve_actor
 from db import env_str, get_conn
 import production
 import planning
+import document_library
 import work_queue
 
 logger = logging.getLogger("reviewstudio.mcp")
@@ -35,6 +36,7 @@ TOOLS: list[dict[str, Any]] = [
     *work_queue.TOOLS,
     *production.TOOLS,
     *planning.TOOLS,
+    *document_library.TOOLS,
     {
         "name": "list_projects",
         "description": "List games/projects accessible to this API key with Needs-You and active checkout counts.",
@@ -255,7 +257,7 @@ async def mcp_endpoint(request: Request) -> Response:
             {
                 "protocolVersion": MCP_PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "review-studio", "version": env_str("REVIEW_STUDIO_VERSION", "1.29.0")},
+                "serverInfo": {"name": "review-studio", "version": env_str("REVIEW_STUDIO_VERSION", "1.30.0")},
             },
         )
     if method == "ping":

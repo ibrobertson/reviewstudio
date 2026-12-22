@@ -1,3 +1,4 @@
+import type { DocumentEntry } from './DocumentLibrary'
 import {
   Bot,
   CircleCheck,
@@ -177,6 +178,7 @@ export type Dependency = {
   reason_md: string
 }
 export type Plan = {
+  documents: DocumentEntry[]
   coverage: { all: Counts; assigned: Counts; unassigned: string[] }
   project: string
   production: Snapshot

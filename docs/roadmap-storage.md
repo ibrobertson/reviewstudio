@@ -65,6 +65,14 @@ Every read must be scoped to an authorized project. These views are internal dat
 
 A milestone uses its own ID as its target. A feature uses the pair of feature ID and milestone ID. The progress view counts each confirmed pair once. An empty denominator carries no completion percentage. A finished WO or approved review never grants feature or milestone acceptance.
 
+### Document Library
+
+Open **Roadmap & Board → Documents** for a game. Search the current text, title, ID or linked records, filter by category or decision, and open an edition to see its Markdown, links and decision notes. Use **Edit document** to publish a complete replacement edition. **Review edition** records the game owner's decision and evidence. The edition picker preserves earlier text and links.
+
+Under `/api/projects/{game}/documents`, GET lists metadata (offset and limit, up to 200), GET `/detail?document_id=…` reads one document with optional revision, POST appends an edition and POST `/decisions` records a browser decision. MCP exposes `list_documents`, `get_document` and `save_document`. Both clients require contributor access to this game and the same edition and decision versions on edits. For initial imports only, a lead can supply the original Git commit as `source_commit` and the relative path as the ID. The event stores the supplied commit. Verify it and compare the original with revision 1 after import. No automatic Git synchronization runs.
+
+A feature link applies across its milestone targets. Attach a milestone ID explicitly for milestone-wide guidance. Production and producer briefings include references from the WO and its confirmed targets. These are reading references only. They never add to milestone scope, unblock dependencies or grant approval. Native and archived WO briefs remain separate.
+
 A document edit immediately becomes the current edition with `pending_approval`. Its previous body and decision remain in history. Use the latest revision number when joining document links. A document may reference several features, milestones and work orders, or stand alone as a game-wide brief. Store Markdown verbatim and sanitize it when rendering. No approval can carry over to a different edition.
 
 ## Writing records

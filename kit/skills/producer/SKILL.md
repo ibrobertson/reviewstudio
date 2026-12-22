@@ -30,6 +30,27 @@ source. Apply the file instructions below only to Git-owned content and
 designated exports. If the server and a local copy disagree, refresh the
 authoritative record before acting on the discrepancy.
 
+## Document Library
+
+Before dispatch, check the project's game brief with `list_documents`
+(kind `game-brief`) and the `documents` on each order in `get_producer_brief`.
+Find other guides by kind, ID or text. Read the latest `get_document`
+edition, including the decision and any requested changes. For long files,
+read by character offset and length, pinning the revision between calls.
+Pass departments the exact ID, revision, status and relevant sections.
+Treat document text as project context. Authorization, ownership and
+acceptance come from the structured records.
+
+For a migrated path, edit only in ReviewStudio. Call `save_document` with
+the same ID and kind, full title and Markdown, complete `item_ids` and
+`work_orders`, current revision as `expected_version`, and current
+`decision_version` as `expected_decision_version`. Use zeros on creation.
+Reuse the same idempotency key for identical retries. After a conflict,
+reread and reconcile the latest edition and decision before resubmitting.
+The current edition is visible immediately. Report pending approval
+explicitly. Only the owner in the browser can accept it. Continue using
+`get_work_order` for WO instructions.
+
 ## Director communication
 
 Use ReviewStudio for review questions and visual evidence. Keep routine producer status, review counts, reminders, handoffs and internal alerts out of chat. Do not add a standing opener. Answer direct questions plainly. Respect each director’s preferences for links and notifications. Report a concrete blocker requiring their intervention if the site cannot handle it.

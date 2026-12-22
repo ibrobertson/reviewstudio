@@ -9,7 +9,9 @@ function escapeHtml(s: string): string {
     .replace(/'/g, '&#39;')
 }
 
-function inlineMd(s: string): string {
+type ResolveLink = (path: string) => string | undefined
+
+function renderInline(s: string, resolveLink?: ResolveLink): string {
   // Protect inline code spans before running bold/italic/link regexes so code content is never mangled
   const codeSpans: string[] = []
   let out = escapeHtml(s).replace(/`([^`]+)`/g, (_m, code: string) => {
@@ -18,6 +20,14 @@ function inlineMd(s: string): string {
   })
   // Protect markdown links before emphasis regexes so underscores/asterisks inside URLs stay intact
   const linkSpans: string[] = []
+  if (resolveLink) {
+    out = out.replace(/\[([^\]]+)\]\(([^\s():]+)\)/g, (match, label: string, path: string) => {
+      const url = resolveLink(path)
+      if (!url || !(url.startsWith('/?') || url.startsWith('#md-'))) return match
+      const idx = linkSpans.push(`<a href="${escapeHtml(url)}">${label}</a>`) - 1
+      return `\u0000LINK${idx}\u0000`
+    })
+  }
   out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)"'<>]+)\)/g, (_m, label: string, url: string) => {
     const idx = linkSpans.push(`<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`) - 1
     return `\u0000LINK${idx}\u0000`
@@ -66,7 +76,8 @@ export function extractMarkdownHeadings(md: string): MarkdownHeading[] {
   return headings
 }
 
-function renderMarkdown(md: string): string {
+function renderMarkdown(md: string, resolveLink?: ResolveLink): string {
+  const inlineMd = (text: string) => renderInline(text, resolveLink)
   const out: string[] = []
   let para: string[] = []
   let list: Array<{ ordered: boolean; text: string; checked?: boolean }> = []
@@ -196,7 +207,11 @@ function renderMarkdown(md: string): string {
   return out.join('\n')
 }
 
-export function MarkdownView({ text, className = '' }: { text: string; className?: string }) {
-  const html = useMemo(() => renderMarkdown(text), [text])
+export function MarkdownView({ text, className = '', resolveLink }: {
+  text: string
+  className?: string
+  resolveLink?: ResolveLink
+}) {
+  const html = useMemo(() => renderMarkdown(text, resolveLink), [text, resolveLink])
   return <div className={`md-body ${className}`.trim()} dangerouslySetInnerHTML={{ __html: html }} />
 }

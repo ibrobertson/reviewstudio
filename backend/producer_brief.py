@@ -15,6 +15,7 @@ class DispatchPlan:
         self.current = row["current_milestone"] if row else None
         self.planned = bool(conn.execute("""SELECT 1 FROM roadmap_current
             WHERE project_slug=? AND kind='feature' AND state='confirmed' LIMIT 1""", (project,)).fetchone())
+        self.documents = []
         self.targets = defaultdict(list)
         self.known = {r[0] for r in conn.execute(
             "SELECT DISTINCT wo FROM roadmap_feature_orders WHERE project_slug=?", (project,))}
@@ -71,7 +72,11 @@ def route(registry, dept, owner=""):
 
 def describe(plan, registry, order):
     wo = order["wo"]
+    items = {t[k] for t in plan.targets.get(wo, ()) for k in ("milestone_id", "feature_id")}
+    docs = [{k: d[k] for k in ("document_id", "revision", "approval_status")} for d in plan.documents
+            if wo in d["work_orders"] or items.intersection(d["item_ids"])]
     return {
+        "documents": docs,
         "wo": wo, "title": order["title"], "version": order["version"], "source": order["source"],
         "brief_revision": order["brief_revision"], "stage": order["stage"],
         "worker_state": order["worker_state"], "next_actor": order["next_actor"],

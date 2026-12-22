@@ -30,6 +30,7 @@ import work_queue
 import dispatch
 import production
 import planning
+import document_library
 import team
 import github_main
 import native_orders
@@ -41,7 +42,7 @@ from routers import auth_admin, projects, reviews, tickets_inbox
 from schemas import InboxAckIn, TicketCreate
 from security import safe_resolve_under
 
-VERSION = env_str("REVIEW_STUDIO_VERSION", "1.29.0")
+VERSION = env_str("REVIEW_STUDIO_VERSION", "1.30.0")
 STATIC_DIR = Path(env_str("REVIEW_STUDIO_STATIC", str(Path(__file__).resolve().parent.parent / "frontend" / "dist")))
 # The public starter kit (kit/ in the repo), served as /kit.tar.gz.
 KIT_DIR = Path(env_str("REVIEW_STUDIO_KIT", str(Path(__file__).resolve().parent.parent / "kit")))
@@ -299,6 +300,7 @@ mcp_http.register_handlers({
     **work_queue.HANDLERS,
     **production.HANDLERS,
     **planning.HANDLERS,
+    **document_library.HANDLERS,
     "list_projects": lambda a, req: projects.list_projects(req),
     "list_claims": lambda a, req: claims.list_claims(req, project=str(a.get("project", "all")), state=str(a.get("state", "active"))),
     "claim_work": lambda a, req: claims.create_claim(claims.ClaimCreateIn(**a), req),
@@ -341,6 +343,7 @@ app.include_router(github_main.router)
 app.include_router(dispatch.router)
 app.include_router(production.router)
 app.include_router(planning.router)
+app.include_router(document_library.router)
 app.include_router(native_orders.router)
 app.include_router(dispatch.kit_router)
 

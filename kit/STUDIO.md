@@ -32,6 +32,14 @@ roadmap and work order content where database support is pending. Check
 record moves, update it through ReviewStudio and regenerate any file copies.
 If sources disagree, check the owner and revision before changing the record.
 
+**Document Library.** Find project documents with MCP `list_documents`.
+An imported document keeps its original path as its ID. Read the latest
+edition with `get_document` and send the ID, revision, approval status and
+relevant sections to the department. Save changes to migrated documents
+only with `save_document`. Leave Git originals as historical references.
+Use Git for documents still managed there. If access fails, restore access
+before relying on an old file. Only the game owner decides an edition.
+
 ## Cast
 
 **The human is the creative director and owner.** They decide taste, scope

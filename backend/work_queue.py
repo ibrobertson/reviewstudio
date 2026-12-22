@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 import claims
+import document_library
 import producer_brief
 import notifications
 import production
@@ -250,6 +251,7 @@ def get_producer_brief(args, req):
         snapshot = production.build_snapshot(conn, args.project, include_done=True)
         live = {o["wo"]: o for o in snapshot["orders"]}
         plan = producer_brief.DispatchPlan(conn, args.project)
+        plan.documents = document_library.catalog(conn, args.project)
         registry = producer_brief.departments(snapshot)
         mine, feedback = producer_brief.personal(conn, actor, snapshot, live, plan, registry)
         session = snapshot["authorization"]["session"]

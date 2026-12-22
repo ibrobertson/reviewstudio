@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 import db
+import document_library
 import production
 import roadmap
 
@@ -86,6 +87,7 @@ def get_plan(game: str, request: Request, include_production: bool = False):
         result["coverage"] = coverage(result, snapshot["orders"])
         if include_production:
             result["production"] = snapshot
+            result["documents"] = document_library.catalog(conn, game)
         return result
 
 

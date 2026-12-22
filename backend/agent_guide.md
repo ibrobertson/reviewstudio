@@ -14,6 +14,12 @@ snapshot's `status_owner` before editing live work order fields. Keep using
 the existing source for documents and fields awaiting migration. Never infer
 ownership or acceptance from prose, a branch name or a previous session.
 
+## Document Library
+
+Call `list_documents` with `project` and optional `kind`, `search`, `approval_status`, `item_id` or `wo`. Check `kind=game-brief` and the document references in each order from `get_producer_brief`. Call `get_document` with `project` and `document_id` for current Markdown, links, owner decisions and edition history. For long documents use `length`, then `next_offset` as the next `offset`, keeping `revision` fixed. Give the department the edition number and approval status. Imported IDs use the original path. Use the library for these documents, and Git for unmigrated files.
+
+Contributors can call `save_document` with `project`, stable `document_id`, immutable `kind`, `title`, complete `body_md`, `item_ids` and `work_orders`. Include `expected_version` (revision), `expected_decision_version` (decision_version) and a unique `idempotency_key`. Use both versions zero when creating. Reuse the key only for an identical retry. Refresh and reconcile on conflict. Each new edition is immediately current and pending approval. Only the game owner can decide it in the browser.
+
 ## ReviewStudio work orders
 
 For a new implementation order, a project lead or owner (including their producer key) can call MCP `create_work_order` with `project`, a stable `title`, registered department ID `dept`, `milestone_id`, `feature_id`, `brief_md` and a unique `idempotency_key`. Reuse the same key and payload on retry. Choose a confirmed milestone and feature pair from `get_roadmap`. Creation saves the number, revision 1 and the first confirmed link together. Link additional targets with `update_roadmap` using the same WO. Claim the order separately before dispatch.

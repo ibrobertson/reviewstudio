@@ -81,7 +81,7 @@ import { NotificationBell } from './components/NotificationBell'
 import { KitUpdateBadge } from './components/KitUpdateBadge'
 import { CatchupStrip } from './components/CatchupStrip'
 
-type ViewId = 'needs' | 'reviews' | 'board' | 'team' | 'production' | 'setup' | 'tickets' | 'admin' | 'community'
+type ViewId = 'needs' | 'reviews' | 'board' | 'documents' | 'team' | 'production' | 'setup' | 'tickets' | 'admin' | 'community'
 type SortId = 'newest' | 'attention' | 'updated' | 'work_order' | 'redlines' | 'holder'
 
 interface RouteState {
@@ -95,7 +95,7 @@ function readRouteFromUrl(): RouteState {
   const qs = new URLSearchParams(window.location.search)
   const v = qs.get('view')
   const view: ViewId =
-    v === 'reviews' || v === 'board' || v === 'team' || v === 'production' || v === 'setup' || v === 'tickets' || v === 'needs' || v === 'admin' || v === 'community' ? v : 'needs'
+    v === 'reviews' || v === 'board' || v === 'documents' || v === 'team' || v === 'production' || v === 'setup' || v === 'tickets' || v === 'needs' || v === 'admin' || v === 'community' ? v : 'needs'
   return {
     projectSlug: qs.get('project') || '',
     view,
@@ -582,7 +582,7 @@ export default function App() {
   // If user switches to a friend's game while on a team-only view, switch cleanly to reviews
   useEffect(() => {
     if (!isSignedIn || !projectSlug || !projectsLoaded) return
-    if (!isActiveProjectTeam && (view === 'needs' || view === 'team' || view === 'production' || view === 'board')) {
+    if (!isActiveProjectTeam && (view === 'needs' || view === 'team' || view === 'production' || view === 'board' || view === 'documents')) {
       setView('reviews')
     }
     if (!gameOwner && view === 'setup') setView('reviews')
@@ -598,7 +598,7 @@ export default function App() {
     const curUrl = window.location.pathname + window.location.search
     if (!hasMountedRef.current) {
       hasMountedRef.current = true
-      window.history.replaceState(null, '', nextUrl)
+      window.history.replaceState(null, '', nextUrl + (view === 'documents' ? window.location.hash : ''))
       return
     }
     if (isPopStateRef.current) {
@@ -1206,7 +1206,7 @@ export default function App() {
           ).map(([id, label, Icon, badge]) => (
             <button
               key={id}
-              className={`nav-item ${view === id && !selectedReviewId ? 'active' : ''}`}
+              className={`nav-item ${(view === id || (id === 'board' && view === 'documents')) && !selectedReviewId ? 'active' : ''}`}
               onClick={() => navigateView(id)}
             >
               <Icon />
@@ -1337,6 +1337,7 @@ export default function App() {
                       : view === 'team' ? 'Checkouts'
                       : view === 'production' ? 'Production'
                       : view === 'setup' ? 'Game Setup'
+                      : view === 'documents' ? 'Document Library'
                       : view === 'board'
                       ? 'Roadmap & Board'
                       : view === 'admin'
@@ -2056,7 +2057,7 @@ export default function App() {
 
             {view === 'setup' && gameOwner && projectSlug && <GameSetup key={projectSlug} project={projectSlug} name={projectName} />}
 
-            {(view === 'production' || view === 'board') && projectSlug && (
+            {(view === 'production' || view === 'board' || view === 'documents') && projectSlug && (
               <PlanningWorkspace key={projectSlug} project={projectSlug} open={openReview} isDirector={gameOwner}
                 view={view} refresh={boardRefreshKey} navigate={navigateView}>
                 <BoardView

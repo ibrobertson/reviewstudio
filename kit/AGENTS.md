@@ -15,6 +15,8 @@ Every harness follows the same ownership and migration rules.
 
 Start with [the producer session procedure](skills/producer/SKILL.md#production-sessions-in-reviewstudio) and the [queue procedure](docs/REVIEW-QUEUE.md). For legacy board records, follow these additional steps. Check `tools/board.py --audit` after new evidence and `--parallel N` as slots free up. Publish the current board even when `--handoff` finds work to route. Use ReviewStudio for decisions. Avoid repeating the queue in chat.
 
+Use MCP `list_documents` and `get_document` for the game brief, design and department guides. Check the latest edition and its owner decision. A matching library record takes precedence over an archived Git copy. See [the producer procedure](skills/producer/SKILL.md#document-library).
+
 ## Team games
 
 Read [TEAM.md](TEAM.md) before dispatching. Use a distinct key per agent, resume with `get_producer_brief`, and reserve paths before editing. Use `prepare_worktree` and `submit_worktree` in the local MCP adapter. The producer integrates approved commits with `team_git.py --project <slug> merge-next`.
