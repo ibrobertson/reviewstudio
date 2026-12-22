@@ -51,6 +51,28 @@ def check_order(row, view, item):
     return item["path"], original, current, b[3], None
 
 
+def store_briefs(c, game, orders, head, matched, now):
+    c.execute("""CREATE TEMP TABLE trial_sources(project_slug,document_id,revision,path,source_commit,sha256,
+                 PRIMARY KEY(project_slug,document_id,revision))""")
+    trial.stage(c, game, orders, {"dependencies": {}, "head": head}, matched, now)
+    trial.activate(c, game, matched)
+    count = 0
+    for r in c.execute("""SELECT t.*,d.body_md,l.wo FROM trial_sources t
+                         JOIN studio_document_revisions d USING(project_slug,document_id,revision)
+                         JOIN studio_document_links l USING(project_slug,document_id,revision)"""):
+        wo = r["wo"]
+        if (wo not in matched or hashlib.sha256(r["body_md"].encode()).hexdigest() != r["sha256"]
+                or r["document_id"].partition("/")[2] != wo):
+            raise RuntimeError("Archive readback failed")
+        c.execute("INSERT INTO work_order_sources VALUES (?,?,?,?,?,?,?)",
+                  (game, wo, r["document_id"], r["revision"], r["path"], r["source_commit"], r["sha256"]))
+        count += 1
+    if count != sum(2 + (v[1] != v[2]) for v in matched.values()):
+        raise RuntimeError("Missing original or brief")
+    c.execute("DROP TABLE temp.trial_sources")
+    return count
+
+
 def apply(c, bundle):
     """Caller owns a BEGIN IMMEDIATE transaction. Any exception must abort the batch."""
     if not c.in_transaction:
@@ -76,27 +98,10 @@ def apply(c, bundle):
         if c.execute("""SELECT 1 FROM claims WHERE project_slug=? AND work_order=?
                       AND state IN ('active','in_review')""", (game, wo)).fetchone():
             raise ValueError(f"Outstanding checkout on {wo}")
-    c.execute("""CREATE TEMP TABLE trial_sources(project_slug,document_id,revision,path,source_commit,sha256,
-                 PRIMARY KEY(project_slug,document_id,revision))""")
-    trial.stage(c, game, orders, {"dependencies": {}, "head": head}, matched, now)
-    trial.activate(c, game, items)
-    count = 0
-    for r in c.execute("""SELECT t.*,d.body_md,l.wo FROM trial_sources t
-                         JOIN studio_document_revisions d USING(project_slug,document_id,revision)
-                         JOIN studio_document_links l USING(project_slug,document_id,revision)"""):
-        wo = r["wo"]
-        if (wo not in items or hashlib.sha256(r["body_md"].encode()).hexdigest() != r["sha256"]
-                or r["document_id"].partition("/")[2] != wo):
-            raise RuntimeError("Archive readback failed")
-        c.execute("INSERT INTO work_order_sources VALUES (?,?,?,?,?,?,?)",
-                  (game, wo, r["document_id"], r["revision"], r["path"], r["source_commit"], r["sha256"]))
-        count += 1
-    if count != sum(2 + (v[1] != v[2]) for v in matched.values()):
-        raise RuntimeError("Missing original or brief")
+    count = store_briefs(c, game, orders, head, matched, now)
     changes = trial.compare(c, game, now, before, queue)
     if changes or trial.history(c, game) != saved or c.execute("PRAGMA foreign_key_check").fetchone():
         raise RuntimeError(f"Migration changed existing state: {changes}")
-    c.execute("DROP TABLE temp.trial_sources")
     result = {"head": head, "orders": sorted(items), "archives": count - len(items)}
     event = production.record_event(c, game, "work_orders_migrated", batch, result)
     return {**result, "event": event, "replayed": False}

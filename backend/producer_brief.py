@@ -147,3 +147,29 @@ def personal(conn, actor, snapshot, live, plan, registry):
                 "round_label": review["round_label"], "round_live": current, "decision": f["decision"],
                 "collected": bool(f["collected_at"]), "claim_id": claim["id"] if claim else None}
     return mine, sorted(answers.values(), key=lambda f: (f["round_live"] is not True, f["feedback_id"]))
+
+
+def handoff(conn, snapshot, mine, feedback, available):
+    """Generate from the same authorized snapshot, never from a previous producer's text."""
+    game = snapshot["project"]
+    next_up = [{"wo": o["wo"], "title": o["title"]} for o in available[:3]]
+    lines = []
+    for item in mine:
+        resume = item.get("resume")
+        if not resume:
+            continue
+        checkpoint = resume["checkpoint"] or {}
+        workflow = item["workflow"]
+        integration = workflow["integration"]
+        step = resume["next_step"] or checkpoint.get("next_step") or item["stage"]
+        if integration["can_begin"]:
+            step = "First in the merge queue. Verify the reviewed revision before integration."
+        lines.append(f'{item["wo"]} · {item["title"]} · {step}')
+    return {
+        "generated_at": snapshot["generated_at"], "cursor": snapshot["cursor"],
+        "summary": "\n".join(lines), "next_available": next_up,
+        "pending_feedback_ids": [f["feedback_id"] for f in feedback],
+        "remaining_git_briefs": snapshot["sources"]["imported_orders"],
+        "backlog_items": conn.execute("SELECT count(*) FROM current_backlog WHERE project_slug=?", (game,)).fetchone()[0],
+        "has_history": bool(conn.execute("SELECT 1 FROM studio_archive WHERE project_slug=? LIMIT 1", (game,)).fetchone()),
+    }

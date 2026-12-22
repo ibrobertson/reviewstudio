@@ -300,6 +300,34 @@ CREATE TABLE IF NOT EXISTS production_conflicts (
     resolved_by_user_id INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_production_conflicts ON production_conflicts(project_slug, resolved_at);
+
+-- Immutable source files, deliberately separate from live evidence and owner decisions.
+CREATE TABLE IF NOT EXISTS studio_archive (
+    project_slug TEXT NOT NULL REFERENCES projects(slug) ON DELETE CASCADE,
+    path TEXT NOT NULL, kind TEXT NOT NULL, wo TEXT,
+    source_commit TEXT NOT NULL, sha256 TEXT NOT NULL, body_md TEXT NOT NULL,
+    PRIMARY KEY(project_slug,path),
+    FOREIGN KEY(project_slug,wo) REFERENCES production_orders ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS backlog_revisions (
+    project_slug TEXT NOT NULL REFERENCES projects(slug) ON DELETE CASCADE,
+    item_id TEXT NOT NULL, revision INTEGER NOT NULL CHECK(revision>0), dept TEXT NOT NULL,
+    item_md TEXT NOT NULL, pillar TEXT NOT NULL, size TEXT NOT NULL, depends TEXT NOT NULL,
+    milestone TEXT NOT NULL, status TEXT NOT NULL, updated_at TEXT NOT NULL,
+    author_user_id INTEGER NOT NULL, author_key_id INTEGER,
+    PRIMARY KEY(project_slug,item_id,revision)
+);
+CREATE VIEW IF NOT EXISTS current_backlog AS
+    SELECT b.* FROM backlog_revisions b JOIN (
+      SELECT project_slug,item_id,max(revision) AS revision FROM backlog_revisions GROUP BY project_slug,item_id
+    ) USING(project_slug,item_id,revision);
+CREATE TABLE IF NOT EXISTS backlog_orders (
+    project_slug TEXT NOT NULL, item_id TEXT NOT NULL, wo TEXT NOT NULL,
+    initial_revision INTEGER NOT NULL DEFAULT 1 CHECK(initial_revision=1),
+    PRIMARY KEY(project_slug,item_id,wo),
+    FOREIGN KEY(project_slug,item_id,initial_revision) REFERENCES backlog_revisions ON DELETE CASCADE,
+    FOREIGN KEY(project_slug,wo) REFERENCES production_orders ON DELETE CASCADE
+);
 """
 
 
@@ -615,6 +643,7 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
         raise HTTPException(404, "Game not found")
     board = _loads(project["board_json"], {})
     published = _board_orders(board)
+    had_board_orders = bool(published)  # Converting the last WO must preserve the snapshot date for old review IDs.
 
     imported = {r["wo"]: r for r in conn.execute("SELECT * FROM production_orders WHERE project_slug=?", (game,))}
     owner = status_owner(conn, game)
@@ -693,7 +722,7 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
 
     # The newest Git snapshot we hold. Orders it does not know about are judged against it.
     latest_source = max([r["source_at"] for r in imported.values() if r["source_at"]] +
-                        ([project["board_updated_at"]] if published else []), default="")
+                        ([project["board_updated_at"]] if had_board_orders else []), default="")
     rounds_by_wo: dict[str, list[dict]] = {}
     for view in rounds.values():
         if view["work_order"]:
@@ -1898,7 +1927,7 @@ def heartbeat_producer_session(body: LeaseRef, request: Request) -> dict:
 
 
 class EndSession(LeaseRef):
-    summary: str = Field(min_length=1, max_length=4000)
+    summary: str = Field("", max_length=4000, description="Optional context for the automatic session handoff.")
     next_steps: list[str] = Field(default_factory=list, max_length=40)
     idempotency_key: str = Field(min_length=8, max_length=100)
 
@@ -1914,7 +1943,10 @@ def end(conn: sqlite3.Connection, actor: Actor, body: EndSession) -> dict:
         """SELECT id,wo,state,branch,revision,next_step FROM production_worker_runs
            WHERE project_slug=? AND lease_id=? AND state IN ('running','checkpointed','interrupted')""",
         (body.project, lease["id"]))]
-    handoff = {"summary": body.summary, "next_steps": body.next_steps, "open_worker_runs": open_runs}
+    steps = list(dict.fromkeys(f'{r["wo"]} · {r["next_step"] or r["state"]}' for r in open_runs))
+    generated = "\n".join(steps) or "No unfinished worker runs in this session. Refresh your producer brief."
+    handoff = {"summary": body.summary.strip() or generated, "next_steps": body.next_steps or steps,
+               "open_worker_runs": open_runs}
     now = utc_now()
     if lease["state"] == "active":
         conn.execute("""UPDATE production_leases SET state='ended',ended_at=?,end_reason='ended by producer',
@@ -1987,4 +2019,4 @@ _tool("advance_work_order", Advance, advance_work_order,
       "Advance your checkout at its expected version. Routes assigned answers on the exact "
       "round and acknowledges them in the same commit. Only a lead or owner can mark ready_to_integrate or done, with evidence.")
 _tool("end_production_session", EndSession, end_production_session,
-      "Stop issuing work, record the handoff summary and open worker runs, and release the producer lease.")
+      "Release the lease and generate the handoff from worker runs. Summary and next steps are optional.")

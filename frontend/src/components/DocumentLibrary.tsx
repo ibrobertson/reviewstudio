@@ -23,6 +23,7 @@ const kinds = new Map(
     systems: 'Engineering',
     qa: 'QA',
     production: 'Production',
+    'production-plan': 'Production plan',
     reference: 'Reference',
   }),
 )
@@ -63,6 +64,14 @@ const hashFor = (id: string) => '#' + new URLSearchParams({ doc: id })
 const currentId = () => new URLSearchParams(location.hash.slice(1)).get('doc') || ''
 const address = (project: string, id: string) =>
   '/?' + new URLSearchParams({ project, view: 'documents' }) + hashFor(id)
+
+export function ProductionPlans({ plan }: { plan: Plan }) {
+  return plan.documents.filter((d) => d.kind === 'production-plan').map((d) => (
+    <a key={d.document_id} href={address(plan.project, d.document_id)}>
+      {d.title} · v{d.revision} · {labels[d.approval_status]}
+    </a>
+  ))
+}
 
 export function RelatedDocuments({ plan, ids, wo }: { plan: Plan; ids: string[]; wo?: string }) {
   const docs = plan.documents.filter(

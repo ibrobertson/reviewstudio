@@ -62,6 +62,7 @@ class ReadArgs(BaseModel):
     project: str
     wo: str
     revision: int | None = Field(None, ge=1)
+    include_source: bool = False
 
 
 def _head(conn, project, wo):
@@ -152,7 +153,7 @@ def edit_work_order(args, req):
 
 @tool(ReadArgs)
 def get_work_order(args, req):
-    """Read a native work order's latest Markdown brief or a numbered revision, including linked review IDs."""
+    """Read a native work order's latest Markdown brief or a numbered revision, including linked review IDs. Set include_source to see the archived Git originals."""
     with db.get_conn() as conn:
         conn.execute("BEGIN")
         actor = production._write_context(conn, req, args.project)
@@ -172,7 +173,13 @@ def get_work_order(args, req):
         lock = _locked(conn, args.project, args.wo, head["stage"], actor) if lead else ""
         targets = [dict(row) for row in conn.execute("""SELECT milestone_id,feature_id FROM roadmap_confirmed_orders
                    WHERE project_slug=? AND wo=? ORDER BY milestone_id,feature_id""", (args.project, args.wo))]
-        return dict(wo=args.wo, targets=targets, title=head["title"], dept=head["dept"], latest_revision=head["brief_revision"],
+        sources = {}
+        if args.include_source:
+            sources["archived_sources"] = [dict(r) for r in conn.execute("""SELECT s.source_path,s.source_commit,
+                s.sha256,r.body_md FROM work_order_sources s JOIN studio_document_revisions r
+                USING(project_slug,document_id,revision) WHERE s.project_slug=? AND s.wo=?
+                AND s.document_id='work-order-archive/' || s.wo ORDER BY s.revision""", (args.project, args.wo))]
+        return dict(**sources, wo=args.wo, targets=targets, title=head["title"], dept=head["dept"], latest_revision=head["brief_revision"],
                     brief_md=brief["body_md"], revision=rev, created_at=brief["created_at"],
                     author_user_id=brief["author_user_id"], author_key_id=brief["author_key_id"],
                     review_ids=[r[0] for r in reviews], locked_reason=lock,

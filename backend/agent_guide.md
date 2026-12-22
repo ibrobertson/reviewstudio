@@ -14,6 +14,31 @@ snapshot's `status_owner` before editing live work order fields. Keep using
 the existing source for documents and fields awaiting migration. Never infer
 ownership or acceptance from prose, a branch name or a previous session.
 
+## Generated handoffs and studio history
+
+Read `get_producer_brief` at startup and after each change. Its `handoff`
+summarizes this key’s checkouts, outstanding feedback IDs and the next three
+eligible orders. Each checkout’s `resume` includes the checkpoint, remaining
+checks, latest result, next step and holds. Recheck `get_assignment` before
+dispatch. Record progress, evidence and interruptions as they happen.
+`end_production_session` generates the lease handoff from recorded workers.
+An extra summary is optional. Avoid writing a separate handoff file.
+
+When `handoff.remaining_git_briefs` is zero and ReviewStudio owns status,
+skip Git order sync, board publication and file collection. Read the
+production plan through `get_roadmap.plan_documents` and `get_document`.
+Use `list_backlog` for migrated departments. A lead or owner can call
+`save_backlog_item` with the full row, expected revision (zero for a new ID)
+and a fresh idempotency key. Backlog status, milestone and dependency text
+describe intent. Only structured roadmap links and Production determine
+eligibility. A backlog ID and a WO identify different things.
+
+Search historical reports with `list_studio_history` and read the exact
+path with `get_studio_history`. Old inbox and handoff files require lead
+access. Only explicit WO identifiers establish archive links. Use
+`get_work_order(include_source=true)` to inspect original imported files.
+History cannot authorize work, replace evidence or establish approval.
+
 ## Document Library
 
 Call `list_documents` with `project` and optional `kind`, `search`, `approval_status`, `item_id` or `wo`. Check `kind=game-brief` and the document references in each order from `get_producer_brief`. Call `get_document` with `project` and `document_id` for current Markdown, links, owner decisions and edition history. For long documents use `length`, then `next_offset` as the next `offset`, keeping `revision` fixed. Give the department the edition number and approval status. Imported IDs use the original path. Use the library for these documents, and Git for unmigrated files.

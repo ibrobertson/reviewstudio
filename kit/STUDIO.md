@@ -4,6 +4,10 @@ The human directs the game. Each producer uses the same kit and registered
 department roles across harnesses. See `WORKFLOW.md` for the development
 process and `SETUP.md` for installation.
 
+For connected games use the [generated handoff and studio history](skills/producer/SKILL.md#generated-handoffs-and-studio-history).
+Use MCP for migrated backlogs, orders and reports. All file-based board,
+report, backlog and handoff steps below apply only to Git-managed records.
+
 ## Where studio knowledge lives
 
 **Git is where the game lives. ReviewStudio is where the studio operates.**

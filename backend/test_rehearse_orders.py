@@ -9,6 +9,7 @@ from unittest.mock import patch
 import db
 import production
 import order_pilot
+import migrate_knowledge as migration
 from auth import Actor
 import rehearse_orders as trial
 
@@ -107,6 +108,49 @@ class RehearsalTests(unittest.TestCase):
             row = production.order_states(c, "river")["WO-001"]
             self.assertEqual((row["title"], row["stage"], row["brief_revision"]), ("Flow", "ready", 1))
             self.assertEqual([r["work_order"] for r in trial.team.queue(c, "river")], ["WO-003"])
+
+    def test_complete_migration(self):
+        # Preserve a completed order, a queued round and a header-only WO with an exact backlog reference.
+        file = self.files["WO-004"]
+        file.write_text(file.read_text().rstrip() + "\n| Backlog | ART-001 |\n")
+        root = self.path.parent
+        (root / "backlog").mkdir()
+        (root / "backlog/art.md").write_text("| id | item | pillar | size | depends | milestone | status |\n"
+                                            "|---|---|---|---|---|---|---|\n"
+                                            "| ART-001 | Draw rocks | River | S | | M1 | ready |\n")
+        (self.path / "reports").mkdir()
+        (self.path / "reports/WO-002-qa.md").write_text("Checked.")
+        (self.path / "reports/ART-002-qa.md").write_text("No WO inferred.")
+        (root.parent / "PLAN.md").write_text("First playable.")
+        head = self.commit()
+        with db.get_conn() as c:
+            c.execute("INSERT INTO production_settings VALUES ('river','reviewstudio','','test')")
+            c.execute("""UPDATE production_orders SET source_commit=?,git_json=json_set(git_json,'$.backlog','ART-001')
+                         WHERE wo='WO-004'""", (head,))
+            c.execute("UPDATE production_orders SET source_at='2025-12-01T00:00:00Z'")
+            board = json.dumps(dict(depts=dict(art=dict(orders=[dict(id="WO-002")]))))
+            c.execute("UPDATE projects SET board_json=?,board_updated_at='2026-01-01T00:00:00Z'", (board,))
+            c.execute("""INSERT INTO reviews(id,project_slug,title,work_order,status,created_at,updated_at)
+                         VALUES ('historic','river','Study','ART-012','answered','','')""")
+            batch = migration.prepare("river", migration.manifest(c, "river"), self.repo, head)
+        with self.assertRaises(ValueError), db.get_conn(immediate=True) as c:
+            c.execute("UPDATE production_orders SET version=2 WHERE wo='WO-001'")
+            migration.apply(c, batch)
+        with db.get_conn(immediate=True) as c:
+            self.assertEqual(c.execute("SELECT count(*) FROM studio_archive").fetchone()[0], 0)
+            summary = migration.apply(c, batch)
+            self.assertEqual(summary["carried"], {"WO-003": "round"})
+            self.assertEqual(summary["header_only"], ["WO-004"])
+            self.assertEqual(summary["linked_reports"], 1)
+            self.assertEqual(summary["backlog_links"], 1)
+            self.assertTrue(migration.apply(c, batch)["replayed"])
+            self.assertEqual(c.execute("SELECT count(*) FROM native_work_orders").fetchone()[0], 4)
+            self.assertEqual(c.execute("SELECT count(*) FROM department_results").fetchone()[0], 0)
+            self.assertEqual(c.execute("SELECT count(*) FROM studio_decisions").fetchone()[0], 0)
+            self.assertEqual(production.order_states(c, "river")["WO-002"]["stage"], "done")
+            self.assertEqual([r["work_order"] for r in trial.team.queue(c, "river")], ["WO-003"])
+            self.assertIn("Draw rocks", c.execute("""SELECT body_md FROM studio_current_documents
+                                                    WHERE document_id='work-order/WO-004'""").fetchone()[0])
 
     def test_flag_conflicts(self):
         self.files["WO-001"].rename(self.path / "WO-005-other.md")

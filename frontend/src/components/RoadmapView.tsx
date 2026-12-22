@@ -1,4 +1,4 @@
-import { RelatedDocuments } from './DocumentLibrary'
+import { ProductionPlans, RelatedDocuments } from './DocumentLibrary'
 import { RoadmapEditor } from './RoadmapEditor'
 import { RoadmapAssignment, type Assignment } from './RoadmapAssignment'
 import { RoadmapHistory, decisionLabels } from './RoadmapHistory'
@@ -498,6 +498,7 @@ export function RoadmapView({
             {totals.done} done · {totals.open} open
           </span>
           <span>{assigned.total} linked to features</span>
+          <ProductionPlans plan={plan} />
         </div>
         <details>
           <summary>

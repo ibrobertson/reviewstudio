@@ -2,6 +2,10 @@
 
 This file is the universal entrypoint for **any AI model or harness** (Claude Code, Gemini/Antigravity, OpenCode, Codex, or scripts) working with the ReviewStudio game dev kit.
 
+For connected games use the [generated handoff and studio history](skills/producer/SKILL.md#generated-handoffs-and-studio-history).
+Use MCP for migrated backlogs, orders and reports. All file-based board,
+report, backlog and handoff steps below apply only to Git-managed records.
+
 ## Core Docs (read in order)
 1. **`WORKFLOW.md`** — master guide for how games move from brief to release.
 2. **`STUDIO.md`** — studio roles (producer, review editor and department agents), gates, worktrees, and the art rule.

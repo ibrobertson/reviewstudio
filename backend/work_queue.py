@@ -264,7 +264,7 @@ def get_assignment(args, req):
 
 @tool(BriefQuery)
 def get_producer_brief(args, req):
-    """Read your key's checkouts, pending answer IDs, confirmed targets, blockers and available WO preview.
+    """Read the generated handoff, your key's checkouts, next steps, pending answer IDs, confirmed targets and blockers.
     Verify agent.key_id, then get_inbox for full feedback and other inbox items. No checkout or dispatch authorization."""
     actor = _producer(args, req)
     with production.read_only_conn() as conn:
@@ -284,6 +284,11 @@ def get_producer_brief(args, req):
                 current = assignments.build(conn, actor, args.project, item["claim_id"], False,
                                             snapshot=snapshot, plan=plan)
                 item["workflow"] = current["workflow"]
+                item["resume"] = {
+                    "next_step": current["order"]["next_step"], "checkpoint": current["handoff"],
+                    "latest_result": current["latest_result"], "edit_holds": current["edit_holds"],
+                    "document_changes": current["document_changes"],
+                }
             except HTTPException as exc:
                 if exc.status_code not in (403, 409):
                     raise
@@ -304,6 +309,7 @@ def get_producer_brief(args, req):
                         **({"lease_id": session["id"], "fence": session["fence"], "scope": session["scope"],
                             "max_workers": session["max_workers"], "expires_at": session["expires_at"]} if own else {})},
             "pending_feedback": feedback, "checkouts": mine, "available": page("orders", available, args),
+            "handoff": producer_brief.handoff(conn, snapshot, mine, feedback, available),
             "instructions": "Verify key, then get_inbox. Call get_assignment for each checkout. Check older rounds manually. "
                             "Confirm authorization, checkout, prerequisites and paths before dispatch.",
         }

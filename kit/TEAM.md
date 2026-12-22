@@ -2,6 +2,10 @@
 
 Each person signs in under their own account. A project owner gives them contributor access to the project or a department. Give the person integrating changes project lead or co-owner access. Create one named, project-scoped API key per agent so two agents under the same human account have separate assignments and inboxes. Do not share keys.
 
+For connected games use the [generated handoff and studio history](skills/producer/SKILL.md#generated-handoffs-and-studio-history).
+Use MCP for migrated backlogs, orders and reports. All file-based board,
+report, backlog and handoff steps below apply only to Git-managed records.
+
 ## How reviews flow between teammates
 
 - **Shared visibility:** Every review, round, redline, ticket, and work order posted by any teammate's agent immediately appears in the shared game for everyone with access (with live updates and bell notifications).

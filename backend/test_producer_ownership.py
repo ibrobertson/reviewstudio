@@ -60,6 +60,23 @@ def run():
         def brief(agent, **kwargs):
             return tool(agent, "get_producer_brief", **kwargs)
 
+        entry = dict(item_id="ART-001", dept="art", item_md="River bank", pillar="Nature", size="S",
+                     depends="", milestone="M1", status="proposed", expected_revision=0, idempotency_key="backlog-1")
+        tool(b, "save_backlog_item", 403, **entry)
+        assert tool(lead, "save_backlog_item", **entry)["revision"] == 1
+        assert tool(lead, "save_backlog_item", **entry)["replayed"]
+        tool(lead, "save_backlog_item", 409, **dict(entry, idempotency_key="backlog-2"))
+        tool(lead, "save_backlog_item", **dict(entry, expected_revision=1, idempotency_key="backlog-3", size="M"))
+        assert tool(b, "list_backlog", search="bank")["items"][0]["size"] == "M"
+        assert brief(b)["handoff"]["backlog_items"] == 1
+        import db
+        with db.get_conn() as conn:
+            conn.execute("INSERT INTO studio_archive VALUES (?,?,?,NULL,?,?,?)",
+                         (game, "docs/old.md", "inbox", "1"*40, "0"*64, "Old answers"))
+        assert tool(b, "list_studio_history")["total"] == 0
+        tool(b, "get_studio_history", 404, path="docs/old.md")
+        assert tool(lead, "list_studio_history", search="answers")["total"] == 1
+        assert tool(lead, "get_studio_history", path="docs/old.md", length=3)["next_offset"] == 3
         tool(robin, "get_producer_brief", 403)
         tool(b, "get_producer_brief", 409, expected_key_id=cid)
         assert brief(b, expected_key_id=bid)["agent"]["key_id"] == bid
@@ -90,6 +107,9 @@ def run():
         assert [o["wo"] for o in own["available"]["orders"]] == ["WO-004"]
         assert not tool(lead, "claim_next_work", target_type="wo", wo="WO-001")["claim"]
         assert [o["work_order"] for o in tool(lead, "list_available_work", target_type="wo")["items"]] == ["WO-004"]
+        assert "WO-002" in brief(b)["handoff"]["summary"]
+        assert brief(c)["handoff"]["summary"] == ""
+        assert own["handoff"]["next_available"][0]["wo"] == "WO-004"
         assert brief(b)["session"] == {"state": "another_producer"}
         assert brief(b)["checkouts"][0]["role"] == "artist" and not brief(c)["checkouts"]
         query = dict(claim_id=claim["id"])
@@ -233,6 +253,9 @@ def run():
         with db.get_conn() as conn:
             conn.execute("UPDATE claims SET expires_at='2000-01-01T00:00:00Z' WHERE id=?", (review["id"],))
         tool(b, "get_assignment", 409, claim_id=review["id"])
+        ended = tool(lead, "end_production_session", lease_id=lease["lease_id"], fence=lease["fence"],
+                     idempotency_key="end-auto")
+        assert ended["handoff"]["summary"]
         print("PASS producer ownership, corrections, live availability and handoffs")
 
 

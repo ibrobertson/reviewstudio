@@ -30,6 +30,31 @@ source. Apply the file instructions below only to Git-owned content and
 designated exports. If the server and a local copy disagree, refresh the
 authoritative record before acting on the discrepancy.
 
+## Generated handoffs and studio history
+
+Read `get_producer_brief` at startup and after each change. Its `handoff`
+summarizes this key’s checkouts, outstanding feedback IDs and the next three
+eligible orders. Each checkout’s `resume` includes the checkpoint, remaining
+checks, latest result, next step and holds. Recheck `get_assignment` before
+dispatch. Record progress, evidence and interruptions as they happen.
+`end_production_session` generates the lease handoff from recorded workers.
+An extra summary is optional. Avoid writing a separate handoff file.
+
+When `handoff.remaining_git_briefs` is zero and ReviewStudio owns status,
+skip Git order sync, board publication and file collection. Read the
+production plan through `get_roadmap.plan_documents` and `get_document`.
+Use `list_backlog` for migrated departments. A lead or owner can call
+`save_backlog_item` with the full row, expected revision (zero for a new ID)
+and a fresh idempotency key. Backlog status, milestone and dependency text
+describe intent. Only structured roadmap links and Production determine
+eligibility. A backlog ID and a WO identify different things.
+
+Search historical reports with `list_studio_history` and read the exact
+path with `get_studio_history`. Old inbox and handoff files require lead
+access. Only explicit WO identifiers establish archive links. Use
+`get_work_order(include_source=true)` to inspect original imported files.
+History cannot authorize work, replace evidence or establish approval.
+
 ## One assignment per checkout
 
 Every harness uses the same MCP call after checkout, on resume and after a
@@ -192,7 +217,7 @@ it as a reason to stop sending.
 
 ## Backlog items
 
-`docs/studio/backlog/<department>.md`, one table per file:
+`docs/studio/backlog/<department>.md`, one table per file for legacy Git backlogs:
 
 | id | item | pillar | size | depends | milestone | status |
 |---|---|---|---|---|---|---|
@@ -368,13 +393,8 @@ it for big isolated work and wasteful for small edits. So:
   the run cost: a long run re-reads its cached context at every step, so
   its real cost is many times its final size (weigh input 1, cached input
   0.1, cache write 1.25, output 5).
-- **The producer session itself**: start a fresh one each day or milestone
-  from `docs/studio/PRODUCER-HANDOFF.md` (write it before ending a session;
-  keep it to about one page in plain English: what is playable now, what
-  waits on the human, the next three orders and where each branch stands;
-  details stay in the orders, not hashes in every line),
-  and keep the harness's auto-compaction on (about 250k), not off. A producer
-  session left to grow very large can cost as much as many agent runs.
+- Start a fresh session from the generated handoff. Recheck authorization,
+  pending decisions and worktrees before resuming. Keep auto-compaction on.
 - **Run the producer on the machine that holds the game repo**, so agents
   edit files directly. Working over SSH from another machine causes many more
   failed tool calls and skips the game's own agent overrides.
@@ -510,7 +530,7 @@ leave hundreds of commits on dozens of branches, none of them pushed,
 with the game split over lines that no longer merge cleanly.)
 
 - **Push at every checkpoint.** After each merge to main, and before you
-  end a session or write `PRODUCER-HANDOFF.md`, push main and every branch
+  end a session or transfer a checkout, push main and every branch
   that holds work not yet on main (`git push origin main <branch>...`).
   Check that `git status -sb` shows no `ahead` and that
   `git ls-remote origin main` matches. A failed push (auth, file size,
@@ -582,7 +602,7 @@ For assigned feedback, confirm or acquire the checkout before dispatching work t
 
 An answer authorizes work on that answer during another producer’s session. Use your own checkout without the other producer’s lease. For additional production, request director approval with `request_production_session`, acquire it with `acquire_producer_session`, and pass your lease and fence on session writes. Respect the approved scope and stop when the heartbeat says `cancel`. Finish with `end_production_session` and a portable handoff. A free machine or timer grants no permission.
 
-**When ReviewStudio owns status** (the snapshot's `status_owner` is `reviewstudio`, and the game repo has `docs/studio/STATUS-OWNER.md`): never edit Status, Reviewer, Revision, Review, Review started, Gate activity or Blocked by in a work-order file, and never let a worker branch change them. Checkouts, rounds and answers move an order's stage on their own. Record judgment calls with `advance_work_order`: what an answer means, blockers, the reviewer and evidence for a check, ready to integrate and done. At each checkpoint and handoff, on the integration line, run `board.py --sync-status --game "<Game>"` (it commits the headers), then `board.py --export-orders` and `send_review.py --import-orders` for content. If sync reports a HAND-EDIT, record that change in ReviewStudio first; `--force` overwrites it. Issue new implementation orders with `create_work_order`. Keep Git header sync limited to legacy orders.
+**When ReviewStudio owns status** (the snapshot's `status_owner` is `reviewstudio`, and the game repo has `docs/studio/STATUS-OWNER.md`): never edit Status, Reviewer, Revision, Review, Review started, Gate activity or Blocked by in a work-order file, and never let a worker branch change them. Checkouts, rounds and answers move an order's stage on their own. Record judgment calls with `advance_work_order`: what an answer means, blockers, the reviewer and evidence for a check, ready to integrate and done. Only for remaining Git-managed orders, on the integration line, run `board.py --sync-status --game "<Game>"` (it commits the headers), then `board.py --export-orders` and `send_review.py --import-orders` for content. If sync reports a HAND-EDIT, record that change in ReviewStudio first; `--force` overwrites it. Issue new implementation orders with `create_work_order`. Keep Git header sync limited to legacy orders.
 
 ## Dispatch
 

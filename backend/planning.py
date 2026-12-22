@@ -85,6 +85,8 @@ def get_plan(game: str, request: Request, include_production: bool = False):
         result = read_plan(conn, game)
         snapshot = production.build_snapshot(conn, game, actor, include_done=True)
         result["coverage"] = coverage(result, snapshot["orders"])
+        result["plan_documents"] = [dict(r) for r in conn.execute("""SELECT document_id,revision,title,approval_status
+            FROM studio_current_documents WHERE project_slug=? AND kind='production-plan' ORDER BY document_id""", (game,))]
         if include_production:
             result["production"] = snapshot
             result["documents"] = document_library.catalog(conn, game)
@@ -158,7 +160,7 @@ def _edit(args, request):
 
 TOOLS = [
     {"name": "get_roadmap", "inputSchema": PlanQuery.model_json_schema(),
-     "description": "Read milestones, feature targets, decisions, links and dependencies. Only confirmed "
+     "description": "Read milestones, feature targets, decisions, links, dependencies and plan_documents for get_document. Only confirmed "
                     "records count. Join by WO to get_production_snapshot with include_done for checkout and stage."},
     {"name": "update_roadmap", "inputSchema": EditArgs.model_json_schema(),
      "description": "Apply plan edits atomically. Contributors can propose new items and links. Leads and "
