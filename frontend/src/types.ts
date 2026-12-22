@@ -242,6 +242,7 @@ export interface DecisionItem {
 }
 
 export interface TicketItem {
+  can_assign?: boolean
   replies?: ReplyItem[]
   id: string
   project_slug: string

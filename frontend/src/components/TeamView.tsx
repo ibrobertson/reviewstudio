@@ -128,7 +128,9 @@ export function TeamView({project, refresh, open, deptName, queue, clearShortcut
       <div className="checkout-list">
         {shown.map(c=><CheckoutCard key={c.id} c={c} expanded={!!expanded?.has(c.id)}
           toggle={()=>changeCards([c],!expanded?.has(c.id))} department={department(c)}
-          locked={lock?.claim_id===c.id} people={data.teams[c.dept] || []} busy={busy} run={run} open={open}/>)}
+          locked={lock?.claim_id===c.id} people={(data.teams[c.dept] || []).filter(
+            person => !c.transfer_user_ids || c.transfer_user_ids.includes(person.user_id)
+          )} busy={busy} run={run} open={open}/>)}
       </div>
       <h2>Recent activity</h2>
       {data.claims.filter(c=>!c.is_active && match([c.claimed_by_name,c.agent_name,c.work_order,c.target_id,c.state].join(' '))).slice(0,30).map(c=>

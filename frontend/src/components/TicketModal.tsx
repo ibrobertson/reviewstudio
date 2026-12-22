@@ -192,7 +192,7 @@ export function TicketModal({
           {isAdvisory && (
             <div className="draft-banner" style={{ marginBottom: 4 }}>
               <span>
-                Your suggestion goes into the game owner&apos;s triage queue clearly labeled with your name. They can send it to their AI agents with one click.
+                Your suggestion goes into the game owner&apos;s triage queue clearly labeled with your name. A lead or the owner chooses who handles it.
               </span>
             </div>
           )}

@@ -553,7 +553,7 @@ def _order_writer(conn, game, wo, actor, lease_id, fence, *, integration=False):
     claim = conn.execute("""SELECT * FROM claims WHERE project_slug=? AND work_order=?
                             AND (state='in_review' OR (state='active' AND expires_at>?))""",
                          (game, wo, now)).fetchone()
-    held = claim is not None and claims.can_act_on_claim(actor, claim)[0]
+    held = claim is not None and claims.can_act_on_claim(conn, actor, claim)[0]
     if integration and not lead:
         raise HTTPException(403, "Only a lead or owner can integrate or finish work")
     if claim and not held and not integration:

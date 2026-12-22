@@ -172,37 +172,14 @@ def candidates(conn, actor, game, args, *, live=None, plan=None, as_of=None):
         ms = plan.selection(wo, (order or {}).get("milestone", ""), args.milestone)
         if (("review", r["id"]) in taken or not matches(args, r["dept"], ms)
                 or not can_contribute(permission_for_review(actor, r))
+                or not claims.can_checkout(actor, project, claims.checkout_departments(
+                    r["dept"], (order or {}).get("dept")))
                 or claims.active_claim_for_review(conn, r)):
             continue
         changes.append(dict(target_type="review", target_id=r["id"], title=r["title"], dept=r["dept"],
                             targets=plan.targets.get(wo, []),
                             work_order=wo, milestone=ms, status=r["status"], **brief_reference(order)))
     yield from reversed(changes)
-
-    if args.target_type in ("all", "ticket"):
-        rows = conn.execute("""SELECT * FROM tickets WHERE project_slug = ? AND status='inbox'
-            AND collected_at IS NULL AND (COALESCE(advisory,0)=0 OR forwarded_at IS NOT NULL)
-            ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'now' THEN 0 WHEN 'soon' THEN 1 ELSE 2 END,
-                     created_at, id""", (project,))
-        for t in rows:
-            area = t["area"] or "unsure"
-            ms = t["milestone"]
-            wo = ""
-            if t["review_id"]:
-                linked = conn.execute("SELECT work_order FROM reviews WHERE project_slug=? AND id=?",
-                                      (project, t["review_id"])).fetchone()
-                wo = claims.normalize_wo(linked["work_order"]) if linked else ""
-                if wo and (plan.waits_for.get(wo) or live.get(wo, {}).get("stage") in ("blocked", "done")):
-                    continue
-                if wo and (wo in plan.known or plan.planned):
-                    ms = plan.selection(wo, ms, args.milestone)
-            if (("ticket", t["id"]) in taken or not matches(args, area, ms)
-                    or not ticket_team_allowed(actor, project, area, "contributor")
-                    or claims.active_claim_for_ticket(conn, project, t["id"])):
-                continue
-            yield dict(target_type="ticket", target_id=t["id"], title=t["title"], dept=area,
-                       author_name=t["author_name"], author_user_id=t["author_user_id"], priority=t["priority"],
-                       milestone=ms, targets=plan.targets.get(wo, []), review_id=t["review_id"], status=t["status"])
 
     if args.target_type in ("all", "wo"):
         # The agent holding a scoped grant must not accidentally claim a different WO.
@@ -225,7 +202,7 @@ def candidates(conn, actor, game, args, *, live=None, plan=None, as_of=None):
             ms = plan.selection(wo, order["milestone"], args.milestone)
             if (not claims.WO_NUM_RE.fullmatch(wo) or order["stage"] != "ready" or wo in busy_orders or order["claims"]
                     or (not managed and order["source"] != "reviewstudio" and wo in reviewed_orders) or not matches(args, dept, ms)
-                    or not can_contribute(permission_for_dept(actor, project, dept))):
+                    or not claims.can_checkout(actor, project, claims.checkout_departments(dept))):
                 continue
             yield dict(target_type="wo", target_id=wo, work_order=wo, dept=dept, milestone=ms,
                        title=order["title"], status="ready", targets=plan.targets.get(wo, []), **brief_reference(order))
@@ -330,7 +307,9 @@ def get_producer_brief(args, req):
             "pending_feedback": feedback, "checkouts": mine, "available": page("orders", available, args),
             "handoff": producer_brief.handoff(conn, snapshot, mine, feedback, available),
             "instructions": "Verify key, then get_inbox. Call get_assignment for each checkout. Follow next_action and next_step. Check earlier rounds manually. "
-                            "Confirm authorization, checkout, prerequisites and paths before dispatch.",
+                            "Confirm authorization, checkout, prerequisites and paths before dispatch. "
+                            "Use file_ticket only for a concrete issue outside your departments. A denial alone "
+                            "is not an issue. Only a human can assign a ticket.",
         }
 
 
@@ -345,12 +324,18 @@ def list_available_work(args, req):
 @tool(Next)
 def claim_next_work(args, req):
     """Atomically reserve eligible work. Call get_assignment with claim.id. A null claim means refresh."""
+    if args.target_type == "ticket":
+        raise HTTPException(403, claims.TICKET_ASSIGNMENT_REQUIRED)
     selected = claims.normalize_wo(args.wo)
     if args.wo and (args.target_type != "wo" or not claims.WO_NUM_RE.fullmatch(args.wo.upper())):
         raise HTTPException(422, "Select a WO-### with target_type=wo")
     with get_conn(immediate=True) as conn:
         actor, game = context(conn, req, args.project)
-        item = next((row for row in candidates(conn, actor, game, args)
+        live = production.order_states(conn, args.project)
+        if selected and selected in live:
+            claims.require_checkout_access(conn, actor, args.project,
+                                          claims.checkout_departments(live[selected]["dept"]), selected)
+        item = next((row for row in candidates(conn, actor, game, args, live=live)
                      if not selected or row["target_id"] == selected), None)
         if not item:
             return {"claim": None, "item": None}
@@ -385,7 +370,7 @@ def list_reviews(args, req):
 
 @tool(Browse)
 def list_tickets(args, req):
-    """Browse team tickets by department, status or milestone, including details for resumed work."""
+    """Browse tickets manually assigned to this key by department, status or milestone."""
     with get_conn() as conn:
         actor, _ = context(conn, req, args.project)
         result = []
@@ -397,6 +382,7 @@ def list_tickets(args, req):
             ms = plan.selection(wo, row["milestone"], args.milestone) if wo else row["milestone"]
             if ((not args.status or row["status"] == args.status) and matches(args, row["area"], ms)
                     and ticket_team_allowed(actor, args.project, row["area"], "contributor")
+                    and (actor.kind != "agent" or claims.assigned_ticket(conn, actor, row))
                     and (not row["advisory"] or row["forwarded_at"])):
                 result.append({**{k: row[k] for k in ("id", "title", "details", "area", "priority", "status",
                                "review_id", "author_name", "author_user_id", "author_key_id", "author_role")},
@@ -508,6 +494,11 @@ async def submit_for_review(args, req):
             if prior:
                 thread = prior["thread_key"]
             dept = row["dept"]
+            if row["work_order"]:
+                # A linked ticket or historical review can have a different department.
+                order = production.order_states(conn, args.project).get(row["work_order"])
+                if order and order["dept"]:
+                    dept = order["dept"]
             if not dept or dept == "unsure":
                 dept = args.dept or "general"
             return json.dumps(dict(project=game["name"], project_slug=args.project, title=args.title,

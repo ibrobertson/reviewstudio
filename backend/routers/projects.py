@@ -30,6 +30,7 @@ import db
 from db import DEFAULT_DEPARTMENTS, ensure_project, get_conn, utc_now
 from deps import (
     check_project_slug_allowed,
+    ticket_team_allowed,
     require_project_or_site_admin,
     require_project_strict_owner_or_site_admin,
 )
@@ -597,7 +598,9 @@ def get_board(slug: str, request: Request) -> dict[str, Any]:
         active_claims = [c for c in claims.active_claims_for_project(conn, slug) if work_queue.visible(actor, c)]
         priority = conn.execute("SELECT current_milestone FROM roadmap_current_priority WHERE project_slug=?",
                                 (slug,)).fetchone()
-        tk_claims = {c["target_id"]: c for c in active_claims if c["target_type"] == "ticket"}
+        tickets = [{**serialize_ticket(t), **claims.ticket_assignment(conn, actor, t)} for t in tks
+                   if ticket_team_allowed(actor, slug, t["area"], "contributor")
+                   and (actor.kind != "agent" or claims.assigned_ticket(conn, actor, t))]
         return {
             "project_slug": p["slug"],
             "project_name": p["name"],
@@ -606,7 +609,7 @@ def get_board(slug: str, request: Request) -> dict[str, Any]:
             "board": reconcile_board_with_live_hub(conn, slug, json.loads(p["board_json"] or "{}")),
             "roadmap_html": p["roadmap_html"],
             "board_updated_at": p["board_updated_at"],
-            "tickets": [{**serialize_ticket(t), "active_claim": tk_claims.get(t["id"])} for t in tks],
+            "tickets": tickets,
             "active_claims": active_claims,
         }
 
@@ -760,6 +763,10 @@ def publish_board(slug: str, body: BoardPublishIn, request: Request) -> dict[str
                 continue
             filed_as = str(ft.get("filed_as") or "")
             existing_tk = conn.execute("SELECT id, project_slug FROM tickets WHERE id = ?", (tid,)).fetchone()
+            if actor.kind == "agent" and (not existing_tk or existing_tk["project_slug"] != slug
+                    or not claims.assigned_ticket(conn, actor, existing_tk)):
+                # A board replay cannot create tickets or file work assigned to another producer.
+                continue
             if existing_tk:
                 if existing_tk["project_slug"] == slug:
                     conn.execute(

@@ -405,7 +405,7 @@ def collect_hub(a) -> int:
     print(f"[send_review] hub collect: {len(fb_ids)} answers, {len(dec_ids)} decisions, {len(rl_ids)} redlines, {len(tk_ids)} tickets")
     unclaimed = data.get("unclaimed_tickets") or []
     if unclaimed:
-        print(f"[send_review] {len(unclaimed)} unclaimed ticket(s) in shared pool (claim one with --claim ticket:<id>):")
+        print(f"[send_review] {len(unclaimed)} unassigned ticket(s) awaiting human assignment:")
         for ut in unclaimed[:15]:
             print(f"  - {ut['id']} [{ut.get('area', 'unsure')}/{ut.get('priority', 'soon')}] {ut.get('title', '')}")
     from queue_audit import after_event
@@ -510,6 +510,9 @@ def claim_hub(a) -> int:
     hub = a.hub.rstrip("/")
     proj = slug(a.game)
     ttype, tid = _parse_claim_target(a.claim)
+    if ttype == "ticket":
+        print("[send_review] A human lead or owner must assign tickets in Tickets & Ideas.", file=sys.stderr)
+        return 1
     branch = a.branch or _detect_git_branch()
     pr_url = a.pr_url or _detect_gh_pr_url(create_if_missing=getattr(a, "create_pr", False))
     payload = {
@@ -974,7 +977,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="instead of sending: publish the studio board (roadmap, backlogs, work orders, tickets) as board.html")
     p.add_argument("--claims", action="store_true", help="list active team checkouts for --game")
     p.add_argument("--claim", default="", metavar="TARGET",
-                   help="atomically check out a review, ticket, or WO (e.g. WO-130, ticket:T-..., review:<id>)")
+                   help="atomically check out a review or WO (e.g. WO-130, review:<id>)")
     p.add_argument("--paths", nargs="*", default=[], help="repo paths/folders touched by --claim/--heartbeat (exclusive reservations)")
     p.add_argument("--commit-sha", default="", help="full Git commit submitted for approval")
     p.add_argument("--branch", default="", help="git branch name to attach to a review or checkout (auto-detected if omitted)")

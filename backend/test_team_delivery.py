@@ -22,7 +22,8 @@ def run():
         setup = owner.post("/api/auth/setup", json=dict(username="river", display_name="River", password=PW)).json()
         project = "rapids"
         assert owner.post("/api/projects", json=dict(slug=project, name="Rapids")).status_code == 200
-        key = owner.post("/api/admin/api-keys", json={"name": "Second", "project_slug": project}).json()["key"]
+        key_info = owner.post("/api/admin/api-keys", json={"name": "Second", "project_slug": project}).json()
+        key = key_info["key"]
         first, second = [TestClient(owner.app, headers={"X-API-Key": k}) for k in (setup["api_key"], key)]
         db = sys.modules["db"]
 
@@ -51,16 +52,17 @@ def run():
         def card_for(cid):
             return next(c for c in dashboard()["claims"] if c["id"] == cid)
 
-        ticket = second.post("/api/tickets",json=dict(project_slug=project, area="art", title="Add a birch",
-                                                     author_name="Wrong author")).json()["ticket"]
-        assert ticket["author_name"] == "Second (agent) · @river" and ticket["author_key_id"]
-        assert call("list_tickets", project=project)["tickets"][0]["author_name"] == ticket["author_name"]
-        assert dashboard()["available"][0]["author_name"] == ticket["author_name"]
-        tc = call("claim_next_work", project=project)["claim"]
+        ticket = owner.post("/api/tickets", json=dict(project_slug=project, area="art", title="Add a birch",
+                                                        author_name="Wrong author")).json()["ticket"]
+        assert "Wrong author" not in ticket["author_name"]
+        assert not call("list_tickets", project=project)["tickets"]
+        assert not dashboard()["available"]
+        tc = owner.post(f"/api/tickets/{ticket['id']}/assign", json={
+            "user_id": ticket["author_user_id"], "key_id": setup["api_key_meta"]["id"]}).raise_for_status().json()["claim"]
         assert first.get("/api/inbox?project=rapids").json()["tickets"][0]["author_name"] == ticket["author_name"]
         assert owner.post(f"/api/claims/{tc['id']}/reassign", json={
-            "user_id": ticket["author_user_id"], "key_id": ticket["author_key_id"]}).status_code == 200
-        assert second.get("/api/inbox?project=rapids").json()["tickets"][0]["author_key_id"] == ticket["author_key_id"]
+            "user_id": ticket["author_user_id"], "key_id": key_info["api_key"]["id"]}).status_code == 200
+        assert second.get("/api/inbox?project=rapids").json()["tickets"][0]["author_name"] == ticket["author_name"]
 
         assert second.post(f"/api/claims/{tc['id']}/complete").status_code == 200
         assert card_for(tc["id"])["checkout_status"] is None

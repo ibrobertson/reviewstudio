@@ -145,7 +145,10 @@ def build(conn, actor, project, claim_id, include_text, *, snapshot=None, plan=N
     if snapshot is None:
         snapshot = production.build_snapshot(conn, project, actor, include_done=True)
     wo = claims.normalize_wo(claim["work_order"])
-    order = next((o for o in snapshot["orders"] if o["wo"] == wo), None)
+    orders = {o["wo"]: o for o in snapshot["orders"]}
+    claims.require_checkout_access(conn, actor, project, claims.claim_departments(conn, row, orders),
+                                   wo or "this checkout")
+    order = orders.get(wo)
     dept = (order and order["dept"]) or claim["dept"]
     if wo and (not order or not can_contribute(permission_for_dept(actor, project, dept))):
         raise HTTPException(403, "Work order contributor access required")

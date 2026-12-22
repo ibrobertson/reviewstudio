@@ -1,6 +1,7 @@
 """Decisions, tickets CRUD & attachments, and agent inbox/ack routes."""
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -8,9 +9,12 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse
+from pydantic import BaseModel
 
 from auth import (
     Actor,
+    build_user_actor,
+    project_team_user_ids,
     accessible_project_slugs,
     can_comment,
     can_contribute,
@@ -152,10 +156,9 @@ def list_tickets(request: Request, project: str = Query("all"), status: str = Qu
         tk_replies = replies.replies_for(conn, "ticket", [r["id"] for r in rows])
         out = []
         for r in rows:
-            act = claims.active_claim_for_ticket(conn, r["project_slug"], r["id"])
             out.append({
                 **serialize_ticket(r),
-                "active_claim": claims.serialize_claim(act) if act else None,
+                **claims.ticket_assignment(conn, actor, r),
                 "replies": tk_replies.get(str(r["id"]), []),
             })
         return {"tickets": out}
@@ -173,6 +176,8 @@ def create_ticket(body: TicketCreate, request: Request) -> dict[str, Any]:
         actor = resolve_actor(request, conn)
         require_authenticated(actor)
         existing_proj = conn.execute("SELECT * FROM projects WHERE slug = ?", (slug,)).fetchone()
+        if actor.kind == "agent" and (not existing_proj or not has_project_team_access(actor, slug, "contributor")):
+            raise HTTPException(403, "Only producers on this game can report outside-department issues.")
         if not existing_proj:
             if not can_create_project(actor, slug):
                 raise HTTPException(404, f"Project '{slug}' not found")
@@ -199,10 +204,32 @@ def create_ticket(body: TicketCreate, request: Request) -> dict[str, Any]:
             perm = permission_for_project(actor, slug) or max_project_role(actor, slug)
         if perm is None and rev_for_ticket is not None:
             perm = permission_for_review(actor, rev_for_ticket)
-        if not can_comment(perm):
+        # Producers may report across departments without acquiring work or authoring rights.
+        report = actor.kind == "agent"
+        if not can_comment(perm) and not report:
             raise HTTPException(403, "Commenter or team permission required to submit ideas/tickets")
-
-        is_advisory = not can_decide(perm)
+        if report and rev_for_ticket and not permission_for_review(actor, rev_for_ticket):
+            raise HTTPException(403, "Only attach reviews you can access. Describe the issue in the ticket instead.")
+        details = body.details.strip()
+        if report:
+            departments = json.loads(existing_proj["departments_json"] or "[]") or db.DEFAULT_DEPARTMENTS
+            if area in ("", "unsure") or area not in {d["id"] for d in departments if isinstance(d, dict) and "id" in d}:
+                raise HTTPException(422, "Choose the specific game department that needs to investigate.")
+            if can_contribute(permission_for_dept(actor, slug, area)):
+                raise HTTPException(403, "You can work in this department. Use the existing work order or "
+                                    "the normal work order process instead of filing a ticket.")
+            if not body.title.strip() or not details:
+                raise HTTPException(422, "Describe the issue and its impact for the human reviewer.")
+            details = ("I can’t do this work with my department access. Please review the issue and "
+                       "assign it to someone with access.\n\n" + details)
+            # BEGIN IMMEDIATE serializes retries, including simultaneous reports by the same producer.
+            duplicate = conn.execute("""SELECT * FROM tickets WHERE project_slug=? AND author_key_id=?
+                AND area=? AND title=? COLLATE NOCASE AND details=? AND review_id=? AND status!='filed'
+                ORDER BY created_at DESC LIMIT 1""",
+                (slug, actor.api_key_id, area, body.title.strip(), details, body.review_id)).fetchone()
+            if duplicate:
+                return {"ticket": serialize_ticket(duplicate), "replayed": True}
+        is_advisory = report or not can_decide(perm)
         if actor.kind == "agent":
             author_name = f"{answer_author(actor)} · @{actor.username}"
             author_role = "agent"
@@ -238,10 +265,10 @@ def create_ticket(body: TicketCreate, request: Request) -> dict[str, Any]:
                     slug,
                     body.title.strip(),
                     body.type,
-                    body.area,
+                    area or "unsure",
                     body.priority,
                     body.milestone,
-                    body.details.strip(),
+                    details,
                     body.review_id,
                     body.media_filename,
                     att_rel,
@@ -253,8 +280,6 @@ def create_ticket(body: TicketCreate, request: Request) -> dict[str, Any]:
                     now,
                 ),
             )
-            if is_advisory and perm in ("trusted", "contributor"):
-                conn.execute("UPDATE tickets SET forwarded_at = ? WHERE id = ?", (now, tid))
         except Exception:
             if att_path is not None:
                 att_path.unlink(missing_ok=True)
@@ -266,8 +291,9 @@ def create_ticket(body: TicketCreate, request: Request) -> dict[str, Any]:
                 conn,
                 [owner_uid],
                 "friend_activity",
-                title=f"{author_name} suggested an idea: “{body.title.strip()}”",
-                body=notifications.preview(body.details),
+                title=(f"Human review requested: {body.title.strip()}" if report else
+                       f"{author_name} suggested an idea: “{body.title.strip()}”"),
+                body=notifications.preview(details),
                 actor_user_id=actor.user_id,
                 actor_name=author_name,
                 project_slug=slug,
@@ -287,46 +313,73 @@ def create_ticket(body: TicketCreate, request: Request) -> dict[str, Any]:
     return {"ticket": serialize_ticket(row)}
 
 
-@router.post("/api/tickets/{ticket_id}/forward")
-def forward_ticket_to_agent(ticket_id: str, request: Request) -> dict[str, Any]:
-    """Project owner approves forwarding a friend-submitted idea/ticket into /api/inbox for AI agents."""
+class TicketAssignment(BaseModel):
+    user_id: int
+    key_id: int | None = None
+
+
+def assignment_context(conn, ticket_id, request):
+    actor = resolve_actor(request, conn)
+    require_authenticated(actor)
+    ticket = conn.execute("SELECT * FROM tickets WHERE id=?", (ticket_id,)).fetchone()
+    if not ticket:
+        raise HTTPException(404, "Ticket not found")
+    project = ticket["project_slug"]
+    if not claims.can_assign_ticket(actor, project, claims.checkout_departments(ticket["area"])):
+        raise HTTPException(403, claims.TICKET_ASSIGNMENT_REQUIRED)
+    if ticket["status"] == "filed" or claims.active_claim_for_ticket(conn, project, ticket_id):
+        raise HTTPException(409, "Ticket is filed or already assigned. Refresh Tickets & Ideas.")
+    scope = claims.claim_departments(conn, dict(project_slug=project, target_id=ticket_id, target_type="ticket",
+                                               work_order="", submitted_review="", dept=ticket["area"]))
+    if not claims.can_assign_ticket(actor, project, scope):
+        raise HTTPException(403, "A lead for all linked departments or the game owner must assign this ticket.")
+    return actor, ticket, scope
+
+
+@router.get("/api/tickets/{ticket_id}/assignees")
+def ticket_assignees(ticket_id: str, request: Request):
     with get_conn() as conn:
-        actor = resolve_actor(request, conn)
-        require_authenticated(actor)
-        row = conn.execute("SELECT * FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
-        if not row:
-            raise HTTPException(404, "Ticket not found")
-        if not ticket_team_allowed(actor, row["project_slug"], row["area"] or "", "lead"):
-            raise HTTPException(403, f"Lead or owner permission required for '{row['project_slug']}'")
-        if not dict(row).get("advisory"):
-            raise HTTPException(400, "Official tickets are already routed to agents")
+        _, ticket, scope = assignment_context(conn, ticket_id, request)
+        project = ticket["project_slug"]
+        people = []
+        for uid in sorted(project_team_user_ids(conn, project, ticket["area"])):
+            user = conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+            if not claims.can_checkout(build_user_actor(conn, user), project, scope):
+                continue
+            name = user["display_name"] or user["username"]
+            people.append(dict(user_id=uid, key_id=None, label=f"{name} · Human only"))
+            for key in conn.execute("""SELECT id,name FROM api_keys WHERE created_by=? AND revoked=0
+                    AND (COALESCE(project_slug,'')='' OR project_slug=?)
+                    AND (COALESCE(expires_at,'')='' OR expires_at>?)""", (uid, project, utc_now())):
+                people.append(dict(user_id=uid, key_id=key["id"], label=f"{name} · {key['name']} #{key['id']}"))
+        return {"people": people}
+
+
+@router.post("/api/tickets/{ticket_id}/assign")
+def assign_ticket(ticket_id: str, body: TicketAssignment, request: Request):
+    with get_conn(immediate=True) as conn:
+        actor, ticket, scope = assignment_context(conn, ticket_id, request)
+        project = ticket["project_slug"]
+        user = conn.execute("SELECT * FROM users WHERE id=? AND active=1", (body.user_id,)).fetchone()
+        if not user:
+            raise HTTPException(404, "Choose an active team member.")
+        recipient = build_user_actor(conn, user)
+        claims.require_checkout_access(conn, recipient, project, scope, ticket_id, transfer=True)
+        claim = claims.insert_claim(conn, recipient, claims.ClaimCreateIn(
+            project_slug=project, target_type="ticket", target_id=ticket_id, assign_key_id=body.key_id,
+            note=f"Assigned by {actor.display_name or actor.username}"), ticket_assigner=actor)
         now = utc_now()
-        conn.execute(
-            "UPDATE tickets SET forwarded_at = ?, collected_at = NULL, collected_by = '', status = 'inbox' WHERE id = ?",
-            (now, ticket_id),
-        )
-        updated = conn.execute("SELECT * FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
-        owner_uid = project_owner_id(conn, row["project_slug"])
-        notified = notifications.notify(
-            conn,
-            [row["author_user_id"]],
-            "sent_to_agent",
-            title=f"Your idea “{row['title']}” was sent to the creator's agents",
-            body=notifications.preview(row["details"]),
-            actor_user_id=actor.user_id,
-            actor_name=actor.display_name or "",
-            project_slug=row["project_slug"],
-            review_id=row["review_id"] or "",
-            target_type="ticket",
-            target_id=ticket_id,
-        )
-    broadcast_event(
-        "ticket_updated",
-        {"project_slug": row["project_slug"], "ticket_id": ticket_id},
-        owner_user_id=owner_uid,
-    )
+        conn.execute("UPDATE claims SET assigned_at=? WHERE id=?", (now, claim["id"]))
+        claim["assigned_at"] = now
+        conn.execute("""UPDATE tickets SET forwarded_at=?, collected_at=NULL, collected_by='', status='inbox'
+                        WHERE id=?""", (now, ticket_id))
+        owner_uid = project_owner_id(conn, project)
+        notified = notifications.notify(conn, [body.user_id], "reply", title=f"Ticket assigned: {ticket['title']}",
+            body=notifications.preview(ticket["details"]), actor_user_id=actor.user_id, actor_name=actor.display_name,
+            project_slug=project, target_type="ticket", target_id=ticket_id)
+    claims.publish_claim(claim, owner_uid)
     notifications.push(notified)
-    return {"ticket": serialize_ticket(updated)}
+    return {"claim": claim}
 
 
 @router.get("/api/tickets/{ticket_id}/attachment")
@@ -354,12 +407,14 @@ def serve_ticket_attachment(ticket_id: str, request: Request) -> FileResponse:
 
 @router.patch("/api/tickets/{ticket_id}")
 def update_ticket(ticket_id: str, body: TicketUpdate, request: Request) -> dict[str, Any]:
-    with get_conn() as conn:
+    with get_conn(immediate=True) as conn:
         actor = resolve_actor(request, conn)
         require_authenticated(actor)
         row = conn.execute("SELECT * FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
         if not row:
             raise HTTPException(404, "Ticket not found")
+        if actor.kind == "agent":
+            raise HTTPException(403, "Only a human can edit or route a ticket.")
         d_row = dict(row)
         is_proj_lead = ticket_team_allowed(actor, row["project_slug"], row["area"] or "", "lead")
         if not is_proj_lead:
@@ -374,6 +429,11 @@ def update_ticket(ticket_id: str, body: TicketUpdate, request: Request) -> dict[
             ):
                 raise HTTPException(403, "You can only edit your own pending idea suggestions")
         updates = body.model_dump(exclude_none=True)
+        if "area" in updates:
+            if not is_proj_lead or not ticket_team_allowed(actor, row["project_slug"], updates["area"], "lead"):
+                raise HTTPException(403, "Only a lead for both departments can move a ticket.")
+            if claims.active_claim_for_ticket(conn, row["project_slug"], ticket_id):
+                raise HTTPException(409, "Release the checkout before changing departments.")
         if not is_proj_lead:
             # Friends/contributors cannot change workflow status or filed_as
             updates.pop("status", None)
@@ -395,12 +455,14 @@ def update_ticket(ticket_id: str, body: TicketUpdate, request: Request) -> dict[
 @router.delete("/api/tickets/{ticket_id}")
 def delete_ticket(ticket_id: str, request: Request) -> dict[str, Any]:
     att_to_unlink = ""
-    with get_conn() as conn:
+    with get_conn(immediate=True) as conn:
         actor = resolve_actor(request, conn)
         require_authenticated(actor)
         row = conn.execute("SELECT * FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
         if not row:
             raise HTTPException(404, "Ticket not found")
+        if actor.kind == "agent":
+            raise HTTPException(403, "Only a human can delete a ticket.")
         d = dict(row)
         if not ticket_team_allowed(actor, row["project_slug"], row["area"] or "", "lead"):
             has_proj_access = row["project_slug"] in accessible_project_slugs(actor, conn)
@@ -414,6 +476,8 @@ def delete_ticket(ticket_id: str, request: Request) -> dict[str, Any]:
             ):
                 raise HTTPException(403, "You can only delete your own pending idea suggestions")
         att_to_unlink = d.get("attachment_path") or ""
+        if claims.active_claim_for_ticket(conn, row["project_slug"], ticket_id):
+            raise HTTPException(409, "Release the checkout before deleting the ticket.")
         conn.execute("DELETE FROM replies WHERE target_type = 'ticket' AND target_id = ?", (ticket_id,))
         conn.execute("DELETE FROM tickets WHERE id = ?", (ticket_id,))
         owner_uid = project_owner_id(conn, row["project_slug"])
@@ -441,11 +505,8 @@ def _matches_review_route(actor: Actor, conn: sqlite3.Connection, rev: sqlite3.R
     return _matches_actor_route(actor, *claims.review_recipient(conn, rev))
 
 
-def _matches_claim_route(actor: Actor, claim_row: sqlite3.Row | None) -> bool:
-    if not claim_row:
-        return False
-    dc = dict(claim_row)
-    return _matches_actor_route(actor, dc["claimed_by_user_id"], dc.get("claimed_by_key_id"))
+def _matches_claim_route(conn, actor: Actor, claim_row: sqlite3.Row | None) -> bool:
+    return claim_row is not None and claims.can_act_on_claim(conn, actor, claim_row)[0]
 
 
 @router.get("/api/inbox")
@@ -603,12 +664,15 @@ def get_inbox(
         unclaimed_ticket_items = []
         for t in tk_rows:
             tk_claim = claims.active_claim_for_ticket(conn, t["project_slug"], t["id"])
+            matches = _matches_claim_route(conn, actor, tk_claim)
+            if actor.kind == "agent" and not matches:
+                continue
             item = serialize_ticket(t)
             item["active_claim"] = claims.serialize_claim(tk_claim) if tk_claim else None
             item["markdown"] = render_ticket_markdown(t)
             item["suggested_filename"] = f"ticket_{t['id'].replace('T-', '')}_{slugify(t['title'])[:40]}.md"
             if _should_filter_mine(t["project_slug"]):
-                if _matches_claim_route(actor, tk_claim):
+                if matches:
                     ticket_items.append(item)
                 elif not tk_claim:
                     area = (t["area"] or "").strip().lower()
@@ -629,13 +693,13 @@ def get_inbox(
         for rp in raw_replies:
             pslug = rp["project_slug"]
             if _should_filter_mine(pslug):
-                if rp.get("review_id"):
+                if rp.get("target_type") == "ticket":
+                    tk_claim = claims.active_claim_for_ticket(conn, pslug, str(rp.get("target_id") or ""))
+                    if not _matches_claim_route(conn, actor, tk_claim):
+                        continue
+                elif rp.get("review_id"):
                     rev = conn.execute("SELECT * FROM reviews WHERE id = ?", (rp["review_id"],)).fetchone()
                     if not rev or not can_contribute(permission_for_review(actor, rev)) or not _matches_review_route(actor, conn, rev):
-                        continue
-                elif rp.get("target_type") == "ticket":
-                    tk_claim = claims.active_claim_for_ticket(conn, pslug, str(rp.get("target_id") or ""))
-                    if not _matches_claim_route(actor, tk_claim):
                         continue
                 elif actor.kind == "agent":
                     continue
@@ -735,7 +799,7 @@ def ack_inbox(body: InboxAckIn, request: Request) -> dict[str, Any]:
             allowed = actor.kind == "setup_open" or (actor.kind != "agent" and ticket_team_allowed(actor, trow["project_slug"], trow["area"] or "", "lead"))
             if not allowed:
                 tk_claim = claims.active_claim_for_ticket(conn, trow["project_slug"], tid)
-                allowed = _matches_claim_route(actor, tk_claim)
+                allowed = _matches_claim_route(conn, actor, tk_claim)
             if allowed:
                 conn.execute(
                     """UPDATE tickets SET collected_at = ?, collected_by = ?,
@@ -750,12 +814,12 @@ def ack_inbox(body: InboxAckIn, request: Request) -> dict[str, Any]:
             if not rprow or rprow["project_slug"] not in team_slugs:
                 continue
             allowed = actor.kind == "setup_open" or (actor.kind != "agent" and can_decide(permission_for_project(actor, rprow["project_slug"])))
-            if not allowed and rprow["review_id"]:
+            if not allowed and rprow["target_type"] == "ticket":
+                tk_claim = claims.active_claim_for_ticket(conn, rprow["project_slug"], rprow["target_id"])
+                allowed = _matches_claim_route(conn, actor, tk_claim)
+            elif not allowed and rprow["review_id"]:
                 rev = conn.execute("SELECT * FROM reviews WHERE id = ?", (rprow["review_id"],)).fetchone()
                 allowed = _can_ack_review(rev)
-            elif not allowed and rprow["target_type"] == "ticket":
-                tk_claim = claims.active_claim_for_ticket(conn, rprow["project_slug"], rprow["target_id"])
-                allowed = _matches_claim_route(actor, tk_claim)
             if allowed:
                 ackable_reply_ids.append(rpid)
                 affected_projects.setdefault(rprow["project_slug"], project_owner_id(conn, rprow["project_slug"]))

@@ -236,12 +236,13 @@ def run():
                  idempotency_key="create-flow", state="confirmed", outcome_md="Flows", criteria=["Check it"]),
             dict(feature_id="F-009", milestone_id="M7", wo="WO-003", state="confirmed",
                  expected_version=0, idempotency_key="flow-link")])
-        post(owner, "/api/tickets", project_slug=game, title="Test banks", area="art", milestone="M1", review_id=rid)
+        ticket = post(owner, "/api/tickets", project_slug=game, title="Test banks", area="art", milestone="M1", review_id=rid)
+        assert tool(b, "list_available_work", target_type="review", milestone="M7")["items"][0]["target_id"] == rid
+        held = post(owner, f"/api/tickets/{ticket['ticket']['id']}/assign", user_id=uid, key_id=bid)["claim"]
         assert not tool(b, "list_tickets", milestone="M1")["tickets"]
         assert tool(b, "list_tickets", milestone="M7")["tickets"][0]["targets"][0]["feature_id"] == "F-009"
         assert tool(b, "list_reviews", milestone="M7")["reviews"][0]["id"] == rid
-        assert tool(b, "list_available_work", target_type="review", milestone="M7")["items"][0]["target_id"] == rid
-        held = tool(b, "claim_next_work", target_type="ticket")["claim"]
+        assert not tool(b, "list_available_work", target_type="review", milestone="M7")["items"]
         pack = tool(b, "get_assignment", claim_id=held["id"])
         assert pack["ticket"]["review_id"] == rid and pack["reviews"][0]["id"] == rid
         assert pack["pending_feedback"][0]["id"] == final and pack["targets"][0]["milestone_id"] == "M7"

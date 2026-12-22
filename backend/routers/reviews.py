@@ -176,6 +176,30 @@ def _notify_new_review(conn: sqlite3.Connection, actor: Actor, review: sqlite3.R
     return sent
 
 
+def check_submission(conn, actor, project, work_order, thread, department):
+    """Use stored scope under the write lock, including non-native and text-only submissions."""
+    from production import order_states
+    wo = claims.normalize_wo(work_order)
+    orders = order_states(conn, project) if wo else {}
+    recorded = orders.get(wo, {}).get("dept", "")
+    holder = claims.active_claim_for_review(conn, dict(project_slug=project, work_order=wo,
+                                                        thread_key=thread, id=""))
+    scope = claims.claim_departments(conn, holder, orders) if holder else ()
+    # Older games may have review rounds without a board entry or a live checkout.
+    # A numbered order can span threads, while unnumbered rounds share only their thread.
+    if not recorded and not holder and (wo or thread) and not can_contribute(permission_for_project(actor, project)):
+        rounds = conn.execute("""SELECT work_order, dept FROM reviews WHERE project_slug=?
+            AND ((? != '' AND work_order != '') OR (? = '' AND thread_key=?))""",
+            (project, wo, wo, thread))
+        scope = {r["dept"] for r in rounds if claims.normalize_wo(r["work_order"]) == wo}
+    required = claims.checkout_departments(department, recorded, *scope)
+    claims.require_checkout_access(conn, actor, project, required, wo or "this review", action="submit")
+    expected = recorded or (holder["dept"] if holder else "")
+    if expected and expected != "unsure" and department != expected and (actor.kind == "agent"
+            or not can_decide(permission_for_project(actor, project))):
+        raise HTTPException(409, "Use the department recorded on the work order or checkout.")
+
+
 @router.post("/api/reviews")
 async def create_review(
     request: Request,
@@ -252,12 +276,8 @@ async def publish_review(
                 raise HTTPException(403, "Share links cannot upload reviews")
             existing_proj = conn.execute("SELECT * FROM projects WHERE slug = ?", (proj_slug,)).fetchone()
             if existing_proj:
-                perm = permission_for_dept(actor, proj_slug, dept)
-                if not can_contribute(perm):
-                    raise HTTPException(
-                        403,
-                        f"Contributor, lead, or owner permission required to upload reviews to '{proj_slug}' ({dept})",
-                    )
+                claims.require_checkout_access(conn, actor, proj_slug, claims.checkout_departments(dept),
+                                               work_order or "this review", action="submit")
                 can_update_proj = owns_project(actor, proj_slug) or can_manage_project(permission_for_project(actor, proj_slug))
                 prow = ensure_project(conn, proj_slug, proj_name, meta.get("departments"), allow_update=can_update_proj)
             else:
@@ -357,6 +377,12 @@ async def publish_review(
         # Phase 3: short atomic SQLite commit
         def _commit() -> tuple[dict[str, Any], dict[str, Any] | None, set[int]]:
             with get_conn(immediate=True) as conn:
+                # Permissions and assignments can change during media processing.
+                actor = resolve_actor(request, conn)
+                require_authenticated(actor)
+                if actor.kind == "share" or not can_contribute(permission_for_dept(actor, proj_slug, dept)):
+                    raise HTTPException(403, "You no longer have contributor access to this department.")
+                check_submission(conn, actor, proj_slug, work_order, thread_key, dept)
                 commit_wo = work_order
                 commit_thread = thread_key
                 if expected_claim is not None:
@@ -365,7 +391,7 @@ async def publish_review(
                         "SELECT * FROM claims WHERE id=? AND project_slug=? AND state IN ('active','in_review')",
                         (expected_claim, proj_slug),
                     ).fetchone()
-                    if (not held or not claims.can_act_on_claim(actor, held)[0]
+                    if (not held or not claims.can_act_on_claim(conn, actor, held)[0]
                             or held["work_order"] != work_order):
                         raise HTTPException(409, "Checkout changed before submission. Refresh your assignments.")
                     # Standalone tickets and unthreaded reviews need a durable link to their new round.
@@ -602,7 +628,7 @@ def get_review(review_id: str, request: Request) -> dict[str, Any]:
                 {**serialize_redline(rl), "replies": rl_replies.get(str(rl["id"]), [])} for rl in redline_rows
             ],
             # Ideas are only listed to their author and the team, who can both reply.
-            "tickets": [{**serialize_ticket(t), "replies": tk_replies.get(str(t["id"]), [])} for t in ticket_rows],
+            "tickets": [{**serialize_ticket(t), **claims.ticket_assignment(conn, actor, t), "replies": tk_replies.get(str(t["id"]), [])} for t in ticket_rows],
             "can_reply": can_reply,
             "thread_rounds": siblings,
             "order_rounds": order_rounds,
@@ -638,6 +664,12 @@ def update_review(review_id: str, body: ReviewUpdate, request: Request) -> dict[
                 raise HTTPException(403, "Contributor or higher permission required to link a branch/PR")
         elif not can_decide(perm):
             raise HTTPException(403, "Lead or owner permission required to update this review")
+        if updates and (actor.kind == "agent" or {"dept", "work_order", "thread_key"}.intersection(updates)):
+            if actor.kind == "agent" and any(k in updates and updates[k] != row[k]
+                                              for k in ("dept", "work_order", "thread_key")):
+                raise HTTPException(403, "A producer cannot change a submitted review’s department or assignment.")
+            check_submission(conn, actor, row["project_slug"], updates.get("work_order", row["work_order"]),
+                             updates.get("thread_key", row["thread_key"]), updates.get("dept", row["dept"]))
         if updates:
             updates["updated_at"] = utc_now()
             if updates.get("status") in ("approved", "answered", "changes_requested", "pow_wow") and updates["status"] != row["status"]:

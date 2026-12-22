@@ -1,3 +1,4 @@
+import { TicketAssignment } from './TicketAssignment'
 import { OrderLink } from './OrderLink'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, CheckCircle2, ExternalLink, GitBranch, Lock, Plus, Unlock } from 'lucide-react'
@@ -93,18 +94,18 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
     return m
   }, [activeClaims])
 
-  const quickCheckout = async (targetType: 'wo' | 'ticket', targetId: string, dept = '') => {
-    const key = `${targetType}:${targetId}`
+  const quickCheckout = async (targetId: string, dept = '') => {
+    const key = `wo:${targetId}`
     setBusyClaimKey(key)
     setClaimErr('')
     try {
       await api.createClaim({
         project_slug: data?.project_slug || projectSlug,
-        target_type: targetType,
+        target_type: 'wo',
         target_id: targetId,
-        work_order: targetType === 'wo' ? targetId : '',
+        work_order: targetId,
         dept,
-        branch: targetType === 'wo' ? targetId.toLowerCase() : '',
+        branch: targetId.toLowerCase(),
       })
       reload()
     } catch (ex) {
@@ -469,7 +470,7 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
                           disabled={o.checkout_blocked || busyClaimKey === `wo:${o.id}`}
                           title={o.waits_for?.length ? 'Waiting for ' + o.waits_for.join(', ') :
                             o.checkout_blocked ? `Checkout unavailable while ${o.status}` : undefined}
-                          onClick={() => quickCheckout('wo', o.id, o.dept)}
+                          onClick={() => quickCheckout(o.id, o.dept)}
                         >
                           <Lock size={11} /> Check Out
                         </button>
@@ -554,24 +555,9 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
                   <td><span className={`pill ${t.priority === 'now' ? 'red' : ''}`}>{t.priority}</span></td>
                   <td>
                     <span className={`pill ${t.advisory && !t.forwarded_at ? 'amber' : statusPillClass(t.status)}`}>
-                      {t.advisory && !t.forwarded_at ? 'friend idea' : t.status}
+                      {t.advisory && !t.forwarded_at ? 'needs review' : t.status}
                     </span>
-                    {t.active_claim ? (
-                      <span className="pill blue" style={{ marginLeft: 5 }}>
-                        <Lock size={10} /> {t.active_claim.claimed_by_name}
-                      </span>
-                    ) : (
-                      t.status === 'inbox' && (
-                        <button
-                          className="btn ghost sm"
-                          style={{ marginLeft: 5 }}
-                          disabled={busyClaimKey === `ticket:${t.id}`}
-                          onClick={() => quickCheckout('ticket', t.id, t.area)}
-                        >
-                          <Lock size={10} /> Check Out
-                        </button>
-                      )
-                    )}
+                    <TicketAssignment ticket={t} onAssigned={reload} />
                   </td>
                   <td className="mono">{t.filed_as || '—'}</td>
                 </tr>

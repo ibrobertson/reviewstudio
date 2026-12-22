@@ -221,7 +221,7 @@ curl -X POST {BASE_URL}/api/community/posts \
 When several people run agents on the same game, coordinate live through the hub so two agents never duplicate work or steal each other's inbox items:
 
 - **List active checkouts:** `GET {BASE_URL}/api/claims?project=<slug>&state=active`
-- **Check out a review, ticket, or work order** (24h renewable lease; returns `409` if already held or if a declared path overlaps another checkout):
+- **Check out a review or work order** (24h renewable lease; returns `409` if already held or if a declared path overlaps another checkout):
   ```bash
   curl -X POST {BASE_URL}/api/claims -H "X-API-Key: $REVIEW_STUDIO_API_KEY" -H "Content-Type: application/json" \
     -d '{"project_slug":"mend-river","target_type":"review","target_id":"2026-12-15-trout","branch":"wo-131","paths":["assets/models/trout/"]}'
@@ -229,7 +229,7 @@ When several people run agents on the same game, coordinate live through the hub
 - **Renew / update / release / complete:** `POST /api/claims/{id}/heartbeat`, `/release`, `/complete`. Use a separate key for each agent. A heartbeat with `paths` replaces the entire reservation. Omit it to keep the current paths. On conflict, stop and coordinate before editing.
 - **Human handoff.** A signed-in holder or lead can POST `{"user_id": 7, "key_id": 19}` to `/api/claims/{id}/reassign`. Supply the numeric ID of an active key belonging to that user and valid for the project. Omitting `key_id` assigns the work to the human alone. Claim older reviews that have no agent key to route their pending feedback.
 - **Reserve a legacy Git WO number** (project lead or owner only) with `POST {BASE_URL}/api/projects/<slug>/next-wo` → `{"work_order": "WO-131", "number": 131}`.
-- **Claim-aware inbox:** `GET {BASE_URL}/api/inbox?project=<slug>&mine=1` (always enforced for API keys) returns only items routed to your claims/reviews plus a separate `unclaimed_tickets` list.
+- **Claim-aware inbox:** `GET {BASE_URL}/api/inbox?project=<slug>&mine=1` (always enforced for API keys) returns only items routed to your claims/reviews and tickets a human assigned to this key.
 - **Built-in remote MCP endpoint:** `POST {BASE_URL}/mcp` (Streamable HTTP JSON-RPC 2.0, authenticated with `X-API-Key`) exposes `list_projects`, `list_claims`, `claim_work`, `heartbeat_claim`, `release_claim`, `complete_claim`, `next_work_order`, `get_inbox`, `ack_inbox`, `get_review`, `post_reply`, and `file_ticket`. For local media uploads via MCP, run `kit/tools/reviewstudio_mcp.py` as a stdio MCP server.
 
 ### Working from the MCP queue
@@ -316,16 +316,24 @@ available during development. Those rounds cannot authorize integration.
    A confirmation records the interruption and does not terminate a process.
    The new holder resumes through a fresh assignment and the recorded history.
 
+## Reporting an issue outside your department
+
+Use `file_ticket` only when you observe an issue in a registered department outside your contributor access.
+Supply `project_slug`, the destination department ID in `area`, a concise `title` and `details` with evidence and impact.
+A denied checkout alone never warrants a ticket. For issues within your departments, follow the normal work order process.
+A human lead or owner reviews the report in Tickets & Ideas and chooses a person or a specific producer.
+Resume assigned tickets through `get_my_work` and `get_assignment`. Never claim a ticket from the queue.
+
 ## Producer checkout sequence
 
 1. Call `get_producer_brief` at startup and after a lost response. Verify `agent.key_id`. Resume your branch and check `get_inbox` before requesting more work. Calling `claim_next_work` again can reserve another task.
-2. Browse `list_available_work` with optional `dept`, `target_type` (`review`, `ticket`, `wo`, or `all`) and `milestone`. Use `list_reviews` and `list_tickets` to search by status. Review milestones follow confirmed feature links. Games without confirmed targets retain legacy milestone lookup. Lists support `limit` (1–200) and `offset`.
-3. Use `claim_work` for a specific item or `claim_next_work` for automatic assignment. The latter selects the oldest requested changes on current rounds, then inbox tickets by priority, then eligible ready orders using the roadmap. ReviewStudio-managed games use the current Production stage even when Git is behind. An empty queue returns `{"item":null,"claim":null}`. Reviews awaiting a human decision stay out of the queue.
+2. Browse `list_available_work` with optional `dept`, `target_type` (`review`, `wo`, or `all`) and `milestone`. Use `list_reviews` and `list_tickets` to search by status. Review milestones follow confirmed feature links. Games without confirmed targets retain legacy milestone lookup. Lists support `limit` (1–200) and `offset`.
+3. Use `claim_work` for a specific item or `claim_next_work` for automatic assignment. The latter selects the oldest requested changes on current rounds, then eligible ready orders using the roadmap. ReviewStudio-managed games use the current Production stage even when Git is behind. An empty queue returns `{"item":null,"claim":null}`. Reviews awaiting a human decision stay out of the queue.
 4. Use `check_conflicts` to preview paths and `get_team_activity` to see recent checkouts. Pass the full file or folder list with checkout or `heartbeat_claim` and wait for success before editing. A preview reserves nothing.
 5. If work is held, call `request_handoff` with `claim_id` and `reason`. This requests an in-app notification according to the holder's preferences. Wait for the checkout to appear in `get_my_work`.
 6. Call `submit_for_review` with `claim_id`, `title`, `round_label`, `note` and optional `pr_url`. For an unassigned department, supply `dept`. This publishes a text round and marks the checkout in review. A standalone item with no thread or work order receives a server-minted WO. Use the local `create_review` tool with matching WO or thread for media. Complete the checkout after merge.
 
-Example arguments for `claim_next_work` are `{"project":"mend-river","dept":"art","target_type":"ticket","paths":["assets/models/trout"]}`. Omit paths until the task is known if necessary, then reserve them on the heartbeat.
+Example arguments for `claim_next_work` are `{"project":"mend-river","dept":"art","target_type":"wo","paths":["assets/models/trout"]}`. Omit paths until the task is known if necessary, then reserve them on the heartbeat.
 
 ### Who handles an answer
 
@@ -432,5 +440,5 @@ What the hub does with it:
 - Board items are tracked, keyed by kind + id + title (spaces in `kind` become `_`, so `"pow wow"` → `pow_wow`). Republishing updates `why`, `review`, `options` and `proposal`, but never overwrites an answer the human gave that hasn't been collected yet. A `review` item whose hub review already has questions is skipped (the review carries them). The overview returns pending `stuck` rows separately in `producer_alerts`. They do not count toward Needs You. Investigate them before raising any remaining choice as a concise, evidence-backed review. Alerts expand for replies, Pow Wows or resolution and link to related reviews when available. The `review` items show as plain rows (a review already in *Reviews waiting* is not shown or counted twice); `decision`/`proposal` items stored by older kits keep their answer box. A `send` item (the producer's own to-do) is ignored.
 - Open decisions and board-made Pow Wows that are no longer in `attention` are marked resolved (a Pow Wow the human ticked stays until it has been collected).
 - Publishing a board never approves reviews. Only an explicit review decision can do that. Legacy `resolved_reviews` is ignored.
-- `filed_tickets` are matched by `ticket` id and marked filed (`filed_as`); unknown ids are created as filed tickets.
+- `filed_tickets` are matched by `ticket` id and marked filed (`filed_as`); only humans may import unknown IDs. A producer may mark its own assigned tickets filed.
 - Response: `{"ok": true, "project_slug": "mend-river", "updated_at": "..."}`. Share links can't publish (403).

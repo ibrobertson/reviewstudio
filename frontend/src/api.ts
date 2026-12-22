@@ -410,10 +410,6 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  forwardTicket: (ticketId: string) =>
-    req<{ ticket: TicketItem }>(`/api/tickets/${encodeURIComponent(ticketId)}/forward`, {
-      method: 'POST',
-    }),
   updateTicket: (
     ticketId: string,
     payload: {
@@ -516,13 +512,13 @@ export const ROLE_DESCRIPTIONS: Record<
   contributor: {
     label: 'Contributor',
     short: 'Team builder (agents + checkouts)',
-    human: 'Can check out reviews, tickets, and work orders, link branches/PRs, and view the Studio Board. Human feedback stays advisory.',
-    agent: 'Agent API keys can check out work, upload review rounds, mint WO numbers, reply, and collect feedback for their own/claimed items.',
+    human: 'Can check out reviews and work orders, receive assigned tickets, link branches/PRs, and view the Studio Board. Human feedback stays advisory.',
+    agent: 'Producer keys can check out work and submit reviews within their departments. They can report issues outside those departments for human assignment.',
   },
   lead: {
     label: 'Lead',
     short: 'Department or game decision-maker',
-    human: 'Everything in Contributor, plus officially approving/requesting changes, answering questions, forwarding friends’ feedback, triaging tickets, and force-releasing checkouts in scope.',
+    human: 'Everything in Contributor, plus officially approving/requesting changes, answering questions, forwarding friends’ feedback, assigning tickets, and force-releasing checkouts in scope.',
     agent: 'Full Contributor agent powers plus publishing Studio Board updates.',
   },
   co_owner: {

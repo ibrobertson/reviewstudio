@@ -34,7 +34,6 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Send,
   Shield,
   Users,
   Factory,
@@ -78,6 +77,7 @@ import { TeamView } from './components/TeamView'
 import { stuckReviewId } from './stuck'
 import { BoardView } from './components/BoardView'
 import { PlanningWorkspace } from './components/PlanningWorkspace'
+import { TicketAssignment } from './components/TicketAssignment'
 import { TicketModal } from './components/TicketModal'
 import { CommandPalette } from './components/CommandPalette'
 import { AuthScreen } from './components/AuthScreen'
@@ -2127,7 +2127,7 @@ export default function App() {
               </PlanningWorkspace>
             )}
 
-            {/* VIEW 4: TICKETS & FRIEND IDEAS (with attribution, Send-to-Agent forwarding, filters & delete!) */}
+            {/* VIEW 4: TICKETS & FRIEND IDEAS (human assignment and triage) */}
             {view === 'tickets' && (
               <>
                 <div className="page-title">
@@ -2136,8 +2136,8 @@ export default function App() {
                     <h1>{isActiveProjectOwner ? 'Tickets & Friend Ideas' : 'My Submitted Ideas'}</h1>
                     <p className="subtitle">
                       {isActiveProjectOwner
-                        ? 'Bugs, ideas, art notes, and friend suggestions. Friend ideas stay clearly labeled until you click Send to Agent.'
-                        : 'Ideas and bug reports you submitted to this game. The game owner can forward them to their AI agents.'}
+                        ? 'Review each report and assign it to a person or their producer. Tickets stay here until you choose a recipient.'
+                        : 'A human lead or game owner reviews reports and assigns the work.'}
                     </p>
                   </div>
                   {canSubmitTicketOnActiveProject && (
@@ -2199,7 +2199,7 @@ export default function App() {
                       </div>
                       <p className="subtitle" style={{ marginTop: 4 }}>
                         {isActiveProjectOwner
-                          ? 'Click + Ticket from anywhere to send work to the studio, or let friends suggest ideas.'
+                          ? 'Create a ticket or invite the team to submit ideas.'
                           : 'Click + Suggest Idea to drop an idea or bug report into this game’s triage queue.'}
                       </p>
                     </div>
@@ -2221,7 +2221,6 @@ export default function App() {
                       </thead>
                       <tbody>
                         {filteredTickets.map((t) => {
-                          const isPendingFriendIdea = Boolean(t.advisory && !t.forwarded_at)
                           const canDelete =
                             isActiveProjectOwner ||
                             (Boolean(t.advisory) && !t.forwarded_at && !t.collected_at && t.author_user_id === auth.user?.id)
@@ -2304,27 +2303,8 @@ export default function App() {
                               </td>
                               {isActiveProjectOwner && <td className="mono">{t.milestone}</td>}
                               <td>
-                                {isPendingFriendIdea ? (
-                                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
-                                    <span className="pill amber">Awaiting owner</span>
-                                    {isActiveProjectOwner && (
-                                      <button
-                                        className="btn primary sm"
-                                        onClick={async () => {
-                                          try {
-                                            await api.forwardTicket(t.id)
-                                            refreshAll('Friend idea sent to AI agent inbox')
-                                          } catch (ex) {
-                                            flash(errorMessage(ex, 'Could not forward idea.'))
-                                          }
-                                        }}
-                                        title="Forward this friend's idea to your AI agents (/api/inbox)"
-                                      >
-                                        <Send size={11} /> Send to Agent
-                                      </button>
-                                    )}
-                                  </div>
-                                ) : isActiveProjectOwner ? (
+                                <TicketAssignment ticket={t} onAssigned={refreshAll} />
+                                {isActiveProjectOwner ? (
                                   <select
                                     aria-label="Ticket status"
                                     className={`inline-select ${statusPillClass(t.status)}`}
@@ -2338,13 +2318,13 @@ export default function App() {
                                       }
                                     }}
                                   >
-                                    <option value="inbox">inbox (agent)</option>
+                                    <option value="inbox">inbox</option>
                                     <option value="collected">collected</option>
                                     <option value="filed">filed</option>
                                   </select>
                                 ) : (
                                   <span className={`pill ${statusPillClass(t.status)}`}>
-                                    {t.status === 'inbox' ? 'sent to agents' : t.status}
+                                    {t.status}
                                   </span>
                                 )}
                               </td>
@@ -2474,7 +2454,7 @@ export default function App() {
           initialDetailsPrefix={ticketModalCtx.detailsPrefix}
           isGuestShare={auth.kind === 'share'}
           onClose={() => setTicketModalCtx({ open: false })}
-          onCreated={(isAdv) => refreshAll(isAdv ? 'Idea sent to game owner triage queue' : 'Ticket added to inbox')}
+          onCreated={(isAdv) => refreshAll(isAdv ? 'Idea sent for human review' : 'Ticket saved for assignment')}
         />
       )}
 

@@ -27,6 +27,8 @@ export type Checkout = ClaimItem & {
   round_label?: string
   title: string
   responder: string | null
+  transfer_user_ids?: number[]
+  can_transfer?: boolean
   can_manage: boolean
   ticket_author?: string
   recoverable: boolean
@@ -129,7 +131,7 @@ export function CheckoutCard({c, department, expanded, toggle, locked, busy, peo
   const actions = <div className="co-actions">
     <button className="btn" onClick={() => { if (review) { close(); open(review) } else setDialog('details') }}>Open</button>
     {manage && <>
-      <button className="btn" disabled={busy} onClick={() => setDialog('transfer')}>Transfer</button>
+      {c.can_transfer !== false && <button className="btn" disabled={busy} onClick={() => setDialog('transfer')}>Transfer</button>}
       <button className="btn co-release" disabled={busy} onClick={() => setDialog('release')}>Release</button>
     </>}
   </div>

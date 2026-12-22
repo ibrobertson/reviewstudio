@@ -278,6 +278,7 @@ def executable(conn, actor, job, mode):
     c = claims.active_claim_for_review(conn, rev)
     return bool(review_flow.current_rounds(conn, job["game"]).get(rev["id"]) == rev["id"]
                 and c and c["id"] == job["claim_id"] and c["claimed_by_key_id"] == job["key_id"]
+                and claims.can_act_on_claim(conn, actor, c)[0]
                 and (not c["submitted_review"] or c["submitted_review"] == job["review_id"])
                 and latest_feedback(conn, job["review_id"]) == job["feedback_id"]
                 and c["state"] == "active" and rev["status"] in ("changes_requested","needs_review","answered"))

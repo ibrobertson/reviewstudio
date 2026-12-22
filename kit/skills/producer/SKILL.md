@@ -221,7 +221,7 @@ it as a reason to stop sending.
 
 1. For a connected game, use the [Production session procedure](#production-sessions-in-reviewstudio) first. Verify the game and your key before reading the inbox. A status check is read-only. Keep listeners optional.
 2. Before implementation, sync the game and kit using the Git procedure below. Read the game's instructions and only the documents needed for the selected work. Use Git roadmap and board files for legacy records and exports.
-3. Review the human's message, key-scoped inbox, unfinished checkouts and department reports. File tickets and record answers in the authoritative system before acknowledging them. Offer a Pow Wow when requested.
+3. Review the human's message, key-scoped inbox, unfinished checkouts and department reports. Process tickets assigned to your key and record answers in the authoritative system before acknowledging them. Offer a Pow Wow when requested.
 4. Refresh the briefing and inbox after each worker result, review event or handoff, before refilling a slot and on resume. An idle conversation receives no automatic MCP push. Do not start a watch, listener or polling loop for this procedure.
 5. Route answers and review findings first. Use the approved session and the shared queue for independent work. Check active workers, capacity and reserved paths before dispatch.
 
@@ -239,6 +239,10 @@ reviews, QA findings. Anything that isn't in the brief needs the human's yes
 first (it's scope).
 
 ## Tickets
+
+Confirm a human assigned the ticket to this key with `get_assignment`. A file
+in the shared inbox does not grant permission. Use ReviewStudio for native orders.
+For a Git board, follow the filing process below only for assigned work.
 
 Each `docs/studio/inbox/ticket_*.md` (front matter: ticket, title, type,
 area, priority, milestone, review, filed; then details) and each "ticket:"
@@ -307,7 +311,7 @@ with `project`, stable `title`, registered `dept`, `brief_md`, a confirmed
 `milestone_id` and `feature_id` pair from `get_roadmap` and a unique
 `idempotency_key`. Retry the same request with the same key. Only project
 leads, owners and their producers may author orders. Other contributors
-can file a ticket. Creation assigns the number and makes the WO ready.
+ask a lead to issue in-scope orders. Creation assigns the number and makes the WO ready.
 Use `update_roadmap` to link that same WO to any other confirmed targets it supports.
 If the target is missing, establish scope with the lead or owner before issuing work.
 Check it out separately and reserve paths before dispatching.
@@ -354,7 +358,7 @@ to `docs/studio/work-orders/WO-###-<slug>.md`. Apply these brief rules to both f
 - For Git-authored orders, set the board row to `ready`.
 - **In team repos** (multiple people's agents on one game; see STUDIO.md "Team mode"):
   1. Only for Git-authored orders, have a project lead or owner mint `WO-###` via `send_review.py --next-wo` (or MCP `next_work_order`) instead of local `board.py --next`.
-  2. Check active checkouts (`--claims` / MCP `list_claims`) and claim the review, ticket, or WO (`--claim ... --paths ... --branch wo-###`) before dispatching.
+  2. Check active checkouts (`--claims` / MCP `list_claims`) and claim the review or WO (`--claim ... --paths ... --branch wo-###`) before dispatching.
   3. Read `get_inbox` and refresh `get_assignment`. Leave WO replies pending until disposition.
   4. Push the branch (and optional PR via `gh`), upload the review round, and **do not commit `docs/studio/BOARD.md` on feature branches** — regenerate `BOARD.md` and `--board` on `main` after merge for Git-authored work.
 
@@ -444,17 +448,26 @@ API key (`REVIEW_STUDIO_API_KEY`, sent as `X-API-Key`, loaded from env or
   `agent.key_id` before calling `get_inbox` or `ack_inbox`.
 - **Inboxes are always key-scoped:** `get_inbox` (and `--collect`) returns
   only feedback, redlines, decisions, and replies on reviews/checkouts owned
-  by **your key**, plus `unclaimed_tickets` separately.
+  by **your key**, including tickets explicitly assigned to it by a human.
 - Use `advance_work_order` for WO feedback marked `requires_disposition`.
   Call `ack_inbox` for other items only after routing and recording them.
-- **Advisory items:** comments or tickets from non-trusted friends stay
+- **Advisory items:** comments from non-trusted friends stay
   advisory until the game owner forwards them into the inbox.
 - **Merge-queue tools require Lead / Co-owner / Owner:** `list_merge_queue`,
   `begin_merge`, and `finish_merge` return `403` for lower roles.
 
+### Cross-department issues
+
+When you find a concrete issue in a department you cannot work in, call
+`file_ticket` once with `project_slug`, the registered department ID in `area`,
+`title` and `details` describing the evidence and impact. Leave it for human review
+and assignment. Never file a ticket for a checkout denial alone or for work you
+are authorized to do. Use the normal work order process for your own departments.
+Only act on a ticket assigned to your key through `get_assignment`.
+
 ### Checkouts, path reservations, and approvals
-- **Atomic 24h leases:** `claim_work` / `claim_next_work` reserve a review,
-  ticket, or WO (`409` if already held or paths overlap). Checkouts move
+- **Atomic 24h leases:** `claim_work` / `claim_next_work` reserve a review
+  or WO (`409` if already held or paths overlap). Checkouts move
   `active` → `in_review` (lease pauses while waiting on the human) →
   `completed` (after merge) or `released`.
 - Identify your checkout with `agent_name` in the form `<harness> on <computer>`
@@ -607,7 +620,7 @@ preventing all progress.
 Use ReviewStudio’s `routing`, `round_live`, `next_action` and `next_step` on pending feedback. Match feedback ID and review ID. Round currency is scoped to the game, work order and discussion. Related work orders keep their own decisions. Check earlier feedback and explicit replacement links before routing. For `reconcile`, check whether the approved revision reached GitHub main and report missing evidence to the lead. Never create a second checkout or complete work just because a review was approved. Only the merge queue and server verification can confirm integration.
 
 3. Resume your own `checkouts` with `get_assignment`. Compare the WO, claim ID, stage and worker state. Inspect the full snapshot for a handoff or missing context. Verify an unknown or stale worker before starting another. Use the returned department and `role` with its registered kit instructions. If the role is empty, resolve it from the department's registered roles and the brief before dispatch. Never give implementation work to a read-only reviewer.
-4. `available.orders` previews ready WOs. The current milestone and confirmed prerequisites guide ordering. Use `priority.priority_md` for the director's intent and `get_roadmap` for criteria and broader planning. Only confirmed links count. Use `list_available_work` for review, ticket or department searches. Availability grants no permission.
+4. `available.orders` previews ready WOs. The current milestone and confirmed prerequisites guide ordering. Use `priority.priority_md` for the director's intent and `get_roadmap` for criteria and broader planning. Only confirmed links count. Use `list_available_work` for reviews and orders. Use `list_tickets` for assigned tickets. Availability grants no permission.
 5. For approved new work, call `claim_next_work` with `project`, `target_type="wo"`, the selected `wo`, actual agent and computer, branch and paths. A null claim means refresh. Never substitute another WO. Refresh the briefing after checkout. Check `waits_for`, session scope, actual workers and paths again. Treat all remaining confirmed prerequisites as blockers until resolved. Multiple targets still share one checkout and worker. Fetch `get_assignment` for the returned claim ID before dispatch.
 6. Keep uncertain links in Unassigned. Use `update_roadmap` for authorized changes with current versions. Only the owner accepts features and milestones in the browser.
 

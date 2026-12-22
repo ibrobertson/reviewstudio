@@ -43,6 +43,7 @@ def run_all_tests() -> None:
         r = client.post("/api/auth/setup", json={"username": "alice", "display_name": "Alice", "password": "amber-otter-lantern-42"})
         assert r.status_code == 200, r.text
         alice_key = r.json()["api_key"]
+        alice_assignment = dict(user_id=r.json()["actor"]["user"]["id"], key_id=r.json()["api_key_meta"]["id"])
         alice_cookies = dict(client.cookies)
         assert r.json()["actor"]["is_site_admin"] is True
         assert r.json()["actor"]["can_create_projects"] is True
@@ -220,24 +221,15 @@ def run_all_tests() -> None:
         assert r.status_code == 200
         assert len(r.json()["tickets"]) == 0
 
-        # Bob CANNOT forward his own ticket on Alice's game
-        r = bob_client.post(f"/api/tickets/{friend_tk['id']}/forward")
-        assert r.status_code == 403
-
-        # Alice clicks "Send to Agent" -> now in Alice's inbox with Bob's attribution in markdown!
-        r = client.post(f"/api/tickets/{friend_tk['id']}/forward", cookies=alice_cookies)
-        assert r.status_code == 200, r.text
+        # The author cannot assign the idea. The owner chooses one specific key.
+        assign_url = f"/api/tickets/{friend_tk['id']}/assign"
+        assert bob_client.post(assign_url, json=alice_assignment).status_code == 403
+        client.post(assign_url, cookies=alice_cookies, json=alice_assignment).raise_for_status()
         r = client.get("/api/inbox?project=mend-river", headers={"X-API-Key": alice_key})
-        assert r.status_code == 200
-        assert not r.json()["tickets"]
-        tks = r.json()["unclaimed_tickets"]
+        tks = r.json()["tickets"]
         assert len(tks) == 1 and tks[0]["id"] == friend_tk["id"]
         assert "Bob (@bob)" in tks[0]["markdown"]
 
-        claimed = client.post("/api/claims", headers={"X-API-Key": alice_key}, json={
-            "project_slug": "mend-river", "target_type": "ticket", "target_id": friend_tk["id"],
-        })
-        assert claimed.status_code == 200, claimed.text
         # Bob's agent CANNOT ack Alice's ticket!
         r = client.post(
             "/api/inbox/ack",
@@ -284,13 +276,13 @@ def run_all_tests() -> None:
             "/api/tickets",
             json={"project_slug": "bobs-game", "title": "Trusted idea", "type": "idea", "area": "art", "priority": "soon"},
         )
-        assert r.status_code == 200 and r.json()["ticket"]["forwarded_at"], r.text
+        assert r.status_code == 200 and not r.json()["ticket"]["forwarded_at"], r.text
 
         r = client.get("/api/inbox?project=bobs-game", headers={"X-API-Key": bob_key})
         inbox = r.json()
         assert any("Trusted note" in json.dumps(f) for f in inbox["feedback"]), inbox["feedback"]
         assert not any("Plain commenter note" in json.dumps(f) for f in inbox["feedback"])
-        assert any(t["title"] == "Trusted idea" for t in inbox["unclaimed_tickets"]), inbox["unclaimed_tickets"]
+        assert not inbox["unclaimed_tickets"] and not inbox["tickets"]
 
         # Trusted can't be put on an anonymous share link
         r = bob_client.post(

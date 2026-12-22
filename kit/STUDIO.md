@@ -177,12 +177,16 @@ The file workflow below applies only to Git-owned records.
 The human is the main source of new work. They file tickets three ways:
 - **ReviewStudio**: a **+ Ticket** button on every page (title, type,
   area, priority, milestone, details; auto-linked to the current review).
-  Saves directly to ReviewStudio's inbox.
+  The lead or owner assigns it to a person or a specific producer.
 - **In chat**: "ticket: ..." or any request that isn't for right now.
 - **Redlines** on a review image (those belong to that review's work order).
 
-The producer reads them through `get_inbox` and **files every ticket** the
-same session: a new backlog row (source `ticket T-...`), a change to an
+Producers report concrete issues outside their departments with `file_ticket`.
+A denied checkout alone never calls for a ticket. Handle issues within your own
+departments through the work order process.
+
+Use `get_inbox` and confirm the human assignment with `get_assignment`.
+For legacy Git boards, file each assigned ticket in the same session as a new backlog row (source `ticket T-...`), a change to an
 existing row, a roadmap change (scope: confirm with the human first), or an
 answer if it was a question. Then it moves the ticket to `inbox/filed/` with
 a `Filed as: ENG-015 (M1)` line, and reports each ticket's id back.
@@ -323,7 +327,7 @@ rules so teammates' agents never collide:
    For `source=reviewstudio`, use `get_work_order` and `edit_work_order` even if older
    orders still use Git. Skip WO files and board writes for these records.
    Use `next_work_order` only to reserve a number for a legacy Git order.
-3. **Check out atomically before dispatching:** Claim the review, ticket, or work order with
+3. **Check out atomically before dispatching:** Claim the review or work order with
    `send_review.py --game "<Game>" --claim WO-### --branch wo-### --paths <folders/scenes>`
    (or MCP `claim_work`). Leases last 24h, renew automatically on heartbeat or new review rounds,
    and pause expiring once in review. Use a distinct API key per agent. Reserve all files

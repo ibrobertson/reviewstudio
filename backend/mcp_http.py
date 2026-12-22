@@ -55,14 +55,14 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "claim_work",
-        "description": "Atomically check out a review, ticket, or work order (24h renewable lease). Call get_assignment with claim.id. A conflict or open prerequisite returns 409.",
+        "description": "Atomically check out a review or work order (24h renewable lease). Call get_assignment with claim.id. A conflict or open prerequisite returns 409.",
         "inputSchema": {
             "type": "object",
             "required": ["project_slug", "target_type", "target_id"],
             "properties": {
                 "project_slug": {"type": "string"},
-                "target_type": {"type": "string", "enum": ["review", "ticket", "wo"]},
-                "target_id": {"type": "string", "description": "Review ID, Ticket ID, or WO-###."},
+                "target_type": {"type": "string", "enum": ["review", "wo"]},
+                "target_id": {"type": "string", "description": "Review ID or WO-###."},
                 "work_order": {"type": "string", "default": ""},
                 "dept": {"type": "string", "default": ""},
                 "agent_name": {"type": "string", "default": "", "description": "Checkout agent and computer, e.g. Codex on Avern. Omit if unknown."},
@@ -121,7 +121,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "get_inbox",
-        "description": "Fetch uncollected human feedback, redlines, decisions, tickets, and replies. Agent results are always scoped to this key (unclaimed tickets are listed separately).",
+        "description": "Fetch uncollected human feedback, redlines, decisions, tickets, and replies. Only a human can assign a ticket to this key.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -170,15 +170,15 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "file_ticket",
-        "description": "File a new bug/task/idea ticket on a project.",
+        "description": "Report a specific issue in a registered department outside your contributor access for human assignment. Never file a denied checkout or in-scope work. Include the observed issue and impact.",
         "inputSchema": {
             "type": "object",
-            "required": ["project_slug", "title"],
+            "required": ["project_slug", "title", "area", "details"],
             "properties": {
                 "project_slug": {"type": "string"},
                 "title": {"type": "string"},
                 "type": {"type": "string", "default": "task"},
-                "area": {"type": "string", "default": "unsure"},
+                "area": {"type": "string", "description": "Registered department ID outside your access."},
                 "priority": {"type": "string", "default": "soon"},
                 "milestone": {"type": "string", "default": "producer decides"},
                 "details": {"type": "string", "default": ""},

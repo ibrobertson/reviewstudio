@@ -80,7 +80,7 @@ def _locked(conn, project, wo, stage, actor):
     claim = conn.execute("""SELECT * FROM claims WHERE project_slug=? AND work_order=?
                             AND (state='in_review' OR (state='active' AND expires_at>?))""",
                          (project, wo, db.utc_now())).fetchone()
-    if claim and not claims.can_act_on_claim(actor, claim)[0]:
+    if claim and not claims.can_act_on_claim(conn, actor, claim)[0]:
         return "Another producer holds this checkout."
     latest = conn.execute("""SELECT r.status FROM native_review_briefs b JOIN reviews r ON r.id=b.review_id
                              WHERE b.project_slug=? AND b.wo=? ORDER BY b.rowid DESC LIMIT 1""",

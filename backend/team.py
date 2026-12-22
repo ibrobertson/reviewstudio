@@ -11,7 +11,7 @@ import production
 import workflow
 from production import merge_queue as queue
 import github_main
-from auth import can_contribute, can_decide, permission_for_dept, permission_for_project, project_team_user_ids
+from auth import build_user_actor, can_contribute, can_decide, permission_for_dept, permission_for_project, project_team_user_ids
 from db import get_conn, utc_now
 from work_queue import Available, Project, candidates, context, tool, visible
 
@@ -44,6 +44,7 @@ def dashboard(project: str, request: Request):
         actor, game = context(conn, request, project)
         items = []
         teams = {}
+        recipients = {}
         orders = production.order_states(conn, project)
         for row in conn.execute("""SELECT c.*,r.title AS review_title,r.status AS review_status,
                 r.round_label,r.answered_at,r.answered_by_name,r.commit_sha,r.dept AS review_dept,
@@ -55,7 +56,7 @@ def dashboard(project: str, request: Request):
                 WHERE c.project_slug=? ORDER BY COALESCE(c.closed_at,c.heartbeat_at) DESC,c.id DESC""", (project,)):
             if not visible(actor, row):
                 continue
-            holder, manager = claims.can_act_on_claim(actor, row)
+            holder, manager = claims.can_act_on_claim(conn, actor, row, orders=orders)
             manage = (holder or manager) and actor.kind != "agent"
             item = claims.serialize_claim(row)
             fail_row = None
@@ -68,8 +69,7 @@ def dashboard(project: str, request: Request):
                 ).fetchone()
                 if latest_deliv and latest_deliv["state"] == "failed":
                     fail_row = dict(latest_deliv)
-            # A claim may have no department or carry a different one. Never change its
-            # permission or transfer scope to match the order shown on the card.
+            # Display labels alone do not determine transfer eligibility.
             order = orders.get(item["work_order"])
             if order and not can_contribute(permission_for_dept(actor, project, order["dept"])):
                 order = None
@@ -89,8 +89,10 @@ def dashboard(project: str, request: Request):
                 ids = project_team_user_ids(conn, project, row["dept"], "contributor")
                 options = []
                 for uid in sorted(ids):
-                    user = conn.execute("SELECT display_name,username FROM users WHERE id=?", (uid,)).fetchone()
-                    name = user["display_name"] or user["username"]
+                    if uid not in recipients:
+                        user = conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+                        recipients[uid] = build_user_actor(conn, user)
+                    name = recipients[uid].display_name or recipients[uid].username
                     options.append(dict(user_id=uid, key_id=None, label=name))
                     keys = conn.execute("""SELECT id,name FROM api_keys WHERE created_by=? AND revoked=0
                         AND (COALESCE(project_slug,'')='' OR project_slug=?)
@@ -98,11 +100,16 @@ def dashboard(project: str, request: Request):
                     for key in keys:
                         options.append(dict(user_id=uid, key_id=key["id"], label=f"{name} · {key['name']} #{key['id']}"))
                 teams[row["dept"]] = options
+            if manage and item["is_active"]:
+                scope = claims.claim_departments(conn, row, orders)
+                item["can_transfer"] = row["target_type"] != "ticket" or claims.can_assign_ticket(actor, project, scope)
+                item["transfer_user_ids"] = sorted({option["user_id"] for option in teams[row["dept"]]
+                    if claims.can_checkout(recipients[option["user_id"]], project, scope)})
             items.append(item)
         latest = {}
         for item in sorted(items, key=lambda item: item["id"], reverse=True):
             key = ("wo", item["work_order"]) if item["work_order"] else (item["target_type"], item["target_id"])
-            item["recoverable"] = item["state"] == "expired" and key not in latest
+            item["recoverable"] = item["target_type"] != "ticket" and item["state"] == "expired" and key not in latest
             latest[key] = item["id"]
         ids = {i["id"] for i in items}
         lock = lock_info(conn, project)

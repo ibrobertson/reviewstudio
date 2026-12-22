@@ -1,3 +1,4 @@
+import { TicketAssignment } from './TicketAssignment'
 import { OrderLink } from './OrderLink'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -2086,7 +2087,7 @@ export function ReviewDetail({
                           <span className="pill">{t.type}</span>
                           <span className={`pill ${t.priority === 'now' ? 'red' : ''}`}>{t.priority}</span>
                           <span className={`pill ${statusPillClass(t.status)}`}>
-                            {t.advisory && !t.forwarded_at ? 'friend triage' : t.status}
+                            {t.advisory && !t.forwarded_at ? 'needs review' : t.status}
                           </span>
                           {t.media_filename && <span className="mono">{t.media_filename}</span>}
                           {t.filed_as && <span className="mono">→ {t.filed_as}</span>}
@@ -2100,25 +2101,7 @@ export function ReviewDetail({
                           {...replyProps}
                         />
                       </div>
-                      {isOwner && t.advisory && !t.forwarded_at && (
-                        <button
-                          type="button"
-                          className="btn sm primary"
-                          onClick={async () => {
-                            setSubmitError('')
-                            try {
-                              await api.forwardTicket(t.id)
-                              onMutated('Idea sent to AI agent inbox')
-                              load(true)
-                            } catch (ex) {
-                              setSubmitError(errorMessage(ex, 'Could not forward idea.'))
-                            }
-                          }}
-                          title="Approve and send this friend's idea to your AI agents"
-                        >
-                          Send to Agent
-                        </button>
-                      )}
+                      <TicketAssignment ticket={t} onAssigned={message => { onMutated(message); load(true) }} />
                     </div>
                   ))}
                 </div>

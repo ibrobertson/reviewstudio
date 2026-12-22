@@ -20,9 +20,8 @@ from auth import (
     owns_project,
     permission_for_dept,
     permission_for_project,
-    permission_for_review,
     project_owner_id,
-    project_team_user_ids,
+    build_user_actor,
     require_authenticated,
     resolve_actor,
     team_project_slugs,
@@ -251,23 +250,28 @@ def review_recipient(conn, review, *, as_of=None):
 
 
 def active_claim_for_ticket(conn: sqlite3.Connection, project_slug: str, ticket_id: str) -> sqlite3.Row | None:
-    expire_stale_claims(conn, project_slug)
-    direct = conn.execute(
+    return conn.execute(
         """SELECT * FROM claims
            WHERE project_slug = ? AND target_type = 'ticket' AND target_id = ?
-             AND state IN ('active', 'in_review')
+             AND (state='in_review' OR (state='active' AND expires_at>?))
            ORDER BY id DESC LIMIT 1""",
-        (project_slug, ticket_id),
+        (project_slug, ticket_id, utc_now()),
     ).fetchone()
-    if direct:
-        return direct
-    review = conn.execute(
-        """SELECT r.* FROM tickets t JOIN reviews r
-           ON r.id = t.review_id AND r.project_slug = t.project_slug
-           WHERE t.project_slug = ? AND t.id = ?""",
-        (project_slug, ticket_id),
-    ).fetchone()
-    return active_claim_for_review(conn, review) if review else None
+
+
+def assigned_ticket(conn, actor, ticket):
+    active = active_claim_for_ticket(conn, ticket["project_slug"], ticket["id"])
+    return active is not None and can_act_on_claim(conn, actor, active)[0]
+
+
+def ticket_assignment(conn, actor, ticket):
+    project = ticket["project_slug"]
+    if not can_checkout(actor, project, checkout_departments(ticket["area"])):
+        return {"active_claim": None, "can_assign": False}
+    active = active_claim_for_ticket(conn, project, ticket["id"])
+    return {"active_claim": serialize_claim(active) if active else None,
+            "can_assign": not active and ticket["status"] != "filed" and can_assign_ticket(
+                actor, ticket["project_slug"], checkout_departments(ticket["area"]))}
 
 
 def active_claims_for_project(conn: sqlite3.Connection, project_slug: str) -> list[dict[str, Any]]:
@@ -310,7 +314,7 @@ def on_review_uploaded(
     if not cand:
         return None
     ensure_idle(conn, claim_id=cand["id"])
-    holder, lead = can_act_on_claim(actor, cand)
+    holder, lead = can_act_on_claim(conn, actor, cand)
     if not (holder or lead):
         raise HTTPException(409, "Another checkout holds this review. Request a handoff before uploading.")
     now = utc_now()
@@ -416,10 +420,12 @@ class ClaimReassignIn(ConfirmStopped):
 
 
 def can_act_on_claim(
+    conn: sqlite3.Connection,
     actor: Actor,
     claim_row: sqlite3.Row,
     *,
     allow_revoked_holder: bool = False,
+    orders=None,
 ) -> tuple[bool, bool]:
     """Return (is_holder, is_lead_or_owner) for this claim, enforcing project scoping and active access."""
     proj = claim_row["project_slug"]
@@ -432,9 +438,11 @@ def can_act_on_claim(
     if actor.kind == "agent":
         raw_holder = raw_holder and actor.api_key_id is not None and actor.api_key_id == claim_row["claimed_by_key_id"]
         is_lead = False  # Only an interactive user can override a checkout.
-    has_team = is_lead or can_contribute(perm) or has_project_team_access(actor, proj, "contributor")
-    is_holder = raw_holder and (has_team or allow_revoked_holder)
-    return is_holder, is_lead
+    if (raw_holder or is_lead) and not can_contribute(permission_for_project(actor, proj)):
+        scope = claim_departments(conn, claim_row, orders)
+        if not can_checkout(actor, proj, scope):
+            return raw_holder and allow_revoked_holder, False
+    return raw_holder, is_lead
 
 
 def _actor_display_name(conn: sqlite3.Connection, actor: Actor) -> str:
@@ -517,7 +525,85 @@ def require_clear_dependencies(conn, project: str, wo: str) -> None:
         raise HTTPException(409, f"{wo} is waiting for {', '.join(waiting)}. Refresh the roadmap.")
 
 
-def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn) -> dict:
+def checkout_departments(*values: str) -> tuple[str, ...]:
+    """All recorded departments apply. Never use the caller's department as evidence."""
+    return tuple(sorted({(v or "").strip().lower() for v in values} - {"", "unsure"}))
+
+
+def can_checkout(actor: Actor, project: str, departments: tuple[str, ...]) -> bool:
+    if not departments:
+        return can_contribute(permission_for_project(actor, project))
+    return all(can_contribute(permission_for_dept(actor, project, d)) for d in departments)
+
+
+def require_checkout_access(conn, actor, project, departments, label, *, transfer=False, action="check out"):
+    if can_checkout(actor, project, departments):
+        return
+    if transfer:
+        raise HTTPException(403, f"Cannot transfer {label}. The recipient needs contributor access "
+                            "to every department involved, or game-wide access for unassigned work.")
+    if not has_project_team_access(actor, project, "contributor"):
+        raise HTTPException(403, "You need contributor access for this work. Contact the game owner.")
+    registry = json.loads(conn.execute("SELECT departments_json FROM projects WHERE slug=?", (project,)).fetchone()[0])
+    names = {d["id"]: d["name"] for d in registry if isinstance(d, dict) and d.get("id") and d.get("name")}
+    def describe(ids):
+        return ", ".join(names.get(d, d.replace("-", " ").title()) for d in sorted(ids))
+    allowed = {g.scope_value for g in actor.grants if g.scope_type == "dept" and g.project_slug == project
+               and can_contribute(g.permission)}
+    missing = [d for d in departments if not can_contribute(permission_for_dept(actor, project, d))]
+    reason = (f"This work requires contributor access to {describe(missing)}." if missing else
+              "This work has no confirmed department and requires game-wide contributor access.")
+    help_text = ("Use file_ticket only for a specific issue outside your departments. A denial alone needs no ticket."
+                 if actor.kind == "agent" else "Contact the game owner to request access.")
+    denial = "We're not allowed to" if actor.kind == "agent" else "You are not authorized to"
+    raise HTTPException(403, f"{denial} {action} {label}. {reason} "
+                        f"Your authorized departments: {describe(allowed)}. {help_text}")
+
+
+def claim_departments(conn, row, orders=None):
+    """Check the original target, submitted review and current order, even after a grant changes."""
+    project = row["project_slug"]
+    values = []
+    work_orders = {row["work_order"]}
+    reviews = {row["submitted_review"]}
+    if row["target_type"] == "ticket":
+        ticket = conn.execute("SELECT area, review_id FROM tickets WHERE project_slug=? AND id=?",
+                              (project, row["target_id"])).fetchone()
+        if ticket:
+            values.append(ticket["area"])
+            reviews.add(ticket["review_id"])
+    elif row["target_type"] == "review":
+        reviews.add(row["target_id"])
+    for rid in filter(None, reviews):
+        review = conn.execute("SELECT dept, work_order FROM reviews WHERE project_slug=? AND id=?",
+                              (project, rid)).fetchone()
+        if review:
+            values.append(review["dept"])
+            work_orders.add(normalize_wo(review["work_order"]))
+    work_orders.discard("")
+    if work_orders:
+        if orders is None:
+            from production import order_states
+            orders = order_states(conn, project)
+        values.extend(orders.get(wo, {}).get("dept") for wo in work_orders)
+    # A free-form department on an otherwise unassigned checkout cannot authorize a transfer.
+    if not checkout_departments(*values):
+        return ()
+    return checkout_departments(row["dept"], *values)
+
+
+def can_assign_ticket(actor, project, departments):
+    if actor.kind not in ("owner", "friend"):
+        return False
+    if not departments:
+        return can_decide(permission_for_project(actor, project))
+    return all(can_decide(permission_for_dept(actor, project, d)) for d in departments)
+
+
+TICKET_ASSIGNMENT_REQUIRED = "Tickets require manual assignment by a human lead or owner in Tickets & Ideas."
+
+
+def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn, *, ticket_assigner=None) -> dict:
     """Caller holds BEGIN IMMEDIATE through selection and insertion, publishes after commit."""
     ttype = body.target_type.strip().lower()
     if ttype not in TARGET_TYPES:
@@ -547,11 +633,7 @@ def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn) ->
         rev = conn.execute("SELECT * FROM reviews WHERE id = ? AND project_slug = ?", (tid, proj)).fetchone()
         if not rev:
             raise HTTPException(404, f"Review '{tid}' not found in '{proj}'")
-        perm = permission_for_review(actor, rev)
-        if not can_contribute(perm):
-            raise HTTPException(403, "Contributor or higher permission required to check out this review")
-        # Derive dept authoritatively from the review so callers cannot hide claims from dept leads
-        dept = (rev["dept"] or "").strip().lower() or req_dept
+        dept = (rev["dept"] or "").strip().lower()
         linked_wo = normalize_wo(rev["work_order"] or "")
         if linked_wo and wo and wo != linked_wo:
             raise HTTPException(409, "Work order differs from the linked review")
@@ -560,13 +642,9 @@ def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn) ->
         tk = conn.execute("SELECT * FROM tickets WHERE id = ? AND project_slug = ?", (tid, proj)).fetchone()
         if not tk:
             raise HTTPException(404, f"Ticket '{tid}' not found in '{proj}'")
-        tk_area = (tk["area"] or "").strip().lower()
-        dept = tk_area if (tk_area and tk_area != "unsure") else (req_dept or tk_area)
-        perm = permission_for_dept(actor, proj, dept) if dept and dept != "unsure" else permission_for_project(actor, proj)
-        if not can_contribute(perm) and not (
-            (not dept or dept == "unsure") and has_project_team_access(actor, proj, "contributor")
-        ):
-            raise HTTPException(403, "Contributor or higher permission required to check out tickets")
+        if ticket_assigner is None or ticket_assigner.kind not in ("owner", "friend"):
+            raise HTTPException(403, TICKET_ASSIGNMENT_REQUIRED)
+        dept = (tk["area"] or "").strip().lower()
         if tk["review_id"]:
             rev = conn.execute("SELECT * FROM reviews WHERE id = ? AND project_slug = ?", (tk["review_id"], proj)).fetchone()
             if rev:
@@ -577,10 +655,25 @@ def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn) ->
     else:  # 'wo'
         tid = normalize_wo(tid)
         wo = tid
-        dept = req_dept
-        perm = permission_for_dept(actor, proj, dept) if dept else permission_for_project(actor, proj)
-        if not can_contribute(perm) and not (not dept and has_project_team_access(actor, proj, "contributor")):
-            raise HTTPException(403, "Contributor or higher permission required to check out work orders")
+        dept = ""
+
+    # Check the entire chain before disclosing any checkout, dependency or stage information.
+    order = None
+    if wo:
+        from production import order_states, status_owner
+        order = order_states(conn, proj).get(wo)
+    order_dept = (order or {}).get("dept", "")
+    review_dept = rev["dept"] if rev else ""
+    departments = checkout_departments(dept, review_dept, order_dept)
+    label = tid if ttype == "wo" else f"this {ttype}"
+    if ttype == "ticket":
+        if not can_assign_ticket(ticket_assigner, proj, departments):
+            raise HTTPException(403, TICKET_ASSIGNMENT_REQUIRED)
+        require_checkout_access(conn, actor, proj, departments, label, transfer=True)
+    else:
+        require_checkout_access(conn, actor, proj, departments, label)
+    if not dept or dept == "unsure":
+        dept = next((d for d in (order_dept, review_dept, req_dept) if d and d != "unsure"), dept)
 
     if rev is not None:
         existing = active_claim_for_review(conn, rev)
@@ -590,22 +683,10 @@ def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn) ->
                 "existing_claim": serialize_claim(existing),
             })
 
-    # Recheck a direct or stale board checkout under the same write lock as insertion.
     if wo:
-        from production import order_states, status_owner
-        native = conn.execute("SELECT 1 FROM native_work_orders WHERE project_slug=? AND wo=?", (proj, wo)).fetchone()
-        if native or status_owner(conn, proj) == "reviewstudio":
-            order = order_states(conn, proj).get(wo)
-            if order and order["stage"] in ("blocked", "done"):
-                raise HTTPException(409, f"{wo} is {order['stage']}. Refresh the board before checkout.")
-            # A caller-supplied WO on an unrelated review or ticket must not grant
-            # authority over a different department's work.
-            if order and order["dept"] and (ttype == "wo" or not rev or not rev["work_order"]):
-                if not can_contribute(permission_for_dept(actor, proj, order["dept"])):
-                    raise HTTPException(403, "Contributor access required for this department")
-                if ttype == "wo":
-                    dept = order["dept"]
-
+        if (order and order["stage"] in ("blocked", "done")
+                and (order["source"] == "reviewstudio" or status_owner(conn, proj) == "reviewstudio")):
+            raise HTTPException(409, f"{wo} is {order['stage']}. Refresh the board before checkout.")
         require_clear_dependencies(conn, proj, wo)
 
     paths = normalize_paths(body.paths, validate=True)
@@ -700,7 +781,7 @@ def heartbeat_claim(claim_id: int, body: ClaimHeartbeatIn, request: Request) -> 
         row = conn.execute("SELECT * FROM claims WHERE id = ?", (claim_id,)).fetchone()
         if row["state"] not in ACTIVE_STATES:
             raise HTTPException(409, f"Checkout is already {row['state']}")
-        is_holder, is_lead = can_act_on_claim(actor, row)
+        is_holder, is_lead = can_act_on_claim(conn, actor, row)
         if not (is_holder or is_lead):
             raise HTTPException(403, "Only the checkout holder or a lead/owner can update this checkout")
 
@@ -760,7 +841,7 @@ def release_claim(claim_id: int, request: Request, body: ConfirmStopped | None =
         row = conn.execute("SELECT * FROM claims WHERE id = ?", (claim_id,)).fetchone()
         if row["state"] not in ACTIVE_STATES:
             raise HTTPException(409, f"Checkout is already {row['state']}")
-        is_holder, is_lead = can_act_on_claim(actor, row, allow_revoked_holder=True)
+        is_holder, is_lead = can_act_on_claim(conn, actor, row, allow_revoked_holder=True)
         if not (is_holder or is_lead):
             raise HTTPException(403, "Only the checkout holder or a lead/owner can release this checkout")
         import workflow
@@ -808,7 +889,7 @@ def complete_claim(claim_id: int, request: Request) -> dict[str, Any]:
         row = conn.execute("SELECT * FROM claims WHERE id = ?", (claim_id,)).fetchone()
         if row["state"] not in ACTIVE_STATES:
             raise HTTPException(409, f"Checkout is already {row['state']}")
-        is_holder, is_lead = can_act_on_claim(actor, row)
+        is_holder, is_lead = can_act_on_claim(conn, actor, row)
         if not (is_holder or is_lead):
             raise HTTPException(403, "Only the checkout holder or a lead/owner can complete this checkout")
         import workflow
@@ -842,7 +923,7 @@ def reassign_claim(claim_id: int, body: ClaimReassignIn, request: Request) -> di
         row = conn.execute("SELECT * FROM claims WHERE id = ?", (claim_id,)).fetchone()
         if row["state"] not in ACTIVE_STATES:
             raise HTTPException(409, f"Checkout is already {row['state']}")
-        is_holder, is_lead = can_act_on_claim(actor, row)
+        is_holder, is_lead = can_act_on_claim(conn, actor, row)
         if not (is_holder or is_lead):
             raise HTTPException(403, "Only the checkout holder or a lead/owner can reassign this checkout")
         if actor.kind == "agent":
@@ -856,9 +937,12 @@ def reassign_claim(claim_id: int, body: ClaimReassignIn, request: Request) -> di
         if not target_user or not target_user["active"]:
             raise HTTPException(404, "Target user not found or inactive")
         proj = row["project_slug"]
-        team_ids = project_team_user_ids(conn, proj, row["dept"] or "", "contributor")
-        if target_user["id"] not in team_ids:
-            raise HTTPException(400, "Target user needs contributor (or higher) permission on this project/department")
+        from production import order_states
+        departments = claim_departments(conn, row, order_states(conn, proj))
+        if row["target_type"] == "ticket" and not can_assign_ticket(actor, proj, departments):
+            raise HTTPException(403, TICKET_ASSIGNMENT_REQUIRED)
+        require_checkout_access(conn, build_user_actor(conn, target_user), proj, departments,
+                                row["work_order"] or "this checkout", transfer=True)
 
         now = utc_now()
         exp = lease_expiry(DEFAULT_LEASE_HOURS)

@@ -94,6 +94,7 @@ def run_all_tests() -> None:
         assert eve.post("/api/admin/api-keys", json={"name": "Eve Key"}).status_code == 403
         r = alice.post("/api/admin/api-keys", json={"name": "Alice Art Agent", "project_slug": "mend-river"})
         assert r.status_code == 200, r.text
+        art_key_id = r.json()["api_key"]["id"]
         alice_agent = TestClient(app, headers={"X-API-Key": r.json()["key"]})
 
         r = dave.post("/api/admin/api-keys", json={"name": "Dave Agent", "project_slug": "mend-river"})
@@ -251,7 +252,7 @@ def run_all_tests() -> None:
         # Still uncollected in Alice's inbox!
         assert any(f["id"] == alice_fb_id for f in alice_agent.get("/api/inbox?project=mend-river").json()["feedback"])
 
-        # Shared ticket pool: Owner files a ticket; neither Alice nor Dave gets it in `tickets`, both see it in `unclaimed_tickets`
+        # Unassigned tickets wait for a person to pick the recipient.
         r = owner.post(
             "/api/tickets",
             json={"project_slug": "mend-river", "title": "Water ripple jitter", "area": "art", "priority": "soon"},
@@ -260,13 +261,9 @@ def run_all_tests() -> None:
         tk_id = r.json()["ticket"]["id"]
         a_in = alice_agent.get("/api/inbox?project=mend-river").json()
         assert tk_id not in [t["id"] for t in a_in["tickets"]]
-        assert tk_id in [t["id"] for t in a_in["unclaimed_tickets"]]
+        assert not a_in["unclaimed_tickets"]
 
-        # Alice claims the ticket -> moves into Alice's `tickets`, gone from Dave's `unclaimed_tickets`
-        r = alice_agent.post(
-            "/api/claims",
-            json={"project_slug": "mend-river", "target_type": "ticket", "target_id": tk_id},
-        )
+        r = owner.post(f"/api/tickets/{tk_id}/assign", json={"user_id": users["alice"], "key_id": art_key_id})
         assert r.status_code == 200, r.text
         tk_claim_id = r.json()["claim"]["id"]
         assert tk_id in [t["id"] for t in alice_agent.get("/api/inbox?project=mend-river").json()["tickets"]]
@@ -458,7 +455,7 @@ def run_all_tests() -> None:
             "project_slug": "mend-river", "title": "Birch shading", "area": "art",
             "review_id": target["target_id"],
         }).json()["ticket"]
-        assert linked["id"] in {t["id"] for t in alice_agent.get(inbox_url).json()["tickets"]}
+        assert linked["id"] not in {t["id"] for t in alice_agent.get(inbox_url).json()["tickets"]}
         assert linked["id"] not in {t["id"] for t in dave_agent.get(inbox_url).json()["unclaimed_tickets"]}
 
         # The library shows a single holder across rounds, even without a work order.
@@ -525,17 +522,17 @@ def run_all_tests() -> None:
         assert winner.post(f"/api/claims/{cid}/complete").status_code == 200
         assert not queue(other, target_type="wo")
 
-        # Tickets are discoverable without consuming the inbox. A failed reservation leaves them available.
+        # A person assigns a ticket explicitly. It never enters automatic dispatch.
         tk = owner.post("/api/tickets", json={"project_slug": "mend-river", "title": "Spruce",
                                                "area": "art", "milestone": "M4"}).json()["ticket"]
+        assert not call(alice_agent, "list_tickets", milestone="M4")["tickets"]
+        assert not queue(alice_agent, target_type="ticket", milestone="M4")
+        denied = mcp_call(alice_agent, "tools/call", {"name": "claim_next_work", "arguments": {
+            "project": "mend-river", "target_type": "ticket"}}).json()["result"]
+        assert denied["isError"] and "manual assignment" in denied["content"][0]["text"]
+        reserved = owner.post(f"/api/tickets/{tk['id']}/assign",
+                              json={"user_id": users["alice"], "key_id": art_key_id}).raise_for_status().json()
         assert call(alice_agent, "list_tickets", milestone="M4")["tickets"][0]["id"] == tk["id"]
-        assert queue(alice_agent, target_type="ticket", milestone="M4")[0]["target_id"] == tk["id"]
-        conflict = mcp_call(alice_agent, "tools/call", {"name": "claim_next_work", "arguments": {
-            "project": "mend-river", "target_type": "ticket", "milestone": "M4", "paths": ["world/river"],
-        }}).json()["result"]
-        assert conflict["isError"]
-        reserved = call(alice_agent, "claim_next_work", target_type="ticket", milestone="M4")
-        assert reserved["claim"]["target_id"] == tk["id"]
         delivered = call(alice_agent, "submit_for_review", claim_id=reserved["claim"]["id"],
                          title="Spruce round", note="Compare against WO-130")
         assert delivered["claim"]["work_order"] == delivered["review"]["work_order"] != "WO-130"
