@@ -207,7 +207,7 @@ engine, explain the limitation and show it in a clip.
   `X-API-Key: $REVIEW_STUDIO_API_KEY`): exposes project listing, checkouts and
   path reservations (`list_claims`, `claim_work`, `claim_next_work`,
   `heartbeat_claim`, `release_claim`, `complete_claim`, `check_conflicts`,
-  `request_handoff`, `get_my_work`, `get_team_activity`), work discovery
+  `request_handoff`, `get_producer_brief`, `get_my_work`, `get_team_activity`), work discovery
   (`list_available_work`, `list_reviews`, `list_tickets`, `get_review`),
   key-scoped inbox (`get_inbox`, `ack_inbox`), `post_reply`, `file_ticket`,
   `create_work_order`, `get_work_order`, `edit_work_order`, legacy `next_work_order`, text-only `submit_for_review`, and lead merge-queue

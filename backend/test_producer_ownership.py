@@ -57,12 +57,22 @@ def run():
         post(lead, base+"/orders/import", format="reviewstudio.work-orders", version=1, idempotency_key="import-1000",
              source=dict(commit="1"*40, committed_at="2026-12-20T10:00:00Z"), orders=orders)
         post(owner, base+"/status-owner", status_owner="reviewstudio")
+        def brief(agent, **kwargs):
+            return tool(agent, "get_producer_brief", **kwargs)
+
+        tool(robin, "get_producer_brief", 403)
+        tool(b, "get_producer_brief", 409, expected_key_id=cid)
+        assert brief(b, expected_key_id=bid)["agent"]["key_id"] == bid
+        assert brief(b, limit=1, offset=1)["available"]["orders"][0]["wo"] == "WO-002"
         advance(lead, "WO-001", "blocked", "block-001")
         board = owner.get(f"/api/projects/{game}/board").json()["board"]["depts"]["art"]["orders"]
         assert board[0]["status"] == "blocked" and board[0]["checkout_blocked"]
         assert all(r["target_id"] != "WO-001" for r in tool(b, "list_available_work")["items"])
         assert b.post("/api/claims", json=dict(project_slug=game, target_type="wo", target_id="WO-001")).status_code == 409
-        claim = tool(b, "claim_next_work", target_type="wo")["claim"]
+        assert not tool(b, "claim_next_work", target_type="wo", wo="WO-001")["claim"]
+        tool(b, "claim_next_work", 422, target_type="all", wo="WO-002")
+        claim = tool(b, "claim_next_work", target_type="wo", wo="WO-002")["claim"]
+        assert not tool(c, "claim_next_work", target_type="wo", wo="WO-002")["claim"]
         assert claim["target_id"] == "WO-002"
         advance(lead, "WO-001", "ready", "unblock-001")
         assert tool(b, "list_available_work")["items"][0]["target_id"] == "WO-001"
@@ -74,6 +84,13 @@ def run():
                      client="codex", idempotency_key="acquire-lease")
         tool(lead, "record_worker_progress", 403, wo="WO-003", lease_id=lease["lease_id"], fence=lease["fence"],
              next_step="Outside scope", idempotency_key="wrong-scope")
+        own = brief(lead)
+        assert own["session"]["state"] == "mine" and own["session"]["fence"] == lease["fence"]
+        assert [o["wo"] for o in own["available"]["orders"]] == ["WO-004"]
+        assert not tool(lead, "claim_next_work", target_type="wo", wo="WO-001")["claim"]
+        assert [o["work_order"] for o in tool(lead, "list_available_work", target_type="wo")["items"]] == ["WO-004"]
+        assert brief(b)["session"] == {"state": "another_producer"}
+        assert brief(b)["checkouts"][0]["role"] == "artist" and not brief(c)["checkouts"]
         work = dict(wo="WO-002", next_step="Check foam", claim_id=claim["id"])
         run = tool(b, "record_worker_progress", **work, idempotency_key="worker-0001")
         tool(c, "record_worker_progress", 409, **work, idempotency_key="wrong-agent")
@@ -98,6 +115,10 @@ def run():
         pending = order("WO-002")["pending_replies"]
         assert [(f["id"], f["assigned_key_id"]) for f in pending] == [(latest, bid)]
         assert pending[0]["assigned_agent"] == "Producer B"
+        item, = brief(b)["pending_feedback"]
+        assert (item["claim_id"], item["feedback_id"], item["review_id"]) == (claim["id"], latest, rid)
+        assert item["round_live"] and item["worker_state"] == "live" and inbox(b) == [latest]
+        assert not brief(c)["pending_feedback"] and not brief(lead)["pending_feedback"]
         args = dict(review_id=rid, claim_id=claim["id"], disposition="revise", feedback_ids=[latest])
         advance(b, "WO-002", "running", "old-collected", 409, **{**args, "feedback_ids": [collected]})
         advance(b, "WO-002", "running", "stale-answer", 409, **{**args, "feedback_ids": [latest, old]})
@@ -113,6 +134,9 @@ def run():
         assert order("WO-002")["worker_state"] == "live"
         post(robin, f"/api/claims/{claim['id']}/reassign", user_id=uid, key_id=cid)
         assert inbox(c) == [newest] and not inbox(b)
+        assert not brief(b)["pending_feedback"] and not brief(b)["checkouts"]
+        assert brief(c)["pending_feedback"][0]["feedback_id"] == newest
+        assert brief(c)["checkouts"][0]["worker_state"] == "unknown"
         assert order("WO-002")["worker_state"] == "unknown"
         tool(c, "record_worker_progress", 409, **work, worker_run_id=run["worker_run_id"],
              expected_version=1, idempotency_key="reuse-old-run")
@@ -138,6 +162,23 @@ def run():
         advance(lead, "WO-003", "running", "wrong-inbox", 403,
                 review_id=rid, feedback_ids=[final], disposition="revise")
         assert inbox(b) == [final] and order("WO-003")["pending_replies"][0]["id"] == final
+        assert brief(b)["pending_feedback"][0]["claim_id"] is None
+        assert not brief(lead)["pending_feedback"] and not brief(c)["pending_feedback"]
+        assert not tool(c, "claim_next_work", target_type="review")["claim"]
+        assert tool(b, "list_available_work", target_type="review")["items"][0]["target_id"] == rid
+        # Linked tickets and review searches follow the confirmed plan, not stale ticket fields.
+        tool(lead, "update_roadmap", changes=[
+            dict(kind="milestone", title="Playable", item_id="M7", expected_version=0, idempotency_key="create-m7",
+                 state="confirmed", outcome_md="One route", criteria=["Play it"]),
+            dict(kind="feature", title="Flow", item_id="F-009", milestone_id="M7", expected_version=0,
+                 idempotency_key="create-flow", state="confirmed", outcome_md="Flows", criteria=["Check it"]),
+            dict(feature_id="F-009", milestone_id="M7", wo="WO-003", state="confirmed",
+                 expected_version=0, idempotency_key="flow-link")])
+        post(owner, "/api/tickets", project_slug=game, title="Test banks", area="art", milestone="M1", review_id=rid)
+        assert not tool(b, "list_tickets", milestone="M1")["tickets"]
+        assert tool(b, "list_tickets", milestone="M7")["tickets"][0]["targets"][0]["feature_id"] == "F-009"
+        assert tool(b, "list_reviews", milestone="M7")["reviews"][0]["id"] == rid
+        assert tool(b, "list_available_work", target_type="review", milestone="M7")["items"][0]["target_id"] == rid
         print("PASS producer ownership, corrections, live availability and handoffs")
 
 

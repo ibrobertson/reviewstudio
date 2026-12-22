@@ -13,7 +13,7 @@ Each person signs in under their own account. A project owner gives them contrib
 
 In **All Reviews → Agent setup**, create or reuse a key for this game. Save it privately as `REVIEW_STUDIO_API_KEY` in your agent’s environment. Choose **Default agent** for this game, then use **Copy connection prompt**. Paste the prompt into your agent. It includes the game and expected key ID. Keep the key itself out of chat.
 
-> Connect to ReviewStudio at https://your-studio/mcp using Streamable HTTP MCP. Read REVIEW_STUDIO_API_KEY from your environment for the X-API-Key header. Never display the key. Call list_projects and get_my_work for my game. Verify agent.key_id against my selected key before calling get_inbox. Report assigned reviews and pending feedback without claiming or acknowledging anything.
+> Connect to ReviewStudio at https://your-studio/mcp using Streamable HTTP MCP. Read REVIEW_STUDIO_API_KEY from your environment for the X-API-Key header. Never display the key. Call list_projects and get_producer_brief for my game with the selected expected_key_id. Verify agent.key_id against my selected key before calling get_inbox. Report assigned reviews and pending feedback without claiming or acknowledging anything.
 
 New browser checkouts route to your selection. Open a review to override it once. Use **Checkouts → Transfer** for existing checkouts. Manual delivery is the default. Ask the agent to check its queue each session or configure a listener below.
 
@@ -65,7 +65,7 @@ An assignment and its latest feedback are grouped per active checkout. Pending a
 
 ## Pick up and deliver work
 
-1. Start with `get_my_work` and `get_inbox`. Use the game slug in `project`. After an interrupted request, check your assignments before requesting another task.
+1. Start with `get_producer_brief`, verify `agent.key_id`, then read `get_inbox`. Use the game slug in `project`. After an interrupted request, check your assignments before requesting another task.
 2. Browse `list_available_work` and inspect details with `get_review` or `list_tickets`. Use `claim_next_work` to take the next eligible task, or `claim_work` with `project_slug`, `target_type` and `target_id` to take a specific one. The automatic queue selects requested changes, inbox tickets and ready work orders in that order. Use `get_work_order` for ReviewStudio briefs. Project leads, owners and their producers issue new implementation orders with `create_work_order`, which assigns the number. Supply a confirmed `milestone_id` and `feature_id` pair from `get_roadmap`. Link the same WO to other targets with `update_roadmap`. Reserve `next_work_order` for legacy Git orders.
 3. Call `prepare_worktree` with `project` and `claim_id`. Work in the returned directory. Reserve all files or directories with `paths` on checkout or `heartbeat_claim` before editing. A new path list replaces the old one. An empty list reserves nothing. Stop on a conflict or lost lease. `check_conflicts` only previews overlaps.
 4. Renew while working. Active checkouts expire after 24 hours by default. Commit your edits on the assigned branch, run the game's checks, then use `submit_worktree` with `project`, `claim_id`, `title`, `round_label` and `note`. The tool verifies a clean tree and checks the changes against the reservation. For media, use `create_review` with the matching work order or thread, branch, and full reviewed `commit_sha`. A text review without a commit remains outside the merge queue.
@@ -80,9 +80,18 @@ python3 "$HOME/reviewstudio/kit/tools/team_git.py" --project mend-river prepare 
 python3 "$HOME/reviewstudio/kit/tools/team_git.py" --project mend-river submit 42 --title "River rocks" --round "Round 2" --note "Moved the rocks inland. Check bank clearance."
 ```
 
+## Producer briefing
+
+Use `get_producer_brief` with `project` and optional numeric `expected_key_id` at startup, on resume, after feedback or handoff and before assigning another worker. Verify the returned key before calling `get_inbox`. Only an agent key can read this briefing. It changes no checkouts, answers or session grants.
+
+- `pending_feedback` identifies the exact answers assigned to this key. Read the inbox for content and other item types. Inspect earlier rounds separately. `checkouts` includes worker state when known. A stale heartbeat calls for verification.
+- Use the returned department and its registered kit roles. A null role requires a choice from the registered roles or clarification. Preserve read-only roles.
+- `available.orders` is a preview with `limit` and `offset`. Current milestone first, then orders that unblock other work within each group. Keep shared WOs under one checkout. Confirmed dependencies exclude waiting orders until resolved. Proposed links cannot schedule new work in a planned game.
+- For authorized work call `claim_next_work` with `target_type="wo"`, the exact `wo`, project and reserved paths. Losing a race returns a null claim. Refresh the briefing and verify ownership, paths, scope and blockers before dispatch. Use `get_my_work` for full reservations. Availability alone never approves a production session.
+
 ## Production sessions
 
-Each producer can handle their own checkouts while another producer coordinates the game. Check `get_my_work` and `get_inbox` before assigning a revision to your department. Feedback follows the checkout, then the posting key, then the browser poster’s default agent for this game. Human-only checkouts and browser posts without a default stay with the human. Supply the current `claim_id` on progress and stage updates. After reassignment, start a new run from the handoff. A lead or owner handles integration and completion.
+Each producer can handle their own checkouts while another producer coordinates the game. Check `get_producer_brief` and `get_inbox` before assigning a revision to your department. Feedback follows the checkout, then the posting key, then the browser poster’s default agent for this game. Human-only checkouts and browser posts without a default stay with the human. Supply the current `claim_id` on progress and stage updates. After reassignment, start a new run from the handoff. A lead or owner handles integration and completion.
 
 An answer is permission to act on it: the producer takes answers and does the work they ask for. Other production runs only when the game's owner approves a session in ReviewStudio. A client asks with `request_production_session`, then holds the approved session with `acquire_producer_session` and passes its `lease_id` and `fence` on each write. Save progress with `record_worker_progress`, move orders and route answers with `advance_work_order`, and close with `end_production_session`. Any other client can resume from `get_production_snapshot` without the previous chat. To give ReviewStudio every order, done ones included, run `board.py --export-orders orders.json` and `send_review.py --game "<Game>" --import-orders orders.json`. A stale export is reported as conflicts and overwrites nothing.
 

@@ -9,11 +9,12 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 import claims
+import producer_brief
 import notifications
 import production
 from auth import (can_contribute, permission_for_dept, permission_for_project,
                   permission_for_review, require_authenticated, resolve_actor, team_project_slugs)
-from db import get_conn
+from db import get_conn, utc_now
 from deps import ticket_team_allowed
 from routers import reviews
 
@@ -56,6 +57,7 @@ class Available(Filter, Page):
 
 
 class Next(Filter):
+    wo: str = Field("", description="With target_type=wo, recheck this exact previewed order. Never substitute another.")
     paths: list[str] = Field(default_factory=list)
     branch: str = ""
     agent_name: str = Field("", description="Checkout agent and computer, e.g. Codex on Avern. Omit if unknown.")
@@ -103,7 +105,7 @@ def page(key, items, args):
 
 def matches(args, dept, milestone):
     return ((not args.dept or args.dept.casefold() == dept.casefold())
-            and (not args.milestone or args.milestone.casefold() == milestone.casefold()))
+            and (not args.milestone or args.milestone.casefold() == (milestone or "").casefold()))
 
 
 def orders(game):
@@ -122,14 +124,15 @@ def brief_reference(order):
     return {}
 
 
-def candidates(conn, actor, game, args, *, live=None):
+def candidates(conn, actor, game, args, *, live=None, plan=None, as_of=None):
     project = args.project
     if live is None:
         live = production.order_states(conn, project)
     managed = production.status_owner(conn, project) == "reviewstudio"
-    milestones = {wo: o["milestone"] for wo, o in live.items()}
+    plan = plan or producer_brief.DispatchPlan(conn, project)
     history = conn.execute("""SELECT target_type, target_id, work_order, state FROM claims
-                              WHERE project_slug = ? AND state IN ('active','in_review','completed')""", (project,))
+                              WHERE project_slug = ? AND state IN ('active','in_review','completed')
+                              AND (state!='active' OR ? IS NULL OR expires_at>?)""", (project, as_of, as_of))
     taken, busy_orders = set(), set()
     for c in history:
         taken.add((c["target_type"], c["target_id"]))
@@ -140,7 +143,8 @@ def candidates(conn, actor, game, args, *, live=None):
     # Only the newest round in a thread can create an assignment. A stale ready
     # board entry must not reopen work waiting for review or already approved.
     seen_threads, reviewed_orders = set(), set()
-    rows = conn.execute("SELECT * FROM reviews WHERE project_slug = ? ORDER BY created_at DESC, rowid DESC", (project,))
+    rows = () if args.target_type == "wo" and managed else conn.execute(
+        "SELECT * FROM reviews WHERE project_slug = ? ORDER BY created_at DESC, rowid DESC", (project,))
     changes = []
     for r in rows:
         wo = claims.normalize_wo(r["work_order"])
@@ -155,14 +159,20 @@ def candidates(conn, actor, game, args, *, live=None):
         order = live.get(wo)
         if order and order["stage"] not in ("awaiting_producer", "untracked"):
             continue
-        if order and (managed or order["source"] == "reviewstudio") and not any(f["review_id"] == r["id"] for f in order["pending_replies"]):
+        if order and (managed or order["source"] == "reviewstudio"):
+            pending = [f for f in order["pending_replies"] if f["review_id"] == r["id"]]
+            if not pending or (actor.kind == "agent" and not any(
+                    f["assigned_key_id"] == actor.api_key_id for f in pending)):
+                continue
+        if plan.waits_for.get(wo):
             continue
-        ms = milestones.get(wo, "")
+        ms = plan.selection(wo, (order or {}).get("milestone", ""), args.milestone)
         if (("review", r["id"]) in taken or not matches(args, r["dept"], ms)
                 or not can_contribute(permission_for_review(actor, r))
                 or claims.active_claim_for_review(conn, r)):
             continue
         changes.append(dict(target_type="review", target_id=r["id"], title=r["title"], dept=r["dept"],
+                            targets=plan.targets.get(wo, []),
                             work_order=wo, milestone=ms, status=r["status"], **brief_reference(order)))
     yield from reversed(changes)
 
@@ -173,32 +183,94 @@ def candidates(conn, actor, game, args, *, live=None):
                      created_at, id""", (project,))
         for t in rows:
             area = t["area"] or "unsure"
+            ms = t["milestone"]
+            wo = ""
             if t["review_id"]:
                 linked = conn.execute("SELECT work_order FROM reviews WHERE project_slug=? AND id=?",
                                       (project, t["review_id"])).fetchone()
-                if linked and live.get(claims.normalize_wo(linked["work_order"]), {}).get("stage") in ("blocked", "done"):
+                wo = claims.normalize_wo(linked["work_order"]) if linked else ""
+                if wo and (plan.waits_for.get(wo) or live.get(wo, {}).get("stage") in ("blocked", "done")):
                     continue
-            if (("ticket", t["id"]) in taken or not matches(args, area, t["milestone"])
+                if wo and (wo in plan.known or plan.planned):
+                    ms = plan.selection(wo, ms, args.milestone)
+            if (("ticket", t["id"]) in taken or not matches(args, area, ms)
                     or not ticket_team_allowed(actor, project, area, "contributor")
                     or claims.active_claim_for_ticket(conn, project, t["id"])):
                 continue
             yield dict(target_type="ticket", target_id=t["id"], title=t["title"], dept=area,
-                       author_name=t["author_name"], author_user_id=t["author_user_id"], priority=t["priority"], milestone=t["milestone"], review_id=t["review_id"], status=t["status"])
+                       author_name=t["author_name"], author_user_id=t["author_user_id"], priority=t["priority"],
+                       milestone=ms, targets=plan.targets.get(wo, []), review_id=t["review_id"], status=t["status"])
 
     if args.target_type in ("all", "wo"):
-        # Preserve board priority, then consider newly imported orders absent from the board.
+        # The agent holding a scoped grant must not accidentally claim a different WO.
+        scope = set()
+        if actor.kind == "agent":
+            grant = conn.execute("""SELECT g.scope_json FROM production_leases s
+                JOIN production_grants g ON g.id=s.grant_id WHERE s.project_slug=?
+                AND s.state='active' AND s.expires_at>? AND s.holder_user_id=? AND s.holder_key_id=?""",
+                (project, as_of or utc_now(), actor.user_id, actor.api_key_id)).fetchone()
+            if grant:
+                scope = set(json.loads(grant["scope_json"]))
         priority = [claims.normalize_wo(o["id"]) for _, o, _ in orders(game)]
-        for wo in dict.fromkeys([*priority, *live]):
-            if wo not in live:
+        for wo in sorted(dict.fromkeys([*priority, *live]), key=plan.rank):
+            if wo not in live or (scope and wo not in scope):
                 continue
             order = live[wo]
-            dept, ms = order["dept"], order["milestone"]
+            dept = order["dept"]
+            if not plan.ready(wo) or order["worker_state"] != "none":
+                continue
+            ms = plan.selection(wo, order["milestone"], args.milestone)
             if (not claims.WO_NUM_RE.fullmatch(wo) or order["stage"] != "ready" or wo in busy_orders or order["claims"]
                     or (not managed and order["source"] != "reviewstudio" and wo in reviewed_orders) or not matches(args, dept, ms)
                     or not can_contribute(permission_for_dept(actor, project, dept))):
                 continue
             yield dict(target_type="wo", target_id=wo, work_order=wo, dept=dept, milestone=ms,
-                       title=order["title"], status="ready", **brief_reference(order))
+                       title=order["title"], status="ready", targets=plan.targets.get(wo, []), **brief_reference(order))
+
+
+class BriefQuery(Project):
+    expected_key_id: int | None = Field(None, ge=1)
+    limit: int = Field(8, ge=1, le=50, description="Maximum available orders. Your checkouts and answers are separate.")
+    offset: int = Field(0, ge=0)
+
+
+@tool(BriefQuery)
+def get_producer_brief(args, req):
+    """Read your key's checkouts, pending answer IDs, confirmed targets, blockers and available WO preview.
+    Verify agent.key_id, then get_inbox for full feedback and other inbox items. No checkout or dispatch authorization."""
+    actor = production._authorize_read(req, args.project)
+    if actor.kind != "agent" or not actor.api_key_id:
+        raise HTTPException(403, "Use the producer's own API key")
+    if args.expected_key_id is not None and actor.api_key_id != args.expected_key_id:
+        raise HTTPException(409, "Producer key changed. Verify your connection before continuing.")
+    with production.read_only_conn() as conn:
+        conn.execute("BEGIN")
+        game = conn.execute("SELECT board_json FROM projects WHERE slug=?", (args.project,)).fetchone()
+        # Use the full team state for eligibility, then enforce permissions on each returned item.
+        snapshot = production.build_snapshot(conn, args.project, include_done=True)
+        live = {o["wo"]: o for o in snapshot["orders"]}
+        plan = producer_brief.DispatchPlan(conn, args.project)
+        registry = producer_brief.departments(snapshot)
+        mine, feedback = producer_brief.personal(conn, actor, snapshot, live, plan, registry)
+        session = snapshot["authorization"]["session"]
+        own = bool(session and session["holder_user_id"] == actor.user_id
+                   and session["holder_key_id"] == actor.api_key_id)
+        available = []
+        for item in candidates(conn, actor, game, Filter(project=args.project, target_type="wo"),
+                               live=live, plan=plan, as_of=snapshot["generated_at"]):
+            wo = item["work_order"]
+            available.append(producer_brief.describe(plan, registry, live[wo]))
+        return {
+            "project": args.project, "agent": {"key_id": actor.api_key_id, "name": actor.api_key_name},
+            "generated_at": snapshot["generated_at"], "cursor": snapshot["cursor"],
+            "priority": plan.priority, "status_owner": snapshot["status_owner"],
+            "session": {"state": "mine" if own else "another_producer" if session else "paused",
+                        **({"lease_id": session["id"], "fence": session["fence"], "scope": session["scope"],
+                            "max_workers": session["max_workers"], "expires_at": session["expires_at"]} if own else {})},
+            "pending_feedback": feedback, "checkouts": mine, "available": page("orders", available, args),
+            "instructions": "Verify key, then get_inbox. Check older rounds manually. Availability is a preview. "
+                            "Confirm authorization, checkout, prerequisites and paths before dispatch.",
+        }
 
 
 @tool(Available)
@@ -211,10 +283,14 @@ def list_available_work(args, req):
 
 @tool(Next)
 def claim_next_work(args, req):
-    """Atomically reserve the first eligible item. Returns claim=null when empty. Reserve paths before editing."""
+    """Atomically reserve eligible work. With target_type=wo and wo, return claim=null if that order is unavailable."""
+    selected = claims.normalize_wo(args.wo)
+    if args.wo and (args.target_type != "wo" or not claims.WO_NUM_RE.fullmatch(args.wo.upper())):
+        raise HTTPException(422, "Select a WO-### with target_type=wo")
     with get_conn(immediate=True) as conn:
         actor, game = context(conn, req, args.project)
-        item = next(candidates(conn, actor, game, args), None)
+        item = next((row for row in candidates(conn, actor, game, args)
+                     if not selected or row["target_id"] == selected), None)
         if not item:
             return {"claim": None, "item": None}
         body = claims.ClaimCreateIn(project_slug=args.project, target_type=item["target_type"],
@@ -227,21 +303,22 @@ def claim_next_work(args, req):
 
 @tool(Browse)
 def list_reviews(args, req):
-    """Search review rounds by department, status or published work-order milestone, including human review."""
+    """Search review rounds by department, status or confirmed work-order milestone, including human review."""
     with get_conn() as conn:
         actor, game = context(conn, req, args.project)
+        plan = producer_brief.DispatchPlan(conn, args.project)
         milestones = {claims.normalize_wo(o["id"]): ms for _, o, ms in orders(game)}
         result = []
         for row in conn.execute("""SELECT r.*, b.revision AS brief_revision, p.milestone AS native_milestone
                                  FROM reviews r LEFT JOIN native_review_briefs b ON b.review_id=r.id
-                                 LEFT JOIN production_orders p ON p.project_slug=b.project_slug AND p.wo=b.wo
+                                 LEFT JOIN production_orders p ON p.project_slug=r.project_slug AND p.wo=r.work_order
                                  WHERE r.project_slug=? ORDER BY r.created_at DESC, r.rowid DESC""", (args.project,)):
-            ms = (row["native_milestone"] if row["brief_revision"] is not None
-                  else milestones.get(claims.normalize_wo(row["work_order"]), ""))
+            wo = claims.normalize_wo(row["work_order"])
+            ms = plan.selection(wo, row["native_milestone"] or milestones.get(wo, ""), args.milestone)
             if ((not args.status or row["status"] == args.status) and matches(args, row["dept"], ms)
                     and can_contribute(permission_for_review(actor, row))):
                 result.append({**{k: row[k] for k in ("id", "title", "thread_key", "dept", "work_order", "status", "updated_at", "answered_by_name", "answered_by_user_id", "answered_at")},
-                               "milestone": ms, "brief_revision": row["brief_revision"]})
+                               "milestone": ms, "targets": plan.targets.get(wo, []), "brief_revision": row["brief_revision"]})
         return page("reviews", result, args)
 
 
@@ -251,11 +328,18 @@ def list_tickets(args, req):
     with get_conn() as conn:
         actor, _ = context(conn, req, args.project)
         result = []
-        for row in conn.execute("SELECT * FROM tickets WHERE project_slug=? ORDER BY created_at DESC, id DESC", (args.project,)):
-            if ((not args.status or row["status"] == args.status) and matches(args, row["area"], row["milestone"])
+        plan = producer_brief.DispatchPlan(conn, args.project)
+        for row in conn.execute("""SELECT t.*,r.work_order AS linked_wo FROM tickets t
+                                   LEFT JOIN reviews r ON r.project_slug=t.project_slug AND r.id=t.review_id
+                                   WHERE t.project_slug=? ORDER BY t.created_at DESC, t.id DESC""", (args.project,)):
+            wo = claims.normalize_wo(row["linked_wo"])
+            ms = plan.selection(wo, row["milestone"], args.milestone) if wo else row["milestone"]
+            if ((not args.status or row["status"] == args.status) and matches(args, row["area"], ms)
                     and ticket_team_allowed(actor, args.project, row["area"], "contributor")
                     and (not row["advisory"] or row["forwarded_at"])):
-                result.append({k: row[k] for k in ("id", "title", "details", "area", "milestone", "priority", "status", "review_id", "author_name", "author_user_id", "author_key_id", "author_role")})
+                result.append({**{k: row[k] for k in ("id", "title", "details", "area", "priority", "status",
+                               "review_id", "author_name", "author_user_id", "author_key_id", "author_role")},
+                               "milestone": ms, "targets": plan.targets.get(wo, [])})
         return page("tickets", result, args)
 
 

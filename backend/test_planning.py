@@ -31,6 +31,8 @@ def run():
         base = "/api/projects/game"
         url = base + "/roadmap"
         assert agent.get("/api/projects/other/roadmap").status_code == 403
+        denied = mcp_call(agent, "tools/call", {"name": "get_producer_brief", "arguments": {"project": "other"}})
+        assert denied.json()["result"]["isError"]
         assert lead.get("/api/projects/other/roadmap").status_code == 403
         assert not owner.get(url).json()["items"]
         orders = [dict(id="WO-"+n, title="Order "+n, status="ready") for n in ("338","341","377")]
@@ -139,6 +141,26 @@ def run():
             return row["claims"][0]["id"], row["stage"], row["review"]
 
         assert checkout(snapshot) == checkout(current)
+        # Shared WO-338 waits on 377, so neither milestone can dispatch it yet.
+        assert mcp("get_producer_brief")["available"]["total"] == 0
+        assert mcp("claim_next_work", target_type="wo", milestone="M1")["claim"] is None
+        mcp("update_roadmap", changes=[
+            change(waiting_wo="WO-338", prerequisite_wo="WO-377", state="resolved",
+                   expected_version=1, reason_md="Verified"),
+            change(current_milestone="M2", priority_md="Try the revised route")])
+        available = mcp("get_producer_brief")
+        assert available["priority"]["current_milestone"] == "M2"
+        item, = available["available"]["orders"]
+        assert item["wo"] == "WO-338" and len(item["targets"]) == 2
+        assert mcp("list_available_work", target_type="wo")["items"][0]["milestone"] == "M2"
+        for ms in ("M1", "M2"):
+            selected, = mcp("list_available_work", target_type="wo", milestone=ms)["items"]
+            assert selected["work_order"] == "WO-338" and selected["milestone"] == ms
+        mcp("update_roadmap", changes=[change(feature_id="F-001", milestone_id="M1",
+            wo="WO-338", state="removed", expected_version=1)])
+        assert not mcp("list_available_work", target_type="wo", milestone="M1")["items"]
+        assert mcp("claim_next_work", target_type="wo", milestone="M2")["claim"]["work_order"] == "WO-338"
+        assert not mcp("get_producer_brief")["available"]["total"]
         print("PASS project isolation, atomic edits, separate milestone acceptance and one checkout for shared WO")
 
 

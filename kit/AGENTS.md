@@ -13,17 +13,17 @@ This file is the universal entrypoint for **any AI model or harness** (Claude Co
 Start with [where studio knowledge lives](STUDIO.md#where-studio-knowledge-lives).
 Every harness follows the same ownership and migration rules.
 
-Use [the queue procedure](docs/REVIEW-QUEUE.md). Check `tools/board.py --audit` after new evidence and `--parallel N` as slots free up. Publish the current board even when `--handoff` finds work to route. Use ReviewStudio for decisions. Avoid repeating the queue in chat.
+Start with [the producer session procedure](skills/producer/SKILL.md#production-sessions-in-reviewstudio) and the [queue procedure](docs/REVIEW-QUEUE.md). For legacy board records, follow these additional steps. Check `tools/board.py --audit` after new evidence and `--parallel N` as slots free up. Publish the current board even when `--handoff` finds work to route. Use ReviewStudio for decisions. Avoid repeating the queue in chat.
 
 ## Team games
 
-Read [TEAM.md](TEAM.md) before dispatching. Use a distinct key per agent, resume with `get_my_work`, and reserve paths before editing. Use `prepare_worktree` and `submit_worktree` in the local MCP adapter. The producer integrates approved commits with `team_git.py --project <slug> merge-next`.
+Read [TEAM.md](TEAM.md) before dispatching. Use a distinct key per agent, resume with `get_producer_brief`, and reserve paths before editing. Use `prepare_worktree` and `submit_worktree` in the local MCP adapter. The producer integrates approved commits with `team_git.py --project <slug> merge-next`.
 
 ## ReviewStudio (Human ↔ Agent Interface)
 - For every linked review, [reuse the exact work order title](REVIEW-SITE.md#work-order-titles-and-review-rounds). Keep the WO number separate. Identify the iteration in `round_label` and explain what changed and what to evaluate in `note`.
 - In producer sessions, dispatch the read-only [review editor](agents/review-editor.md) before each ReviewStudio submission or revision. Publish only packages cleared by the [editor skill](skills/review-editor/SKILL.md).
 - Live server: **`http://your-studio:8085`** (configured via `REVIEW_STUDIO_URL` and `REVIEW_STUDIO_API_KEY` in `~/.config/claude-gamedev-kit/hosts.env` or the environment; never display the key).
-- **MCP access:** connect to `POST <REVIEW_STUDIO_URL>/mcp` (header `X-API-Key`) for remote queue, checkouts, inbox, replies, tickets, and merge-queue tools; run `python3 ~/reviewstudio/kit/tools/reviewstudio_mcp.py` as a local stdio MCP server to add `create_review` (local media uploads), `prepare_worktree`, and `submit_worktree`. Always call `get_my_work` to verify `agent.key_id` before `get_inbox` / `ack_inbox`.
+- **MCP access:** connect to `POST <REVIEW_STUDIO_URL>/mcp` (header `X-API-Key`) for remote queue, checkouts, inbox, replies, tickets, and merge-queue tools; run `python3 ~/reviewstudio/kit/tools/reviewstudio_mcp.py` as a local stdio MCP server to add `create_review` (local media uploads), `prepare_worktree`, and `submit_worktree`. Use `get_producer_brief` to verify `agent.key_id` before `get_inbox` / `ack_inbox`.
 - Full self-describing HTTP API & workflow cheat sheet for any agent:
   ```bash
   curl -s http://your-hub:8085/api/agent-guide
@@ -53,9 +53,9 @@ Use only [registered studio roles](STUDIO.md#registered-studio-roles) for every 
    - **Gemini / Antigravity (`agy`):** call `define_subagent` once per needed role (`Name: "<role>"`, `Description` from frontmatter, `SystemPrompt` = full role file body, `EnableWriteTools: true` — or `false` for read-only `code-reviewer` and `review-editor`), then `invoke_subagent` (`TypeName: "<role>"`, `Role: "<Role> (WO-###)"`, `Prompt: ...`). Multiple `invoke_subagent` calls run concurrently in the background.
    - **OpenCode:** `task` tool with `subagent_type: "<role>"` (reads `~/.config/opencode/agents/<role>.md`).
    - **Codex / other harnesses:** use the harness's native worker/subagent tool, passing the role file contents as its system/role instructions and the worktree path as its working directory.
-3. **Standard worker prompt:**
+3. For ReviewStudio orders pass the current brief revision, WO, checkout, exact feedback, permitted paths and verification gates. For Git orders use the legacy worker prompt below.
    `Work order: <worktree>/docs/studio/work-orders/WO-###-<slug>.md. Worktree: <worktree>. Follow your work-order protocol, run required verification gates, and write your report to docs/studio/work-orders/reports/WO-###-r<N>-<role>.md (linked under ## Reports in the work order).`
 
 ## Multi-Model Coordination
-- **Only one Producer at a time** per game repo (publishing reviews to ReviewStudio, triaging `docs/studio/inbox/`, updating `BOARD.md`, and merging to `main`).
+- Each producer handles its own checkouts and routed answers. One director-approved session coordinates broader production. Serialize shared integration and legacy board writes.
 - **Workers use isolated worktrees** (`git worktree add ../<game>-wo### -b wo-###`), write their report + review package (media, subject captions, plain-English question drafts) to `docs/studio/work-orders/reports/WO-###-r<N>-<role>.md`, and hand it back to the Producer to publish. (In standalone/team MCP mode without a local Producer, follow `TEAM.md`.)

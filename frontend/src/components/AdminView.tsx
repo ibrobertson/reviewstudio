@@ -463,8 +463,8 @@ export function AdminView({ openKeys, initialProject, auth, projects, reviews, o
     `Connect to ReviewStudio at ${hubOrigin}/mcp using Streamable HTTP MCP.`,
     'Use the value of REVIEW_STUDIO_API_KEY from your environment for the X-API-Key header. If it is missing, stop and tell me where to configure it privately. Never print the key.',
     'Call list_projects to verify access.',
-    gameSlug ? `Call get_my_work with project=${projectArg}.` : 'Ask me which game to use before checking assignments.',
-    defaultKey ? `Confirm get_my_work reports agent.key_id ${defaultKey.id}. Stop if it differs.` : '',
+    gameSlug ? `Call get_producer_brief with project=${projectArg}${defaultKey ? ` and expected_key_id=${defaultKey.id}` : ''}. Stop on a key mismatch.` : 'Ask me which game to use before checking assignments.',
+    defaultKey ? `Confirm get_producer_brief reports agent.key_id ${defaultKey.id}. Stop if it differs.` : '',
     gameSlug ? `Call get_inbox with project=${projectArg}.` : '',
     'Report the connection result, my assigned reviews and pending feedback. Do not claim new work or acknowledge feedback during setup.',
   ].filter(Boolean).join(' ')
