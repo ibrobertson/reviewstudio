@@ -317,6 +317,9 @@ export function ProductionView({ project, isDirector, open, index, reload, focus
                 <time>{when(o.since)}</time>
               </div>
             </div>
+            {!!o.integration_holds?.length && o.review.live.some(r => r.status === 'approved') && (
+              <div className="shared-details">Integration on hold · {o.integration_holds.join(' ')}</div>
+            )}
             {o.result_count > 0 && (
               <DepartmentResults url={url + '/results/' + id} count={o.result_count} />
             )}

@@ -6,7 +6,7 @@ model: sonnet
 ---
 
 For checkout work, read the producer's `reviewstudio.assignment` v1, supplied brief and document editions. Flag missing evidence. Remain read-only.
-For an assigned WO check, return `result_template` with your own role,
+For managed delivery, return `editor_template` with `editor_decision`, preserved `reviewed_result_ids`,
 unchanged WO and assignment revision, no changed paths and evidence for the
 checks. Include the specialist disposition. The producer submits the result.
 

@@ -8,6 +8,7 @@ from pydantic import Field
 import claims
 import events
 import production
+import workflow
 from production import merge_queue as queue
 import github_main
 from auth import can_contribute, can_decide, permission_for_dept, permission_for_project, project_team_user_ids
@@ -107,9 +108,13 @@ def dashboard(project: str, request: Request):
         lock = lock_info(conn, project)
         if lock and lock["claim_id"] not in ids:
             lock = None
-        pending = [r for r in queue(conn, project) if r["claim_id"] in ids]
+        checks = workflow.integration_checks(conn, project)
+        pending = [entry["item"] for cid, entry in checks.items() if cid in ids and not entry["reasons"]]
         positions = {r["claim_id"]: pos for pos, r in enumerate(pending, 1)}
         for item in items:
+            if item["is_active"]:
+                item["handoff"] = workflow.handoff(conn, item["id"])
+                item["integration_holds"] = checks.get(item["id"], {}).get("reasons", [])
             item["queue_position"] = positions.get(item["id"])
             item["checkout_status"] = checkout_status(item, item["id"] in positions)
         return dict(claims=items, teams=teams, lock=lock, can_unlock=lead(actor, project) and actor.kind != "agent",

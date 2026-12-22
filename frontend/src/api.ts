@@ -473,14 +473,16 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  releaseClaim: (claimId: number) =>
-    req<{ claim: ClaimItem }>(`/api/claims/${claimId}/release`, { method: 'POST' }),
+  releaseClaim: (claimId: number, stopped_workers?: Record<string, number>) =>
+    req<{ claim: ClaimItem }>(`/api/claims/${claimId}/release`, {
+      method: 'POST', body: JSON.stringify({ stopped_workers }),
+    }),
   completeClaim: (claimId: number) =>
     req<{ claim: ClaimItem }>(`/api/claims/${claimId}/complete`, { method: 'POST' }),
-  reassignClaim: (claimId: number, userId: number, note = '', keyId: number | null = null) =>
+  reassignClaim: (claimId: number, userId: number, note = '', keyId: number | null = null, stopped_workers?: Record<string, number>) =>
     req<{ claim: ClaimItem }>(`/api/claims/${claimId}/reassign`, {
       method: 'POST',
-      body: JSON.stringify({ user_id: userId, key_id: keyId, note }),
+      body: JSON.stringify({ user_id: userId, key_id: keyId, note, stopped_workers }),
     }),
   nextWorkOrder: (slug: string) =>
     req<{ project_slug: string; work_order: string; number: number }>(

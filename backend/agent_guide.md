@@ -253,6 +253,42 @@ The HTTP upload equivalent is multipart POST to
 `files` parts. Use the holding agent key. Evidence download paths in
 `get_department_results` require contributor access.
 
+## Delivery and handoff checks
+
+Read `workflow` in `get_assignment` after every return. The producer brief also
+shows it for owned orders. These checks apply to new commit-backed deliveries
+on ReviewStudio-owned WOs. Keep questions and progress updates without a commit
+available during development. Those rounds cannot authorize integration.
+
+1. Read `workflow.review.reasons`. Resolve blockers and current feedback,
+   finish or interrupt tracked runs, and reserve the exact branch and paths.
+   Return the implementing department’s changed paths, full commit and passing
+   checks with evidence. Correct gaps and risks using a new result. All
+   participating roles must report on the same commit.
+2. On `needs_editor`, give the independent review-editor the current
+   `editor_template`, the listed results from `get_department_results`, the
+   proposed review and actual media. Preserve `reviewed_result_ids`. The editor
+   returns the exact commit, no changed paths, an editorial check with its own
+   evidence and `editor_decision`. Only `READY` with a complete, passing result
+   clears delivery. Route other decisions using the review-editor skill.
+   A replacement result needs a fresh check. Never reuse a stale clearance.
+3. Submit the returned template through `submit_department_result`. Refresh
+   before publication. Only `workflow.review.state=ready` clears a managed
+   delivery. Publish the exact title, department, branch and commit. The
+   server repeats the check before replacing a round. `unmanaged` means the
+   game’s existing Git workflow applies.
+4. `workflow.integration` reports approval holds, queue position, GitHub
+   connection and `can_begin`. A lead still needs `begin_merge`. A changed
+   brief, document edition, target or reservation can put an approved
+   delivery on hold. Resolve the prerequisite or reopen the checkout with
+   `heartbeat_claim` state `active`, reconcile the changes and submit a new
+   round. Only GitHub main verification completes integration.
+5. Check `workflow.handoff`. A merge lock prevents handoff. Record interrupted
+   runs before release. Only a human may transfer ownership. If a worker
+   cannot report back, verify it stopped before confirming in Checkouts.
+   A confirmation records the interruption and does not terminate a process.
+   The new holder resumes through a fresh assignment and the recorded history.
+
 ## Producer checkout sequence
 
 1. Call `get_producer_brief` at startup and after a lost response. Verify `agent.key_id`. Resume your branch and check `get_inbox` before requesting more work. Calling `claim_next_work` again can reserve another task.

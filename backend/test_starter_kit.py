@@ -36,8 +36,9 @@ def run_all_tests() -> None:
             for role in department["agents"]:
                 if role != "producer":
                     instructions = (KIT/"agents"/(role+".md")).read_text()
-                    assert "reviewstudio.assignment" in instructions and "result_template" in instructions
-        assert "submit_department_result" in (KIT/"skills/producer/SKILL.md").read_text()
+                    assert "reviewstudio.assignment" in instructions and ("editor_template" if role == "review-editor" else "result_template") in instructions
+        producer = (KIT/"skills/producer/SKILL.md").read_text()
+        assert all(term in producer for term in ("submit_department_result", "editor_template", "workflow.review"))
 
         # Owner exists (so the hub is not in open setup mode).
         r = client.post("/api/auth/setup", json={"username": "alice", "password": "correct horse battery staple"})

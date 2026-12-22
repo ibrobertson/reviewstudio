@@ -254,7 +254,8 @@ def _producer(args, req):
 @tool(AssignmentQuery)
 def get_assignment(args, req):
     """Read the current holder's standard assignment after checkout, transfer and before resume or dispatch.
-    Includes the brief, department, paths, gates, blockers, reviews and pending feedback. No write or authorization."""
+    Includes workflow.review, workflow.integration and workflow.handoff with exact holds, plus the brief, paths,
+    checks, reviews and pending feedback. No write or authorization."""
     actor = _producer(args, req)
     with production.read_only_conn() as conn:
         conn.execute("BEGIN")
@@ -276,6 +277,17 @@ def get_producer_brief(args, req):
         plan.documents = document_library.catalog(conn, args.project)
         registry = producer_brief.departments(snapshot)
         mine, feedback = producer_brief.personal(conn, actor, snapshot, live, plan, registry)
+        for item in mine:
+            if "version" not in item:
+                continue
+            try:
+                current = assignments.build(conn, actor, args.project, item["claim_id"], False,
+                                            snapshot=snapshot, plan=plan)
+                item["workflow"] = current["workflow"]
+            except HTTPException as exc:
+                if exc.status_code not in (403, 409):
+                    raise
+                item["workflow"] = None  # Changed or inaccessible. A refresh is required.
         session = snapshot["authorization"]["session"]
         own = bool(session and session["holder_user_id"] == actor.user_id
                    and session["holder_key_id"] == actor.api_key_id)

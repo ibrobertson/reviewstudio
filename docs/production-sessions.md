@@ -164,3 +164,23 @@ returns the same history newest first, including after handoff or release.
 The generated draft is a starting point for review-editor. A return never
 publishes a review, accepts a feature, releases the checkout or confirms
 integration. See the [kit procedure](../kit/TEAM.md#returning-department-results).
+
+## Workflow enforcement in 1.33
+
+See [the kit procedure](../kit/TEAM.md#delivery-and-handoff-checks). For new
+commit-backed deliveries, the server checks the current holder and assignment,
+latest result per role, outstanding risks, evidence gaps, matching branch and
+commit, and the exact results cleared by review-editor. It applies those
+checks before superseding any round. The review and its result IDs, reservation
+and document and target revisions are stored in one transaction. Existing
+submissions retain their approvals and are never given fabricated reports.
+
+The same eligibility function supplies the merge queue, dashboard, MCP and
+integration recheck. A live human-approved round, matching branch, current
+scope and cleared prerequisites are required. GitHub main remains the final
+authority for completion. A decision-only review cannot enter the queue.
+
+For a human-confirmed transfer or release the browser sends the observed
+unfinished run IDs and versions in `stopped_workers`. A new progress event
+invalidates that confirmation. The server records only a confirmed stop.
+No listener, automatic transfer, background poll or AI approval is involved.

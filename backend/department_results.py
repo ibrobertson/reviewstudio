@@ -46,6 +46,8 @@ class Report(Strict):
     wo: str = Field(pattern=r"^WO-[0-9]+$")
     assignment_revision: str = Field(pattern=r"^[0-9a-f]{64}$")
     role: str = Field(min_length=1, max_length=80)
+    reviewed_result_ids: list[int] = Field(default_factory=list, max_length=50)
+    editor_decision: Literal["READY", "ALREADY ANSWERED", "INTERNAL", "RETURN", "ESCALATE"] | None = None
     status: Literal["done", "partial", "blocked"]
     summary: str = Field(min_length=1, max_length=8000)
     revision: str = Field("", max_length=100, description="Full Git commit for changed files")
@@ -104,6 +106,13 @@ def _validate(report, package, attached):
         raise HTTPException(409, "Assignment changed. Refresh get_assignment and reconcile the return.")
     if report.role not in package["result_roles"]:
         raise HTTPException(422, "Use a registered department role from get_assignment")
+    if report.editor_decision == "READY" and package["checkout"]["state"] == "active":
+        gate = package["workflow"]["review"]
+        if gate["state"] != "unmanaged" and (not gate.get("reviewed_result_ids") or
+                sorted(report.reviewed_result_ids) != gate["reviewed_result_ids"]):
+            raise HTTPException(409, "Department results changed. Refresh the editor template and recheck evidence.")
+    if (report.editor_decision or report.reviewed_result_ids) and report.role != "review-editor":
+        raise HTTPException(422, "Only review-editor may record editorial clearance")
     if report.changed_paths and report.role in ("code-reviewer", "review-editor"):
         raise HTTPException(422, "Read-only reviewers cannot claim changes")
     for path in report.changed_paths:
@@ -142,6 +151,12 @@ def _validate(report, package, attached):
     if set(attached) - filenames:
         raise HTTPException(422, "Every uploaded file needs a matching evidence entry")
     expected = {c["criterion_id"]: c["name"] for c in package["result_template"]["checks_and_results"]}
+    if report.role == "review-editor":
+        # The editor verifies the presentation, not the feature's implementation.
+        if not any(c.criterion_id for c in report.checks_and_results):
+            expected.clear()
+        if report.editor_decision != "READY":
+            gaps.append("Review editor has not cleared this package")
     for check in report.checks_and_results:
         if check.criterion_id and expected.pop(check.criterion_id, None) != check.name:
             raise HTTPException(422, "Unknown, repeated or altered criterion. Use result_template.")
@@ -226,7 +241,9 @@ def _save(conn, actor, args, package, attached, folder):
         args.worker_run_id, result.assignment_revision, actor.user_id, actor.api_key_id, now, json.dumps(saved)))
     production.record_event(conn, args.project, "department_result", result.wo,
                             {"result_id": cur.lastrowid, "claim_id": args.claim_id}, actor)
+    import workflow
     return {"result_id": cur.lastrowid, "wo": result.wo, "gaps": gaps, "review_draft": record["review_draft"],
+            "workflow": workflow.status(conn, package),
             "published": False}
 
 
@@ -254,7 +271,8 @@ def _submit(args, req, uploads=()):
             package = assignments.build(conn, actor, args.project, args.claim_id, False)
             replay = production.replay(conn, args.project, actor, "submit_department_result", args)
             if replay:
-                return replay
+                # A receipt is immutable, but the holder may have corrected the evidence since.
+                return dict(replay, workflow=package["workflow"])
             if package["checkout"]["state"] != "active":
                 raise HTTPException(409, "Only an active checkout can submit new results")
             receipt = _save(conn, actor, args, package, attached, folder)

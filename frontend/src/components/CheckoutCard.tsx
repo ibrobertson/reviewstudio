@@ -18,6 +18,8 @@ export type CheckoutStatus = keyof typeof checkoutStatuses
 export type Checkout = ClaimItem & {
   checkout_status: CheckoutStatus | null
   queue_position: number | null
+  handoff?: {state: 'locked'|'confirm_stopped'|'ready'; workers: {id: number; version: number; role: string}[]}
+  integration_holds?: string[]
   commit_sha: string | null
   merged_commit: string
   review_id: string
@@ -93,6 +95,19 @@ export function CheckoutCard({c, department, expanded, toggle, locked, busy, peo
   const [paths, setPaths] = useState(false)
   const [dialog, setDialog] = useState<'menu'|'details'|'transfer'|'release'|null>(null)
   const [recipient, setRecipient] = useState('')
+  const [confirmed, setConfirmed] = useState('')
+  const workers = c.handoff?.workers ?? []
+  const stopped = Object.fromEntries(workers.map(w => [String(w.id), w.version]))
+  const version = JSON.stringify(stopped)
+  const needsConfirmation = workers.length > 0 && confirmed !== version
+  const warning = workers.length > 0 && <div className="co-worker-check">
+    <p>Unfinished work · {workers.map(w => (w.role || 'Worker')+' #'+w.id).join(', ')}</p>
+    <label><input type="checkbox" checked={!needsConfirmation}
+      onChange={e => setConfirmed(e.target.checked ? version : '')}/>
+      I verified that {workers.length === 1 ? 'this worker has' : 'these workers have'} stopped editing.
+    </label>
+  </div>
+  const integrationHold = c.review_status === 'approved' ? c.integration_holds?.join(' ') : ''
   const manage = c.is_active && c.can_manage && !locked
   const person = people.find(p => recipientId(p) === recipient)
   const id = c.work_order || c.target_id
@@ -108,7 +123,7 @@ export function CheckoutCard({c, department, expanded, toggle, locked, busy, peo
   const minutes = c.state === 'active' ? Math.ceil(c.remaining_seconds/60) : null
   const expiring = minutes !== null && minutes <= 60
   const failure = c.latest_failure
-  const close = () => { setDialog(null); setRecipient('') }
+  const close = () => { setDialog(null); setRecipient(''); setConfirmed('') }
   // A refreshed assignment invalidates any open transfer or release confirmation.
   useEffect(close, [c.claimed_by_user_id, c.claimed_by_key_id, manage])
   const actions = <div className="co-actions">
@@ -129,6 +144,7 @@ export function CheckoutCard({c, department, expanded, toggle, locked, busy, peo
     {expiring && <span className="co-warning">{minutes} min left</span>}
   </>
   const notes = <>
+    {integrationHold && <p className="co-warning">Integration on hold · {integrationHold}</p>}
     {c.ticket_author && <p>Submitted by {c.ticket_author}</p>}
     {c.note && <p>{c.note}</p>}
     {failure && <div className="delivery-error">
@@ -150,7 +166,7 @@ export function CheckoutCard({c, department, expanded, toggle, locked, busy, peo
     {!expanded ? <button className="co-more" aria-label={'Actions for '+id} aria-haspopup="dialog" onClick={() => setDialog('menu')}><Ellipsis size={19}/></button> :
     <>
       {fields}
-      {(c.ticket_author || c.note || failure || detail || minutes !== null) && <div className="co-info">
+      {(integrationHold || c.ticket_author || c.note || failure || detail || minutes !== null) && <div className="co-info">
         {detail && <span>{detail}</span>}
         {minutes !== null && <span className={expiring ? 'co-warning' : ''} title={new Date(c.expires_at).toLocaleString()}>
           {minutes} min left</span>}
@@ -176,6 +192,7 @@ export function CheckoutCard({c, department, expanded, toggle, locked, busy, peo
         {notes}<Reservations c={c}/>
       </>}
       {dialog === 'transfer' && manage && <>
+        {warning}
         <label>Assign to
           <select autoFocus value={recipient} onChange={e=>setRecipient(e.target.value)}>
             <option value="">Choose a person or agent</option>
@@ -184,16 +201,17 @@ export function CheckoutCard({c, department, expanded, toggle, locked, busy, peo
         </label>
         <div className="co-actions">
           <button className="btn" onClick={close}>Cancel</button>
-          <button className="btn primary" disabled={!person || busy} onClick={()=>{
-            if (person) { close(); run(()=>api.reassignClaim(c.id,person.user_id,'',person.key_id)) }
+          <button className="btn primary" disabled={!person || busy || needsConfirmation} onClick={()=>{
+            if (person) { close(); run(()=>api.reassignClaim(c.id,person.user_id,'',person.key_id,stopped)) }
           }}>Transfer</button>
         </div>
       </>}
       {dialog === 'release' && manage && <>
         <p>Release this checkout and its reserved paths?</p>
+        {warning}
         <div className="co-actions">
           <button className="btn" autoFocus onClick={close}>Cancel</button>
-          <button className="btn co-release" disabled={busy} onClick={()=>{ close(); run(()=>api.releaseClaim(c.id)) }}>Release</button>
+          <button className="btn co-release" disabled={busy || needsConfirmation} onClick={()=>{ close(); run(()=>api.releaseClaim(c.id,stopped)) }}>Release</button>
         </div>
       </>}
     </Modal>}

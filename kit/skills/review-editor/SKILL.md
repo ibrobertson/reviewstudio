@@ -9,6 +9,17 @@ Own the editorial work. Return publication-ready copy or a specific reason
 to withhold it. The director decides taste, feel and scope. The producer
 handles delivery, exceptions and integration. Stay read-only.
 
+## Commitment to the reviewed evidence
+
+For managed commit deliveries, use the producer’s current `editor_template`
+and the exact department results named by `reviewed_result_ids`. Check
+the proposed wording, evidence, media and full commit. Return the template
+to the producer with `role` set to `review-editor`, the same commit, an empty
+`changed_paths` list, your `editor_decision` and the evidence for your own
+editorial check. A passing check describes what you inspected. Leave
+implementation tests to their original department. Only clear a matching
+package. Recheck replacements before issuing another READY.
+
 ## Find the actual decision
 
 Read the brief, work order, linked reports, relevant implementation or

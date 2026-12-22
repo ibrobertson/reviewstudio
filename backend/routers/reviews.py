@@ -30,6 +30,7 @@ from auth import (
     resolve_actor,
 )
 import claims
+import workflow
 from auth import answer_author
 import db
 from db import ensure_project, get_conn, utc_now
@@ -361,6 +362,8 @@ async def publish_review(
                     if title != native["title"] or dept != native["dept"]:
                         raise HTTPException(409, "Use the work order title and department. Describe changes in the review note.")
                     commit_wo = commit_thread = native["wo"]
+                binding = workflow.before_publish(conn, actor, proj_slug, commit_wo, commit_thread,
+                                                  title, dept, branch_name, commit_sha)
                 if supersede_previous and commit_thread:
                     conn.execute(
                         """UPDATE reviews SET status = 'superseded', updated_at = ?
@@ -417,6 +420,7 @@ async def publish_review(
                     conn.execute("""INSERT INTO native_review_briefs(review_id,project_slug,wo,document_id,revision)
                                     VALUES (?,?,?,?,?)""", (review_id, proj_slug, commit_wo, native["document_id"],
                                                            native["brief_revision"]))
+                workflow.pin(conn, proj_slug, review_id, binding, u_claim)
                 summ = serialize_review_summary(conn, row)
                 if native:
                     summ["brief_revision"] = native["brief_revision"]

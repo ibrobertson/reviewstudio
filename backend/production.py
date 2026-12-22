@@ -29,6 +29,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 import claims
+import workflow
 from auth import (Actor, can_contribute, can_decide, has_project_team_access, permission_for_project,
                   permission_for_review, require_authenticated, resolve_actor, team_project_slugs)
 from db import get_conn, parse_utc, utc_now
@@ -188,6 +189,17 @@ CREATE TABLE IF NOT EXISTS production_leases (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_production_one_lease
     ON production_leases(project_slug) WHERE state = 'active';
+
+-- Bind delivery evidence to one reviewed round. Older rounds retain their existing approval.
+CREATE TABLE IF NOT EXISTS delivery_reviews (
+    review_id TEXT PRIMARY KEY REFERENCES reviews(id) ON DELETE CASCADE,
+    project_slug TEXT NOT NULL REFERENCES projects(slug) ON DELETE CASCADE,
+    claim_id INTEGER NOT NULL,
+    assignment_revision TEXT NOT NULL,
+    result_ids_json TEXT NOT NULL,
+    paths_json TEXT NOT NULL,
+    scope_json TEXT NOT NULL
+);
 
 -- Append one immutable report per return. The envelope includes the assignment
 -- context at submission so later edits and transfers cannot rewrite its meaning.
@@ -451,6 +463,10 @@ def _scope(actor: Actor) -> str:
 def _request_hash(op: str, body: BaseModel) -> str:
     data = body.model_dump(exclude={"idempotency_key"})
     # Omitted optional fields must preserve receipts issued to older producers.
+    if op == "submit_department_result":
+        for name in ("reviewed_result_ids", "editor_decision"):
+            if not data["result"].get(name):
+                data["result"].pop(name, None)
     if op == "roadmap.item" or op == "roadmap.featureorder":
         for name in ("supporting", "expected_decision_version", "expected_revision"):
             if data.get(name) is None:
@@ -586,18 +602,7 @@ def _run_matches_claim(run, claim):
 
 
 def merge_queue(conn, project):
-    # Only the exact round submitted on this checkout can authorize integration.
-    return [dict(r) for r in conn.execute("""
-        SELECT c.id AS claim_id,c.branch,c.work_order,c.dept,c.claimed_by_name,c.paths_json,
-               r.id AS review_id,r.title,r.commit_sha,r.answered_at,r.answered_by_name,b.revision AS brief_revision
-        FROM claims c JOIN reviews r ON r.id=c.submitted_review AND r.project_slug=c.project_slug
-        LEFT JOIN native_review_briefs b ON b.review_id=r.id AND b.project_slug=c.project_slug AND b.wo=c.work_order
-        LEFT JOIN native_order_heads h ON h.project_slug=c.project_slug AND h.wo=c.work_order
-        WHERE c.project_slug=? AND c.state='in_review' AND r.status='approved'
-          AND (h.wo IS NULL OR h.brief_revision=b.revision)
-          AND r.answered_by_user_id IS NOT NULL AND r.answered_by_key_id IS NULL
-          AND r.commit_sha!='' AND c.branch!='' AND c.branch=r.branch
-        ORDER BY r.answered_at,c.id""", (project,))]
+    return workflow.queue(conn, project)
 
 
 def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = None,
@@ -622,7 +627,8 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
         WHERE c.project_slug=? AND c.state='completed' AND c.verified_main!='' AND c.work_order!=''
         AND NOT EXISTS (SELECT 1 FROM claims newer WHERE newer.project_slug=c.project_slug
                         AND newer.work_order=c.work_order AND newer.id>c.id)""", (game,))}
-    queued_reviews = {item["review_id"] for item in merge_queue(conn, game)}
+    integration = workflow.integration_checks(conn, game)
+    queued_reviews = {entry["item"]["review_id"] for entry in integration.values() if not entry["reasons"]}
     for wo in native:
         published.pop(wo, None)  # a stale board never supplies content for a native order
 
@@ -876,6 +882,10 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
             if queued:
                 stage, actor_next = "ready_to_integrate", "producer"
                 step = f"Merge queue · awaiting GitHub confirmation of {queued['commit_sha'][:10]} on main."
+        hold = next((integration[c["id"]]["reasons"] for c in wo_claims
+                     if c["id"] in integration and integration[c["id"]]["reasons"]), [])
+        if hold and stage == "ready_to_integrate":
+            stage, actor_next, step = "awaiting_check", "producer", hold[0]
         if stale_link:
             findings.append(f"Git links {linked}, an older round; the live round is {live_round[linked]}.")
         if stage == "untracked" and not include_done:
@@ -901,7 +911,7 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
             "review": {"linked": linked, "live": [{k: x[k] for k in ("id", "status", "round_label", "created_at",
                                                                       "commit_sha", "questions")} for x in live],
                        "rounds": len(my_rounds), "stale_link": stale_link},
-            "result_count": result_counts.get(wo, 0),
+            "result_count": result_counts.get(wo, 0), "integration_holds": hold,
             "pending_replies": pending, "later_answers": later,
             "claims": [dict(claims.serialize_claim(c, as_of=now), agent_key_name=c["agent_key_name"] or "")
                        for c in wo_claims],
@@ -1417,7 +1427,7 @@ def advance(conn: sqlite3.Connection, actor: Actor, body: Advance) -> dict:
     current = row["stage"] if row and row["ops_version"] > row["import_version"] else ""
     allowed = set(TRANSITIONS.get(current, set()))
     native = conn.execute("SELECT 1 FROM native_work_orders WHERE project_slug=? AND wo=?", (game, wo)).fetchone()
-    if body.to_stage == "done" and (native or conn.execute(
+    if body.to_stage == "done" and (workflow.managed(conn, game, wo) or conn.execute(
             "SELECT 1 FROM reviews WHERE project_slug=? AND work_order=? AND commit_sha!=''", (game, wo)).fetchone()):
         raise HTTPException(409, "Complete this implementation through the approved integration queue")
     if current and (native or status_owner(conn, game) == "reviewstudio"):
@@ -1425,7 +1435,7 @@ def advance(conn: sqlite3.Connection, actor: Actor, body: Advance) -> dict:
         shown = next((o["stage"] for o in build_snapshot(conn, game, None, include_done=True)["orders"]
                       if o["wo"] == wo), current)
         allowed |= TRANSITIONS.get(shown, set())
-    if body.to_stage == "running":
+    if body.to_stage in ("running", "ready_to_integrate", "done"):
         claims.require_clear_dependencies(conn, game, wo)
     if body.to_stage not in allowed:
         raise HTTPException(409, f"{wo} cannot move from {current or 'its Git status'} to {body.to_stage}")
@@ -1462,6 +1472,9 @@ def advance(conn: sqlite3.Connection, actor: Actor, body: Advance) -> dict:
             raise HTTPException(409, f"Approved commit {review['commit_sha'][:12]} does not match {body.revision}")
         if not body.evidence:
             raise HTTPException(422, "List the passing test evidence for the approved revision")
+        if (workflow.managed(conn, game, wo) or review["commit_sha"]) and not any(
+                item["work_order"] == wo and item["review_id"] == rid for item in merge_queue(conn, game)):
+            raise HTTPException(409, "Only the approved, eligible delivery in the merge queue can be integrated")
     if body.to_stage == "done":
         if not body.integration_commit or not body.evidence:
             raise HTTPException(422, "Done needs the pushed integration commit and the test evidence")

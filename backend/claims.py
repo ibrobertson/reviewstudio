@@ -397,7 +397,11 @@ class ClaimHeartbeatIn(BaseModel):
     lease_hours: int = DEFAULT_LEASE_HOURS
 
 
-class ClaimReassignIn(BaseModel):
+class ConfirmStopped(BaseModel):
+    stopped_workers: dict[str, int] = Field(default_factory=dict)
+
+
+class ClaimReassignIn(ConfirmStopped):
     user_id: int
     key_id: int | None = None
     note: str = ""
@@ -705,6 +709,10 @@ def heartbeat_claim(claim_id: int, body: ClaimHeartbeatIn, request: Request) -> 
         else:
             new_paths = normalize_paths(body.paths, validate=True)
         new_state = body.state if body.state is not None else row["state"]
+        # Reopening a submitted checkout requires a fresh actual round before it
+        # can re-enter the merge queue. A heartbeat cannot manufacture one.
+        if new_state == "in_review" and row["state"] != "in_review" and row["submitted_review"]:
+            raise HTTPException(409, "Publish a new review to resubmit the checkout")
 
         warnings = find_path_warnings(conn, row["project_slug"], new_paths, exclude_claim_id=claim_id)
         if warnings and body.paths is not None:
@@ -725,7 +733,7 @@ def heartbeat_claim(claim_id: int, body: ClaimHeartbeatIn, request: Request) -> 
 
 
 @router.post("/api/claims/{claim_id}/release")
-def release_claim(claim_id: int, request: Request) -> dict[str, Any]:
+def release_claim(claim_id: int, request: Request, body: ConfirmStopped | None = None) -> dict[str, Any]:
     with get_conn(immediate=True) as conn:
         actor = resolve_actor(request, conn)
         require_authenticated(actor)
@@ -740,6 +748,8 @@ def release_claim(claim_id: int, request: Request) -> dict[str, Any]:
         is_holder, is_lead = can_act_on_claim(actor, row, allow_revoked_holder=True)
         if not (is_holder or is_lead):
             raise HTTPException(403, "Only the checkout holder or a lead/owner can release this checkout")
+        import workflow
+        workflow.confirm_handoff(conn, actor, row, body.stopped_workers if body else {})
         now = utc_now()
         conn.execute(
             "UPDATE claims SET state = 'released', closed_at = ?, closed_by_user_id = ? WHERE id = ?",
@@ -786,8 +796,8 @@ def complete_claim(claim_id: int, request: Request) -> dict[str, Any]:
         is_holder, is_lead = can_act_on_claim(actor, row)
         if not (is_holder or is_lead):
             raise HTTPException(403, "Only the checkout holder or a lead/owner can complete this checkout")
-        if (conn.execute("SELECT 1 FROM native_work_orders WHERE project_slug=? AND wo=?",
-                         (row["project_slug"], row["work_order"])).fetchone()
+        import workflow
+        if (workflow.managed(conn, row["project_slug"], row["work_order"])
                 or conn.execute("SELECT 1 FROM reviews WHERE id=? AND project_slug=? AND commit_sha!=''",
                                 (row["submitted_review"], row["project_slug"])).fetchone()):
             raise HTTPException(409, "Complete this work order through the approved merge queue")
@@ -822,6 +832,8 @@ def reassign_claim(claim_id: int, body: ClaimReassignIn, request: Request) -> di
             raise HTTPException(403, "Only the checkout holder or a lead/owner can reassign this checkout")
         if actor.kind == "agent":
             raise HTTPException(403, "A human must confirm checkout handoffs")
+        import workflow
+        workflow.confirm_handoff(conn, actor, row, body.stopped_workers)
         target_user = conn.execute(
             "SELECT id, username, display_name, role, active FROM users WHERE id = ?",
             (body.user_id,),

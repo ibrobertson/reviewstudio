@@ -19,6 +19,9 @@ Use MCP `list_documents` and `get_document` for the game brief, design and depar
 
 ## Team games
 
+Follow the [delivery and handoff checks](TEAM.md#delivery-and-handoff-checks).
+Read `workflow.review` before publishing and `workflow.integration` before merging.
+
 Every producer passes the assignment’s `result_template` to the worker and
 records its return through `submit_department_result`. Follow
 [Returning department results](TEAM.md#returning-department-results).

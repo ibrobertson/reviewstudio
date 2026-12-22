@@ -9,6 +9,7 @@ import db
 import document_library
 import producer_brief
 import production
+import workflow
 from auth import can_contribute, permission_for_dept, permission_for_review
 from deps import ticket_team_allowed
 
@@ -121,7 +122,7 @@ def _return_template(package, assigned_at):
             "evidence": [], "remaining_risks": [], "next_step": ""}
 
 
-def build(conn, actor, project, claim_id, include_text):
+def build(conn, actor, project, claim_id, include_text, *, snapshot=None, plan=None):
     row = conn.execute("""SELECT * FROM claims WHERE project_slug=? AND id=?
         AND claimed_by_user_id=? AND claimed_by_key_id=?""",
         (project, claim_id, actor.user_id, actor.api_key_id)).fetchone()
@@ -140,15 +141,17 @@ def build(conn, actor, project, claim_id, include_text):
         ticket = dict(record)
         rid = ticket["review_id"]
 
-    snapshot = production.build_snapshot(conn, project, actor, include_done=True)
+    if snapshot is None:
+        snapshot = production.build_snapshot(conn, project, actor, include_done=True)
     wo = claims.normalize_wo(claim["work_order"])
     order = next((o for o in snapshot["orders"] if o["wo"] == wo), None)
     dept = (order and order["dept"]) or claim["dept"]
     if wo and (not order or not can_contribute(permission_for_dept(actor, project, dept))):
         raise HTTPException(403, "Work order contributor access required")
     reviews, feedback = _reviews(conn, actor, snapshot, claim, rid)
-    plan = producer_brief.DispatchPlan(conn, project)
-    plan.documents = document_library.catalog(conn, project)
+    if plan is None:
+        plan = producer_brief.DispatchPlan(conn, project)
+        plan.documents = document_library.catalog(conn, project)
     registry = producer_brief.departments(snapshot)
     route = producer_brief.route(registry, dept, order["owner"] if order else "")
     brief = _brief(conn, project, order)
@@ -205,4 +208,11 @@ def build(conn, actor, project, claim_id, include_text):
         if latest and can_contribute(permission_for_dept(actor, project, latest["dept"])):
             package["latest_result"] = dict(latest)
         package["instructions"] += " Fill result_template and use submit_department_result. See get_department_results for history."
+    package["workflow"] = workflow.status(conn, package)
+    if order:
+        package["instructions"] += " Check workflow.review before commit delivery. Use editor_template for independent clearance."
+    gate = package["workflow"]["review"]
+    if template and gate.get("reviewed_result_ids"):
+        package["editor_template"] = dict(template, role="review-editor", revision=gate["revision"],
+            checks_and_results=[], reviewed_result_ids=gate["reviewed_result_ids"], editor_decision=None)
     return package

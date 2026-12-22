@@ -134,6 +134,52 @@ def run():
         (wt / "speed.txt").write_text("4\n")
         git.git(wt, "add", "speed.txt")
         git.git(wt, "commit", "-m", wo+" Adjust speed")
+        # The API and MCP use the same transaction. A failed attempt cannot publish or supersede a round.
+        import json
+        head = git.git(wt, "rev-parse", "HEAD")
+        def package_now():
+            return work("get_assignment", project=GAME, claim_id=cid)
+        def readiness():
+            return package_now()["workflow"]["review"]
+        def reject(commit):
+            data = dict(project_slug=GAME, title=new["title"], work_order=wo, dept="engineering",
+                        branch=package_now()["checkout"]["branch"], commit_sha=commit)
+            response = dev_key.post("/api/reviews", data={"metadata":json.dumps(data)})
+            assert response.status_code == 409, response.text
+            assert not package_now()["reviews"] and package_now()["checkout"]["state"] == "active"
+        assert readiness()["state"] == "blocked"
+        reject(head)
+        template = package_now()["result_template"]
+        report = dict(template, revision=head, summary="Pace", status="done", changed_paths=["speed.txt"],
+                      next_step="Check pace", evidence=[dict(id="test",kind="text",description="Walk pass")],
+                      checks_and_results=[dict(c,outcome="pass",evidence_ids=["test"]) for c in template["checks_and_results"]])
+        def record(key, **patch):
+            return work("submit_department_result", project=GAME, claim_id=cid, idempotency_key=key,
+                        result=dict(report, **patch))
+        partial = record("partial-scope",status="partial")
+        assert partial["workflow"]["review"]["state"] == "blocked"
+        reject(head)
+        record("report-ready")
+        assert readiness()["state"] == "needs_editor"
+        reject(head)
+        editorial = dict(role="review-editor", editor_decision="READY", changed_paths=[],
+                         reviewed_result_ids=package_now()["editor_template"]["reviewed_result_ids"],
+                         checks_and_results=[dict(name="Check presentation",outcome="pass",evidence_ids=["test"])])
+        record("editor-ready",**editorial)
+        assert readiness()["state"] == "ready"
+        reject("f"*40)
+        record("report-newer",remaining_risks=["Test failed"])
+        retry = record("editor-ready",**editorial)
+        assert retry["replayed"] and retry["workflow"]["review"]["state"] == "blocked"
+        reject(head)
+        final_report = record("report-revised")
+        assert readiness()["state"] == "needs_editor"
+        stale = mcp_call(dev_key, "tools/call", {"name":"submit_department_result", "arguments": {
+            "project": GAME, "result":dict(report,**editorial), "claim_id":cid, "idempotency_key":"old-clearance"}})
+        assert stale.json()["result"]["isError"]
+        editorial["reviewed_result_ids"] = package_now()["editor_template"]["reviewed_result_ids"]
+        editor = record("editor-revised",**editorial)
+        assert readiness()["result_ids"] == [final_report["result_id"],editor["result_id"]]
         submitted = git.submit(work, wt, GAME, cid, new["title"], "Check the new speed",
                                remote="origin", round_label="Round 1")["review"]
         rid = submitted["id"]
@@ -144,11 +190,25 @@ def run():
         assert not plan("list_merge_queue", project=GAME)["queue"]
         owner.post(f"/api/reviews/{rid}/feedback", json={"decision": "approved"}).raise_for_status()
         assert plan("list_merge_queue", project=GAME)["queue"][0]["brief_revision"] == 2
+        gate = package_now()["workflow"]["integration"]
+        assert gate["can_begin"] and gate["next_in_queue"] and gate["result_ids"] == [final_report["result_id"], editor["result_id"]]
+        # New prerequisites suspend an approved delivery until the dependency is resolved.
+        for version, state in enumerate(("confirmed","resolved")):
+            plan("update_roadmap",project=GAME,changes=[dict(waiting_wo=wo,prerequisite_wo="WO-040",
+                expected_version=version,reason_md="Check route",state=state,idempotency_key="dependency-"+state)])
+            if not version:
+                assert not plan("list_merge_queue",project=GAME)["queue"]
+                assert not plan("begin_merge",project=GAME)["item"]
+                assert "WO-040" in package_now()["workflow"]["integration"]["reasons"][0]
+                assert snap()["stage"] != "ready_to_integrate"
+        assert package_now()["workflow"]["integration"]["next_in_queue"]
         assert dev_key.post(f"/api/claims/{cid}/complete").status_code == 409
         assert snap()["stage"] != "done"
         # A producer reports success before a push. Even a real approved SHA cannot prove it landed.
         attempt = plan("begin_merge", project=GAME)["attempt"]
         assert owner.put(url, json={"repository": "example/game"}).status_code == 409
+        locked = package_now()["workflow"]
+        assert locked["handoff"]["state"] == "locked" and not locked["integration"]["can_begin"]
         wrong = mcp_call(lead_key, "tools/call", {"name": "finish_merge", "arguments": {
             "project": GAME, "attempt": attempt, "merged": True, "integration_commit": submitted["commit_sha"]
         }}).json()["result"]

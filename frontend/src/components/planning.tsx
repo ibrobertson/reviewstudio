@@ -34,6 +34,7 @@ type Reply = {
 }
 export type Order = {
   result_count: number
+  integration_holds?: string[]
   claims: ClaimItem[]
   wo: string
   title: string

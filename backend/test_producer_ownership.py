@@ -74,6 +74,7 @@ def run():
         claim = tool(b, "claim_next_work", target_type="wo", wo="WO-002")["claim"]
         assert not tool(c, "claim_next_work", target_type="wo", wo="WO-002")["claim"]
         assert claim["target_id"] == "WO-002"
+        assert b.post(f"/api/claims/{claim['id']}/complete").status_code == 409
         advance(lead, "WO-001", "ready", "unblock-001")
         assert tool(b, "list_available_work")["items"][0]["target_id"] == "WO-001"
 
@@ -156,7 +157,16 @@ def run():
         # Handing off moves both pending feedback and write authority.
         newest = answer("More foam")
         assert order("WO-002")["worker_state"] == "live"
-        post(robin, f"/api/claims/{claim['id']}/reassign", user_id=uid, key_id=cid)
+        transfer = f"/api/claims/{claim['id']}/reassign"
+        recipient = dict(user_id=uid, key_id=cid)
+        assert robin.post(transfer, json=recipient).status_code == 409
+        handoff = tool(b, "get_assignment", **query)["workflow"]["handoff"]
+        assert handoff["state"] == "confirm_stopped"
+        worker, = handoff["workers"]
+        assert worker["id"] == run["worker_run_id"]
+        assert robin.post(transfer, json=dict(recipient, stopped_workers={str(worker["id"]): 999})).status_code == 409
+        assert inbox(b) == [newest]
+        post(robin, transfer, **recipient, stopped_workers={str(worker["id"]): worker["version"]})
         tool(b, "get_assignment", 403, **query)
         pack = tool(c, "get_assignment", **query)
         assert [f["id"] for f in pack["pending_feedback"]] == [newest]
@@ -168,12 +178,15 @@ def run():
         assert order("WO-002")["worker_state"] == "unknown"
         tool(c, "record_worker_progress", 409, **work, worker_run_id=run["worker_run_id"],
              expected_version=1, idempotency_key="reuse-old-run")
-        tool(c, "record_worker_progress", **work, idempotency_key="new-run-1")
+        resumed = tool(c, "record_worker_progress", **work, idempotency_key="new-run-1")
         assert order("WO-002")["worker_state"] == "live"
         tool(b, "record_worker_progress", 409, **work, worker_run_id=run["worker_run_id"],
              expected_version=1, idempotency_key="late-progress")
         advance(b, "WO-002", "running", "late-write", 409, **{**args, "feedback_ids": [newest]})
         assert advance(c, "WO-002", "running", "new-owner", **{**args, "feedback_ids": [newest]})["acked"] == [newest]
+        assert c.post(f"/api/claims/{claim['id']}/release").status_code == 409
+        tool(c, "record_worker_progress", **work, worker_run_id=resumed["worker_run_id"], state="interrupted",
+             expected_version=resumed["version"], idempotency_key="pause-for-release")
         post(c, f"/api/claims/{claim['id']}/release")
         tool(c, "get_assignment", 409, **query)
         tool(c, "record_worker_progress", 403, **work, idempotency_key="after-release")

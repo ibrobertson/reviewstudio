@@ -175,6 +175,14 @@ def submit(call, root, project, cid, title, note, base="main", dept="", remote="
     else:
         base_ref = "refs/heads/" + base
     check_paths(root, base_ref, sha, row["paths"])
+    if row.get("work_order"):
+        package = call("get_assignment", project=project, claim_id=cid)
+        gate = package.get("workflow", {}).get("review", {})
+        if gate and gate["state"] != "unmanaged":
+            if gate["state"] != "ready":
+                raise ValueError("Delivery is not ready. " + " ".join(gate["reasons"]))
+            if gate["revision"] != sha or title != package["order"]["title"]:
+                raise ValueError("Use the cleared commit and the exact work order title before pushing")
     diff_stat, diff_text = build_diff(root, base_ref, sha)
     if remote:
         git(root, "push", "--", remote, f"refs/heads/{row['branch']}:refs/heads/{row['branch']}")
