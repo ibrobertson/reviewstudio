@@ -18,3 +18,6 @@
 .state-transition { margin:6px 0; color:#b6bfca; }
 .state-transition b { color:#93dacb; }
 .state-inventory { font-size:13px; }
+.flag-details { margin:7px 0 0; padding-left:10px; border-left:2px solid var(--border); font-size:12px; }
+.flag-details strong { font:600 12px var(--font-mono); }
+.flag-details small { margin-right:8px; color:var(--muted); font-size:12px; }

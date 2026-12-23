@@ -118,7 +118,7 @@ def handoff_flags(conn, game, orders, checkouts, feedback, plan, now):
     return sorted(flags, key=lambda flag: (priority[flag["kind"]], flag["wo"]))
 
 
-def reconcile(conn, game, actor, snapshot, plan):
+def reconcile(conn, game, actor, snapshot, plan, *, scan=None):
     """Only expose operational metadata. Never share another key's answers, notes or worker resume data."""
     project_role = permission_for_project(actor, game)
     lead = can_decide(project_role)
@@ -132,8 +132,9 @@ def reconcile(conn, game, actor, snapshot, plan):
     lock = conn.execute("SELECT claim_id FROM merge_locks WHERE project_slug=?", (game,)).fetchone() if lead else None
     states = workflow.checkout_states(conn, game, current=current)
     checkouts = []
-    for c in conn.execute("""SELECT * FROM claims WHERE project_slug=?
-            AND (state='in_review' OR (state='active' AND expires_at>?)) ORDER BY id""",
+    for c in conn.execute("""SELECT c.*,u.username AS holder_username FROM claims c
+            LEFT JOIN users u ON u.id=c.claimed_by_user_id WHERE c.project_slug=?
+            AND (c.state='in_review' OR (c.state='active' AND c.expires_at>?)) ORDER BY c.id""",
             (game, snapshot["generated_at"])):
         wo = claims.normalize_wo(c["work_order"])
         if not can_contribute(permission_for_dept(actor, game, c["dept"])) or (wo and wo not in orders):
@@ -141,6 +142,8 @@ def reconcile(conn, game, actor, snapshot, plan):
         rid = c["submitted_review"] or (c["target_id"] if c["target_type"] == "review" else "")
         if rid and rid not in reviews and not can_contribute(project_role):
             continue
+        if scan is not None:
+            scan.holders[c["id"]] = (c["claimed_by_user_id"], c["claimed_by_key_id"], c["holder_username"])
         pos = positions.get(c["id"])
         order = orders.get(wo)
         checkouts.append(dict(claim_id=c["id"], wo=wo, holder_key_id=c["claimed_by_key_id"],
@@ -197,6 +200,14 @@ def reconcile(conn, game, actor, snapshot, plan):
         merge_queue=queue if lead else None, merge_lock_claim_id=lock[0] if lock else None,
         pending_requests=[session(r) for r in auth["pending_requests"]],
         grants=[session(r) for r in auth["grants"]], active_session=session(auth["session"]))
+    if scan is not None:
+        scan.flags = result["handoff_flags"]
+        if not can_contribute(project_role):
+            # A hidden claim, approval or prerequisite can make an apparently empty list incomplete.
+            scan.scope = {wo for wo, o in orders.items()
+                          if all(c["id"] in scan.holders for c in o["claims"])
+                          and all(dep in orders for dep in plan.waits_for.get(wo, ()))
+                          and all(f["review_id"] in reviews for f in o["pending_replies"] if f["round_live"])}
     # Existing overlaps (including requests made before this check shipped) remain for the owner.
     result["overlaps"] = [
         {"request_ids": [earlier["id"], later["id"]], "orders": overlap}

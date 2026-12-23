@@ -82,7 +82,7 @@ The Docker build compiles React and copies its distribution into the Python imag
 
 **3. Resolve the caller**<br>
 A request carries an actor. A registered MCP name selects a server handler. The dispatcher sends blocking calls to a thread, then awaits any asynchronous result. HTTP handlers use the same domain modules. Share links cannot call MCP. Unknown tools produce a JSON-RPC error.<br>
-[`auth.resolve_actor`](../../backend/auth.py#L303) [`mcp_http.register_handlers`](../../backend/mcp_http.py#L29) [`work_queue.tool`](../../backend/work_queue.py#L32)
+[`auth.resolve_actor`](../../backend/auth.py#L303) [`mcp_http.register_handlers`](../../backend/mcp_http.py#L29) [`work_queue.tool`](../../backend/work_queue.py#L33)
 
 **4. Read or change records**<br>
 Domain handlers enforce scope and validate input. Multi-record writes commonly use an immediate SQLite transaction. The game project slug scopes records. The event stream can tell a browser to reload. Exceptions roll back the transaction. Media and Git operations need separate cleanup.<br>
@@ -90,7 +90,7 @@ Domain handlers enforce scope and validate input. Multi-record writes commonly u
 
 **5. Return and refresh**<br>
 A successful MCP call includes structuredContent. Application errors may be carried inside a successful HTTP response. The page renders API data and listens for server-sent events. Use the request ID when an operation fails. See Diagnostics.<br>
-[`mcp_http._rpc_ok`](../../backend/mcp_http.py#L192) [`events.sse_events`](../../backend/events.py#L145) [`diagnostics.TraceRequests`](../../backend/diagnostics.py#L165)
+[`mcp_http._rpc_ok`](../../backend/mcp_http.py#L192) [`events.sse_events`](../../backend/events.py#L145) [`diagnostics.TraceRequests`](../../backend/diagnostics.py#L192)
 
 > Follow a single WO (work order) through Planning, Checkout, Delivery and Integration. Git owns the game files. ReviewStudio owns review rounds, checkouts and operational decisions.
 
@@ -131,11 +131,11 @@ A signed-in contributor chooses a game, harness and computer. The pairing comman
 
 **3. Resolve each request**<br>
 Authentication considers an agent API key, browser session, then scoped share access. A game-specific key limits accessible projects. A key uses the creator’s eligible grants and carries its own numeric ID. An expired or revoked key is rejected. A visible machine label alone proves no ownership.<br>
-[`auth._resolve_actor`](../../backend/auth.py#L310) [`auth.active_agent_key`](../../backend/auth.py#L189)
+[`auth._resolve_actor`](../../backend/auth.py#L311) [`auth.active_agent_key`](../../backend/auth.py#L189)
 
 **4. Check the operation**<br>
 Project, department, thread and review grants have different reach. Review permission determines commenting and decision rights. Checkout access covers every department involved in the linked records. The signed-in game owner must personally approve sessions and decide roadmap items.<br>
-[`auth.permission_for_review`](../../backend/auth.py#L540) [`claims.require_checkout_access`](../../backend/claims.py#L554) [`production._require_director`](../../backend/production.py#L472)
+[`auth.permission_for_review`](../../backend/auth.py#L541) [`claims.require_checkout_access`](../../backend/claims.py#L554) [`production._require_director`](../../backend/production.py#L472)
 
 > When a checkout is missing, compare project, user ID and key ID first. Then inspect the department chain. A browser default affects new routing, while an existing checkout keeps its holder.
 
@@ -174,15 +174,15 @@ flowchart TD
 
 **1. Verify setup**<br>
 get_game_setup checks the expected key if supplied, reports the registered profile and stores a setup record for the game and key. The local adapter can supply the expected key automatically. Wrong key stops setup. A setup lasts up to 24 hours and a later setup replaces it.<br>
-[`work_queue.get_game_setup`](../../backend/work_queue.py#L252) [`work_queue._verify_producer`](../../backend/work_queue.py#L232) [`producer_startup.remember_setup`](../../backend/producer_startup.py#L22)
+[`work_queue.get_game_setup`](../../backend/work_queue.py#L253) [`work_queue._verify_producer`](../../backend/work_queue.py#L233) [`producer_startup.remember_setup`](../../backend/producer_startup.py#L22)
 
 **2. Surface open handoffs**<br>
 get_game_setup returns handoff_flags for the visible work orders. get_producer_brief rebuilds them under startup.handoff_flags. The server checks released submissions, each role’s last run, missing reviewers and completed prerequisites whose links are still open. Reading a flag leaves it visible to the next eligible producer. A stale signal calls for verification. It cannot establish that a worker stopped.<br>
-[`producer_startup.handoff_flags`](../../backend/producer_startup.py#L47) [`workflow.released_approvals`](../../backend/workflow.py#L261) [`work_queue._scan_issues`](../../backend/work_queue.py#L269)
+[`producer_startup.handoff_flags`](../../backend/producer_startup.py#L47) [`workflow.released_approvals`](../../backend/workflow.py#L261) [`work_queue._scan_issues`](../../backend/work_queue.py#L271)
 
 **3. Build the project picture**<br>
 get_producer_brief reads one snapshot. Startup reconciliation includes visible active and in-review checkouts, pending feedback metadata, interruptions, internal checks, director rounds, Pow Wows and pending requests. startup.overlaps identifies pairs of existing requests with visible orders in common. Replies from completed orders and earlier rounds go to startup.feedback_history and do not drive startup.next_action. Only a lead sees the startup merge queue. Personal feedback text stays scoped.<br>
-[`work_queue.get_producer_brief`](../../backend/work_queue.py#L276) [`production.build_snapshot`](../../backend/production.py#L719) [`producer_startup.reconcile`](../../backend/producer_startup.py#L121)
+[`work_queue.get_producer_brief`](../../backend/work_queue.py#L280) [`production.build_snapshot`](../../backend/production.py#L719) [`producer_startup.reconcile`](../../backend/producer_startup.py#L121)
 
 **4. Separate personal duties**<br>
 personal selects this user and key’s claims and answers. A separate dispatch plan ranks candidate orders. Startup binds the project picture to the setup, key and game. The revision travels to the inbox. An available order is a candidate. It confers no reservation or grant.<br>
@@ -190,11 +190,11 @@ personal selects this user and key’s claims and answers. A separate dispatch p
 
 **5. Check the inbox**<br>
 Pass startup.revision as startup_revision to get_inbox for that game with mine enabled. The server includes the routed inbox state in startup_token. Detailed feedback and attachments stay in the inbox. SETUP_REQUIRED means the setup is missing, expired or no longer matches the profile.<br>
-[`tickets_inbox.get_inbox`](../../backend/routers/tickets_inbox.py#L514) [`tickets_inbox.build_inbox`](../../backend/routers/tickets_inbox.py#L534) [`producer_startup.inbox_token`](../../backend/producer_startup.py#L223)
+[`tickets_inbox.get_inbox`](../../backend/routers/tickets_inbox.py#L514) [`tickets_inbox.build_inbox`](../../backend/routers/tickets_inbox.py#L534) [`producer_startup.inbox_token`](../../backend/producer_startup.py#L234)
 
 **6. Recheck before insertion**<br>
 A new request carries startup_token. The writer recomputes the brief inputs and inbox under the write lock. It rejects conflicting pending scopes (SESSION_OVERLAP), another holder (SESSION_RESERVED) and a stuck checkout (SESSION_STUCK). Exact retries can reuse an existing request. STARTUP_REQUIRED or STARTUP_STALE returns 409. Recheck setup, brief and inbox.<br>
-[`producer_startup.verify`](../../backend/producer_startup.py#L233) [`production.request_session`](../../backend/production.py#L1893) [`production.request_production_session`](../../backend/production.py#L1919)
+[`producer_startup.verify`](../../backend/producer_startup.py#L244) [`production.request_session`](../../backend/production.py#L1893) [`production.request_production_session`](../../backend/production.py#L1919)
 
 > Example with two keys. Key B holds a trout study, and Key A sees no personal checkout. A can still see the visible study under startup.checkouts with mine false. The gate verifies that the data was fetched and remains current. It cannot prove that a model understood the answer or resolved a creative question.
 
@@ -324,11 +324,11 @@ flowchart TD
 
 **1. Find candidates**<br>
 The queue filters requested changes by current round and routing. For a ready WO it checks confirmed targets, blockers, lease scope where applicable, visibility, existing claims and worker state. The list is a preview. Another producer may act before checkout.<br>
-[`work_queue.candidates`](../../backend/work_queue.py#L134) [`work_queue.list_available_work`](../../backend/work_queue.py#L339)
+[`work_queue.candidates`](../../backend/work_queue.py#L135) [`work_queue.list_available_work`](../../backend/work_queue.py#L345)
 
 **2. Reserve atomically**<br>
 claim_next_work selects again in a transaction. insert_claim follows related tickets and reviews to the WO, checks all departments, normalizes paths and compares reservations. Branch and target uniqueness protect concurrent writers. A lost selection can return a null claim. A conflicting explicit reservation can return 409.<br>
-[`work_queue.claim_next_work`](../../backend/work_queue.py#L347) [`claims.insert_claim`](../../backend/claims.py#L621) [`claims.find_path_warnings`](../../backend/claims.py#L159) [`claims.reserve_branch`](../../backend/claims.py#L300)
+[`work_queue.claim_next_work`](../../backend/work_queue.py#L353) [`claims.insert_claim`](../../backend/claims.py#L621) [`claims.find_path_warnings`](../../backend/claims.py#L159) [`claims.reserve_branch`](../../backend/claims.py#L300)
 
 **3. Track the holder**<br>
 Active checkouts have an expiry. A heartbeat can update paths and branch after revalidation. Submitted work enters in_review. Expiry processing only expires active checkouts. An in-review checkout can still have a recorded answer. See Checkout status.<br>
@@ -381,12 +381,12 @@ Only needs_review means Awaiting Review. A known answer, requested change, appro
 
 **4. Keep a diagnostic trail**<br>
 The project scan carries checkout IDs and error codes into diagnostics. Repeated observations of the same open issue are coalesced. Seeing a corrected record can close the prior incident. A closed diagnostic leaves the review and its decision history intact.<br>
-[`diagnostics.record_request`](../../backend/diagnostics.py#L141) [`diagnostics.write`](../../backend/diagnostics.py#L65) [`Diagnostics.Diagnostics`](../../frontend/src/components/Diagnostics.tsx#L17)
+[`diagnostics.record_request`](../../backend/diagnostics.py#L166) [`diagnostics.write`](../../backend/diagnostics.py#L68) [`Diagnostics.Diagnostics`](../../frontend/src/components/Diagnostics.tsx#L52)
 
 > Trace a discrepancy by checkout ID, linked review ID and current round. Compare the claim state, the displayed checkout status and Production’s next actor. Each represents a different fact.
 
 **Records**<br>
-[`claims`](../../backend/db.py#L332) [`reviews`](../../backend/db.py#L84) [`review_replacements`](../../backend/production.py#L279) [`logs`](../../backend/diagnostics.py#L30)
+[`claims`](../../backend/db.py#L332) [`reviews`](../../backend/db.py#L84) [`review_replacements`](../../backend/production.py#L279) [`logs`](../../backend/diagnostics.py#L32)
 
 **Tests**<br>
 [`test_diagnostics`](../../backend/test_diagnostics.py#L1) [`test_team_delivery`](../../backend/test_team_delivery.py#L1) [`test_review_flow`](../../backend/test_review_flow.py#L1)
@@ -428,7 +428,7 @@ A heartbeat cannot submit a review. SQLite checks the actual submission link, pr
 
 **3. Record the change**<br>
 A trigger on each tracked table writes the old and new values alongside the change. A temporary trigger links the request, user and key when available. Direct SQLite writers can record changes without a web request. A rolled-back change leaves no history entry. Sequence numbers order committed entries.<br>
-[`state_tracking.install_stream`](../../backend/state_tracking.py#L101) [`state_tracking.attach_origin`](../../backend/state_tracking.py#L19) [`diagnostics.TraceRequests`](../../backend/diagnostics.py#L165)
+[`state_tracking.install_stream`](../../backend/state_tracking.py#L101) [`state_tracking.attach_origin`](../../backend/state_tracking.py#L19) [`diagnostics.TraceRequests`](../../backend/diagnostics.py#L192)
 
 **4. Compute one card**<br>
 The snapshot joins current rounds, checkout state, queue eligibility, worker activity and blockers. Each order has one card with its ID, title, department, holder, agent and progress. A checkout problem takes precedence. An unresolved live approval that arrived after its checkout closed can also leave a managed order Stuck without a current holder. An open dependency prevents an idle order from appearing Ready. A review verdict belongs to its round.<br>
@@ -440,7 +440,7 @@ The shared heading reads the card. Dependencies draws connections and Roadmap ad
 
 **6. Trace an inconsistency**<br>
 The site administrator selects a game and searches by entity, WO or request ID. Game checks run on the current records. A trace link opens the matching diagnostic request while retained. An issue flags a record for investigation. Reading history never advances it.<br>
-[`StateHistory.StateHistory`](../../frontend/src/components/StateHistory.tsx#L26) [`diagnostics.state_history`](../../backend/diagnostics.py#L257) [`state_tracking.history`](../../backend/state_tracking.py#L190) [`state_tracking.audit`](../../backend/state_tracking.py#L155)
+[`StateHistory.StateHistory`](../../frontend/src/components/StateHistory.tsx#L26) [`diagnostics.state_history`](../../backend/diagnostics.py#L292) [`state_tracking.history`](../../backend/state_tracking.py#L190) [`state_tracking.audit`](../../backend/state_tracking.py#L155)
 
 > In the disposable test, an attempted heartbeat into review returns STATE_SUBMISSION_REQUIRED. No state changes. A real review submission then changes the same checkout from active to in_review and the card to Awaiting Review.
 
@@ -536,7 +536,7 @@ The editor template names the exact non-editor result IDs. A READY return must r
 
 **3. Upload and check access**<br>
 submit_for_review and uploaded reviews share publication logic. Preflight checks the game and quota. The server streams bounded files and inspects media. Under the write lock, it checks department access again. Upload failure cleans the new review folder. A mismatched department cannot be used to dodge scope.<br>
-[`work_queue.submit_for_review`](../../backend/work_queue.py#L504) [`reviews.publish_review`](../../backend/routers/reviews.py#L210) [`reviews.check_submission`](../../backend/routers/reviews.py#L175) [`storage.write_upload_limited`](../../backend/storage.py#L56)
+[`work_queue.submit_for_review`](../../backend/work_queue.py#L510) [`reviews.publish_review`](../../backend/routers/reviews.py#L210) [`reviews.check_submission`](../../backend/routers/reviews.py#L175) [`storage.write_upload_limited`](../../backend/storage.py#L56)
 
 **4. Pin the exact delivery**<br>
 before_publish rebuilds the managed assignment and checks ready state, title, department, branch and commit. The transaction saves the review and media, binds the checkout, and pins the assignment, results, paths and target scope. A question or preview with no commit skips this commit gate and cannot qualify for integration.<br>
@@ -835,12 +835,12 @@ run_backup uses SQLite’s online backup API and copies the media directories. U
 
 **4. Check recovery coverage**<br>
 The backup overview reports snapshots and the last outcome. Scheduled backups run only when configured. Diagnostics use a separate database. The game repository and deploy keys have independent storage. A standard application backup alone does not restore the Git repository, separate deploy keys or diagnostic history.<br>
-[`backup.backup_overview`](../../backend/backup.py#L227) [`backup.nightly_loop`](../../backend/backup.py#L250) [`github_main._key`](../../backend/github_main.py#L36) [`diagnostics.connect`](../../backend/diagnostics.py#L47)
+[`backup.backup_overview`](../../backend/backup.py#L227) [`backup.nightly_loop`](../../backend/backup.py#L250) [`github_main._key`](../../backend/github_main.py#L36) [`diagnostics.connect`](../../backend/diagnostics.py#L49)
 
 > When restoring, verify the database and its media together. Follow the deployment’s separate recovery procedures for repository access and keys. No production data is required to run the referenced tests.
 
 **Records**<br>
-[`projects`](../../backend/db.py#L71) [`reviews`](../../backend/db.py#L84) [`media_items`](../../backend/db.py#L102) [`redlines`](../../backend/db.py#L129) [`tickets`](../../backend/db.py#L170) [`game_github`](../../backend/db.py#L493) [`logs`](../../backend/diagnostics.py#L30)
+[`projects`](../../backend/db.py#L71) [`reviews`](../../backend/db.py#L84) [`media_items`](../../backend/db.py#L102) [`redlines`](../../backend/db.py#L129) [`tickets`](../../backend/db.py#L170) [`game_github`](../../backend/db.py#L493) [`logs`](../../backend/diagnostics.py#L32)
 
 **Tests**<br>
 [`test_security_backup`](../../backend/test_security_backup.py#L1) [`test_speed`](../../backend/test_speed.py#L1) [`test_starter_kit`](../../backend/test_starter_kit.py#L1)
@@ -859,36 +859,43 @@ flowchart TD
   S2["Classify the failure<br/>diagnostics.record_request"]
   S2 -.-> C2["Inspect the stored operation and code. A<br/>missing project means the event may be<br/>server-wide."]
   S2 --> S3
-  S3["Keep a bounded log<br/>diagnostics.connect"]
-  S3 -.-> C3["Logs are operational evidence. They never<br/>close a checkout or approve a delivery."]
+  S3["Compare handoff flags<br/>work_queue._scan_issues"]
+  S3 -.-> C3["A partial scan cannot clear hidden work. A<br/>late response cannot undo a newer<br/>observation."]
   S3 --> S4
-  S4["Find the event<br/>Diagnostics.Diagnostics"]
-  S4 -.-> C4["The log reader requires a signed-in site<br/>administrator. A game API key is<br/>insufficient."]
+  S4["Keep a bounded log<br/>diagnostics.connect"]
+  S4 -.-> C4["Logs are operational evidence. They never<br/>close a checkout or approve a delivery."]
+  S4 --> S5
+  S5["Find the event<br/>Diagnostics.Diagnostics"]
+  S5 -.-> C5["The log reader requires a signed-in site<br/>administrator. A game API key is<br/>insufficient."]
 ```
 
 **1. Identify the request**<br>
 TraceRequests creates an ID and adds X-Request-ID to the response. The trace tracks elapsed time. Where available, the server resolves the project and numeric actor, key and checkout IDs. A transport status of 200 can still carry an MCP tool failure.<br>
-[`diagnostics.TraceRequests`](../../backend/diagnostics.py#L165) [`diagnostics.project_for`](../../backend/diagnostics.py#L113) [`mcp_http.mcp_endpoint`](../../backend/mcp_http.py#L215)
+[`diagnostics.TraceRequests`](../../backend/diagnostics.py#L192) [`diagnostics.project_for`](../../backend/diagnostics.py#L138) [`mcp_http.mcp_endpoint`](../../backend/mcp_http.py#L215)
 
 **2. Classify the failure**<br>
 HTTP errors, tool failures and uncaught exceptions receive codes. Browser reports send a fixed category and location. The server records exception class and stack locations without copying exception values or request bodies. Inspect the stored operation and code. A missing project means the event may be server-wide.<br>
-[`diagnostics.record_request`](../../backend/diagnostics.py#L141) [`diagnostics.location`](../../backend/diagnostics.py#L58) [`main.report`](../../frontend/src/main.tsx#L10) [`diagnostics.browser_error`](../../backend/diagnostics.py#L215)
+[`diagnostics.record_request`](../../backend/diagnostics.py#L166) [`diagnostics.location`](../../backend/diagnostics.py#L61) [`main.report`](../../frontend/src/main.tsx#L10) [`diagnostics.browser_error`](../../backend/diagnostics.py#L242)
 
-**3. Keep a bounded log**<br>
+**3. Compare handoff flags**<br>
+Producer setup and briefing pass the authenticated account, registered harness and visible flags to diagnostics. The writer compares the last observation per game, work order and flag kind. Worker run IDs separate parallel assignments. A different observer alone leaves the flag unchanged. A partial scan cannot clear hidden work. A late response cannot undo a newer observation.<br>
+[`work_queue._scan_issues`](../../backend/work_queue.py#L271) [`producer_startup.reconcile`](../../backend/producer_startup.py#L121) [`handoff_log.facts`](../../backend/handoff_log.py#L36) [`handoff_log.transitions`](../../backend/handoff_log.py#L52)
+
+**4. Keep a bounded log**<br>
 Diagnostics use a separate local SQLite store. The writer coalesces open checkout errors per game and checkout. Writes prune history to 14 days and 50,000 rows. A diagnostics write failure is handled independently of the business transaction. Logs are operational evidence. They never close a checkout or approve a delivery.<br>
-[`diagnostics.connect`](../../backend/diagnostics.py#L47) [`diagnostics.write`](../../backend/diagnostics.py#L65)
+[`diagnostics.connect`](../../backend/diagnostics.py#L49) [`diagnostics.write`](../../backend/diagnostics.py#L68)
 
-**4. Find the event**<br>
-In Admin & Sharing → Logs, filter by game, severity or source. Search for the request ID, error code, WO, key or #checkout. Inspect the operation, build version and location. Compare the corresponding Production record. The log reader requires a signed-in site administrator. A game API key is insufficient.<br>
-[`Diagnostics.Diagnostics`](../../frontend/src/components/Diagnostics.tsx#L17) [`diagnostics.logs`](../../backend/diagnostics.py#L228) [`auth.require_site_admin`](../../backend/auth.py#L427)
+**5. Find the event**<br>
+In Admin & Sharing → Logs, filter by game, severity or source. Search for the request ID, error code, WO, username, harness, key or #checkout. Handoff flags show the observer and holder separately. Inspect the operation, build version and location. Compare the corresponding Production record. The log reader requires a signed-in site administrator. A game API key is insufficient.<br>
+[`Diagnostics.Diagnostics`](../../frontend/src/components/Diagnostics.tsx#L52) [`Diagnostics.FlagEvent`](../../frontend/src/components/Diagnostics.tsx#L40) [`diagnostics.logs`](../../backend/diagnostics.py#L255) [`auth.require_site_admin`](../../backend/auth.py#L428)
 
 > Example investigation. A card shows CHECKOUT_NO_REVIEW. Search Logs by #checkout, then use its request ID to see the triggering scan. Verify the submitted review link and actual claim state before deciding how to recover.
 
 **Records**<br>
-[`logs`](../../backend/diagnostics.py#L30) [`production_events`](../../backend/production.py#L106) [`production_conflicts`](../../backend/production.py#L305)
+[`logs`](../../backend/diagnostics.py#L32) [`log_context`](../../backend/handoff_log.py#L10) [`handoff_observations`](../../backend/handoff_log.py#L14) [`production_events`](../../backend/production.py#L106) [`production_conflicts`](../../backend/production.py#L305)
 
 **Tests**<br>
-[`test_diagnostics`](../../backend/test_diagnostics.py#L1) [`test_producer_startup`](../../backend/test_producer_startup.py#L1)
+[`test_diagnostics`](../../backend/test_diagnostics.py#L1) [`test_producer_startup`](../../backend/test_producer_startup.py#L1) [`test_handoff_log`](../../backend/test_handoff_log.py#L1)
 
 <a id="example"></a>
 
@@ -916,11 +923,11 @@ flowchart TD
 
 **1. Start two producers**<br>
 The disposable bend fixture creates separate keys A and B. The test calls setup for each key. A’s original receipt fails when B tries to use it, when the inbox is skipped and after A repeats setup. The direct HTTP request also rejects missing startup data with 409.<br>
-[`producer_startup.setup`](../../backend/producer_startup.py#L30) [`producer_startup.verify`](../../backend/producer_startup.py#L233)
+[`producer_startup.setup`](../../backend/producer_startup.py#L30) [`producer_startup.verify`](../../backend/producer_startup.py#L244)
 
 **2. B reserves WO-001**<br>
 A reads a startup token. B then reserves WO-1 on the study branch. The normalized WO is WO-001. A’s old token is now stale. Even with a refreshed receipt, A cannot schedule B’s reservation. Two separate checks cover freshness and actual ownership.<br>
-[`claims.normalize_wo`](../../backend/claims.py#L55) [`claims.insert_claim`](../../backend/claims.py#L621) [`producer_startup.verify`](../../backend/producer_startup.py#L233)
+[`claims.normalize_wo`](../../backend/claims.py#L55) [`claims.insert_claim`](../../backend/claims.py#L621) [`producer_startup.verify`](../../backend/producer_startup.py#L244)
 
 **3. B submits a review**<br>
 B submits the fixture’s art review with a full commit. A’s brief now reports that review ID in startup.director_queue. Nothing is yet eligible to merge. This is an unplanned test fixture. Managed deliveries also need the checks in Editorial clearance and publication.<br>
@@ -932,12 +939,12 @@ A’s earlier token becomes stale again. Both personal arrays for A are empty. I
 
 **5. Check a separate request**<br>
 A requests work on WO-003. An identical retry replays the response. B’s overlapping request is refused. The test counts exactly one pending request and searches the log for SESSION_OVERLAP. The fixture establishes queue eligibility and routing. A separate Git fixture verifies integration.<br>
-[`production.request_session`](../../backend/production.py#L1893) [`production.replay`](../../backend/production.py#L528) [`diagnostics.logs`](../../backend/diagnostics.py#L228)
+[`production.request_session`](../../backend/production.py#L1893) [`production.replay`](../../backend/production.py#L528) [`diagnostics.logs`](../../backend/diagnostics.py#L255)
 
 > Read test_producer_startup from its token and ask helpers through the final count. The example uses generated test records. No production key or real game state appears in the guide.
 
 **Records**<br>
-[`production_startups`](../../backend/production.py#L132) [`claims`](../../backend/db.py#L332) [`reviews`](../../backend/db.py#L84) [`feedback_entries`](../../backend/db.py#L117) [`production_session_requests`](../../backend/production.py#L139) [`logs`](../../backend/diagnostics.py#L30)
+[`production_startups`](../../backend/production.py#L132) [`claims`](../../backend/db.py#L332) [`reviews`](../../backend/db.py#L84) [`feedback_entries`](../../backend/db.py#L117) [`production_session_requests`](../../backend/production.py#L139) [`logs`](../../backend/diagnostics.py#L32)
 
 **Tests**<br>
 [`test_producer_startup`](../../backend/test_producer_startup.py#L1) [`test_team_delivery`](../../backend/test_team_delivery.py#L1)

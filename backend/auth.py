@@ -303,6 +303,7 @@ def build_user_actor(conn: sqlite3.Connection, user_row: sqlite3.Row) -> Actor:
 def resolve_actor(request: Request, conn: sqlite3.Connection) -> Actor:
     actor = _resolve_actor(request, conn)
     request.state.user_id = actor.user_id
+    request.state.username = actor.username
     request.state.key_id = actor.api_key_id
     return actor
 

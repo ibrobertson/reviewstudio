@@ -14,6 +14,7 @@ import review_flow
 import document_library
 import db
 import game_setup
+import handoff_log
 import producer_brief
 import producer_startup
 import notifications
@@ -255,18 +256,21 @@ def get_game_setup(args, req):
     with db.get_conn(immediate=True) as conn:
         actor = production._write_context(conn, req, args.project)
         _verify_producer(actor, args)
+        scan = handoff_log.Scan()
         data = game_setup.for_producer(conn, args.project, actor)
         producer_startup.remember_setup(conn, args.project, actor.api_key_id, data["agent"]["profile"])
         snapshot = production.build_snapshot(conn, args.project, include_done=True)
         startup = producer_startup.reconcile(conn, args.project, actor, snapshot,
-                                             producer_brief.DispatchPlan(conn, args.project))
-        _scan_issues(req, actor, snapshot, startup)
+                                             producer_brief.DispatchPlan(conn, args.project), scan=scan)
+        _scan_issues(req, actor, snapshot, startup, scan, data["agent"]["profile"])
         data["handoff_flags"] = startup["handoff_flags"]
         data["next_action"] = "get_producer_brief"
         return data
 
 
-def _scan_issues(req, actor, snapshot, startup):
+def _scan_issues(req, actor, snapshot, startup, scan, profile):
+    req.state.handoff_scan = scan
+    req.state.harness = (profile or {}).get("harness")
     if can_decide(permission_for_project(actor, snapshot["project"])):
         req.state.order_scan = workflow.order_scan(snapshot["orders"])
     req.state.checkout_scan = [(c["claim_id"], c["wo"], c["error_code"]) for c in startup["checkouts"]]
@@ -279,6 +283,7 @@ def get_producer_brief(args, req):
     actor = _producer(args, req)
     with production.read_only_conn() as conn:
         conn.execute("BEGIN")
+        scan = handoff_log.Scan()
         game = conn.execute("SELECT board_json FROM projects WHERE slug=?", (args.project,)).fetchone()
         # Use the full team state for eligibility, then enforce permissions on each returned item.
         snapshot = production.build_snapshot(conn, args.project, include_done=True)
@@ -286,8 +291,9 @@ def get_producer_brief(args, req):
         plan = producer_brief.DispatchPlan(conn, args.project)
         plan.documents = document_library.catalog(conn, args.project)
         registry = producer_brief.departments(snapshot)
-        startup = producer_startup.reconcile(conn, args.project, actor, snapshot, plan)
-        _scan_issues(req, actor, snapshot, startup)
+        startup = producer_startup.reconcile(conn, args.project, actor, snapshot, plan, scan=scan)
+        profile = db.producer_profile(conn, args.project, actor.api_key_id)
+        _scan_issues(req, actor, snapshot, startup, scan, profile)
         mine, feedback = producer_brief.personal(conn, actor, snapshot, live, plan, registry)
         personal_states = {c["claim_id"]: c for c in startup["checkouts"] if c["mine"]}
         for item in mine:
@@ -319,7 +325,7 @@ def get_producer_brief(args, req):
             available.append(producer_brief.describe(plan, registry, live[wo]))
         return {
             "project": args.project, "agent": {"key_id": actor.api_key_id, "name": actor.api_key_name,
-                "profile": db.producer_profile(conn, args.project, actor.api_key_id)},
+                "profile": profile},
             "setup_tool": "get_game_setup", "startup": startup,
             "generated_at": snapshot["generated_at"], "cursor": snapshot["cursor"],
             "priority": plan.priority, "status_owner": snapshot["status_owner"],

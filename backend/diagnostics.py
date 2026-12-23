@@ -5,6 +5,7 @@ headers, exception values, source lines or local variables.
 """
 import asyncio
 from contextlib import closing
+import json
 import logging
 from pathlib import Path
 import re
@@ -19,6 +20,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 import db
+import handoff_log
 import state_tracking
 from auth import resolve_actor, require_site_admin
 
@@ -48,7 +50,8 @@ def connect():
     conn = sqlite3.connect(db.DATA_DIR / "diagnostics.sqlite", timeout=1)
     conn.row_factory = sqlite3.Row
     try:
-        conn.executescript(SCHEMA)
+        conn.execute("PRAGMA foreign_keys=ON")
+        conn.executescript(SCHEMA + handoff_log.SCHEMA)
         return conn
     except Exception:
         conn.close()
@@ -62,7 +65,7 @@ def location(exc):
         f"{Path(f.filename).name}:{f.lineno} {f.name}" for f in frames[-8:])
 
 
-def write(event, checkouts=(), orders=()):
+def write(event, checkouts=(), orders=(), *, scan=None, username=None, harness=None):
     try:
         with closing(connect()) as conn, conn:
             now = db.utc_now()
@@ -74,7 +77,29 @@ def write(event, checkouts=(), orders=()):
                 status,elapsed_ms,user_id,key_id,claim_id,wo,location) VALUES
                 (:created_at,:version,:trace_id,:level,:source,:project,:operation,:code,:status,
                  :elapsed_ms,:user_id,:key_id,:claim_id,:wo,:location)"""
-            conn.execute(sql, row)
+            username = handoff_log.username(username)
+            if harness not in ("Codex", "Claude", "Agy", "OpenCode"):
+                harness = None
+
+            def append(entry, before=None, after=None):
+                log_id = conn.execute(sql, entry).lastrowid
+                if username or harness or before or after:
+                    conn.execute("""INSERT INTO log_context(log_id,username,harness,previous_flag,current_flag)
+                                 VALUES (?,?,?,?,?)""", (log_id, username, harness,
+                                 json.dumps(before) if before else None, json.dumps(after) if after else None))
+
+            # This first write serializes readers of the previous flag set with other writers.
+            append(row)
+            if scan is not None and row["project"]:
+                for wo, action, before, after in handoff_log.transitions(conn, row["project"], scan):
+                    details = after or before
+                    severity = "error" if details["kind"] == "stuck" else "warning"
+                    append(dict(row, source="handoff", operation="flag_" + action, wo=wo,
+                                code=details["code"], claim_id=details.get("claim_id"), status=None,
+                                elapsed_ms=None, level="info" if action == "resolved" else severity),
+                           before, after)
+                conn.execute("DELETE FROM handoff_observations WHERE observed_ns<?",
+                             (time.time_ns() - DAYS * 86400 * 10**9,))
             if checkouts and row["project"]:
                 open_errors = dict(conn.execute("""SELECT claim_id,code FROM logs
                     WHERE source='checkout' AND resolved_at IS NULL AND project=?""", (row["project"],)))
@@ -85,7 +110,7 @@ def write(event, checkouts=(), orders=()):
                         conn.execute("""UPDATE logs SET resolved_at=? WHERE project=? AND claim_id=?
                             AND source='checkout' AND resolved_at IS NULL""", (now, row["project"], claim_id))
                     if code:
-                        conn.execute(sql, dict(row, source="checkout", level="error", code=code,
+                        append(dict(row, source="checkout", level="error", code=code,
                             claim_id=claim_id, wo=wo if re.fullmatch("WO-[0-9]{1,12}", wo or "") else "",
                             operation="checkout_status", status=None, elapsed_ms=None))
             if orders and row["project"]:
@@ -100,7 +125,7 @@ def write(event, checkouts=(), orders=()):
                         conn.execute("""UPDATE logs SET resolved_at=? WHERE project=? AND wo=?
                             AND source='order' AND resolved_at IS NULL""", (now, row["project"], wo))
                     if code:
-                        conn.execute(sql, dict(row, source="order", level="error", code=code, wo=wo,
+                        append(dict(row, source="order", level="error", code=code, wo=wo,
                             operation="order_status", status=None, elapsed_ms=None))
             conn.execute("DELETE FROM logs WHERE created_at < strftime('%Y-%m-%dT%H:%M:%SZ','now',?)",
                          (f"-{DAYS} days",))
@@ -158,8 +183,10 @@ def record_request(request, status, elapsed):
                claim_id=int(claim) if re.fullmatch("[0-9]{1,18}", str(claim)) else None,
                wo=wo if isinstance(wo, str) and re.fullmatch("WO-[0-9]{1,12}", wo) else "",
                location=getattr(state, "location", ""), user_id=getattr(state, "user_id", None),
-               key_id=getattr(state, "key_id", None)), getattr(state, "checkout_scan", ()),
-          getattr(state, "order_scan", ()))
+               key_id=getattr(state, "key_id", None)),
+          getattr(state, "checkout_scan", ()), getattr(state, "order_scan", ()),
+          scan=getattr(state, "handoff_scan", None) if status < 400 and not code else None,
+          username=getattr(state, "username", None), harness=getattr(state, "harness", None))
 
 
 class TraceRequests:
@@ -243,13 +270,21 @@ def logs(request: Request, response: Response, project: str = "", level: str = "
         args.append(before)
     if q.strip():
         clauses.append("""instr(lower(trace_id||' '||operation||' '||code||' '||coalesce(wo,'')||' '||
-            coalesce(location,'')||' #'||coalesce(claim_id,'')||' key:'||coalesce(key_id,'')),lower(?))>0""")
+            coalesce(location,'')||' #'||coalesce(claim_id,'')||' key:'||coalesce(key_id,'')||
+            ' user:'||coalesce(user_id,'')||' @'||coalesce(username,'')||' '||coalesce(harness,'')||
+            ' '||coalesce(previous_flag,'')||' '||coalesce(current_flag,'')),lower(?))>0""")
         args.append(q.strip()[:128])
     limit = max(1, min(200, limit))
     with closing(connect()) as conn:
-        rows = conn.execute("SELECT * FROM logs WHERE " + " AND ".join(clauses) + " ORDER BY id DESC LIMIT ?",
-                            [*args, limit + 1]).fetchall()
-    return {"items": [dict(r) for r in rows[:limit]], "next": rows[limit-1]["id"] if len(rows) > limit else None,
+        rows = conn.execute("""SELECT logs.*,username,harness,previous_flag,current_flag FROM logs
+                            LEFT JOIN log_context ON log_id=logs.id WHERE """
+                            + " AND ".join(clauses) + " ORDER BY id DESC LIMIT ?", [*args, limit + 1]).fetchall()
+    items = [dict(r) for r in rows[:limit]]
+    for item in items:
+        for field in ("previous_flag", "current_flag"):
+            if item[field]:
+                item[field] = json.loads(item[field])
+    return {"items": items, "next": rows[limit-1]["id"] if len(rows) > limit else None,
             "days": DAYS, "max_rows": MAX_ROWS}
 
 

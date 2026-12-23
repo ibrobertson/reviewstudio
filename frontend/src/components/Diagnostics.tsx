@@ -6,13 +6,48 @@ import type { AdminProjectRecord } from '../types'
 import { StateHistory } from './StateHistory'
 import './diagnostics.css'
 
+type Flag = {
+  code: string; kind: string; claim_id?: number; worker_run_id?: number; checkpoint_id?: number
+  holder_username?: string; holder_user_id?: number; holder_key_id?: number
+  feedback_ids?: number[]; prerequisites?: string[]
+}
 type Entry = {
   id: number; created_at: string; level: string; trace_id: string; operation: string; source: string
   code: string; project: string; elapsed_ms: number | null; status: number | null; version: string
   wo: string; claim_id: number | null; user_id: number | null; key_id: number | null; location: string
-  resolved_at: string | null
+  resolved_at: string | null; username: string | null; harness: string | null
+  previous_flag: Flag | null; current_flag: Flag | null
 }
 type Page = {items: Entry[]; next: number | null; days: number; max_rows: number}
+
+function producer(username?: string | null, user?: number | null, key?: number | null, harness?: string | null) {
+  return [username && '@'+username, user && 'User '+user, harness, key && 'Key '+key].filter(Boolean).join(' · ')
+}
+
+function FlagDetails({flag, label}: {flag: Flag; label?: string}) {
+  const holder = producer(flag.holder_username, flag.holder_user_id, flag.holder_key_id)
+  const evidence = [flag.worker_run_id && 'Worker run #'+flag.worker_run_id,
+    flag.checkpoint_id && 'Checkpoint #'+flag.checkpoint_id,
+    flag.feedback_ids?.length && 'Feedback #'+flag.feedback_ids.join(', #'),
+    flag.prerequisites?.length && 'Prerequisites '+flag.prerequisites.join(', ')].filter(Boolean).join(' · ')
+  return <div className="flag-details">
+    {label && <small>{label}</small>}<strong>{flag.code}</strong>
+    {flag.claim_id && <div>Checkout #{flag.claim_id}{holder && ' · Held by '+holder}</div>}
+    {evidence && <div>{evidence}</div>}
+  </div>
+}
+
+function FlagEvent({entry}: {entry: Entry}) {
+  const {previous_flag: before, current_flag: after} = entry
+  const action = !before ? 'Flag raised' : !after ? 'Flag resolved' : 'Flag changed'
+  return <div>
+    <strong>{entry.wo} · {action}</strong>
+    <div className="muted">Observed by {producer(entry.username, entry.user_id, entry.key_id, entry.harness) || 'unknown producer'}</div>
+    {before && <FlagDetails flag={before} label={after ? 'Before' : undefined}/>}
+    {after && <FlagDetails flag={after} label={before ? 'After' : undefined}/>}
+    <div className="muted">{entry.project} · v{entry.version}</div>
+  </div>
+}
 
 export function Diagnostics({projects}: {projects: AdminProjectRecord[]}) {
   const [history, showHistory] = useState(false)
@@ -55,9 +90,10 @@ export function Diagnostics({projects}: {projects: AdminProjectRecord[]}) {
       </select>
       <select value={source} aria-label="Source" onChange={e=>{setSource(e.target.value); setBefore([])}}>
         <option value="">All sources</option>
+        <option value="handoff">Handoff flags</option>
         {['http','mcp','browser','checkout','order','background'].map(s=><option key={s} value={s}>{s.toUpperCase()}</option>)}
       </select>
-      <input type="search" aria-label="Search diagnostics" placeholder="Request ID, code, tool, #checkout, WO or key:7"
+      <input type="search" aria-label="Search diagnostics" placeholder="WO, @user, harness, key:7, code or request ID"
         value={search} onChange={e=>setSearch(e.target.value)} maxLength={128}/>
       <button className="btn sm" type="submit"><Search size={14}/>Search</button>
       <button className="btn sm" type="button" onClick={()=>setBefore([])}><RefreshCw size={14}/>Latest</button>
@@ -67,13 +103,13 @@ export function Diagnostics({projects}: {projects: AdminProjectRecord[]}) {
       {!page.items.length && <p>No matching events.</p>}
       {page.items.map(r=><article className="log-row" key={r.id}>
         <div><span className={'log-level '+r.level}>{r.level}</span> {r.source} · {new Date(r.created_at).toLocaleString()}</div>
-        <div><strong>{r.code || r.status}</strong> {r.operation}
+        {r.source === 'handoff' ? <FlagEvent entry={r}/> : <div><strong>{r.code || r.status}</strong> {r.operation}
           <div className="muted">{[r.project, r.wo, r.claim_id && 'Checkout #'+r.claim_id,
-            r.user_id && 'User '+r.user_id, r.key_id && 'Key '+r.key_id, r.code && r.status && 'Status '+r.status,
+            producer(r.username, r.user_id, r.key_id, r.harness), r.code && r.status && 'Status '+r.status,
             r.elapsed_ms != null && r.elapsed_ms+' ms', 'v'+r.version,
             r.resolved_at && 'Cleared '+new Date(r.resolved_at).toLocaleString()].filter(Boolean).join(' · ')}</div>
           {r.location && <code>{r.location}</code>}
-        </div>
+        </div>}
         <button className="btn sm" title="Copy request ID" onClick={async()=>{
           if (await copyTextToClipboard(r.trace_id)) setCopied(r.trace_id)
         }}><Copy size={13}/>{copied===r.trace_id?'Copied':r.trace_id}</button>
