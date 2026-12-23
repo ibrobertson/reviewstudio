@@ -745,6 +745,9 @@ def _build_snapshot(conn, game, actor, include_done, now):
     integrated, live_round = guidance.integrated, guidance.current
     integration, queued_reviews = guidance.integration, guidance.queued
     statuses = workflow.checkout_states(conn, game, current=live_round, checks=integration)
+    released_approvals = workflow.released_approvals(conn, game)
+    departments = _loads(project["departments_json"], []) or db.DEFAULT_DEPARTMENTS
+    names = {d.get("id"): d.get("name") for d in departments if isinstance(d, dict)}
     for wo in native:
         published.pop(wo, None)  # a stale board never supplies content for a native order
 
@@ -1003,14 +1006,22 @@ def _build_snapshot(conn, game, actor, include_done, now):
             continue
         category = ("done" if stage in ("done", "untracked") else "director" if actor_next == "director"
                     else "queue" if stage in ("ready", "proposed") else "internal")
-        rows.append({
+        reservations = [statuses[c["id"]] for c in wo_claims]
+        display = workflow.display_status(stage, worker_state, reservations, wo in guidance.blocked)
+        error = next((c["error_code"] for c in reservations if c["error_code"]),
+                     "STATE_ORDER_UNKNOWN" if display == "stuck" else None)
+        if (rs_owned and stage == "awaiting_producer" and not wo_claims and not merged
+                and any(f["round_live"] and f["decision"] == "approved"
+                        and (wo, f["review_id"]) in released_approvals for f in pending)):
+            display, error = "stuck", "STATE_APPROVED_CHECKOUT_CLOSED"
+            step = "Approval arrived after checkout closed. Verify the reviewed commit and reconcile its submission."
+        order = {
             "wo": wo, "title": (op["title"] if op else "") or git.get("title") or wo,
             "dept": (op["dept"] if op else "") or git.get("dept") or published.get(wo, {}).get("dept", ""),
             "owner": (op["owner"] if op else "") or git.get("owner", ""),
             "milestone": (op["milestone"] if op else "") or git.get("milestone") or published.get(wo, {}).get("milestone", ""),
             "git_status": git.get("status", ""), "stage": stage, "category": category,
-            "display_status": workflow.display_status(stage, worker_state, [statuses[c["id"]] for c in wo_claims],
-                                                      wo in guidance.blocked),
+            "display_status": display,
             "next_actor": actor_next, "next_step": step, "since": since,
             "worker_state": worker_state, "worker_note": worker_note,
             "version": op["version"] if op else 0,
@@ -1030,20 +1041,16 @@ def _build_snapshot(conn, game, actor, include_done, now):
                        for c in wo_claims],
             "deliveries": wo_deliveries,
             "handoff": _handoff(op, run, checkpoint, live, feedback),
-        })
+        }
+        order["card"] = workflow.order_card(order, names, error)
+        rows.append(order)
 
-    departments = _loads(project["departments_json"], []) or db.DEFAULT_DEPARTMENTS
-    names = {d.get("id"): d.get("name") for d in departments if isinstance(d, dict)}
-    for order in rows:
-        order["card"] = workflow.order_card(order, names)
-
-    # Observe malformed source stages only on an authorized, single-game scan.
-    if actor is not None:
+    # A partial view cannot close a diagnostic for a review outside its permissions.
+    if actor is not None and can_decide(permission_for_project(actor, game)):
         import state_tracking
         request_state = state_tracking.request_state.get()
         if request_state is not None:
-            request_state.order_scan = [(o["wo"], o["card"]["error_code"] if
-                o["card"]["error_code"] == "STATE_ORDER_UNKNOWN" else None) for o in rows]
+            request_state.order_scan = workflow.order_scan(rows)
 
     # Director queue: each live round once, whether or not it belongs to an order.
     queue = []

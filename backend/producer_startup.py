@@ -44,8 +44,82 @@ def select(row, *names):
     return {name: row[name] for name in names}
 
 
+def handoff_flags(conn, game, orders, checkouts, feedback, plan, now):
+    """Rebuild the same open flags on every authorized startup. Never consume a handoff on read."""
+    flags = []
+    held = {c["wo"]: c for c in checkouts}
+    for wo, order in orders.items():
+        if order["stage"] in ("done", "untracked"):
+            continue
+        claim = held.get(wo)
+        if order["claims"] and not claim:
+            continue
+        item = dict(wo=wo, version=order["version"], status=order["display_status"],
+                    claim_id=claim["claim_id"] if claim else None, mine=bool(claim and claim["mine"]))
+        error = order["card"]["error_code"]
+        if error:
+            if error == "STATE_APPROVED_CHECKOUT_CLOSED":
+                replies = [f["feedback_id"] for f in feedback if f["wo"] == wo and f["decision"] == "approved"]
+                if not replies:
+                    continue
+                item["feedback_ids"] = replies
+                step = "Verify the approved revision against main. Reconcile the released checkout before integration."
+            elif claim:
+                step = "Check the submission and current review for this checkout. Keep it out of dispatch."
+            else:
+                step = "Compare the stored stage with the source and inspect the game log."
+            flags.append(dict(item, code=error, kind="stuck", next_step=step))
+            continue
+        finished = [dep for dep in plan.waits_for.get(wo, ()) if dep in orders and orders[dep]["stage"] == "done"]
+        if finished:
+            flags.append(dict(item, code="DEPENDENCY_RECHECK", kind="dependency", prerequisites=finished,
+                              next_step="Verify the completed prerequisite against the dependency before resolving it."))
+        handoff = order["handoff"]
+        if not handoff["worker_run"] and handoff["interruption"] and (not claim or claim["state"] == "active"):
+            flags.append(dict(item, code="ORDER_INTERRUPTED", kind="handoff",
+                              next_step="Check the recorded interruption and remaining checks before resuming."))
+        elif (order["stage"] == "awaiting_check" and not claim and not order["reviewer"]
+              and order["worker_state"] == "none" and not handoff["worker_run"]):
+            flags.append(dict(item, code="CHECK_UNASSIGNED", kind="check",
+                              next_step="Identify the reviewer and evidence required for the pending check."))
+
+    # A newer run supersedes the same role only. Another role can still need a handoff.
+    last = {}
+    for row in conn.execute("""SELECT w.id,w.wo,w.role,w.claim_id,w.state,w.version,w.last_progress_at,p.checkpoint_id
+            FROM production_worker_runs w LEFT JOIN (
+                SELECT worker_run_id,max(id) AS checkpoint_id FROM production_checkpoints
+                WHERE project_slug=? GROUP BY worker_run_id
+            ) p ON p.worker_run_id=w.id WHERE w.project_slug=? ORDER BY w.id""", (game, game)):
+        last[row["wo"], row["role"]] = row
+    for (wo, _), run in last.items():
+        order = orders.get(wo)
+        if not order or order["card"]["error_code"] or order["stage"] in (
+                "done", "untracked", "awaiting_director", "ready_to_integrate"):
+            continue
+        claim = held.get(wo)
+        if order["claims"] and (not claim or claim["claim_id"] != run["claim_id"] or claim["state"] != "active"):
+            continue
+        if run["state"] == "interrupted":
+            code, step = "WORKER_INTERRUPTED", "Check the saved progress and remaining checks before resuming."
+        elif run["state"] == "abandoned" and order["stage"] == "awaiting_check":
+            code, step = "CHECK_INTERRUPTED", "Confirm the outstanding check and arrange a new run if still required."
+        elif run["state"] in ("running", "checkpointed"):
+            age = production._age_seconds(run["last_progress_at"], now)
+            if age is not None and age < production.WORKER_STALE:
+                continue
+            code, step = "WORKER_UNCONFIRMED", "Verify the worker is still running before retrying or transferring."
+        else:
+            continue
+        flags.append(dict(wo=wo, version=order["version"], status=order["display_status"], kind="handoff",
+                          code=code, next_step=step, claim_id=claim["claim_id"] if claim else None,
+                          mine=bool(claim and claim["mine"]), worker_run_id=run["id"],
+                          worker_version=run["version"], checkpoint_id=run["checkpoint_id"]))
+    priority = {"stuck": 0, "handoff": 1, "dependency": 2, "check": 3}
+    return sorted(flags, key=lambda flag: (priority[flag["kind"]], flag["wo"]))
+
+
 def reconcile(conn, game, actor, snapshot, plan):
-    """Only expose operational metadata. Never share another key's answers, notes or worker data."""
+    """Only expose operational metadata. Never share another key's answers, notes or worker resume data."""
     project_role = permission_for_project(actor, game)
     lead = can_decide(project_role)
     orders = {o["wo"]: o for o in snapshot["orders"] if can_contribute(permission_for_dept(actor, game, o["dept"]))}
@@ -114,6 +188,8 @@ def reconcile(conn, game, actor, snapshot, plan):
                     scope_filtered=len(scope) != len(row["scope"]))
     result = dict(
         checkouts=checkouts, pending_feedback=feedback, feedback_history=history,
+        handoff_flags=handoff_flags(conn, game, orders, checkouts, feedback, plan,
+                                    db.parse_utc(snapshot["generated_at"]).timestamp()),
         interrupted=interrupted, internal_checks=checks,
         director_queue=[select(r, "review_id", "wo", "kind") for r in snapshot["director_queue"]
                         if r["review_id"] in reviews],
@@ -133,10 +209,12 @@ def reconcile(conn, game, actor, snapshot, plan):
     result["next_action"] = (
         "get_game_setup" if not nonce else
         "route_feedback" if any(f["assigned_key_id"] == actor.api_key_id for f in feedback) else
+        "check_handoff_flags" if any(f["kind"] == "stuck" for f in result["handoff_flags"]) else
         "check_merge_queue" if queue else
         "check_assignments" if any(c["mine"] for c in checkouts) else
         "check_routing" if any(f["routing"] == "unassigned" for f in feedback) else
         "check_interruptions" if interrupted else
+        "check_handoff_flags" if result["handoff_flags"] else
         "check_existing_session" if auth["session"] or auth["grants"] or auth["pending_requests"] else
         "plan_scope")
     return result

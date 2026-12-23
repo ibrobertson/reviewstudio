@@ -93,8 +93,13 @@ Before proposing a session, run these checks for the same game and key.
 1. Call `get_game_setup(project, expected_key_id)`. Verify the game, key,
    harness and computer. Stop on a mismatch. If no profile exists, keep
    the computer unknown and use Game Setup → Producers to register it.
+   Inspect `handoff_flags` even when your own checkout list is empty.
 2. Call `get_producer_brief(project, expected_key_id)`. Verify `agent.key_id`.
-   Read `startup` first. ReviewStudio reconciles the production snapshot,
+   Read `startup.handoff_flags` first. Recheck the named checkout, worker
+   or dependency before starting fresh work. A flag marked `mine=false`
+   conveys no ownership. Confirm a silent worker has stopped before retrying.
+   The flags refresh from current records and survive producer changes.
+   ReviewStudio reconciles the production snapshot,
    all visible checkouts across keys, live director reviews, Pow Wows,
    pending answers, interruptions, internal checks, merge queue for leads,
    grants and existing session requests. Personal `checkouts` and

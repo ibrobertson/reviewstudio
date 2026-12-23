@@ -18,7 +18,8 @@ import producer_brief
 import producer_startup
 import notifications
 import production
-from auth import (can_contribute, permission_for_dept, permission_for_project,
+import workflow
+from auth import (can_contribute, can_decide, permission_for_dept, permission_for_project,
                   permission_for_review, require_authenticated, resolve_actor, team_project_slugs)
 from db import get_conn, utc_now
 from deps import ticket_team_allowed
@@ -250,13 +251,25 @@ def get_assignment(args, req):
 @tool(SetupQuery)
 def get_game_setup(args, req):
     """Fetch game rules, effective /kit roles, skills, GitHub main and your registered machine at startup.
-    Records the last setup fetch for this registration. Does not grant a session or claim work."""
+    Read handoff_flags before fresh work. Records setup without granting a session or claiming work."""
     with db.get_conn(immediate=True) as conn:
         actor = production._write_context(conn, req, args.project)
         _verify_producer(actor, args)
         data = game_setup.for_producer(conn, args.project, actor)
         producer_startup.remember_setup(conn, args.project, actor.api_key_id, data["agent"]["profile"])
+        snapshot = production.build_snapshot(conn, args.project, include_done=True)
+        startup = producer_startup.reconcile(conn, args.project, actor, snapshot,
+                                             producer_brief.DispatchPlan(conn, args.project))
+        _scan_issues(req, actor, snapshot, startup)
+        data["handoff_flags"] = startup["handoff_flags"]
+        data["next_action"] = "get_producer_brief"
         return data
+
+
+def _scan_issues(req, actor, snapshot, startup):
+    if can_decide(permission_for_project(actor, snapshot["project"])):
+        req.state.order_scan = workflow.order_scan(snapshot["orders"])
+    req.state.checkout_scan = [(c["claim_id"], c["wo"], c["error_code"]) for c in startup["checkouts"]]
 
 
 @tool(BriefQuery)
@@ -274,7 +287,7 @@ def get_producer_brief(args, req):
         plan.documents = document_library.catalog(conn, args.project)
         registry = producer_brief.departments(snapshot)
         startup = producer_startup.reconcile(conn, args.project, actor, snapshot, plan)
-        req.state.checkout_scan = [(c["claim_id"], c["wo"], c["error_code"]) for c in startup["checkouts"]]
+        _scan_issues(req, actor, snapshot, startup)
         mine, feedback = producer_brief.personal(conn, actor, snapshot, live, plan, registry)
         personal_states = {c["claim_id"]: c for c in startup["checkouts"] if c["mine"]}
         for item in mine:
@@ -315,7 +328,7 @@ def get_producer_brief(args, req):
                             "max_workers": session["max_workers"], "expires_at": session["expires_at"]} if own else {})},
             "pending_feedback": feedback, "checkouts": mine, "available": page("orders", available, args),
             "handoff": producer_brief.handoff(conn, snapshot, mine, feedback, available),
-            "instructions": "Verify key and inspect startup before available work. Pass startup.revision to get_inbox as startup_revision for a session token. Call get_assignment for each checkout. Follow next_action and next_step. Check earlier rounds manually. "
+            "instructions": "Verify key and inspect startup.handoff_flags before available work. Reading a flag never transfers work. Confirm worker activity before resuming. Pass startup.revision to get_inbox as startup_revision for a session token. Call get_assignment for each checkout. Follow next_action and next_step. Check earlier rounds manually. "
                             "Confirm authorization, checkout, prerequisites and paths before dispatch. "
                             "Use file_ticket only for a concrete issue outside your departments. A denial alone "
                             "is not an issue. Only a human can assign a ticket.",

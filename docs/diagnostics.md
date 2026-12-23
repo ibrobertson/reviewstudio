@@ -33,6 +33,20 @@ A signed-in site administrator can open **Admin & Sharing → Logs**. Choose a g
 
 An active reservation without a submission is **Checked Out**. Only a current `needs_review` round is **Awaiting Review**. A Pow Wow, answer, requested change or approval is shown separately. An eligible, human-approved commit appears in **Merge Queue**. None of these states grants transfer or merge authority.
 
+### Handoff flags for incoming producers
+
+Every `get_game_setup` response includes `handoff_flags`. The next `get_producer_brief` refreshes them in `startup.handoff_flags` before the producer requests work. These are live checks of persistent records, scoped to the game and producer permissions. A producer sees them even with an empty inbox. Reading the list never dismisses a flag or assigns the work. The list is part of the startup revision, so a changed handoff invalidates an earlier request token.
+
+| Code | How to respond |
+| --- | --- |
+| `STATE_APPROVED_CHECKOUT_CLOSED` | The current approval of a commit arrived after the submitting checkout closed. A managed order still has that pending reply and no active holder or verified merge. Inspect the approved revision and integration evidence. Taking a new checkout clears the missing-holder condition. It cannot carry the earlier approval into the merge queue. |
+| `WORKER_INTERRUPTED` or `ORDER_INTERRUPTED` | Inspect the last saved progress and remaining checks. Get the assignment if you hold the checkout. Ask the human for a transfer when needed. |
+| `WORKER_UNCONFIRMED` | A running or checkpointed role has no recent progress signal. Verify whether work is still running before retrying. A fresh progress report clears this warning. |
+| `CHECK_INTERRUPTED` or `CHECK_UNASSIGNED` | A check still needs a worker after an abandoned run or lacks a reviewer. Verify the required evidence and assignment. |
+| `DEPENDENCY_RECHECK` | The prerequisite is done but the confirmed link remains open. Verify the dependency and resolve it explicitly when satisfied. |
+
+Checkout errors also appear as Stuck flags. Other handoff flags preserve the work order’s normal status. The [two-producer test](../backend/test_handoff_flags.py) checks recovery, privacy, restart and repeat reads.
+
 ### Producer session errors
 
 | Code | Recovery |

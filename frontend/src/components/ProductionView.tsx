@@ -236,7 +236,8 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
     const reviews = o.review.live
     const rounds = history.get(id) || []
     const related = full ? index.features.filter(t => index.links(t).some(l => l.wo === id)) : []
-    const step = o.card.error_code ? 'Stuck · ' + o.card.error_code : blockers.length ? 'Waiting on ' + blockers.join(', ') : nextStep(o)
+    const step = o.card.error_code === 'STATE_APPROVED_CHECKOUT_CLOSED' ? o.next_step
+      : o.card.error_code ? 'Stuck · ' + o.card.error_code : blockers.length ? 'Waiting on ' + blockers.join(', ') : nextStep(o)
     const primary = step
     return (
       <WorkOrderCard card={o.card} production key={path} id={id} title={o.title || id}

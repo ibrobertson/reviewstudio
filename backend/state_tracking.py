@@ -166,10 +166,10 @@ def audit(conn, project):
                               code="STATE_"+spec.table.upper()+"_INVALID"))
     for wo, in conn.execute("SELECT wo FROM state_integration_issues WHERE project_slug=?", (project,)):
         found.append(dict(stream="production_orders", entity=wo, wo=wo, code="STATE_APPROVAL_REQUIRED"))
-    for wo, order in production.order_states(conn, project).items():
-        if order["card"]["error_code"] == "STATE_ORDER_UNKNOWN":
-            found.append(dict(stream="production_orders", entity=wo, wo=wo, code="STATE_ORDER_UNKNOWN"))
     import workflow
+    for wo, code in workflow.order_scan(production.order_states(conn, project).values()):
+        if code:
+            found.append(dict(stream="production_orders", entity=wo, wo=wo, code=code))
     states = workflow.checkout_states(conn, project)
     for cid, wo in conn.execute("SELECT id,work_order FROM claims WHERE project_slug=?", (project,)):
         code = states.get(cid, {}).get("error_code")

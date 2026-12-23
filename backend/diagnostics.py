@@ -89,17 +89,19 @@ def write(event, checkouts=(), orders=()):
                             claim_id=claim_id, wo=wo if re.fullmatch("WO-[0-9]{1,12}", wo or "") else "",
                             operation="checkout_status", status=None, elapsed_ms=None))
             if orders and row["project"]:
-                active = {item[0] for item in conn.execute("""SELECT wo FROM logs
-                    WHERE source='order' AND resolved_at IS NULL AND project=?""", (row["project"],))}
+                active = dict(conn.execute("""SELECT wo,code FROM logs
+                    WHERE source='order' AND resolved_at IS NULL AND project=?""", (row["project"],)))
                 for wo, code in orders:
                     if not re.fullmatch("WO-[0-9]{1,12}", wo):
                         continue
-                    if code and wo not in active:
-                        conn.execute(sql, dict(row, source="order", level="error", code=code, wo=wo,
-                            operation="order_status", status=None, elapsed_ms=None))
-                    elif not code and wo in active:
+                    if active.get(wo) == code:
+                        continue
+                    if wo in active:
                         conn.execute("""UPDATE logs SET resolved_at=? WHERE project=? AND wo=?
                             AND source='order' AND resolved_at IS NULL""", (now, row["project"], wo))
+                    if code:
+                        conn.execute(sql, dict(row, source="order", level="error", code=code, wo=wo,
+                            operation="order_status", status=None, elapsed_ms=None))
             conn.execute("DELETE FROM logs WHERE created_at < strftime('%Y-%m-%dT%H:%M:%SZ','now',?)",
                          (f"-{DAYS} days",))
             conn.execute("DELETE FROM logs WHERE id <= (SELECT max(id) FROM logs) - ?", (MAX_ROWS,))

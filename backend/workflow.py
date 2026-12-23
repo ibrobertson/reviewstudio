@@ -258,6 +258,20 @@ def checkout_states(conn, game, *, current=None, checks=None):
     return states
 
 
+def released_approvals(conn, game):
+    """Human approval of a commit after the submitting checkout closed without integration."""
+    return {(row[0], row[1]) for row in conn.execute("""
+        SELECT c.work_order, r.id FROM claims c
+        JOIN reviews r ON r.id=c.submitted_review AND r.project_slug=c.project_slug
+        WHERE c.project_slug=? AND c.state IN ('released','expired')
+          AND c.closed_at IS NOT NULL AND r.answered_at>=c.closed_at
+          AND r.status='approved' AND r.answered_by_user_id IS NOT NULL
+          AND r.answered_by_key_id IS NULL AND r.commit_sha<>''
+          AND NOT EXISTS (SELECT 1 FROM claims v WHERE v.project_slug=c.project_slug
+              AND v.work_order=c.work_order AND v.state='completed'
+              AND v.verified_main<>'' AND v.merged_commit=r.commit_sha)""", (game,))}
+
+
 def display_status(stage, worker_state, reservations, blocked=False):
     """One progress badge per order. Stage remains the internal transition and scheduling input."""
     states = {r["checkout_status"] for r in reservations}
@@ -278,12 +292,20 @@ def display_status(stage, worker_state, reservations, blocked=False):
     return stage
 
 
-def order_card(order, departments):
+def order_scan(orders):
+    """Keep checkout incidents keyed by claim and order incidents keyed by WO."""
+    result = []
+    for order in orders:
+        code = order["card"]["error_code"]
+        result.append((order["wo"], code if code and code.startswith("STATE_") else None))
+    return result
+
+
+def order_card(order, departments, error_code):
     """Project the same public operational fields for each authorized work order view."""
     claim = next(iter(order["claims"]), None)
     return dict(id=order["wo"], title=order["title"].removeprefix("· ").strip() or order["wo"],
                 status=order["display_status"], department=departments.get(order["dept"]) or order["dept"] or "Unassigned",
                 holder=claim["claimed_by_name"] if claim else "",
                 agent=claim["agent_name"] or claim["agent_key_name"] if claim else "",
-                error_code=next((c["error_code"] for c in order["claims"] if c["error_code"]),
-                                "STATE_ORDER_UNKNOWN" if order["display_status"] == "stuck" else None))
+                error_code=error_code)
