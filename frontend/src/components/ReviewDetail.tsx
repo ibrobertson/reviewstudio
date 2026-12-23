@@ -1,3 +1,4 @@
+import { previousFeedback } from '../previousFeedback'
 import { workStatus } from './workStatus'
 import { TicketAssignment } from './TicketAssignment'
 import { OrderLink } from './OrderLink'
@@ -916,6 +917,7 @@ export function ReviewDetail({
   const redlineCountFor = (mediaId: number) => redlines.filter((r) => r.media_id === mediaId).length
   const hasAnyProposal = review.questions.some((q) => q.proposal >= 0 && q.options[q.proposal])
   const prevRoundDetail = prevRound ? roundCache[prevRound.id] : null
+  const prevFeedback = previousFeedback(prevRoundDetail?.feedback_history ?? [])
 
   return (
     <div className="content detail-content">
@@ -1302,24 +1304,24 @@ export function ReviewDetail({
               <span className="muted">Loading previous round feedback…</span>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {prevRoundDetail.feedback_history[0] ? (
+                {prevFeedback ? (
                   <div className="history-card" style={{ marginTop: 0 }}>
                     <div className="row-meta" style={{ marginBottom: 6 }}>
-                      <span className={`pill ${statusPillClass(prevRoundDetail.feedback_history[0].decision)}`}>
-                        {formatStatusLabel(prevRoundDetail.feedback_history[0].decision)}
+                      <span className={`pill ${statusPillClass(prevFeedback.decision)}`}>
+                        {formatStatusLabel(prevFeedback.decision)}
                       </span>
-                      <span>{prevRoundDetail.feedback_history[0].author_name} · {formatRelativeTime(prevRoundDetail.feedback_history[0].created_at)}</span>
+                      <span>{prevFeedback.author_name} · {formatRelativeTime(prevFeedback.created_at)}</span>
                     </div>
-                    {prevRoundDetail.feedback_history[0].answers.map((a, i) => (
+                    {prevFeedback.answers.map((a, i) => (
                       <div key={i} style={{ marginTop: 5, fontSize: 12 }}>
                         <span className="muted">{i + 1}. {a.question}:</span>{' '}
                         <strong>{a.pow_wow ? 'Pow Wow' : a.answer}</strong>
                         {a.comment && <span className="muted"> — {a.comment}</span>}
                       </div>
                     ))}
-                    {prevRoundDetail.feedback_history[0].general_comment && (
+                    {prevFeedback.general_comment && (
                       <div style={{ marginTop: 6 }}>
-                        <span className="muted">Note:</span> {prevRoundDetail.feedback_history[0].general_comment}
+                        <span className="muted">Note:</span> {prevFeedback.general_comment}
                       </div>
                     )}
                   </div>

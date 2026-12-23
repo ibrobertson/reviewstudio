@@ -230,7 +230,14 @@ def run(project="studio-test", seed=None, inspect=None):
         assert assign(dest)["workflow"]["review"]["state"] == "ready"
         second = dest("submit_worktree", claim_id=cid, title=title, note="Verify pace.", round_label="Round 2")["review"]
         assert not lead("list_merge_queue")["queue"]
-        post(owner, f"reviews/{second['id']}/feedback", decision="approved")
+        feedback = f"reviews/{second['id']}/feedback"
+        discussion = post(owner, feedback, decision="pow_wow", general_comment="Discuss the pace.")
+        assert discussion["review_status"] == "pow_wow"
+        assert "pow_wow" in assign(dest)["edit_holds"]
+        assert not lead("list_merge_queue")["queue"]
+        post(owner, feedback, decision="approved")
+        assert "pow_wow" not in assign(dest)["edit_holds"]
+        print("PASS discussion blocks integration until explicit approval", flush=True)
         assert lead("list_merge_queue")["queue"][0]["commit_sha"] == head
         result = git.merge_next(lead, main, project, remote="origin")
         assert result["verified_main"] == git.git(bare, "rev-parse", "main")

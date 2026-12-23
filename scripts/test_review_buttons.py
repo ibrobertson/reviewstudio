@@ -25,10 +25,23 @@ def run():
         owner.post("/api/auth/setup", json=dict(username="studio", display_name="Studio",
                                                 password="amber-otter-lantern-42")).raise_for_status()
         owner.post("/api/projects", json=dict(slug="river", name="River")).raise_for_status()
-        meta = dict(project="River", project_slug="river", dept="art", title="Review buttons", questions=[
+        meta = dict(project="River", project_slug="river", dept="art", thread_key="tree", title="Review buttons", questions=[
             dict(q="Which tree?", options=["Birch", "Maple"], proposal=0),
             dict(q="Why?", options=[], proposal=-1),
         ])
+        # A newer advisory comment must not replace the director's previous decision.
+        first = owner.post("/api/reviews", data=dict(metadata=json.dumps(dict(meta, title="First tree"))))
+        feedback = "/api/reviews/" + first.raise_for_status().json()["review"]["id"] + "/feedback"
+        owner.post(feedback, json=dict(decision="approved", general_comment="Discuss the canopy",
+                   answers=[dict(q_index=0, question="Which tree?", pow_wow=True)])).raise_for_status()
+        account = dict(username="viewer", password="amber-otter-lantern-42")
+        uid = owner.post("/api/admin/users", json=account).raise_for_status().json()["user"]["id"]
+        owner.post(f"/api/admin/users/{uid}/grants", json=dict(scope_type="project", scope_value="river",
+                   project_slug="river", permission="commenter")).raise_for_status()
+        viewer = TestClient(app.app)
+        viewer.post("/api/auth/login", json=account).raise_for_status()
+        note = viewer.post(feedback, json=dict(general_comment="Try a maple")).raise_for_status()
+        assert note.json()["feedback"]["advisory"]
         owner.post("/api/reviews", data=dict(metadata=json.dumps(meta))).raise_for_status()
         sock.bind(("127.0.0.1", 0))
         server = uvicorn.Server(uvicorn.Config(app.app, log_level="error", lifespan="off"))
