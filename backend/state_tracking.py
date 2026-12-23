@@ -150,6 +150,12 @@ def install(conn):
         raise RuntimeError("Incomplete state rule")
     for spec in streams():
         install_stream(conn, spec, seed)
+    # Reconcile only the latest official reply to an open discussion. Retain the original
+    # choice and let the history trigger record the correction in this same transaction.
+    conn.execute("""UPDATE feedback_entries SET submitted_decision=decision, decision='pow_wow'
+        WHERE id IN (SELECT i.id FROM state_pow_wow_issues i JOIN reviews r ON r.id=i.review_id
+            WHERE r.status='pow_wow' AND NOT EXISTS (SELECT 1 FROM feedback_entries newer
+                WHERE newer.review_id=i.review_id AND newer.advisory=0 AND newer.id>i.id))""")
 
 
 def audit(conn, project):

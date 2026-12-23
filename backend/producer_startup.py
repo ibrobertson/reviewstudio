@@ -9,6 +9,7 @@ import claims
 import db
 import production
 import review_flow
+import state_tracking
 import workflow
 from auth import can_contribute, can_decide, permission_for_dept, permission_for_project, permission_for_review
 
@@ -256,9 +257,33 @@ def verify(conn, actor, body, scope):
     for request in snapshot["authorization"]["pending_requests"]:
         if set(scope).intersection(request["scope"]) or (not scope and not request["scope"]):
             raise StartupConflict("SESSION_OVERLAP", f"Production request #{request['id']} already covers this work. Check pending_requests.")
-    # Check the complete roster, including reservations excluded from the personalized view.
-    if any(o["wo"] in scope and any(c["claimed_by_key_id"] != actor.api_key_id for c in o["claims"])
-           for o in snapshot["orders"]):
-        raise StartupConflict("SESSION_RESERVED", "Another producer or human holds this work. Check ownership and handoff first.")
-    if any(c["wo"] in scope and c["error_code"] for c in startup["checkouts"]):
-        raise StartupConflict("SESSION_STUCK", "A checkout is stuck. Resolve its error in Checkouts before requesting that work.")
+    verify_scope(snapshot, scope, actor.user_id, actor.api_key_id)
+
+
+def verify_scope(snapshot, scope, user_id, key_id):
+    """Check the intended holder against all live reservations inside the writer transaction."""
+    targets = set(scope)
+    for order in snapshot["orders"]:
+        if order["wo"] not in targets:
+            continue
+        conflict = next((c for c in order["claims"] if (c["claimed_by_user_id"], c["claimed_by_key_id"])
+                         != (user_id, key_id)), None)
+        stuck = next((c for c in order["claims"] if c["error_code"]), None)
+        if not conflict and not stuck and order["display_status"] != "stuck":
+            continue
+        state = state_tracking.request_state.get()
+        if state is not None:
+            state.wo = order["wo"]
+            state.claim = (conflict or stuck or {}).get("id")
+        if conflict:
+            raise StartupConflict("SESSION_RESERVED", f"{order['wo']}: Another producer or human holds this work. "
+                                  "Check ownership and handoff first.")
+        raise StartupConflict("SESSION_STUCK", f"{order['wo']} is Stuck. Resolve its error before starting this session.")
+
+
+def recheck_scope(conn, game, scope_json, user_id, key_id):
+    """A request or grant can wait while a checkout changes. Empty scope names no specific orders."""
+    scope = json.loads(scope_json)
+    if scope:
+        snapshot = production.build_snapshot(conn, game, include_done=True)
+        verify_scope(snapshot, scope, user_id, key_id)

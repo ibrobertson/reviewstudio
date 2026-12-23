@@ -767,10 +767,11 @@ def submit_feedback(review_id: str, body: FeedbackIn, request: Request) -> dict[
             )
         else:
             notified = set()
-            has_pow_wow = any(a.get("pow_wow") for a in answers_dicts)
-            decision = body.decision
-            if has_pow_wow and decision == "answered":
-                decision = "pow_wow"
+            if body.decision not in ("approved", "changes_requested", "answered", "pow_wow"):
+                raise HTTPException(422, "Choose an official review decision")
+            # Store one actionable outcome for the inbox, review, notifications and history.
+            decision = "pow_wow" if any(a["pow_wow"] for a in answers_dicts) else body.decision
+            submitted = body.decision if body.decision != decision else None
 
             # Supersede any prior uncollected official feedback for this review so /api/inbox never delivers duplicates
             conn.execute(
@@ -780,30 +781,25 @@ def submit_feedback(review_id: str, body: FeedbackIn, request: Request) -> dict[
             )
             cur = conn.execute(
                 """INSERT INTO feedback_entries
-                   (review_id, answers_json, general_comment, decision, author_name, author_user_id, author_key_id, author_role, advisory, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)""",
-                (review_id, json.dumps(answers_dicts), body.general_comment.strip(), decision, answer_author(actor), actor.user_id,
+                   (review_id, answers_json, general_comment, decision, submitted_decision, author_name, author_user_id, author_key_id, author_role, advisory, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)""",
+                (review_id, json.dumps(answers_dicts), body.general_comment.strip(), decision, submitted, answer_author(actor), actor.user_id,
                  actor.api_key_id, "agent" if actor.kind == "agent" else perm, now),
             )
             fb_id = cur.lastrowid
 
-            new_status = {
-                "approved": "approved",
-                "changes_requested": "changes_requested",
-                "pow_wow": "pow_wow",
-                "answered": "answered",
-            }.get(decision, "answered")
-            if has_pow_wow:
-                new_status = "pow_wow"
+            new_status = decision
 
             conn.execute(
                 """UPDATE reviews SET status=?, updated_at=?, answered_by_name=?, answered_by_user_id=?,
                    answered_by_key_id=?, answered_at=? WHERE id=?""",
                 (new_status, now, answer_author(actor), actor.user_id, actor.api_key_id, now, review_id),
             )
+            # Keep board placeholders in sync on corrections. Preserve independent human answers.
             conn.execute(
                 """UPDATE decisions SET status = ?, updated_at = ?, answered_by_name=?, answered_by_user_id=?, answered_by_key_id=?, answered_at=?
-                   WHERE project_slug = ? AND review_id = ? AND kind = 'review' AND status = 'pending'""",
+                   WHERE project_slug = ? AND review_id = ? AND kind = 'review'
+                     AND status IN ('pending','answered','pow_wow') AND answer='' AND comment=''""",
                 ("pow_wow" if new_status == "pow_wow" else "answered", now, answer_author(actor), actor.user_id, actor.api_key_id, now, row["project_slug"], review_id),
             )
             fb_row = conn.execute("SELECT * FROM feedback_entries WHERE id = ?", (fb_id,)).fetchone()

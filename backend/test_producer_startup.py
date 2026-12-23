@@ -79,6 +79,51 @@ def run():
         with db.get_conn() as conn:
             assert conn.execute("SELECT count(*) FROM production_session_requests").fetchone()[0] == 1
         assert owner.get("/api/admin/logs", params={"q":"SESSION_OVERLAP"}).json()["items"]
+
+        def reserve(agent, wo):
+            return agent.post("/api/claims", json=dict(project_slug=game, target_type="wo", target_id=wo,
+                              dept="art", branch=wo.lower())).raise_for_status().json()["claim"]["id"]
+
+        # B reserves the work during the owner's decision window. A refusal leaves the request pending.
+        base = "/api/projects/bend/production/requests/"
+        decide = base + str(first["request_id"]) + "/decide"
+        cid = reserve(b, "WO-003")
+        blocked = owner.post(decide, json=dict(approve=True))
+        assert blocked.status_code == 409 and "WO-003" in blocked.text
+        startup = call(a, "get_producer_brief")["startup"]
+        assert not startup["grants"] and startup["pending_requests"][0]["id"] == first["request_id"]
+        log = owner.get("/api/admin/logs", params={"q":blocked.headers["x-request-id"]}).json()["items"][0]
+        assert log["code"] == "SESSION_RESERVED" and log["wo"] == "WO-003" and log["claim_id"] == cid
+        # A director may explicitly select the actual holder.
+        override = owner.post(decide, json=dict(approve=True, holder_key_id=key["api_key"]["id"]))
+        override.raise_for_status()
+        gid = override.json()["grant_id"]
+        owner.post(f"/api/projects/bend/production/grants/{gid}/revoke").raise_for_status()
+
+        # A human checkout has no agent key. The owner can still decline the pending request.
+        human = ask(a, token(a), "human-reservation", scope="WO-006")
+        reserve(owner, "WO-006")
+        decide = base + str(human["request_id"]) + "/decide"
+        assert owner.post(decide, json=dict(approve=True)).status_code == 409
+        assert owner.post(decide, json=dict(approve=False)).json()["state"] == "declined"
+
+        # A different conflict can appear after approval. A multi-order grant is all or nothing.
+        another = call(a, "request_production_session", client="codex", scope=["WO-004", "wo-5"],
+                       startup_token=token(a), idempotency_key="request-two-orders")
+        decide = base + str(another["request_id"]) + "/decide"
+        gid = owner.post(decide, json=dict(approve=True)).raise_for_status().json()["grant_id"]
+        cid = reserve(b, "WO-005")
+        acquire = dict(client="codex", grant_id=gid, idempotency_key="start-two-orders")
+        call(a, "acquire_producer_session", "holds this work", **acquire)
+        with db.get_conn() as conn:
+            assert conn.execute("SELECT state FROM production_grants WHERE id=?", (gid,)).fetchone()[0] == "approved"
+            assert not conn.execute("SELECT 1 FROM production_leases").fetchone()
+            assert conn.execute("SELECT claimed_by_key_id FROM claims WHERE id=?", (cid,)).fetchone()[0] == key["api_key"]["id"]
+        b.post(f"/api/claims/{cid}/release").raise_for_status()
+        reserve(a, "WO-005")
+        lease = call(a, "acquire_producer_session", **acquire)
+        assert lease["scope"] == ["WO-004", "WO-005"] and lease["fence"] == 1
+        assert call(a, "acquire_producer_session", **acquire)["replayed"]
         print("PASS mandatory setup, project reconciliation, inbox, stale/cross-key protection, overlap and replay")
 
 

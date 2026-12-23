@@ -505,7 +505,7 @@ export function ReviewDetail({
             // ignore
           }
         }
-        await api.submitFeedback(data.review.id, {
+        const { review_status } = await api.submitFeedback(data.review.id, {
           answers: buildAnswers(),
           general_comment: generalComment.trim(),
           decision: isAdvisoryActor ? 'answered' : decision,
@@ -519,11 +519,13 @@ export function ReviewDetail({
             ? data.my_permission === 'trusted' || data.my_permission === 'contributor'
               ? 'Feedback sent to the team inbox'
               : 'Advisory feedback shared with creator'
-            : decision === 'approved'
-              ? 'Approved & saved'
-              : decision === 'changes_requested'
-                ? 'Changes requested'
-                : 'Feedback saved',
+            : review_status === 'pow_wow'
+              ? 'Pow Wow requested'
+              : review_status === 'approved'
+                ? 'Approved & saved'
+                : review_status === 'changes_requested'
+                  ? 'Changes requested'
+                  : 'Feedback saved',
         )
         if (advance && !isAdvisoryActor) {
           onTriageNext()
@@ -2425,6 +2427,13 @@ export function ReviewDetail({
                 <button className="btn primary" disabled={submitting || loading} onClick={() => submit('answered', false)}>
                   <Send size={13} /> {submitting ? 'Sending…' : 'Send Advisory Feedback'}
                 </button>
+              ) : drafts.some(d => d.powWow) ? (
+                <>
+                  <small>Clear the Pow Wow selections to approve or request changes.</small>
+                  <button className="btn amber" disabled={submitting || loading} onClick={() => submit('answered', triage)}>
+                    {submitting ? 'Saving…' : triage ? 'Request Pow Wow & Next' : 'Request Pow Wow'}
+                  </button>
+                </>
               ) : review.questions.length > 0 ? (
                 <>
                   <button className="btn success" disabled={submitting || loading} onClick={() => submit('approved', triage)} title="Submit answers and mark review Approved">

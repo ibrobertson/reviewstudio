@@ -28,6 +28,19 @@ CREATE TRIGGER IF NOT EXISTS state_origin_delete BEFORE DELETE ON state_origin
 WHEN EXISTS (SELECT 1 FROM state_history WHERE seq=OLD.seq)
 BEGIN SELECT RAISE(ABORT,'STATE_HISTORY_IMMUTABLE'); END;
 
+-- A question marked for discussion overrides the overall button on official feedback.
+CREATE VIEW IF NOT EXISTS state_pow_wow_issues AS
+SELECT f.id,f.review_id FROM feedback_entries f
+WHERE f.advisory=0 AND f.decision<>'pow_wow' AND EXISTS (
+    SELECT 1 FROM json_each(CASE WHEN json_valid(f.answers_json) THEN f.answers_json ELSE '[]' END) a
+    WHERE CASE WHEN a.type='object' THEN json_extract(a.value,'$.pow_wow') END=1);
+CREATE TRIGGER IF NOT EXISTS state_pow_wow_insert AFTER INSERT ON feedback_entries
+WHEN EXISTS (SELECT 1 FROM state_pow_wow_issues WHERE id=NEW.id)
+BEGIN SELECT RAISE(ABORT,'STATE_POW_WOW_REQUIRED'); END;
+CREATE TRIGGER IF NOT EXISTS state_pow_wow_update AFTER UPDATE OF answers_json,decision,advisory ON feedback_entries
+WHEN EXISTS (SELECT 1 FROM state_pow_wow_issues WHERE id=NEW.id)
+BEGIN SELECT RAISE(ABORT,'STATE_POW_WOW_REQUIRED'); END;
+
 -- Checking out a review gives it a target. Only submission creates a submitted_review.
 -- Never infer the submission from the review target or a matching branch.
 CREATE VIEW IF NOT EXISTS state_checkout_issues AS

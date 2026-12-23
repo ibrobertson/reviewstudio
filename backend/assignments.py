@@ -176,6 +176,8 @@ def build(conn, actor, project, claim_id, include_text, *, snapshot=None, plan=N
         holds.append("recheck_documents")
     if claim.get("error_code"):
         holds.append("stuck")
+    if claim["checkout_status"] == "pow_wow" or any(f["next_action"] == "discuss" for f in feedback):
+        holds.append("pow_wow")
     if claim["state"] == "in_review":
         holds.append("in_review")
     if not claim["paths"]:

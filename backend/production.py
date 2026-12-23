@@ -1971,6 +1971,8 @@ def decide_request(game: str, request_id: int, body: Decision, request: Request)
         if not key or key["created_by"] is None or not can_decide(
                 permission_for_project(_key_owner_actor(conn, key["created_by"]), game)):
             raise HTTPException(422, "That agent key cannot run production for this game")
+        import producer_startup
+        producer_startup.recheck_scope(conn, game, req["scope_json"], key["created_by"], holder_key)
         minutes = body.duration_minutes or req["duration_minutes"]
         expires = _stamp(time.time() + minutes * 60)
         conn.execute("""UPDATE production_session_requests SET state='approved',decided_at=?,decided_by_user_id=?,
@@ -2043,6 +2045,8 @@ def acquire(conn: sqlite3.Connection, actor: Actor, body: Acquire) -> dict:
             raise HTTPException(409, "Another producer session is active. The director must stop it first.")
         conn.execute("UPDATE production_leases SET state='ended',ended_at=?,end_reason='authorization expired' WHERE id=?",
                      (now, active["id"]))
+    import producer_startup
+    producer_startup.recheck_scope(conn, game, grant["scope_json"], actor.user_id, actor.api_key_id)
     fence = conn.execute("SELECT COALESCE(MAX(fence),0)+1 FROM production_leases WHERE project_slug=?",
                          (game,)).fetchone()[0]
     try:

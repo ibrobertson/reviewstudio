@@ -48,14 +48,14 @@ def next_action(review, decision, *, current, replaced, route, checked_out, entr
         return "check_history", "Compare with the current round before acting on this earlier feedback."
     if verified:
         return "record_outcome", "Merge verified on main. Record the feedback outcome."
+    if decision == "pow_wow" or (review["status"] == "pow_wow" and decision != "advisory"):
+        return "discuss", "Arrange the requested discussion before revising or integrating."
     if blocked:
         return "wait", "Resolve the outstanding work order dependencies first."
     if decision == "changes_requested":
         if not checked_out:
             return "checkout_revision", "Check out the work before assigning revisions."
         return "revise", "Route the requested changes to the department and submit a new round."
-    if decision == "pow_wow":
-        return "discuss", "Arrange the requested discussion."
     if decision != "approved":
         return "review_feedback", "Review the feedback and record how it will be handled."
     if review["status"] != "approved":

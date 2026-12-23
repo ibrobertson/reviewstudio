@@ -480,6 +480,7 @@ def init_db() -> None:
             _ensure_column(conn, table, "answered_by_name", "TEXT NOT NULL DEFAULT ''")
             _ensure_column(conn, table, "answered_at", "TEXT")
         _ensure_column(conn, "feedback_entries", "author_key_id", "INTEGER")
+        _ensure_column(conn, "feedback_entries", "submitted_decision", "TEXT")
         _ensure_column(conn, "tickets", "author_key_id", "INTEGER")
         conn.execute("""UPDATE tickets SET author_name=(SELECT display_name || ' (@' || username || ')' FROM users WHERE id=tickets.author_user_id)
                         WHERE author_name='' AND author_user_id IN (SELECT id FROM users)""")

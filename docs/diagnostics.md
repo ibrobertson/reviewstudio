@@ -66,13 +66,21 @@ Checkout errors also appear as Stuck flags. Other handoff flags preserve the wor
 
 ### Producer session errors
 
+ReviewStudio checks every named work order when a producer requests a session, when the owner approves it and when the producer starts it. Each check uses the intended holder’s user ID and key ID. A conflict blocks the whole operation. A failed approval leaves the request pending. A failed start leaves the grant unused, with its original expiry. The diagnostic entry identifies the conflicting order and checkout when available. An empty scope reserves no orders. Ordinary checkout rules continue to apply.
+
 | Code | Recovery |
 | --- | --- |
 | `SETUP_REQUIRED` or `STARTUP_REQUIRED` | Follow [mandatory producer startup](../kit/TEAM.md#mandatory-producer-startup) for the same game and key. |
 | `STARTUP_STALE` | Refresh the brief and inbox. Check for a changed assignment, response, request, merge or grant. |
 | `SESSION_OVERLAP` | Inspect the existing pending request and select only uncovered work. |
 | `SESSION_RESERVED` | Check who holds the work. Only a human can transfer it. |
-| `SESSION_STUCK` | Resolve the checkout error before requesting that work. |
+| `SESSION_STUCK` | Check the order and any checkout for a Stuck error before retrying. |
+
+### Conflicting review decisions
+
+An official response with any Pow Wow selection records `pow_wow` for the review and feedback. The assigned producer sees `discuss` in the brief and inbox. A different button choice is retained in `submitted_decision` for audit. Clearing the selections and submitting fresh feedback ends the discussion. An advisory comment cannot change the official outcome. See the [discussion test](../backend/test_discussion.py).
+
+SQLite rejects a contradictory official feedback write with `STATE_POW_WOW_REQUIRED`. Check the request ID and the submitted answer flags before retrying. At upgrade, ReviewStudio reconciles the latest official feedback for open Pow Wows and records each correction in State history.
 
 ## Trace a change in State history
 
