@@ -8,7 +8,7 @@ RUN npm run build && grep -q 'ReviewStudio home' dist/assets/index-*.js
 
 # Stage 2: Python FastAPI + SQLite + Pillow + ffmpeg runtime
 FROM python:3.12-slim
-ARG VERSION=1.43.4
+ARG VERSION=1.44.0
 # Commit of kit/ recorded in downloaded kits (.kit-origin); optional
 ARG KIT_COMMIT=unknown
 LABEL org.opencontainers.image.title="ReviewStudio" \

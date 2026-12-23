@@ -72,6 +72,8 @@ export type Request = {
   scope: string[]
 }
 type Session = {
+  occupied_workers: number
+  contact_lost: boolean
   id: number
   fence: number
   client: string

@@ -156,11 +156,13 @@ def begin_merge(args, req):
             return {"item": None}
         github_main.configured(conn, args.project)
         item = pending[0]
+        lease, _ = production._order_writer(conn, args.project, item["work_order"], actor, None, None,
+                                             integration=True)
         attempt = uuid.uuid4().hex
         conn.execute("""INSERT INTO merge_locks
-            (project_slug,claim_id,review_id,commit_sha,started_at,user_id,key_id,attempt)
-            VALUES (?,?,?,?,?,?,?,?)""", (args.project,item["claim_id"],item["review_id"],item["commit_sha"],
-                                         utc_now(),actor.user_id,actor.api_key_id,attempt))
+            (project_slug,claim_id,review_id,commit_sha,started_at,user_id,key_id,attempt,production_lease_id)
+            VALUES (?,?,?,?,?,?,?,?,?)""", (args.project,item["claim_id"],item["review_id"],item["commit_sha"],
+                                         utc_now(),actor.user_id,actor.api_key_id,attempt,lease["id"] if lease else None))
     events.broadcast_event("merge_started", {"project_slug": args.project}, game["owner_user_id"])
     return {"item": item, "attempt": attempt}
 
@@ -171,6 +173,9 @@ def _attempt(conn, args, req):
     if (not lock or lock["attempt"] != args.attempt or lock["user_id"] != actor.user_id
             or lock["key_id"] != actor.api_key_id or not lead(actor, args.project)):
         raise HTTPException(409, "No matching integration for this producer")
+    if args.merged:
+        wo = conn.execute("SELECT work_order FROM claims WHERE id=?", (lock["claim_id"],)).fetchone()[0]
+        production._order_writer(conn, args.project, wo, actor, lock["production_lease_id"], None, integration=True)
     return actor, game, lock
 
 

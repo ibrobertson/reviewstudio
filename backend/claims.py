@@ -29,6 +29,7 @@ from auth import (
 from db import producer_profile, get_conn, utc_now
 import events
 import notifications
+import session_limits
 from security import validate_http_url
 
 router = APIRouter()
@@ -728,6 +729,7 @@ def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn, *,
                          else default_agents(conn, actor.user_id).get(proj))
         if holder_key_id is not None:
             agent_name = active_agent_key(conn, actor.user_id, proj, holder_key_id)["name"]
+    lease = session_limits.authorize(conn, proj, holder_key_id, wo)
     profile = producer_profile(conn, proj, holder_key_id)
     if profile:
         agent_name = profile["label"]
@@ -776,6 +778,8 @@ def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn, *,
             },
         )
 
+    if lease:
+        conn.execute("UPDATE claims SET production_lease_id=? WHERE id=?", (lease["id"], cur.lastrowid))
     row = conn.execute("SELECT * FROM claims WHERE id = ?", (cur.lastrowid,)).fetchone()
     return serialize_claim(row)
 
@@ -801,6 +805,8 @@ def heartbeat_claim(claim_id: int, body: ClaimHeartbeatIn, request: Request) -> 
             raise HTTPException(403, "Only the checkout holder or a lead/owner can update this checkout")
 
         now = utc_now()
+        session_limits.authorize(conn, row["project_slug"], actor.api_key_id, row["work_order"],
+                                 bound=row["production_lease_id"])
         exp = lease_expiry(body.lease_hours)
         new_branch = reserve_branch(conn, row["project_slug"],
                                     row["branch"] if body.branch is None else body.branch, claim_id)
@@ -975,12 +981,13 @@ def reassign_claim(claim_id: int, body: ClaimReassignIn, request: Request) -> di
         if body.key_id != row["claimed_by_key_id"]:
             conn.execute("""UPDATE deliveries SET state='stopping'
                 WHERE claim_id=? AND state='working'""", (claim_id,))
+        lease = session_limits.authorize(conn, proj, body.key_id, row["work_order"])
         conn.execute(
             """UPDATE claims
-               SET claimed_by_user_id = ?, claimed_by_key_id = ?, claimed_by_name = ?, agent_name = ?,
+               SET production_lease_id=?, claimed_by_user_id = ?, claimed_by_key_id = ?, claimed_by_name = ?, agent_name = ?,
                    note = ?, heartbeat_at = ?, expires_at = ?, assigned_at = ?, assignment_version = assignment_version + 1
                WHERE id = ?""",
-            (target_user["id"], body.key_id, new_name, agent_name, new_note, now, exp, now, claim_id),
+            (lease["id"] if lease else None, target_user["id"], body.key_id, new_name, agent_name, new_note, now, exp, now, claim_id),
         )
         updated = conn.execute("SELECT * FROM claims WHERE id = ?", (claim_id,)).fetchone()
         claim = serialize_claim(updated)

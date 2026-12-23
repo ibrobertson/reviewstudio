@@ -19,6 +19,7 @@ import producer_brief
 import producer_startup
 import notifications
 import production
+import session_limits
 import workflow
 from auth import (can_contribute, can_decide, permission_for_dept, permission_for_project,
                   permission_for_review, require_authenticated, resolve_actor, team_project_slugs)
@@ -148,6 +149,7 @@ def candidates(conn, actor, game, args, *, live=None, plan=None, as_of=None):
                                 (not managed and live.get(c["work_order"], {}).get("source") != "reviewstudio")):
             busy_orders.add(c["work_order"])
 
+    lease = session_limits.active(conn, project, as_of)
     # A newer round on a different order never hides an outstanding change request.
     reviewed_orders = set()
     current = {} if args.target_type == "wo" else review_flow.current_rounds(conn, project)
@@ -173,7 +175,7 @@ def candidates(conn, actor, game, args, *, live=None, plan=None, as_of=None):
         if plan.waits_for.get(wo):
             continue
         ms = plan.selection(wo, (order or {}).get("milestone", ""), args.milestone)
-        if (("review", r["id"]) in taken or not matches(args, r["dept"], ms)
+        if (session_limits.restriction(lease, actor.api_key_id, wo) or ("review", r["id"]) in taken or not matches(args, r["dept"], ms)
                 or not can_contribute(permission_for_review(actor, r))
                 or not claims.can_checkout(actor, project, claims.checkout_departments(
                     r["dept"], (order or {}).get("dept")))
@@ -185,18 +187,9 @@ def candidates(conn, actor, game, args, *, live=None, plan=None, as_of=None):
     yield from reversed(changes)
 
     if args.target_type in ("all", "wo"):
-        # The agent holding a scoped grant must not accidentally claim a different WO.
-        scope = set()
-        if actor.kind == "agent":
-            grant = conn.execute("""SELECT g.scope_json FROM production_leases s
-                JOIN production_grants g ON g.id=s.grant_id WHERE s.project_slug=?
-                AND s.state='active' AND s.expires_at>? AND s.holder_user_id=? AND s.holder_key_id=?""",
-                (project, as_of or utc_now(), actor.user_id, actor.api_key_id)).fetchone()
-            if grant:
-                scope = set(json.loads(grant["scope_json"]))
         priority = [claims.normalize_wo(o["id"]) for _, o, _ in orders(game)]
         for wo in sorted(dict.fromkeys([*priority, *live]), key=plan.rank):
-            if wo not in live or (scope and wo not in scope):
+            if wo not in live or session_limits.restriction(lease, actor.api_key_id, wo):
                 continue
             order = live[wo]
             dept = order["dept"]
@@ -331,7 +324,9 @@ def get_producer_brief(args, req):
             "priority": plan.priority, "status_owner": snapshot["status_owner"],
             "session": {"state": "mine" if own else "another_producer" if session else "paused",
                         **({"lease_id": session["id"], "fence": session["fence"], "scope": session["scope"],
-                            "max_workers": session["max_workers"], "expires_at": session["expires_at"]} if own else {})},
+                            "max_workers": session["max_workers"], "occupied_workers": session["occupied_workers"],
+                            "contact_lost": session["contact_lost"],
+                            "expires_at": session["expires_at"]} if own else {})},
             "pending_feedback": feedback, "checkouts": mine, "available": page("orders", available, args),
             "handoff": producer_brief.handoff(conn, snapshot, mine, feedback, available),
             "instructions": "Verify key and inspect startup.handoff_flags before available work. Reading a flag never transfers work. Confirm worker activity before resuming. Pass startup.revision to get_inbox as startup_revision for a session token. Call get_assignment for each checkout. Follow next_action and next_step. Check earlier rounds manually. "

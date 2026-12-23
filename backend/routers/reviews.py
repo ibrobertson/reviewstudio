@@ -30,6 +30,7 @@ from auth import (
     resolve_actor,
 )
 import claims
+import session_limits
 import review_flow
 import workflow
 from auth import answer_author
@@ -190,6 +191,8 @@ def check_submission(conn, actor, project, work_order, thread, department):
         scope = {r["dept"] for r in rounds if claims.normalize_wo(r["work_order"]) == wo}
     required = claims.checkout_departments(department, recorded, *scope)
     claims.require_checkout_access(conn, actor, project, required, wo or "this review", action="submit")
+    session_limits.authorize(conn, project, actor.api_key_id, wo,
+                             bound=holder["production_lease_id"] if holder else None)
     expected = recorded or (holder["dept"] if holder else "")
     if expected and expected != "unsure" and department != expected and (actor.kind == "agent"
             or not can_decide(permission_for_project(actor, project))):

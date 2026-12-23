@@ -8,6 +8,7 @@ from fastapi import HTTPException
 import claims
 import db
 import production
+import session_limits
 import review_flow
 import state_tracking
 import workflow
@@ -45,7 +46,7 @@ def select(row, *names):
     return {name: row[name] for name in names}
 
 
-def handoff_flags(conn, game, orders, checkouts, feedback, plan, now):
+def handoff_flags(conn, game, orders, checkouts, feedback, plan, now, session=None):
     """Rebuild the same open flags on every authorized startup. Never consume a handoff on read."""
     flags = []
     held = {c["wo"]: c for c in checkouts}
@@ -86,7 +87,7 @@ def handoff_flags(conn, game, orders, checkouts, feedback, plan, now):
 
     # A newer run supersedes the same role only. Another role can still need a handoff.
     last = {}
-    for row in conn.execute("""SELECT w.id,w.wo,w.role,w.claim_id,w.state,w.version,w.last_progress_at,p.checkpoint_id
+    for row in conn.execute("""SELECT w.id,w.wo,w.role,w.claim_id,w.lease_id,w.state,w.version,w.last_progress_at,p.checkpoint_id
             FROM production_worker_runs w LEFT JOIN (
                 SELECT worker_run_id,max(id) AS checkpoint_id FROM production_checkpoints
                 WHERE project_slug=? GROUP BY worker_run_id
@@ -106,7 +107,8 @@ def handoff_flags(conn, game, orders, checkouts, feedback, plan, now):
             code, step = "CHECK_INTERRUPTED", "Confirm the outstanding check and arrange a new run if still required."
         elif run["state"] in ("running", "checkpointed"):
             age = production._age_seconds(run["last_progress_at"], now)
-            if age is not None and age < production.WORKER_STALE:
+            current = session_limits.worker_current(run["lease_id"], session)
+            if current and age is not None and age < production.WORKER_STALE:
                 continue
             code, step = "WORKER_UNCONFIRMED", "Verify the worker is still running before retrying or transferring."
         else:
@@ -193,7 +195,7 @@ def reconcile(conn, game, actor, snapshot, plan, *, scan=None):
     result = dict(
         checkouts=checkouts, pending_feedback=feedback, feedback_history=history,
         handoff_flags=handoff_flags(conn, game, orders, checkouts, feedback, plan,
-                                    db.parse_utc(snapshot["generated_at"]).timestamp()),
+                                    db.parse_utc(snapshot["generated_at"]).timestamp(), auth["session"]),
         interrupted=interrupted, internal_checks=checks,
         director_queue=[select(r, "review_id", "wo", "kind") for r in snapshot["director_queue"]
                         if r["review_id"] in reviews],

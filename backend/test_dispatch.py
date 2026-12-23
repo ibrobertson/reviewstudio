@@ -105,8 +105,8 @@ with open("tree.txt","a") as f:
 """)
             fake.chmod(0o700)
             env["PATH"] = td + os.pathsep + env["PATH"]
-            def tick(agy=False):
-                client = ["agy"] if agy else ["custom","--",sys.executable,str(script)]
+            def tick(native=None):
+                client = [native] if native else ["custom","--",sys.executable,str(script)]
                 subprocess.run([sys.executable,str(tools/"review_listener.py"),"--project","river","--key-id",str(kid),
                                 "--once","--repo",str(repo),"--client",*client],
                                env=env,check=True,timeout=30)
@@ -122,7 +122,7 @@ with open("tree.txt","a") as f:
             log.parent.mkdir(parents=True)
             prefix = time.strftime("E%m%d %H:%M:%S") + ".123456 123 errorreport.go:271] transport error (ResourceExhausted, HTTP 429): "
             log.write_text(prefix + "Individual quota reached. Resets in 58h50m35s.\n")
-            tick(agy=True)
+            tick("agy")
             status = owner.get(route).json()
             assert status["mode"] == "automatic" and status["online"]
             assert status["deliveries"][0]["state"] == "queued"
@@ -131,11 +131,11 @@ with open("tree.txt","a") as f:
             assert not prod["authorization"]["answer_runners"] and not prod["capacity"]["free"]
             assert prod["capacity"]["runners"][0]["quota_until"] == status["quota_until"]
             log.write_text(prefix + "Temporary throttling. Resets in 10s.\n")
-            tick(agy=True)
+            tick("agy")
             assert owner.get(route).json()["quota_until"] == status["quota_until"]
             with db.get_conn() as conn:
                 conn.execute("UPDATE listeners SET quota_until=1 WHERE key_id=?", (kid,))
-            tick(agy=os.name == "posix")
+            tick("agy" if os.name == "posix" else None)
             assert not owner.get(route).json()["quota_until"]
             if os.name == "posix":
                 assert owner.get(route).json()["client"] == "agy"
@@ -146,6 +146,23 @@ with open("tree.txt","a") as f:
                 latest = conn.execute("SELECT submitted_review FROM claims WHERE id=?", (claim["id"],)).fetchone()[0]
             assert owner.post(f"/api/reviews/{latest}/feedback",json=dict(decision="changes_requested",
                               general_comment="Third pass")).status_code == 200
+            if os.name == "posix":
+                opencode = Path(td)/"opencode"
+                opencode.write_text("#!" + sys.executable + "\n" + """import os, sys
+assert sys.argv[1:] == ["run", "--standalone", "--archived"]
+assert 'REVIEW_STUDIO_API_KEY' not in os.environ
+assert "Third pass" in sys.stdin.read()
+with open("tree.txt", "a") as f:
+    f.write("third leaf\\n")
+""")
+                opencode.chmod(0o700)
+                tick("opencode")
+                assert owner.get(route).json()["client"] == "opencode"
+                assert (Path(td)/f"river-claim-{claim['id']}"/"tree.txt").read_text().endswith("third leaf\n")
+                with db.get_conn() as conn:
+                    latest = conn.execute("SELECT submitted_review FROM claims WHERE id=?", (claim["id"],)).fetchone()[0]
+                owner.post(f"/api/reviews/{latest}/feedback", json=dict(decision="changes_requested",
+                           general_comment="Check recovery")).raise_for_status()
             current = poll()
             assert finish(current, "working").status_code == 200
             with db.get_conn() as conn:
