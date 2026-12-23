@@ -358,11 +358,10 @@ def cleanup(call, root, project, base="main", dry_run=False, force=False):
 
 def client():
     from reviewstudio_mcp import _load_config, _post_remote_mcp
-    hub, key = _load_config()
-    if not hub or not key:
-        raise ValueError("Configure REVIEW_STUDIO_URL and REVIEW_STUDIO_API_KEY")
-
     def call(name, **args):
+        hub, key = _load_config(args.get("project", ""))
+        if not hub or not key:
+            raise ValueError("Configure REVIEW_STUDIO_URL and REVIEW_STUDIO_API_KEY")
         response = _post_remote_mcp(hub, key, "tools/call", {"name": name, "arguments": args})
         if "error" in response:
             raise RuntimeError(response["error"]["message"])

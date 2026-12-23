@@ -3,6 +3,31 @@
 Read once per machine. The method is in `WORKFLOW.md`, the organisation in
 `STUDIO.md`.
 
+## Connect a producer
+
+In **Game Setup → Producers**, choose **Connect producer**. Enter the harness
+and the computer name returned by `hostname`. On that computer, run the
+five-minute command from the root of the updated kit (the folder containing
+`tools/`). Use a trusted terminal and HTTPS or a trusted private network.
+Treat the command like a password until it has been used. On Windows, use
+`py -3` in place of `python3` if necessary.
+
+The connector checks the game, key, harness and computer through MCP. It
+saves the game-scoped key under `~/.config/reviewstudio/producers/` (or
+`$XDG_CONFIG_HOME/reviewstudio/producers/`). Keep that directory private.
+The local stdio adapter, team Git client and review CLI use this profile
+before shared settings. For a harness without automatic detection, start
+`tools/reviewstudio_mcp.py --harness Codex` or set `REVIEW_STUDIO_HARNESS`
+to Codex, Claude, OpenCode or Agy. Set `REVIEW_STUDIO_PROJECT` to the game
+slug for calls without a project when multiple games are connected.
+Add `--require-profile` to prevent the adapter from using legacy credentials.
+Restart the MCP client after pairing. Direct HTTP clients still need their own credentials.
+
+**Repair** rotates a game-specific credential when the command runs and
+preserves existing assignments and expiry. **Revoke** disables it on the
+server. Shared keys and default routing are under **Advanced**. Verification
+records the last successful setup fetch. Authorize production separately.
+
 ## Requirements
 
 - Claude Code

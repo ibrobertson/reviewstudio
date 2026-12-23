@@ -57,9 +57,7 @@ Skip number reservation, board writes and WO files for these orders. Submit a pi
 
 ## Route new checkouts to your agent
 
-In **All Reviews → Agent setup**, create or reuse a key for this game. Save it privately as `REVIEW_STUDIO_API_KEY` in your agent’s environment. Choose **Default agent** for this game, then use **Copy connection prompt**. Paste the prompt into your agent. It includes the game and expected key ID. Keep the key itself out of chat.
-
-> Connect to ReviewStudio at {BASE_URL}/mcp using Streamable HTTP MCP. Read REVIEW_STUDIO_API_KEY from your environment for the X-API-Key header. Never display the key. Call list_projects, get_game_setup and get_producer_brief for my game with the selected expected_key_id. Verify agent.key_id against my selected key before calling get_inbox. Report assigned reviews and pending feedback without claiming or acknowledging anything.
+In **Game Setup → Producers**, connect each harness on its computer once. Run the private command from the updated kit folder. Use **Repair** for an existing game-specific producer. Under **Advanced**, choose the default key for browser checkouts separately. A paired local adapter supplies the expected key ID for setup and briefing calls. Check the returned game, key, harness and computer before reading the inbox. Keep credentials and pairing commands out of chat.
 
 New browser checkouts route to your selection. Open a review to override it once. Use **Checkouts → Transfer** for existing checkouts. Manual pickup is the default. For automatic pickup use **Review delivery → Copy listener prompt**. Follow the current starter kit’s TEAM.md to run tools/review_listener.py on the developer’s machine. For collaborators on separate machines sharing a Git remote, pass `--remote origin` (or set `REVIEW_STUDIO_REMOTE=origin`) so `review_listener.py`, `team_git.py`, and the local MCP worktree tools fetch before work and push branches on submit/merge. Test with **Send test review**. The listener supports Codex, Claude Code, Agy CLI (stream-json) and custom stdin clients. Automatic edits require explicit opt-in, an execution client and reserved paths.
 

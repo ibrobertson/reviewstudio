@@ -237,14 +237,27 @@ def agy_quota_until():
     return until if until > now else 0
 
 
+def listener_config(args):
+    from producer_connection import profile
+    saved = profile(args.project)
+    if saved:
+        if saved["key_id"] != args.key_id:
+            raise ValueError("Listener key differs from the connected producer.")
+        return saved["url"], saved["key"]
+    url = os.getenv("REVIEW_STUDIO_URL") or os.getenv("REVIEW_HUB_URL")
+    key = os.getenv("REVIEW_STUDIO_API_KEY") or os.getenv("REVIEW_HUB_API_KEY")
+    if not url or not key or os.getenv("REVIEW_STUDIO_REQUIRE_PROFILE") == "1":
+        raise ValueError("Connect the producer in Game Setup or configure a private listener environment.")
+    return url, key
+
+
 def tick(args):
     global _WARNED_UPDATE
-    api_key = os.environ.get("REVIEW_STUDIO_API_KEY") or os.environ["REVIEW_HUB_API_KEY"]
-    studio_url = os.environ.get("REVIEW_STUDIO_URL") or os.environ["REVIEW_HUB_URL"]
+    studio_url, listener_key = listener_config(args)
     base = studio_url.rstrip("/") + "/api/projects/" + quote(args.project, safe="") + f"/dispatch/{args.key_id}"
     def post(path, **payload):
         req = Request(base+path, json.dumps(payload).encode(),
-                      {"X-API-Key": api_key, "Content-Type":"application/json"})
+                      {"X-API-Key": listener_key, "Content-Type":"application/json"})
         with urlopen(req, timeout=15) as response:
             return json.load(response)
     commit = local_kit_commit()
@@ -265,8 +278,8 @@ def tick(args):
     def receipt(state, error_summary="", error_detail=""):
         payload = {"state": state, "token": job["token"]}
         if state == "failed":
-            payload["error_summary"] = scrub(error_summary, api_key)[:300]
-            payload["error_detail"] = scrub(error_detail, api_key)[:8000]
+            payload["error_summary"] = scrub(error_summary, listener_key)[:300]
+            payload["error_detail"] = scrub(error_detail, listener_key)[:8000]
         post("/receipt/"+str(job["id"]), **payload)
     print("ReviewStudio delivery", job["id"], job["review_id"] or "connection test", flush=True)
     if not job["execute"]:
@@ -308,10 +321,12 @@ def main():
             parser.error(str(exc))
     if args.client == "custom" and not args.command:
         parser.error("Supply a local executable after --")
-    has_url = bool(os.environ.get("REVIEW_STUDIO_URL") or os.environ.get("REVIEW_HUB_URL"))
-    has_key = bool(os.environ.get("REVIEW_STUDIO_API_KEY") or os.environ.get("REVIEW_HUB_API_KEY"))
-    if not (has_url and has_key):
-        parser.error("Set REVIEW_STUDIO_URL and REVIEW_STUDIO_API_KEY privately")
+    if args.client in ("codex", "claude", "agy"):
+        os.environ["REVIEW_STUDIO_HARNESS"] = args.client.capitalize()
+    try:
+        listener_config(args)
+    except (OSError, ValueError, KeyError) as exc:
+        parser.error(str(exc))
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     print("Listening for", args.project, "key", args.key_id, args.client, flush=True)
     while True:

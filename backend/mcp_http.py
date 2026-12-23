@@ -65,7 +65,7 @@ TOOLS: list[dict[str, Any]] = [
                 "target_id": {"type": "string", "description": "Review ID or WO-###."},
                 "work_order": {"type": "string", "default": ""},
                 "dept": {"type": "string", "default": ""},
-                "agent_name": {"type": "string", "default": "", "description": "Checkout agent and computer, e.g. Codex on Avern. Omit if unknown."},
+                "agent_name": {"type": "string", "default": "", "description": "Checkout agent and computer, e.g. Codex on Studio. Omit if unknown."},
                 "branch": {"type": "string", "default": ""},
                 "pr_url": {"type": "string", "default": ""},
                 "paths": {"type": "array", "items": {"type": "string"}, "description": "Exclusive repository-relative files or directories. Reserve before editing."},
@@ -86,7 +86,7 @@ TOOLS: list[dict[str, Any]] = [
                 "pr_url": {"type": "string"},
                 "paths": {"type": "array", "items": {"type": "string"}},
                 "note": {"type": "string"},
-                "agent_name": {"type": "string", "description": "Update the checkout agent and computer, e.g. Codex on Avern."},
+                "agent_name": {"type": "string", "description": "Update the checkout agent and computer, e.g. Codex on Studio."},
                 "state": {"type": "string", "enum": ["active", "in_review"]},
                 "lease_hours": {"type": "integer", "default": 24},
             },
@@ -257,7 +257,7 @@ async def mcp_endpoint(request: Request) -> Response:
             {
                 "protocolVersion": MCP_PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "review-studio", "version": env_str("REVIEW_STUDIO_VERSION", "1.40.0")},
+                "serverInfo": {"name": "review-studio", "version": env_str("REVIEW_STUDIO_VERSION", "1.41.0")},
             },
         )
     if method == "ping":

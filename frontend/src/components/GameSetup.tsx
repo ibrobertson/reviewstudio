@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Check, Copy, ExternalLink, GitBranch, Github, KeyRound, RefreshCw } from 'lucide-react'
+import { producerCommand } from '../setupCommand'
 import { api, req } from '../api'
 import { copyTextToClipboard, errorMessage } from '../utils'
 
@@ -91,7 +92,7 @@ type Overview = {
   github: { repository: string | null; checked_at: string | null }
   harnesses: string[]
   keys: AgentKey[]
-  producers: { user: string; harness: string; computer: string; last_setup_at: string | null }[]
+  producers: { own_id: number | null; connection_id: string | null; scoped: boolean; user: string; harness: string; computer: string; last_setup_at: string | null }[]
   departments: { id: string; name: string; roles: string[]; checks: string[]; guides: string[]
     can_checkout: boolean; can_decide_review: boolean }[]
   skills: Record<string, string[]>
@@ -99,7 +100,7 @@ type Overview = {
   workflow: Record<string, string>
   issues: string[]
 }
-type Props = { project: string; name: string; reload: () => Promise<unknown>; openKeys: () => void; openActivity: () => void }
+type Props = { producersFirst?: boolean; project: string; name: string; reload: () => Promise<unknown>; openKeys: () => void; openActivity: () => void }
 
 function Identity({ project, data, refresh }: { project: string; data: Overview; refresh: () => void }) {
   const [edit, setEdit] = useState(false)
@@ -131,7 +132,8 @@ function Identity({ project, data, refresh }: { project: string; data: Overview;
   </div>
 }
 
-function Registration({ data, project, url, update, openKeys }: {
+function Registration({ data, project, url, update, openKeys, session }: {
+  session?: boolean
   data: Overview; project: string; url: string; update: (data: Overview) => void; openKeys: () => void
 }) {
   const [keyId, setKeyId] = useState<number>()
@@ -150,8 +152,105 @@ function Registration({ data, project, url, update, openKeys }: {
     } catch (e) { setError(errorMessage(e, 'Could not update this producer')) }
     finally { setBusy(false) }
   }
+  const [adding, setAdding] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [pending, setPending] = useState<{ command: string; expires: number; harness: string; computer: string; connection_id: string }>()
+  useEffect(() => {
+    if (!pending) return
+    const controller = new AbortController()
+    const timer = setInterval(async () => {
+      if (Date.now() >= pending.expires * 1000) {
+        setPending(undefined)
+        setError('Setup time elapsed. Refresh to check the connection or generate a new command.')
+        return
+      }
+      try {
+        const next = await req<Overview>(url + '/overview', { signal: controller.signal })
+        if (controller.signal.aborted) return
+        const found = next.producers.find(p => p.own_id && p.connection_id === pending.connection_id && p.harness === pending.harness &&
+          p.computer.toLowerCase() === pending.computer.toLowerCase())
+        if (found?.last_setup_at) {
+          update(next)
+          setPending(undefined)
+          setMessage('Connection verified for ' + pending.harness + ' on ' + pending.computer + '.')
+        }
+      } catch { /* Retry until the command expires. */ }
+    }, 3000)
+    return () => { clearInterval(timer); controller.abort() }
+  }, [pending, url, update])
+
+  async function connect(harness: string, computer: string, repair_id?: number) {
+    if (repair_id && !window.confirm('Running this command will replace the old credential. Checkouts and default routing stay with this producer.')) return
+    setBusy(true); setError(''); setMessage(''); setCopied(false)
+    try {
+      const ticket = await req<{token: string; expires: number; connection_id: string}>(url + '/pairings', {
+        method: 'POST', body: JSON.stringify({ harness, computer, repair_id }),
+      })
+      const command = producerCommand(window.location.origin, project, harness, computer, ticket.token)
+      setPending({ command, expires: ticket.expires, harness, computer, connection_id: ticket.connection_id })
+      setAdding(false)
+    } catch (e) { setError(errorMessage(e, 'Could not prepare setup')) }
+    finally { setBusy(false) }
+  }
+
   return <>
     <div className="panel">
+      <header><h2>Producers</h2>
+        <button className="btn primary" disabled={busy || !!pending} onClick={() => setAdding(!adding)}>
+          {adding ? 'Cancel' : '+ Connect producer'}
+        </button>
+      </header>
+      <p>Production is {session === undefined ? 'being checked' : session ? 'authorized' : 'paused'}. Connecting a producer leaves this setting unchanged.</p>
+      {adding && <form className="gs-form" onSubmit={e => {
+        e.preventDefault()
+        const fields = new FormData(e.currentTarget)
+        void connect(String(fields.get('harness')), String(fields.get('computer')))
+      }}>
+        <div className="gs-pair">
+          <label>Harness<select name="harness">{data.harnesses.map(h => <option key={h}>{h}</option>)}</select></label>
+          <label>Computer<input name="computer" required maxLength={63} placeholder="Computer hostname"
+            pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,62}"/></label>
+        </div>
+        <div><button className="btn" disabled={busy}>Generate setup command</button></div>
+      </form>}
+      {pending && <div>
+        <strong>Finish on {pending.computer}</strong>
+        <p>Run this private command from the updated kit folder on that computer. It works once and expires at {new Date(pending.expires * 1000).toLocaleTimeString()}. Keep it out of chat.</p>
+        <code style={{ overflowWrap: 'anywhere' }}>{pending.command}</code>
+        <div className="gs-actions">
+          <button className="btn primary sm" onClick={async () => {
+            const ok = await copyTextToClipboard(pending.command)
+            setCopied(ok)
+            if (!ok) setError('Select and copy the command manually.')
+          }}><Copy size={14}/>{copied ? 'Copied' : 'Copy command'}</button>
+          <button className="btn sm" onClick={() => setPending(undefined)}>Hide command</button>
+          <span>Waiting for verification…</span>
+        </div>
+      </div>}
+      {message && <p role="status">{message}</p>}
+      {error && <p role="alert">{error}</p>}
+      {!data.producers.length && !adding && !pending && <p>Connect a producer to give it private access to {data.name}.</p>}
+      {data.producers.map((p, i) => <div key={i} className="gs-row">
+        <div><strong>{p.harness} on {p.computer}</strong>
+          <p>{p.user}{p.own_id && ` · Key #${p.own_id}`}{data.keys.some(k => k.default && k.id === p.own_id) && ' · Default'}</p></div>
+        <span>{p.last_setup_at ? 'Verified · ' + new Date(p.last_setup_at).toLocaleString() : 'Awaiting verification'}</span>
+        {p.own_id && p.scoped && <div className="gs-actions">
+          <button className="btn sm" disabled={busy || !!pending} onClick={() => void connect(p.harness, p.computer, p.own_id!)}>Repair</button>
+          <button className="btn ghost sm" disabled={busy || !!pending} onClick={async () => {
+            if (!window.confirm('Revoke access for ' + p.harness + ' on ' + p.computer + '? This stops future requests and clears its default routing.')) return
+            setBusy(true); setError(''); setMessage('')
+            try {
+              await api.revokeApiKey(p.own_id!)
+              update(await req<Overview>(url + '/overview'))
+            } catch (e) { setError(errorMessage(e, 'Could not revoke access')) }
+            finally { setBusy(false) }
+          }}>Revoke</button>
+        </div>}
+        {p.own_id && !p.scoped && <span>Shared key · Manage in Advanced</span>}
+      </div>)}
+      <p>Verification shows the last successful setup check. A producer may be offline now.</p>
+    </div>
+    <details className="panel"><summary>Advanced · API keys and registrations</summary>
       <header><h2>Your producer</h2><button className="btn sm" onClick={openKeys}>Manage keys &amp; default</button></header>
       <p>Use a separate key for each harness and computer. Registration labels new checkouts and transfers for this game. Your default agent controls who receives new work.</p>
       {selected ? <>
@@ -166,29 +265,19 @@ function Registration({ data, project, url, update, openKeys }: {
               {data.harnesses.map(h => <option key={h}>{h}</option>)}
             </select></label>
             <label>Computer<input name="computer" required maxLength={63} defaultValue={selected.computer ?? ''}
-              placeholder="Guenhyvar" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,62}"
+              placeholder="Studio-01" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,62}"
               title="Start with a letter or number. Use letters, numbers, dots, underscores or hyphens."/></label>
           </div>
           <div className="gs-actions">
             <button className="btn primary" disabled={busy}>{selected.harness ? 'Save changes' : 'Register producer'}</button>
             {selected.harness && <button type="button" className="btn" disabled={busy} onClick={() => void save()}>Remove registration</button>}
-            {message && <span role="status">{message}</span>}
+
           </div>
-          {error && <p role="alert">{error}</p>}
         </form>
         {selected.harness && <div><p>Ask this producer to check its MCP connection, then refresh this page.</p>
           <code>Call get_game_setup with project "{project}" and expected_key_id {selected.id}. Confirm the profile matches {selected.harness} on {selected.computer}.</code></div>}
       </> : <p>Create a key for this game to register a producer.</p>}
-    </div>
-    <div className="panel">
-      <h2>{data.permissions.accept ? 'Registered producers' : 'Your registrations'}</h2>
-      <p>Last setup fetch shows when the key retrieved game settings through MCP. It doesn’t tell you whether the producer is still running.</p>
-      {!data.producers.length && <p>No registered producers yet.</p>}
-      {data.producers.map((p, i) => <div key={i} className="gs-row">
-        <div><strong>{p.harness} on {p.computer}</strong><p>{p.user}</p></div>
-        <span>{p.last_setup_at ? 'Last setup fetch · ' + new Date(p.last_setup_at).toLocaleString() : 'No setup fetch yet'}</span>
-      </div>)}
-    </div>
+    </details>
   </>
 }
 
@@ -211,11 +300,11 @@ function Departments({ data }: { data: Overview }) {
 
 const sections = ['General', 'Producers', 'Departments', 'Workflow'] as const
 
-export function GameSetup({ project, name, reload, openKeys, openActivity }: Props) {
+export function GameSetup({ producersFirst, project, name, reload, openKeys, openActivity }: Props) {
   const url = '/api/projects/' + encodeURIComponent(project)
   const [data, setData] = useState<Overview>()
   const [summary, setSummary] = useState<{ feedback: unknown[]; session_active: boolean }>()
-  const [section, show] = useState<typeof sections[number]>('General')
+  const [section, show] = useState<typeof sections[number]>(producersFirst ? 'Producers' : 'General')
   const [error, setError] = useState('')
   const [version, setVersion] = useState(0)
   const refresh = () => setVersion(v => v + 1)
@@ -255,7 +344,7 @@ export function GameSetup({ project, name, reload, openKeys, openActivity }: Pro
       {data.permissions.accept ? <Repository key={data.github.checked_at} project={project} connected={refresh}/> :
         <div className="panel"><h2>GitHub</h2><p>{data.github.repository ? data.github.repository + ' · main' : 'Awaiting owner setup'}</p></div>}
     </>}
-    {data && section === 'Producers' && <Registration project={project} url={url + '/game-setup'} data={data} update={setData} openKeys={openKeys}/>}
+    {data && section === 'Producers' && <Registration session={summary?.session_active} project={project} url={url + '/game-setup'} data={data} update={setData} openKeys={openKeys}/>}
     {data && section === 'Departments' && <Departments data={data}/>}
     {data && section === 'Workflow' && <div className="panel"><h2>Workflow rules</h2>
       <p>{data.permissions.create_work_order ? 'You can create work orders.' : 'A project lead can create work orders for you.'}

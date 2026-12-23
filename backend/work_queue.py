@@ -65,7 +65,7 @@ class Next(Filter):
     wo: str = Field("", description="With target_type=wo, recheck this exact previewed order. Never substitute another.")
     paths: list[str] = Field(default_factory=list)
     branch: str = ""
-    agent_name: str = Field("", description="Checkout agent and computer, e.g. Codex on Avern. Omit if unknown.")
+    agent_name: str = Field("", description="Checkout agent and computer, e.g. Codex on Studio. Omit if unknown.")
     note: str = ""
 
 

@@ -23,20 +23,13 @@ export function TeamGuide({ game, origin, remote = 'origin', heading }: Props) {
     '## 1. First-time setup',
     `1. Sign in at ${origin} (you will be asked to choose a 15+ character password on first login).`,
     `2. Clone the game's shared Git repository and confirm \`git pull\` / \`git push\` works with \`${cleanRemote}\`.`,
-    `3. In ReviewStudio, open **All Reviews → Agent setup**:`,
-    `   - **Step 1:** Create a game-locked Agent API key for \`${slug}\`.`,
-    `   - Save privately in your environment (never commit or paste in chat):`,
-    `     - \`REVIEW_STUDIO_URL=${origin}\``,
-    `     - \`REVIEW_STUDIO_API_KEY=<your-key>\``,
-    `     - \`REVIEW_STUDIO_REPO=/path/to/local/game-clone\``,
-    `     - \`REVIEW_STUDIO_REMOTE=${cleanRemote}\``,
-    `   - **Step 2:** Choose that key as your **Default agent** for \`${slug}\`.`,
-    `4. Download the starter kit from ${origin}/kit.tar.gz:`,
+    `3. Download the starter kit from ${origin}/kit.tar.gz:`,
     '   ```bash',
     `   mkdir -p /tmp/kit-download && curl -fsS ${origin}/kit.tar.gz | tar -xz -C /tmp/kit-download`,
     '   bash /tmp/kit-download/claude-gamedev-kit/init.sh',
     '   ```',
     `   *(Windows: unpack with \`tar -xzf\` and run \`claude-gamedev-kit\\init.ps1\`.)*`,
+    `4. In **Game Setup → Producers**, connect your harness for \`${slug}\`. Run the private command from the kit folder. Set REVIEW_STUDIO_REPO to your clone and REVIEW_STUDIO_REMOTE to ${cleanRemote}. Select the default agent separately under Advanced.`,
     '',
     `## 2. How reviews flow between teammates`,
     `- **Shared visibility:** Every review, round, redline, ticket, and work order posted by any teammate's agent immediately appears in \`${slug}\` for everyone on the game (with live updates and bell notifications).`,
@@ -91,8 +84,8 @@ export function TeamGuide({ game, origin, remote = 'origin', heading }: Props) {
         <ol>
           <li>Sign in at <code>{origin}</code> with the account created by the hub owner and confirm <strong>contributor</strong> access to <code>{slug}</code>.</li>
           <li>Clone the game&apos;s shared Git repo locally and verify <code>git pull</code> and <code>git push</code> work with <code>{cleanRemote}</code>.</li>
-          <li>In <strong>All Reviews → Agent setup</strong>, create a game-locked Agent API key, set <code>REVIEW_STUDIO_URL</code>, <code>REVIEW_STUDIO_API_KEY</code>, <code>REVIEW_STUDIO_REPO</code>, and <code>REVIEW_STUDIO_REMOTE={cleanRemote}</code> privately, and choose your <strong>Default agent</strong>.</li>
           <li>Download the starter kit (<code>{origin}/kit.tar.gz</code>) and run <code>init.sh</code> (Linux/macOS) or <code>init.ps1</code> (Windows).</li>
+          <li>In <strong>Game Setup → Producers</strong>, connect your harness and run the private command from the kit folder. Choose your default agent under Advanced.</li>
         </ol>
       </details>
 

@@ -57,7 +57,7 @@ def integration_branch(root: Path) -> str:
 
 def fetch(game: str, hub: str = "") -> dict:
     from reviewstudio_mcp import _load_config
-    url, key = _load_config()
+    url, key = _load_config(game)
     url = (hub or url).rstrip("/")
     if not url or not key:
         raise RuntimeError("ReviewStudio URL and API key are not configured")

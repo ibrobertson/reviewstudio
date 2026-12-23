@@ -1,13 +1,16 @@
 """Shared game configuration. Registration describes a key, never a live worker."""
+import secrets
+import time
 from typing import Literal, get_args
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 import db
 import producer_brief
 import production
-from auth import (active_agent_key, can_contribute, can_decide, default_agents,
+from auth import (build_user_actor, create_api_key, has_project_team_access, owns_project, sha256_hex,
+                  active_agent_key, can_contribute, can_decide, default_agents,
                   permission_for_dept, permission_for_project, project_team_user_ids, require_browser_user)
 
 router = APIRouter()
@@ -95,7 +98,7 @@ def browser_data(conn, project, actor):
     members = project_team_user_ids(conn, project) if owner else {actor.user_id}
     default = default_agents(conn, actor.user_id).get(project)
     keys, producers = [], []
-    for row in conn.execute("""SELECT k.id,k.name,k.created_by,p.harness,p.computer,p.last_setup_at,
+    for row in conn.execute("""SELECT k.id,k.name,k.created_by,k.project_slug,p.harness,p.computer,p.last_setup_at,p.connection_id,
                 COALESCE(NULLIF(u.display_name,''),u.username) AS person
             FROM api_keys k JOIN users u ON u.id=k.created_by AND u.active=1
             LEFT JOIN producer_profiles p ON p.key_id=k.id AND p.project_slug=?
@@ -109,7 +112,9 @@ def browser_data(conn, project, actor):
             keys.append(dict(id=row["id"], name=row["name"], default=default == row["id"],
                              harness=row["harness"], computer=row["computer"]))
         if row["harness"]:
-            producers.append(dict(user=row["person"], harness=row["harness"], computer=row["computer"],
+            producers.append(dict(own_id=row["id"] if row["created_by"] == actor.user_id else None,
+                                  connection_id=row["connection_id"] if row["created_by"] == actor.user_id else None,
+                                  scoped=row["project_slug"] == project, user=row["person"], harness=row["harness"], computer=row["computer"],
                                   last_setup_at=row["last_setup_at"]))
     return dict(data, keys=keys, producers=producers, harnesses=get_args(Harness))
 
@@ -129,7 +134,7 @@ def register(project: str, key_id: int, body: Registration, request: Request):
         active_agent_key(conn, actor.user_id, project, key_id)
         conn.execute("""INSERT INTO producer_profiles(project_slug,key_id,harness,computer,updated_at)
             VALUES(?,?,?,?,?) ON CONFLICT(project_slug,key_id) DO UPDATE SET harness=excluded.harness,
-            computer=excluded.computer,updated_at=excluded.updated_at,last_setup_at=NULL
+            computer=excluded.computer,updated_at=excluded.updated_at,last_setup_at=NULL,connection_id=NULL
             WHERE harness<>excluded.harness OR computer<>excluded.computer""",
             (project, key_id, body.harness, body.computer, db.utc_now()))
         return browser_data(conn, project, actor)
@@ -143,3 +148,78 @@ def unregister(project: str, key_id: int, request: Request):
         active_agent_key(conn, actor.user_id, project, key_id)
         conn.execute("DELETE FROM producer_profiles WHERE project_slug=? AND key_id=?", (project, key_id))
         return browser_data(conn, project, actor)
+
+
+class Pairing(Registration):
+    repair_id: int | None = Field(default=None, gt=0)
+
+
+class Redemption(Registration):
+    token: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$")
+
+
+def check_pairing(conn, project, actor, body):
+    if not (owns_project(actor, project) or has_project_team_access(actor, project, "contributor")):
+        raise HTTPException(403, "Only contributors can connect producers.")
+    rows = conn.execute("""SELECT k.id,k.project_slug FROM producer_profiles p
+        JOIN api_keys k ON k.id=p.key_id WHERE p.project_slug=? AND k.created_by=?
+        AND p.harness=? AND p.computer=? COLLATE NOCASE AND k.revoked=0
+        AND (COALESCE(k.expires_at,'')='' OR k.expires_at>?)""",
+        (project, actor.user_id, body.harness, body.computer, db.utc_now())).fetchall()
+    if body.repair_id:
+        if not any(r["id"] == body.repair_id and r["project_slug"] == project for r in rows):
+            raise HTTPException(409, "Repair requires your active game-specific producer.")
+    elif rows:
+        raise HTTPException(409, "This producer already exists. Choose Repair or manage it in Advanced.")
+
+
+@router.post(ROUTE + "/pairings")
+def pair(project: str, body: Pairing, request: Request, response: Response):
+    with db.get_conn(immediate=True) as conn:
+        actor = production._write_context(conn, request, project)
+        require_browser_user(actor, "connecting a producer")
+        check_pairing(conn, project, actor, body)
+        token = secrets.token_urlsafe(32)
+        now = int(time.time())
+        conn.execute("DELETE FROM producer_pairings WHERE expires<=?", (now,))
+        conn.execute("""INSERT OR REPLACE INTO producer_pairings
+            (token_hash,project_slug,user_id,harness,computer,repair_id,expires)
+            VALUES(?,?,?,?,?,?,?)""", (sha256_hex(token), project, actor.user_id, body.harness,
+                                      body.computer, body.repair_id, now + 300))
+        response.headers["Cache-Control"] = "no-store"
+        return dict(token=token, connection_id=sha256_hex(token), expires=now + 300)
+
+
+@router.post(ROUTE + "/pairings/redeem")
+def redeem(project: str, body: Redemption, response: Response):
+    with db.get_conn(immediate=True) as conn:
+        digest = sha256_hex(body.token)
+        ticket = conn.execute("""SELECT * FROM producer_pairings WHERE token_hash=? AND project_slug=?
+            AND harness=? AND computer=? AND expires>?""",
+            (digest, project, body.harness, body.computer, int(time.time()))).fetchone()
+        if not ticket:
+            raise HTTPException(400, "Invalid or expired setup command.")
+        user = conn.execute("SELECT * FROM users WHERE id=? AND active=1", (ticket["user_id"],)).fetchone()
+        if not user:
+            raise HTTPException(403, "Account unavailable.")
+        repair = ticket["repair_id"]
+        check_pairing(conn, project, build_user_actor(conn, user),
+                      Pairing(harness=body.harness, computer=body.computer, repair_id=repair))
+        conn.execute("DELETE FROM producer_pairings WHERE token_hash=?", (digest,))
+        if repair:
+            # Preserve ownership of checkouts, routing, and the original expiry.
+            raw = "rhk_" + secrets.token_urlsafe(28)
+            key_id = repair
+            conn.execute("UPDATE api_keys SET key_hash=?,key_prefix=?,last_used_at='' WHERE id=?",
+                         (sha256_hex(raw), raw[:12], key_id))
+            conn.execute("UPDATE producer_profiles SET last_setup_at=NULL,updated_at=? WHERE key_id=? AND project_slug=?",
+                         (db.utc_now(), key_id, project))
+        else:
+            raw, key = create_api_key(conn, f"{body.harness} on {body.computer}", user["id"], project)
+            key_id = key["id"]
+            conn.execute("""INSERT INTO producer_profiles(project_slug,key_id,harness,computer,updated_at)
+                          VALUES(?,?,?,?,?)""", (project, key_id, body.harness, body.computer, db.utc_now()))
+        response.headers["Cache-Control"] = "no-store"
+        conn.execute("UPDATE producer_profiles SET connection_id=? WHERE key_id=? AND project_slug=?",
+                     (digest, key_id, project))
+        return dict(key=raw, key_id=key_id)

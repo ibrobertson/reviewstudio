@@ -5,7 +5,7 @@ Gives any MCP-capable agent (Claude Code, Antigravity, OpenCode, Codex) native
 tools to coordinate team checkouts, read/ack inbox items, mint WO numbers,
 reply, file tickets, and upload reviews with local media files.
 
-Config (env or ~/.config/claude-gamedev-kit/hosts.env):
+Connect in Game Setup → Producers. Optional legacy configuration:
     REVIEW_STUDIO_URL=https://your-studio.example.com
     REVIEW_STUDIO_API_KEY=rhk_...
 
@@ -37,7 +37,11 @@ from typing import Any
 MCP_PROTOCOL_VERSION = "2025-03-26"
 
 
-def _load_config() -> tuple[str, str]:
+def _load_config(project="", harness="", discovery=False) -> tuple[str, str]:
+    from producer_connection import credentials
+    saved = credentials(project, harness, discovery)
+    if saved:
+        return saved
     url = (os.environ.get("REVIEW_STUDIO_URL") or os.environ.get("REVIEW_HUB_URL") or "").strip()
     key = (os.environ.get("REVIEW_STUDIO_API_KEY") or os.environ.get("REVIEW_HUB_API_KEY") or "").strip()
     if not url or not key:
@@ -284,7 +288,16 @@ def _write_msg(msg: dict[str, Any]) -> None:
 
 
 def main() -> int:
-    hub, hub_key = _load_config()
+    import argparse
+    from producer_connection import HARNESSES, profile
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--harness", choices=HARNESSES)
+    parser.add_argument("--require-profile", action="store_true")
+    options = parser.parse_args()
+    if options.harness:
+        os.environ["REVIEW_STUDIO_HARNESS"] = options.harness
+    if options.require_profile:
+        os.environ["REVIEW_STUDIO_REQUIRE_PROFILE"] = "1"
     for raw_line in sys.stdin:
         line = raw_line.strip()
         if not line:
@@ -318,6 +331,20 @@ def main() -> int:
             continue
         if method == "ping":
             _write_msg({"jsonrpc": "2.0", "id": req_id, "result": {}})
+            continue
+        arguments = params.get("arguments") or {}
+        try:
+            project = arguments.get("project") or ""
+            saved = profile(project, discovery=method == "tools/list")
+            if saved:
+                hub, hub_key = saved["url"], saved["key"]
+                if method == "tools/call" and params.get("name") in ("get_game_setup", "get_producer_brief"):
+                    if arguments.setdefault("expected_key_id", saved["key_id"]) != saved["key_id"]:
+                        raise ValueError("Expected key differs from the paired producer. Check Game Setup.")
+            else:
+                hub, hub_key = _load_config(project, discovery=method == "tools/list")
+        except (OSError, ValueError, KeyError, AttributeError) as exc:
+            _write_msg({"jsonrpc": "2.0", "id": req_id, "error": {"code": -32000, "message": str(exc)}})
             continue
         if not hub:
             _write_msg({

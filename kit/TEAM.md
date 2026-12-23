@@ -17,13 +17,13 @@ report, backlog and handoff steps below apply only to Git-managed records.
 
 ## Route new checkouts to your agent
 
-In **All Reviews → Agent setup**, create or reuse a key for this game. Save it privately as `REVIEW_STUDIO_API_KEY` in your agent’s environment. Choose **Default agent** for this game, then use **Copy connection prompt**. Paste the prompt into your agent. It includes the game and expected key ID. Keep the key itself out of chat.
-
-> Connect to ReviewStudio at https://your-studio/mcp using Streamable HTTP MCP. Read REVIEW_STUDIO_API_KEY from your environment for the X-API-Key header. Never display the key. Call list_projects and get_producer_brief for my game with the selected expected_key_id. Verify agent.key_id against my selected key before calling get_inbox. Report assigned reviews and pending feedback without claiming or acknowledging anything.
+In **Game Setup → Producers**, connect each harness on its computer once. Run the private command from the updated kit folder. Use **Repair** for an existing game-specific producer. Under **Advanced**, choose the default key for browser checkouts separately. A paired local adapter supplies the expected key ID for setup and briefing calls. Check the returned game, key, harness and computer before reading the inbox. Keep credentials and pairing commands out of chat.
 
 New browser checkouts route to your selection. Open a review to override it once. Use **Checkouts → Transfer** for existing checkouts. Manual delivery is the default. Ask the agent to check its queue each session or configure a listener below.
 
 ## Connect the agent
+
+For a paired client run the kit adapter with `--harness Codex --require-profile` (substitute Claude or Agy as needed). This prevents fallback to shared credentials. See [Setup](SETUP.md) for pairing instructions.
 
 For a remote client use the hub's `/mcp` endpoint with its `X-API-Key` header. For local Git and media tools, start the bundled stdio server with Python 3.10 or newer. Set the following environment variables in that agent's configuration.
 
@@ -40,7 +40,7 @@ Run `python3 "$HOME/reviewstudio/kit/tools/reviewstudio_mcp.py"` as the stdio co
 
 Open **All Reviews → Agent setup → Review delivery** for your default key. Each game and key has its own mode. Switching defaults leaves previous listeners configured. Pause a previous listener by selecting that key again and choosing Manual. Without a listener you can always use the MCP queue directly.
 
-1. Download the current kit. Set `REVIEW_STUDIO_URL` to the studio base URL, `REVIEW_STUDIO_API_KEY` privately to your agent key, and `REVIEW_STUDIO_REPO` to the local game clone. Use a trusted machine and game, a separate key per listener, and a private environment. Keep secrets out of commands, prompts and the repository.
+1. Download the current kit. Connect your producer and set `REVIEW_STUDIO_REPO` to the local game clone. For notify or custom clients set `REVIEW_STUDIO_HARNESS` to the paired harness. Codex, Claude and Agy listeners select their own profiles. Use a trusted machine and game, a separate key per listener, and a private environment. Keep secrets out of commands, prompts and the repository.
 2. Choose a listener client and **Copy listener prompt**. Start with terminal notifications. The key ID is the public number next to the key. Replace the example game and ID with yours.
 
    ```sh

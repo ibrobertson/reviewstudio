@@ -263,6 +263,17 @@ CREATE TABLE IF NOT EXISTS api_keys (
     created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS producer_pairings (
+    token_hash TEXT PRIMARY KEY,
+    project_slug TEXT NOT NULL REFERENCES projects(slug) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    harness TEXT NOT NULL,
+    computer TEXT NOT NULL COLLATE NOCASE,
+    repair_id INTEGER REFERENCES api_keys(id) ON DELETE CASCADE,
+    expires INTEGER NOT NULL,
+    UNIQUE(project_slug,user_id,harness,computer)
+);
+
 CREATE TABLE IF NOT EXISTS producer_profiles (
     project_slug TEXT NOT NULL REFERENCES projects(slug) ON DELETE CASCADE,
     key_id INTEGER NOT NULL REFERENCES api_keys(id) ON DELETE CASCADE,
@@ -423,6 +434,7 @@ def init_db() -> None:
     TICKETS_DIR.mkdir(parents=True, exist_ok=True)
     with get_conn() as conn:
         conn.executescript(SCHEMA)
+        _ensure_column(conn, "producer_profiles", "connection_id", "TEXT")
         _ensure_column(conn, "redlines", "base_frame_path", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "tickets", "attachment_path", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "media_items", "size_bytes", "INTEGER NOT NULL DEFAULT 0")

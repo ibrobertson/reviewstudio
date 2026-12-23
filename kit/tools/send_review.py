@@ -1003,6 +1003,12 @@ def parse_args(argv: list[str] | None = None, parser: argparse.ArgumentParser | 
 def main(argv: list[str] | None = None) -> int:
     p = build_parser()
     a = parse_args(argv, parser=p)
+    from producer_connection import credentials
+    saved = credentials(slug(a.game) if a.game else "")
+    if saved:
+        if (a.hub, a.api_key) != (p.get_default("hub"), p.get_default("api_key")):
+            p.error("Use the connected producer without --hub or --api-key.")
+        a.hub, a.api_key = saved
     if not a.archive:
         try:
             root = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True,

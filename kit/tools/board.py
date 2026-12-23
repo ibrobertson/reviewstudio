@@ -187,7 +187,7 @@ def load_hub_answers(game: str, hub: str = "") -> str:
     import urllib.request
     try:
         from reviewstudio_mcp import _load_config
-        url, key = _load_config()
+        url, key = _load_config(game)
     except Exception:
         url, key = "", ""
     url = (hub or url).rstrip("/")
@@ -625,7 +625,7 @@ def main() -> int:
             print(f"note: {note}", file=sys.stderr)
     if a.next:
         from reviewstudio_mcp import _load_config
-        hub_url = (a.hub or _load_config()[0]).strip()
+        hub_url = (a.hub or _load_config(a.game or "")[0]).strip()
         if hub_url and not a.game:
             p.error("Provide --game for server work-order numbering")
         if hub_url and a.game:

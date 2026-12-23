@@ -17,9 +17,9 @@ import team_git  # noqa: E402
 
 class TestTeamCliAndMcp(unittest.TestCase):
     def test_checkout_agent_uses_reported_machine(self) -> None:
-        with patch.dict("os.environ", {"CODEX_THREAD_ID": "test"}, clear=True), patch("socket.gethostname", return_value="avern.local"):
-            self.assertEqual(send_review.checkout_agent("producer"), "Codex on Avern")
-            self.assertEqual(send_review.checkout_agent(""), "Codex on Avern")
+        with patch.dict("os.environ", {"CODEX_THREAD_ID": "test"}, clear=True), patch("socket.gethostname", return_value="studio.local"):
+            self.assertEqual(send_review.checkout_agent("producer"), "Codex on Studio")
+            self.assertEqual(send_review.checkout_agent(""), "Codex on Studio")
             self.assertEqual(send_review.checkout_agent("Claude on Studio-02"), "Claude on Studio-02")
         with patch.dict("os.environ", {}, clear=True):
             self.assertEqual(send_review.checkout_agent(""), "")

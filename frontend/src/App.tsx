@@ -2103,7 +2103,7 @@ export default function App() {
               <TeamView key={projectSlug} queue={shortcut === 'queue'} clearShortcut={() => setShortcut(undefined)} deptName={deptName} project={projectSlug} refresh={boardRefreshKey} open={openReview} />
             )}
 
-            {view === 'setup' && canViewSetup && projectSlug && <GameSetup key={projectSlug} project={projectSlug}
+            {view === 'setup' && canViewSetup && projectSlug && <GameSetup producersFirst={startWithKeys} key={projectSlug} project={projectSlug}
               name={projectName} reload={loadProjects} openKeys={() => navigateView('admin', true)}
               openActivity={() => navigateView('activity')} />}
 
@@ -2360,6 +2360,7 @@ export default function App() {
             {/* VIEW 5: ADMIN & CREATOR ACCESS / MY GAMES / KEYS */}
             {view === 'admin' && canManageAccess && (
               <AdminView
+                connectProducer={() => navigateView('setup', true)}
                 openKeys={startWithKeys}
                 initialProject={projectSlug}
                 auth={auth}

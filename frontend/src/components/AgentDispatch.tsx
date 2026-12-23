@@ -89,12 +89,12 @@ export function AgentDispatch({game, keyId, origin}: {game:string; keyId:number;
   }
   const safeRemote = remoteName.replace(/[^A-Za-z0-9._/-]/g, '').replace(/^-+/, '') || 'origin'
   const remoteFlag = client !== 'notify' && syncRemote ? ` --remote ${safeRemote}` : ''
-  const command = `python3 ~/claude-gamedev-kit/tools/review_listener.py --project ${game} --key-id ${keyId} --client ${client}` +
+  const command = `python3 ~/reviewstudio/kit/tools/review_listener.py --project ${game} --key-id ${keyId} --client ${client}` +
     (client === 'notify' ? '' : ' --repo "$REVIEW_STUDIO_REPO"') + remoteFlag + (client === 'custom' ? ' -- /path/to/agent' : '')
   const updateCommand = `python3 <your kit folder>/tools/update_kit.py --url ${origin}`
-  const prompt = `Help me set up a persistent ReviewStudio listener for ${game}, key #${keyId}. Use REVIEW_STUDIO_URL=${origin} and my private REVIEW_STUDIO_API_KEY` +
+  const prompt = `Help me set up a persistent ReviewStudio listener for ${game}, key #${keyId}. Use my paired producer at ${origin}. For notify or custom clients select its harness with REVIEW_STUDIO_HARNESS` +
     (client !== 'notify' && syncRemote ? `, plus REVIEW_STUDIO_REMOTE=${safeRemote} for multi-machine Git branch sync` : '') +
-    `. Never print the key. Check the starter kit's TEAM.md and verify the game and key with get_my_work. Ask before installing a background service or enabling edits. Run this command from my machine with the correct local paths and keep the listener running. ${command}`
+    `. Never print the key. Check the starter kit's TEAM.md and verify the game, key and machine with get_game_setup and get_producer_brief. Ask before installing a background service or enabling edits. Run this command from my machine with the correct local paths and keep the listener running. ${command}`
   return <>
     <h2>4 · Review delivery</h2>
     <p><strong>{!data ? 'Checking connection…' : data.online ? data.deliveries.some(d=>d.state==='working') ? 'Busy' : 'Online' : 'Offline'}</strong>

@@ -46,7 +46,7 @@ def run():
         url = f"/api/projects/{game}/game-setup"
         setup = url + "/overview"
         register = url + f"/producers/{bid}"
-        machine = dict(harness="Codex", computer="Guenhyvar")
+        machine = dict(harness="Codex", computer="Studio-01")
         post(owner, "/api/projects", slug="other", name="Other")
         other = post(owner, "/api/admin/api-keys", name="Elsewhere", project_slug="other")["api_key"]["id"]
         assert owner.put(url+f"/producers/{other}", json=machine).status_code == 400
@@ -77,7 +77,7 @@ def run():
             assert json.dumps(k) not in json.dumps(setup_b), k
         assert not tool(lead, "get_game_setup")["permissions"]["accept"]
         assert tool(lead, "get_game_setup")["permissions"]["create_work_order"]
-        assert tool(b, "get_producer_brief")["agent"]["profile"] == dict(machine, label="Codex on Guenhyvar")
+        assert tool(b, "get_producer_brief")["agent"]["profile"] == dict(machine, label="Codex on Studio-01")
         assert not tool(c, "get_producer_brief")["agent"]["profile"]
         assert robin.put(register, json=machine).json()["producers"][0]["last_setup_at"]
         roles = {role for dept in db.DEFAULT_DEPARTMENTS for role in dept["agents"]} | {"review-editor"}
@@ -93,16 +93,16 @@ def run():
              source=dict(commit="1"*40, committed_at="2026-12-20T10:00:00Z"), orders=orders)
         post(owner, base+"/status-owner", status_owner="reviewstudio")
         claim = tool(b, "claim_next_work", target_type="wo", wo="WO-001")["claim"]
-        assert claim["agent_name"] == "Codex on Guenhyvar"
+        assert claim["agent_name"] == "Codex on Studio-01"
         path = f"/api/claims/{claim['id']}"
         assert post(b, path+"/heartbeat", agent_name="Other")["claim"]["agent_name"] == claim["agent_name"]
-        assert robin.put(url+f"/producers/{cid}", json=dict(harness="Claude", computer="Avern")).is_success
+        assert robin.put(url+f"/producers/{cid}", json=dict(harness="Claude", computer="Studio-02")).is_success
         post(robin, path+"/reassign", user_id=uid, key_id=cid)
-        assert post(c, path+"/heartbeat")["claim"]["agent_name"] == "Claude on Avern"
+        assert post(c, path+"/heartbeat")["claim"]["agent_name"] == "Claude on Studio-02"
         assert robin.put(f"/api/projects/{game}/default-agent", json=dict(key_id=bid)).is_success
         automatic = post(robin, "/api/claims", project_slug=game, target_type="wo", target_id="WO-002")
-        assert automatic["claim"]["agent_name"] == "Codex on Guenhyvar"
-        assert robin.put(register, json=dict(machine, computer="Narsil")).is_success
+        assert automatic["claim"]["agent_name"] == "Codex on Studio-01"
+        assert robin.put(register, json=dict(machine, computer="Studio-03")).is_success
         assert not any(p["last_setup_at"] for p in owner.get(setup).json()["producers"])
         assert robin.delete(register).is_success
         assert not tool(b, "get_game_setup")["agent"]["profile"]

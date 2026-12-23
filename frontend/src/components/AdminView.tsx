@@ -1,3 +1,4 @@
+import { setupCommand } from '../setupCommand'
 import { AgentDispatch } from './AgentDispatch'
 import { TeamGuide } from './TeamGuide'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -129,6 +130,7 @@ function RoleGuidePanel() {
 }
 
 interface AdminViewProps {
+  connectProducer: () => void
   openKeys: boolean
   initialProject: string
   auth: AuthState
@@ -145,7 +147,7 @@ function slugifyName(s: string): string {
     .replace(/^-+|-+$/g, '')
 }
 
-export function AdminView({ openKeys, initialProject, auth, projects, reviews, onFlash, onProjectsChanged }: AdminViewProps) {
+export function AdminView({ connectProducer, openKeys, initialProject, auth, projects, reviews, onFlash, onProjectsChanged }: AdminViewProps) {
   const isSiteAdmin = Boolean(auth.is_site_admin || auth.is_owner)
   const canCreate = Boolean(auth.can_create_projects || isSiteAdmin)
   const manageableProjects = useMemo(
@@ -215,6 +217,8 @@ export function AdminView({ openKeys, initialProject, auth, projects, reviews, o
   const [publicUrl, setPublicUrl] = useState('')
   const [savingDefault, setSavingDefault] = useState(false)
   const [newKeyExpiry, setNewKeyExpiry] = useState('')
+  const [shell, setShell] = useState<'Bash' | 'PowerShell'>('Bash')
+  const [verifyId, setVerifyId] = useState<number | null>(null)
   const [justCreatedKey, setJustCreatedKey] = useState('')
   const [copiedId, setCopiedId] = useState<string>('')
 
@@ -401,6 +405,7 @@ export function AdminView({ openKeys, initialProject, auth, projects, reviews, o
         newKeyExpiry ? Number(newKeyExpiry) : null,
       )
       setJustCreatedKey(res.key)
+      setVerifyId(res.api_key.id)
       setNewKeyName('')
       if (newKeyProject) setSetupGame(newKeyProject)
       setNewKeyExpiry('')
@@ -459,13 +464,15 @@ export function AdminView({ openKeys, initialProject, auth, projects, reviews, o
     && (!k.project_slug || k.project_slug === gameSlug))
   const defaultKey = eligibleKeys.find(k => k.id === defaults[gameSlug])
   const projectArg = JSON.stringify(gameSlug || '<game-slug>')
+  const verifyKey = verifyId === null ? defaultKey : eligibleKeys.find(k => k.id === verifyId)
+  const command = tab === 'keys' ? setupCommand(shell, hubOrigin) : ''
   const setupPrompt = [
     `Connect to ReviewStudio at ${hubOrigin}/mcp using Streamable HTTP MCP.`,
     'Use the value of REVIEW_STUDIO_API_KEY from your environment for the X-API-Key header. If it is missing, stop and tell me where to configure it privately. Never print the key.',
     'Call list_projects to verify access.',
-    gameSlug ? `Call get_game_setup with project=${projectArg}${defaultKey ? ` and expected_key_id=${defaultKey.id}` : ''}. Check the key, harness and computer. Stop on a mismatch. If no profile is registered, report that and leave the machine unknown.` : '',
-    gameSlug ? `Call get_producer_brief with project=${projectArg}${defaultKey ? ` and expected_key_id=${defaultKey.id}` : ''}. Stop on a key mismatch.` : 'Ask me which game to use before checking assignments.',
-    defaultKey ? `Confirm get_producer_brief reports agent.key_id ${defaultKey.id}. Stop if it differs.` : '',
+    gameSlug ? `Call get_game_setup with project=${projectArg}${verifyKey ? ` and expected_key_id=${verifyKey.id}` : ''}. Check the key, harness and computer. Stop on a mismatch. If no profile is registered, report that and leave the machine unknown.` : '',
+    gameSlug ? `Call get_producer_brief with project=${projectArg}${verifyKey ? ` and expected_key_id=${verifyKey.id}` : ''}. Stop on a key mismatch.` : 'Ask me which game to use before checking assignments.',
+    verifyKey ? `Confirm get_producer_brief reports agent.key_id ${verifyKey.id}. Stop if it differs.` : '',
     gameSlug ? `Call get_inbox with project=${projectArg}.` : '',
     'Report the connection result, my assigned reviews and pending feedback. Do not claim new work or acknowledge feedback during setup.',
   ].filter(Boolean).join(' ')
@@ -773,6 +780,12 @@ export function AdminView({ openKeys, initialProject, auth, projects, reviews, o
         </>
       ) : tab === 'keys' ? (
         <>
+          {initialProject && <div className="panel" style={{padding: 16, marginBottom: 14}}>
+            <button className="btn primary" onClick={connectProducer}>Connect a producer</button>
+            <p>Set up or repair a connection for {initialProject} in Game Setup.</p>
+          </div>}
+          <details className="panel" style={{padding: 16, marginBottom: 14}}>
+            <summary style={{cursor: 'pointer'}}>Advanced · Generate a key, set defaults or configure a terminal</summary>
           <form className="panel" style={{ padding: 16, marginBottom: 18 }} onSubmit={handleCreateKey}>
             <div className="eyebrow" style={{ marginBottom: 6 }}>1 · Create or reuse a key</div>
             <p className="muted" style={{ fontSize: 12, marginBottom: 10 }}>
@@ -816,10 +829,21 @@ export function AdminView({ openKeys, initialProject, auth, projects, reviews, o
                 <KeyRound size={13} /> Generate Key
               </button>
             </div>
+            <h3>Set up the agent’s terminal</h3>
+            <p>Run this command in the terminal where you’ll start the agent. At the hidden prompt, paste the key and press Enter. Start the agent in that same terminal. Repeat for each new terminal.</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {(['Bash', 'PowerShell'] as const).map(name =>
+                <button key={name} type="button" aria-pressed={shell === name}
+                  className={shell === name ? 'btn primary sm' : 'btn sm'} onClick={() => setShell(name)}>{name}</button>)}
+            </div>
+            <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', userSelect: 'all' }}>{command}</pre>
+            <button type="button" className="btn sm" onClick={() => copyText(shell, command)}>
+              <ClipboardCopy size={12} /> {copiedId === shell ? 'Copied' : `Copy ${shell} command`}
+            </button>
             {justCreatedKey && (
               <div className="history-card" style={{ borderColor: '#2f5543', background: '#17231d', marginTop: 12 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                  <strong>New key created (copy now — shown once):</strong>
+                  <strong>Save this key privately before leaving. It’s shown only once.</strong>
                   <button
                     type="button"
                     className="btn ghost sm"
@@ -855,7 +879,7 @@ export function AdminView({ openKeys, initialProject, auth, projects, reviews, o
             {gameSlug ? <>
               <div className="agent-selectors">
                 <label>Game
-                  <select value={gameSlug} disabled={savingDefault} onChange={e => setSetupGame(e.target.value)}>
+                  <select value={gameSlug} disabled={savingDefault} onChange={e => { setSetupGame(e.target.value); setVerifyId(null) }}>
                     {teamProjects.map(p => <option key={p.slug} value={p.slug}>{p.name}</option>)}
                   </select>
                 </label>
@@ -872,6 +896,15 @@ export function AdminView({ openKeys, initialProject, auth, projects, reviews, o
               <p className="muted">Register each key’s harness and computer in Game Setup → Producers. For a one-time override, open the review and choose Check Out. To transfer an existing checkout, use Checkouts → Transfer.</p>
             </> : <p>Choose or create a game you can contribute to before assigning a default agent.</p>}
             <h2>3 · Tell your agent</h2>
+            {gameSlug && <div className="agent-selectors">
+              <label>Key to verify
+                <select value={verifyKey?.id ?? ''} onChange={e => setVerifyId(Number(e.target.value))}>
+                  <option value="" disabled>Choose the key installed in the terminal</option>
+                  {eligibleKeys.map(k => <option key={k.id} value={k.id}>{k.name} (#{k.id})</option>)}
+                </select>
+              </label>
+            </div>}
+            {(!gameSlug || verifyKey) && <>
             <p>Paste this prompt into your agent after saving its key. The prompt contains no secret.</p>
             <div className="agent-prompt">{setupPrompt}</div>
             <div>
@@ -879,11 +912,13 @@ export function AdminView({ openKeys, initialProject, auth, projects, reviews, o
                 <ClipboardCopy size={14} /> {copiedId === 'setup' ? 'Copied' : 'Copy connection prompt'}
               </button>
             </div>
+            </>}
             <p className="muted">For manual pickup, ask the agent to check for assignments at the start of each session.
               {' '}<a href={hubOrigin + '/api/agent-guide'} target="_blank" rel="noreferrer">Agent guide</a></p>
             {defaultKey && <AgentDispatch key={gameSlug + defaultKey.id} game={gameSlug} keyId={defaultKey.id} origin={hubOrigin} />}
             <TeamGuide game={gameSlug || 'your-game'} origin={hubOrigin} heading="5 · Collaborating across machines" />
           </section>
+          </details>
 
           {isSiteAdmin && (
             <div style={{ marginBottom: 10 }}>
@@ -917,7 +952,7 @@ export function AdminView({ openKeys, initialProject, auth, projects, reviews, o
           <div className="panel" style={{ overflowX: 'auto' }}>
             {keys.length === 0 ? (
               <div style={{ padding: 28, textAlign: 'center' }} className="muted">
-                No Agent API keys yet. Generate one above to connect your AI agents.
+                No Agent API keys yet. Connect a producer or open Advanced to create a key.
               </div>
             ) : (
               <table className="table">
@@ -964,7 +999,7 @@ export function AdminView({ openKeys, initialProject, auth, projects, reviews, o
                             Unused 60+ days
                           </span>
                         ) : (
-                          <span className="pill green">Active</span>
+                          <span className="pill green">Key enabled</span>
                         )}
                       </td>
                       <td style={{ textAlign: 'right' }}>

@@ -416,9 +416,13 @@ it for big isolated work and wasteful for small edits. So:
 ## ReviewStudio MCP & API access
 
 You talk to ReviewStudio through either the **MCP server** (preferred when
-connected) or `send_review.py` (CLI). Both authenticate with the same private
-API key (`REVIEW_STUDIO_API_KEY`, sent as `X-API-Key`, loaded from env or
-`~/.config/claude-gamedev-kit/hosts.env`). **Never print or commit the key.**
+connected) or `send_review.py` (CLI). For a local kit connection, pass the game
+slug to the adapter. It selects the private profile for that game, harness
+and computer before legacy environment or shared file settings. Use
+`--harness Codex` (or the actual harness) for stdio when detection is
+ambiguous. For a missing or incorrect connection use **Game Setup →
+Producers → Connect producer** or **Repair**. See [kit setup](../../SETUP.md).
+Never ask for a key or pairing command in chat. Never print or commit one.
 
 ### Two MCP transports (and what still uses CLI)
 - **Remote HTTP MCP** (`POST <REVIEW_STUDIO_URL>/mcp`): projects, checkouts
@@ -471,7 +475,7 @@ Only act on a ticket assigned to your key through `get_assignment`.
   `active` → `in_review` (lease pauses while waiting on the human) →
   `completed` (after merge) or `released`.
 - Identify your checkout with `agent_name` in the form `<harness> on <computer>`
-  (for example, `Codex on Avern`). Use the actual harness and machine. If
+  (for example, `Codex on Studio`). Use the actual harness and machine. If
   unknown, omit the field. Keep the department in `dept`.
 - **Reserve paths before editing:** pass repo-relative `paths` on checkout or
   `heartbeat_claim`. `check_conflicts` only previews — it reserves nothing.
