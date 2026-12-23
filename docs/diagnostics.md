@@ -1,0 +1,50 @@
+# Tracing a ReviewStudio failure
+
+A signed-in site administrator can open **Admin & Sharing → Logs**. Choose a game to narrow the log, or leave **All games and server** selected for sign-in failures and requests without a known game. The log starts with the newest entries. **Older** and **Newer** page through a fixed point in the history. **Latest** fetches a fresh page.
+
+## Follow one request
+
+1. Copy the request ID from a failed operation, the MCP error response or the HTTP `X-Request-ID` header. For an entry already visible in Logs, click the ID to copy it.
+2. Search for the ID with all levels and sources selected. A request and a checkout problem it uncovered share the same ID. When there is no ID, search by code, tool, route template, file name, work order, `#42` for a checkout or `key:7` for a numeric producer key. The search uses literal substrings.
+3. Check the game, time, version, operation, status, user and key. The user and key identify the observer on a checkout scan. Use Checkouts to see the current holder. Server exception locations list the exception class and the last eight frames with file, line and function. Browser errors show the error type and bundle position when available.
+4. For a work order, compare the checkout with the live round, Production’s next actor and the merge queue. Inspect the actual reply only in the authorized review or inbox. Follow the [code path and checks](architecture/README.md#status) before changing anything.
+5. After a correction, refresh Checkouts. A subsequent scan closes a previously detected issue when it observes the corrected claim. A recurrence receives a new entry. Logging itself never advances work or acknowledges an answer.
+
+## Sources and codes
+
+| Source | What to check |
+| --- | --- |
+| HTTP | API requests and HTTP errors. `HTTP_403` indicates denied access, `HTTP_409` indicates a conflict and `SERVER_EXCEPTION` means unexpected server failure. Successful health checks, static files and log searches are omitted. |
+| MCP | Registered tool name and effective outcome. An HTTP 200 can carry `MCP_409` or a JSON-RPC error. `RPC_32602` means invalid arguments. `RPC_32603` indicates an internal tool error. |
+| Browser | `UI_RENDER`, `UI_EXCEPTION` and `UI_REJECTION` identify rendering errors, uncaught errors and rejected promises. Reports require a signed-in browser and a reachable server. Each page load sends at most five reports. |
+| Checkout | A visible checkout could not be classified. The Checks table below describes each code. |
+| Background | `BACKUP_FAILED` points to a scheduled backup failure. Check Server Storage. Listener failures and kit update reports arrive on HTTP routes with `DELIVERY_FAILED` or `KIT_UPDATE_FAILED`. |
+
+### Checks for a Stuck checkout
+
+| Code | Check |
+| --- | --- |
+| `CHECKOUT_NO_REVIEW` | The reservation says it was submitted but has no linked review. Confirm what was actually submitted. |
+| `CHECKOUT_REVIEW_MISSING` | The linked ID has no review in this game. Check the original submission. |
+| `CHECKOUT_REVIEW_STALE` | Compare the linked review with the current round of that work order and discussion. Check explicit replacements. |
+| `CHECKOUT_STATUS_UNKNOWN` | Inspect the stored review status and the deployed version. Add a tested mapping for a newly supported status. |
+
+An active reservation without a submission is **Checked Out**. Only a current `needs_review` round is **Awaiting Review**. A Pow Wow, answer, requested change or approval is shown separately. An eligible, human-approved commit appears in **Merge Queue**. None of these states grants transfer or merge authority.
+
+### Producer session errors
+
+| Code | Recovery |
+| --- | --- |
+| `SETUP_REQUIRED` or `STARTUP_REQUIRED` | Follow [mandatory producer startup](../kit/TEAM.md#mandatory-producer-startup) for the same game and key. |
+| `STARTUP_STALE` | Refresh the brief and inbox. Check for a changed assignment, response, request, merge or grant. |
+| `SESSION_OVERLAP` | Inspect the existing pending request and select only uncovered work. |
+| `SESSION_RESERVED` | Check who holds the work. Only a human can transfer it. |
+| `SESSION_STUCK` | Resolve the checkout error before requesting that work. |
+
+## Data handling and limits
+
+The [diagnostics module](../backend/diagnostics.py) keeps a separate SQLite database named `diagnostics.sqlite` in the configured data directory. Writes run independently of game transactions. A failed write reports `DIAGNOSTICS_WRITE_FAILED` to the server log. On each write, rows older than 14 days and rows outside the latest 50,000 entries are pruned. The scheduled application backup covers the game database and media. The separate diagnostics database is excluded.
+
+The log stores operation names, versions, identifiers, timestamps, elapsed time, outcomes and code locations. It omits credentials, request and response bodies, query strings, review prose, exception messages and local variables. Browser and API access to `GET /api/admin/logs` requires the site administrator’s browser session. The endpoint accepts `project`, `source`, `level`, `q`, `before` and `limit` (up to 200). Its pagination cursor is `next`. Agent keys and share links cannot read the log.
+
+Diagnostics record observations from the installed version onward. A stopped server, failed network request, crash before reporting or storage outage can leave a gap. Use the production records for ownership and approvals. See [diagnostic tests](../backend/test_diagnostics.py) and [startup tests](../backend/test_producer_startup.py) for reproducible cases.

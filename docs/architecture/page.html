@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inside ReviewStudio · Code atlas</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#153630;--muted:#516962;--teal:#006964;--edge:#cddbd5;--cream:#faf9f4;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--cream);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+a{color:var(--teal);text-decoration:none}
+a:hover{text-decoration:underline}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #e0a056;outline-offset:3px}
+[hidden]{display:none!important}
+.layout{max-width:1550px;margin:auto;display:grid;grid-template-columns:295px minmax(0,1fr)}
+nav{position:sticky;top:0;height:100vh;overflow-y:auto;padding:26px 18px 32px;background:#103b36;color:#f1f9f4}
+nav a{color:inherit;display:flex;gap:11px;align-items:baseline;padding:8px 12px;font-size:14px;border-radius:6px;line-height:1.4}
+nav a:hover,nav a[aria-current]{background:#27635b;text-decoration:none}
+nav b{font:12px var(--mono);color:#a2d6cb}
+nav .brand{font-weight:740;font-size:21px;letter-spacing:-.5px;align-items:center;margin-bottom:12px}
+.brand svg{width:25px}
+nav h3{color:#a5ccc1;font-size:10px;letter-spacing:2.2px;margin:23px 12px 7px;text-transform:uppercase}
+main{min-width:0;padding:0 clamp(18px,4vw,82px) 72px}
+header{display:flex;gap:16px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--edge);padding:22px 0 17px;margin-bottom:40px;font-size:13px;color:var(--muted)}
+header a{font-weight:650}
+section{margin-bottom:72px}
+.eyebrow{color:var(--teal);font:700 12px var(--mono);letter-spacing:1.5px;text-transform:uppercase}
+h1,h2,h3,h4,p{margin-top:0}
+h1,h2{font:normal clamp(38px,4.6vw,68px)/1.04 Georgia,serif;letter-spacing:-1.6px;margin:12px 0 16px}
+h3{font-size:22px;letter-spacing:-.5px;margin:34px 0 12px}
+h4{font-size:19px;margin-bottom:9px;display:flex;align-items:center;gap:10px}
+h4 b{font:600 13px var(--mono);border-radius:50%;background:#d9eee8;color:#175550;padding:5px 9px}
+p{margin-bottom:12px;max-width:84ch}
+.lead{font-size:clamp(17px,1.35vw,21px);line-height:1.48;color:var(--muted);max-width:68ch}
+.flow{display:block;width:100%;margin:0 auto 22px}
+.node{fill:#e2f0eb;stroke:#a4c7bb}
+.flow a:hover .node,.flow a:focus-visible .node{fill:#c3e5da;stroke:#11635e}
+.legend{display:grid;grid-template-columns:51% auto;padding:0 9px;margin:26px 0 3px;font:600 11px var(--mono);color:var(--teal);text-transform:uppercase;letter-spacing:1px}
+.legend span+span{color:#805522}
+aside{border-left:3px solid #297a70;background:#eef1e9;padding:17px 19px;font-size:15px}
+article{border-top:1px solid var(--edge);padding:21px 0 17px}
+article:target{background:#eef5ed;box-shadow:0 0 0 10px #eef5ed}
+.check{color:#795023}
+.src{font:13px/1.5 var(--mono);padding:3px 7px;border-radius:4px;background:#e3eee9;display:inline-block;margin:0 6px 6px 0;overflow-wrap:anywhere;max-width:100%}
+.src small{color:#53736b;font-size:11px}
+.tests{margin-top:9px}
+.tests .src{background:#efeade;color:#6b4a22}
+.next{display:block;margin-top:26px;padding:22px 0;border-top:1px solid var(--edge);font-weight:650}
+#toggle{display:none}
+button,input{font:inherit;color:inherit;border:1px solid var(--edge);background:white;border-radius:6px;padding:9px 13px}
+input{width:100%;margin:10px 0}
+button{cursor:pointer}
+ul{list-style:none;padding:0}
+li{display:flex;gap:12px;align-items:baseline;border-bottom:1px solid var(--edge);padding:7px 0 1px}
+li span{font:12px/1.4 var(--mono);color:var(--muted);overflow-wrap:anywhere}
+.map{margin-top:32px;border-radius:15px;border:1px solid var(--edge);background:#fff;padding:22px clamp(12px,2vw,28px)}
+.row{display:flex;gap:12px;align-items:stretch;text-align:center}
+.row>a{flex:1;padding:14px 9px;background:#e1f0ec;border:1px solid #bee1d6;border-radius:9px;color:#114e48;font-size:15px;font-weight:680;line-height:1.35}
+.row>a:hover{background:#ceece3;text-decoration:none;border-color:#2a8377}
+.row small{display:block;font:normal 12px/1.5 var(--mono);margin-top:4px}
+.row.dark>a{background:#164d47;color:white;border-color:#164d47}
+.row.warm>a{background:#fff3df;color:#7e4b19;border-color:#e8d1ae}
+.bridge{display:flex;align-items:center;justify-content:center;font:12px var(--mono);gap:10px;color:#487069}
+.bridge svg{height:43px;flex-shrink:0}
+.jump{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:20px}
+.jump a{display:flex;justify-content:space-between;align-items:center;padding:13px 16px;border:1px solid var(--edge);border-radius:8px;font-weight:600}
+.jump a:after{content:"→";margin-left:8px}
+#summary{color:var(--muted);font-size:14px}
+@media(max-width:1100px){.layout{grid-template-columns:254px minmax(0,1fr)} main{padding:0 25px 40px} nav{padding:18px 9px}}
+@media(max-width:940px){.layout{display:block}nav{display:none;height:auto;position:static}.open nav{display:block}#toggle{display:block;font-size:13px}header{margin-bottom:26px}header span{display:none}}
+@media(max-width:670px){.flow,.legend{display:none}.row{flex-wrap:wrap;gap:6px}.row>a{min-width:112px;font-size:14px}.row small{font-size:11px}.jump{grid-template-columns:1fr}.bridge{font-size:11px;line-height:1.4}.lead{margin-bottom:24px}main{padding:0 16px 28px}li{display:block}li span{display:block;margin-bottom:6px}.map{padding:10px}article{border-left:2px solid #bed5ca;padding:19px 0 18px 16px}h4{font-size:17px}}
+@media print{nav,header,.next,#lookup,.jump{display:none!important}.layout{display:block}main{padding:0}section[hidden]{display:block!important}section{break-before:page;margin-bottom:15px}article,.flow{break-inside:avoid}body{background:white;font-size:11pt}.flow{display:block;width:94%}.legend{display:grid}.src{font-size:9pt}h2{font-size:27pt}}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav id="nav" aria-label="Code atlas">
+<a href="#map" class="brand"><svg viewBox="0 0 30 32" aria-hidden="true"><path d="M3 24 15 4l12 20z" fill="none" stroke="#91dfc9" stroke-width="3"/><circle cx="15" cy="24" r="5" fill="#ffc078"/></svg>ReviewStudio</a>
+<a href="#map"><b>00</b>System map</a>
+<a href="#lookup"><b>⌕</b>Source index</a>
+<h3>Trace a workflow</h3>
+{{NAV}}
+</nav>
+<main>
+<header><button id="toggle" aria-controls="nav" aria-expanded="false">Contents</button><a href="#map">System map</a><span>Offline guide · ReviewStudio</span><a href="#lookup">Find code ↗</a></header>
+<section id="map">
+<div class="eyebrow">Engineering reference</div>
+<h1>Inside ReviewStudio</h1>
+<p class="lead">{{INTRO}}</p>
+<div class="map" aria-label="System overview. Select a step to open its implementation.">
+<div class="row"><a href="#request">Browser<small>React · HTTP</small></a><a href="#startup">Producer<small>MCP · stdio</small></a><a href="#listener">Local listener<small>Poll · receipt</small></a></div>
+<div class="bridge"><svg width="12" viewBox="0 0 12 43"><path d="M6 0v40m-5-6 5 6 5-6" stroke="currentColor" fill="none"/></svg>Requests enter FastAPI</div>
+<div class="row dark"><a href="#identity">Identity and permissions<small>Actor · game · grants · selected key</small></a></div>
+<div class="bridge"><svg width="12" viewBox="0 0 12 43"><path d="M6 0v40m-5-6 5 6 5-6" stroke="currentColor" fill="none"/></svg>Each operation checks its own scope</div>
+<div class="row"><a href="#planning">Plan<small>Criteria · dependencies</small></a><a href="#permission">Authorize<small>Owner · session</small></a><a href="#checkout">Reserve<small>Claim · branch · paths</small></a></div>
+<div class="bridge"><svg width="12" viewBox="0 0 12 43"><path d="M6 0v40m-5-6 5 6 5-6" stroke="currentColor" fill="none"/></svg>Department returns evidence</div>
+<div class="row"><a href="#assignment">Assignment<small>Runs · checks · results</small></a><a href="#delivery">Publish<small>Editor · review round</small></a></div>
+<div class="bridge"><svg width="12" viewBox="0 0 12 43"><path d="M6 0v40m-5-6 5 6 5-6" stroke="currentColor" fill="none"/></svg>The director responds</div>
+<div class="row warm"><a href="#answer">Changes or Pow Wow ↺<small>Route back to the producer</small></a><a href="#integration">Approved commit ↓<small>Lock · integrate · verify main</small></a></div>
+<div class="bridge"><svg width="12" viewBox="0 0 12 43"><path d="M6 0v40m-5-6 5 6 5-6" stroke="currentColor" fill="none"/></svg>Records feed separate views</div>
+<div class="row dark"><a href="#readmodel">Production<small>Next actor</small></a><a href="#status">Checkouts<small>Holder and status</small></a><a href="#diagnostics">Diagnostics<small>Request IDs</small></a></div>
+</div>
+<h3>Start with a symptom</h3>
+<div class="jump">
+<a href="#example">Two keys see different queues</a><a href="#status">A checkout says Stuck</a>
+<a href="#delivery">A delivery is blocked</a><a href="#answer">An answer went missing</a>
+<a href="#integration">An approved WO is still open</a><a href="#diagnostics">A request failed</a>
+</div>
+<aside>WO means work order. MCP is the protocol producers use to call tools. Each chapter follows a code path using the local source tree. Open a green operation to inspect its code references. Local source links expect the guide inside the repository.</aside>
+</section>
+{{BODY}}
+<section id="lookup">
+<div class="eyebrow">Repository reference</div><h2>Source index</h2>
+<p>Search {{COUNT}} functions, classes, components and SQL objects. The route list shows literal decorators, including paths relative to router prefixes. Runtime registrations also appear in app.py and production.py.</p>
+<input id="find" aria-label="Search the code index" type="search" placeholder="Try checkout_status, get_inbox, merge_locks or POST">
+<div id="summary" role="status"></div>
+<h3>Decorated routes and tools</h3><ul>{{ROUTES}}</ul>
+<h3>Symbols and database objects</h3><ul>{{INDEX}}</ul>
+</section>
+</main>
+</div>
+<script>
+const sections=[...document.querySelectorAll("main section")], links=[...document.querySelectorAll("nav a")];
+const nav=document.querySelector("nav"), toggle=document.querySelector("#toggle");
+
+function menu(open){
+  document.body.classList.toggle("open",open);
+  toggle.setAttribute("aria-expanded",String(open));
+}
+function show(){
+  const target=document.getElementById(location.hash.slice(1));
+  const selected=target?.closest("section")||sections[0];
+  for(const section of sections) section.hidden=section!==selected;
+  for(const link of links) {
+    if(link.hash==="#"+selected.id) link.setAttribute("aria-current","page");
+    else link.removeAttribute("aria-current");
+  }
+  menu(false);
+  document.title=selected.querySelector("h1,h2").textContent+" · ReviewStudio";
+  if(target?.tagName==="ARTICLE") target.scrollIntoView();
+  else window.scrollTo(0,0);
+  if(selected.id==="lookup") document.querySelector("#find").focus();
+}
+toggle.addEventListener("click",()=>{menu(true);window.scrollTo(0,0);nav.querySelector("[aria-current]")?.focus()});
+nav.addEventListener("click",e=>{if(e.target.closest("a")) menu(false)});
+window.addEventListener("hashchange",show);
+const field=document.querySelector("#find"), results=[...document.querySelectorAll("#lookup li")];
+function search(){
+  const term=field.value.toLowerCase().trim();let count=0;
+  for(const row of results){
+    row.hidden=!row.textContent.toLowerCase().includes(term);
+    if(!row.hidden) count++;
+  }
+  document.querySelector("#summary").textContent=count+" matching entries";
+}
+field.addEventListener("input",search);search();show();
+window.addEventListener("load",()=>requestAnimationFrame(show),{once:true});
+</script>
+</body>
+</html>

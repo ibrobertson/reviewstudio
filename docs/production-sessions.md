@@ -2,6 +2,14 @@
 
 Design proposal · ReviewStudio · Mend River pilot
 
+## Implemented startup checks in 1.42
+
+Follow [mandatory producer startup](../kit/TEAM.md#mandatory-producer-startup) before requesting a session. The [startup diagram](architecture/README.md#startup) traces the checks. A setup fetch replaces the per-game, per-key startup record. The context expires after 24 hours or a profile change. A new setup invalidates earlier receipts for that key. Unregistered computers stay unknown.
+
+The brief reads visible project work across producers before returning individual assignments. It also lists overlaps among existing pending requests. The key-scoped inbox combines the brief revision with the routed inbox items. The session writer checks both again under the SQLite write lock before inserting a new request. It rejects changed state, overlapping pending scopes, another holder’s work and Stuck checkouts in the proposed scope. An exact retry returns its recorded receipt. Existing pending requests remain for the owner to decide.
+
+These checks establish which state the caller retrieved. The producer still has to read the director’s response, verify local workers and reconcile the worktree. A successful startup cannot approve a session or transfer a checkout. See [diagnostic codes](diagnostics.md#producer-session-errors).
+
 ## Product promise
 
 The director chooses when work runs, which producer runs it and how much it may do. ReviewStudio can accept answers, preserve progress and recommend a session while every AI client is closed. A different client can pick up the next session from the same records.
