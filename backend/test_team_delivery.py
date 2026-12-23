@@ -126,7 +126,9 @@ def run():
         assert card_for(one)["checkout_status"] == "merge_queue" and card_for(one)["queue_position"] == 1
 
         home = summary()
-        assert home["queued"] == 1 and home["first"] == {"wo": "WO-001", "title": card["title"]}
+        card = card_for(one)
+        assert card["card"]["status"] == "merge_queue"
+        assert home["queued"] == 1 and home["first"] == {"wo": "WO-001", "title": card["title"], "card": card["card"]}
         assert home["checkouts"] == sum(c["is_active"] for c in dashboard()["claims"])
         reply, = [f for f in home["feedback"] if f["review_id"] == rid]
         assert reply["round_label"] == card["round_label"] and reply["decision"] == "approved"

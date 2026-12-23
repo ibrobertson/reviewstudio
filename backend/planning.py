@@ -134,11 +134,15 @@ def game_summary(game: str, request: Request):
                 return order["title"].removeprefix("· ").strip()
             return fallback
 
+        def card(wo):
+            order = tracked.get(wo)
+            return order["card"] if order and can_contribute(permission_for_dept(actor, game, order["dept"])) else None
+
         queue = [q for q in production.merge_queue(conn, game) if q["claim_id"] in active]
         first = None
         if queue:
             wo = queue[0]["work_order"]
-            first = {"wo": wo, "title": title(wo, queue[0]["title"])}
+            first = {"wo": wo, "title": title(wo, queue[0]["title"]), "card": card(wo)}
 
         # One answer can be referenced by multiple orders. Link it to its original review once.
         feedback = {f["id"]: f for f in snapshot["unlinked_pending_replies"]}
@@ -150,12 +154,12 @@ def game_summary(game: str, request: Request):
                                   (game, f["review_id"])).fetchone()
             wo = claims.normalize_wo(review["work_order"])
             replies.append(dict(id=f["id"], review_id=f["review_id"], wo=wo,
-                                title=title(wo, review["title"]), round_label=review["round_label"],
+                                card=card(wo), title=title(wo, review["title"]), round_label=review["round_label"],
                                 recipient=f["assigned_agent"], routing=f["routing"], round_live=f["round_live"],
                                 next_action=f["next_action"], next_step=f["next_step"],
                                 decision=f["decision"], collected=bool(f["collected_at"])))
 
-        workers = [dict(wo=o["wo"], state=o["worker_state"], note=o["worker_note"],
+        workers = [dict(wo=o["wo"], card=card(o["wo"]), state=o["worker_state"], note=o["worker_note"],
                         checked_out=any(c["id"] in active for c in o["claims"]),
                         title=title(o["wo"], o["wo"]))
                    for o in orders if o["worker_state"] != "none"

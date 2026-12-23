@@ -276,7 +276,11 @@ def get_producer_brief(args, req):
         startup = producer_startup.reconcile(conn, args.project, actor, snapshot, plan)
         req.state.checkout_scan = [(c["claim_id"], c["wo"], c["error_code"]) for c in startup["checkouts"]]
         mine, feedback = producer_brief.personal(conn, actor, snapshot, live, plan, registry)
+        personal_states = {c["claim_id"]: c for c in startup["checkouts"] if c["mine"]}
         for item in mine:
+            if item["claim_id"] in personal_states:
+                match = personal_states[item["claim_id"]]
+                item.update(checkout_status=match["checkout_status"], error_code=match["error_code"])
             if "version" not in item:
                 continue
             try:
@@ -427,7 +431,7 @@ def activity(args, req, personal):
             if row["brief_revision"] is not None:
                 item.update(source="reviewstudio", brief_revision=row["brief_revision"])
             items.append(item)
-        result = page("claims", items, args)
+        result = page("claims", claims.annotate_status(conn, items), args)
         if personal and actor.kind == "agent":
             result["agent"] = {"key_id": actor.api_key_id, "name": actor.api_key_name}
         return result

@@ -2,7 +2,20 @@ export type RolePermission = 'owner' | 'co_owner' | 'lead' | 'contributor' | 'tr
 export type GrantPermission = 'co_owner' | 'lead' | 'contributor' | 'trusted' | 'commenter' | 'viewer'
 export type GrantScopeType = 'project' | 'dept' | 'thread' | 'review'
 
+export interface OrderCard {
+  id: string
+  title: string
+  status: string
+  department: string
+  holder: string
+  agent: string
+  error_code: string | null
+}
+
 export interface ClaimItem {
+  card?: OrderCard | null
+  checkout_status?: string | null
+  error_code?: string | null
   id: number
   project_slug: string
   target_type: 'review' | 'ticket' | 'wo'
@@ -124,6 +137,7 @@ export interface FeedbackEntry {
 }
 
 export interface OrderLabel {
+  card?: OrderCard
   work_order_title?: string
   work_order_dept?: string
   work_order_stage?: string
@@ -328,6 +342,7 @@ export interface ReviewDetailPayload {
 }
 
 export interface BoardOrder {
+  card?: OrderCard
   checkout_blocked?: boolean
   waits_for?: string[]
   id: string

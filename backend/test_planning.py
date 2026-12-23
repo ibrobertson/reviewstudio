@@ -75,6 +75,8 @@ def run():
         assert [f["decision"] for f in plan["items"] if f["kind"] == "feature"] == ["accepted", None]
         assert len(plan["links"]) == len(plan["dependencies"]) == 2
         assert not owner.get("/api/projects/other/roadmap").json()["dependencies"]
+        blocked = {o["wo"]: o["card"]["status"] for o in mcp("get_production_snapshot")["orders"]}
+        assert blocked == {"WO-338": "blocked", "WO-341": "blocked", "WO-377": "ready"}, blocked
 
         def reserve(client):
             return mcp_call(client, "tools/call", {"name": "claim_work", "arguments": {

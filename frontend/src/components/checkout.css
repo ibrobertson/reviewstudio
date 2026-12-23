@@ -157,3 +157,38 @@
 }
 
 .co-warning code { overflow-wrap:anywhere; white-space:normal; }
+
+/* Shared order surface. The menu and dependency toggle are independent targets. */
+.work-order {
+  container-type:inline-size; min-width:0; overflow-wrap:anywhere; position:relative;
+  --edge:#35383d; --soft:#a2aab5; border:1px solid var(--edge); background:var(--panel); border-radius:12px;
+}
+.work-order .co-sub { font-size:13px; color:var(--soft); }
+.work-order .co-title { color:var(--text); }
+.work-order .co-status.red { --accent:#ff958f; --tint:#412628; }
+.work-order .co-status.gray { --accent:#ccd0d8; --tint:#2b3036; }
+.work-order.compact:not(:has(.co-more)) .co-heading { padding-right:18px; }
+.work-order.compact:not(:has(.co-more)) :is(.co-title,.co-sub) { margin-right:0; }
+.work-order .co-fields:has(>span:nth-child(2):last-child) { grid-template-columns:1fr 1fr; }
+.work-order .co-fields > span > span { overflow-wrap:anywhere; }
+.work-order .co-sub .next { flex:1 1 260px; line-height:1.45; }
+.work-order .co-sub time { margin-left:auto; }
+.work-order .board-tools { padding:14px 18px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; font-size:13px; }
+.work-order .board-tools .co-fields { padding:0; width:100%; }
+.ov-card .work-order + .work-order { margin-top:9px; }
+.planning .road-order .work-order { border:0; background:transparent; box-shadow:none; }
+.planning .tree .parent > .work-order .co-heading { padding-right:162px; }
+.planning .tree .parent > .expanded .co-badge { margin-right:0; }
+@container (max-width:940px) {
+  .planning .tree .parent > .work-order .co-heading { padding-right:102px; }
+  .planning .tree .parent > .work-order .co-title { grid-row:2; grid-column:1/-1; }
+  .planning .tree .parent > .work-order .co-heading { grid-template-columns:minmax(0,1fr) auto; }
+  .planning .tree .parent > .work-order .co-badge { grid-area:1/2; margin:0; padding:0; border:0; }
+  .planning .tree .parent > .work-order .round { grid-column:1/-1; grid-row:3; }
+}
+@container (max-width:545px) {
+  .planning .tree .parent > .work-order .co-heading { padding:14px; }
+  .planning .tree .parent > .work-order .co-badge { grid-area:3/1/4/3; justify-items:start; }
+  .planning .tree .parent > .work-order .round { grid-row:4; }
+  .work-order .co-sub time { display:none; }
+}

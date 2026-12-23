@@ -71,7 +71,13 @@ def run():
         assert card()["checkout_status"] == "checked_out"
         for state in ("in_review", "active", "in_review"):
             with db.get_conn() as conn:
+                # Simulate a pre-upgrade record only in this disposable fixture.
+                if state == "in_review":
+                    conn.execute("DROP TRIGGER state_claim_update")
                 conn.execute("UPDATE claims SET state=? WHERE id=?", (state,cid))
+                if state == "in_review":
+                    import state_tracking
+                    state_tracking.install(conn)
             if state == "in_review":
                 assert card()["checkout_status"] == "stuck"
                 assert card()["error_code"] == "CHECKOUT_NO_REVIEW"
@@ -82,6 +88,22 @@ def run():
         assert entries[0]["wo"] == "WO-001" and not logs(source="checkout", project="lake")
         assert len(logs(q=entries[0]["trace_id"])) == 2
         assert not any(value in json.dumps(logs(limit=200)) for value in (secret, setup["api_key"], PW))
+
+        with db.get_conn() as conn:
+            conn.execute("""INSERT INTO production_orders(project_slug,wo,git_status,git_json,updated_at)
+                VALUES('lake','WO-004','mystery','{"status":"mystery"}','')""")
+        for _ in range(2):
+            snap = owner.get("/api/projects/lake/roadmap?include_production=true").raise_for_status()
+            invalid = snap.json()["production"]["orders"][0]["card"]
+            assert invalid["status"] == "stuck" and invalid["error_code"] == "STATE_ORDER_UNKNOWN"
+        issue, = logs(source="order", project="lake")
+        assert issue["code"] == "STATE_ORDER_UNKNOWN" and issue["wo"] == "WO-004"
+        assert not logs(source="order", project="river")
+        with db.get_conn() as conn:
+            conn.execute("""UPDATE production_orders SET git_status='ready',git_json='{"status":"ready"}'
+                          WHERE project_slug='lake'""")
+        owner.get("/api/projects/lake/roadmap").raise_for_status()
+        assert logs(source="order", project="lake")[0]["resolved_at"]
 
         first, = logs(limit=1)
         assert logs(before=first["id"], limit=1)[0]["id"] < first["id"]

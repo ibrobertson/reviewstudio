@@ -1,3 +1,4 @@
+import { workStatus } from './workStatus'
 import { TicketAssignment } from './TicketAssignment'
 import { OrderLink } from './OrderLink'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -1034,16 +1035,12 @@ export function ReviewDetail({
                     fontSize: 12,
                   }}
                 >
-                  <Lock size={13} color={review.status === 'approved' ? 'var(--green)' : 'var(--amber)'} />
+                  <Lock size={13} color={activeClaim.checkout_status === 'merge_queue' ? 'var(--green)' : 'var(--amber)'} />
                   <span>
                     <strong>
-                      {review.status === 'approved'
-                        ? 'Ready to merge'
-                        : activeClaim.state === 'in_review'
-                          ? 'In review'
-                          : 'Checked out'}
+                      {workStatus(review.card?.status || activeClaim.checkout_status).label}
                     </strong>{' '}
-                    by <strong>{activeClaim.claimed_by_name}</strong>
+                    · Checked out by <strong>{activeClaim.claimed_by_name}</strong>
                     {activeClaim.agent_name && <span className="muted"> ({activeClaim.agent_name})</span>}
                   </span>
                   {activeClaim.branch && (

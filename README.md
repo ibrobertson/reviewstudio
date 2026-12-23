@@ -8,6 +8,7 @@ Any AI agent (Claude Code, Antigravity, OpenCode, or custom scripts) can upload 
 
 - [Inside ReviewStudio](docs/architecture/README.md) traces the code, database records and verification steps. Open the [offline guide](docs/architecture/index.html) from a local checkout for interactive diagrams and a searchable source index.
 - [Producer startup](kit/TEAM.md#mandatory-producer-startup) explains how producers reconcile the shared queue before requesting a session.
+- [Shared work order cards and state history](docs/architecture/README.md#statehistory) follows a database change through verification, display and the administrator’s audit trail.
 - [Tracing a failure](docs/diagnostics.md) covers request IDs, game filters, Stuck checkouts and recovery.
 
 **Git is where the game lives. ReviewStudio is where the studio operates.**

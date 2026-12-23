@@ -1,21 +1,7 @@
 import type { FeedbackRoute } from './feedback'
 import type { DocumentEntry } from './DocumentLibrary'
-import {
-  Bot,
-  CircleCheck,
-  CircleHelp,
-  ClipboardCheck,
-  Clock3,
-  FileQuestion,
-  GitMerge,
-  Lightbulb,
-  OctagonMinus,
-  Play,
-  Send,
-  UserRound,
-  UserRoundCheck,
-  type LucideIcon,
-} from 'lucide-react'
+import { Bot, UserRound, UserRoundCheck } from 'lucide-react'
+import { workStatus, workStatuses } from './workStatus'
 import type { ClaimItem } from '../types'
 import { agentLabel } from './CheckoutCard'
 import './planning.css'
@@ -33,6 +19,8 @@ type Reply = FeedbackRoute & {
   answers: { answer?: string }[]
 }
 export type Order = {
+  card: import('../types').OrderCard
+  display_status: string
   result_count: number
   integration_holds?: string[]
   claims: ClaimItem[]
@@ -203,35 +191,10 @@ export const stamp = (value?: string | null) =>
         minute: '2-digit',
       })
     : '—'
-export const stages: Record<string, [string, LucideIcon, string]> = {
-  awaiting_director: ['Awaiting review', CircleHelp, 'orange'],
-  awaiting_producer: ['Awaiting producer', Clock3, 'blue'],
-  awaiting_check: ['Needs a check', ClipboardCheck, 'gold'],
-  ready_to_integrate: ['Ready to integrate', GitMerge, 'lilac'],
-  blocked: ['Blocked', OctagonMinus, 'red'],
-  running: ['Running', Play, 'mint'],
-  in_progress: ['In progress', Clock3, 'gold'],
-  claimed: ['Assigned', UserRoundCheck, 'lilac'],
-  ready: ['Ready', Send, 'mint'],
-  proposed: ['Proposed', Lightbulb, 'gold'],
-  done: ['Done', CircleCheck, 'mint'],
-  untracked: ['Untracked', FileQuestion, 'gray'],
-  unknown: ['Unknown', FileQuestion, 'gray'],
-}
+export const stages = workStatuses
 
-export function status(o: Order): [string, LucideIcon, string] {
-  if (o.stage === 'running' && o.worker_state !== 'live') return ['Run unconfirmed', Clock3, 'gold']
-  return stages[o.stage] || stages.unknown
-}
-
-export function Status({ o }: { o: Order }) {
-  const [label, Icon, tone] = status(o)
-  return (
-    <span className={'badge ' + tone}>
-      <Icon size={14} />
-      {label}
-    </span>
-  )
+export function status(o: Order) {
+  return workStatus(o.card.status)
 }
 
 export function Ownership({ o }: { o: Order }) {
@@ -275,7 +238,7 @@ export function indexPlan(plan: Plan) {
     .map((o) => ({ ...o, title: o.title.replace(/^·\s*/, '') }))
     .sort(
       (a, b) =>
-        rank.indexOf(a.stage) - rank.indexOf(b.stage) ||
+        rank.indexOf(a.card.status) - rank.indexOf(b.card.status) ||
         b.pending_replies.length - a.pending_replies.length ||
         (a.since || '').localeCompare(b.since || '') ||
         a.wo.localeCompare(b.wo, undefined, { numeric: true }),

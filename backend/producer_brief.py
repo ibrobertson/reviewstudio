@@ -114,7 +114,7 @@ def describe(plan, registry, order):
     return {
         "documents": docs,
         "wo": wo, "title": order["title"], "version": order["version"], "source": order["source"],
-        "brief_revision": order["brief_revision"], "stage": order["stage"],
+        "brief_revision": order["brief_revision"], "stage": order["stage"], "display_status": order["display_status"],
         "worker_state": order["worker_state"], "next_actor": order["next_actor"],
         "targets": plan.targets.get(wo, []), "waits_for": plan.waits_for.get(wo, []),
         "blocks": plan.blocks.get(wo, []), **route(registry, order["dept"], order["owner"]),

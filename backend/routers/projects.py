@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import production
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
@@ -307,7 +308,7 @@ def project_overview(slug: str, request: Request) -> dict[str, Any]:
             )
             depts = json.loads(p["departments_json"] or "[]")
             board = (
-                reconcile_board_with_live_hub(conn, slug, json.loads(p["board_json"] or "{}"))
+                reconcile_board_with_live_hub(conn, slug, json.loads(p["board_json"] or "{}"), actor=actor)
                 if is_team_view
                 else {}
             )
@@ -597,6 +598,12 @@ def get_board(slug: str, request: Request) -> dict[str, Any]:
             "SELECT * FROM tickets WHERE project_slug = ? ORDER BY created_at DESC", (slug,)
         ).fetchall()
         active_claims = [c for c in claims.active_claims_for_project(conn, slug) if work_queue.visible(actor, c)]
+        cards = production.order_states(conn, slug)
+        claims.annotate_status(conn, active_claims)
+        for claim in active_claims:
+            order = cards.get(claim["work_order"])
+            if order and can_contribute(permission_for_dept(actor, slug, order["dept"])):
+                claim["card"] = order["card"]
         priority = conn.execute("SELECT current_milestone FROM roadmap_current_priority WHERE project_slug=?",
                                 (slug,)).fetchone()
         tickets = [{**serialize_ticket(t), **claims.ticket_assignment(conn, actor, t)} for t in tks
@@ -607,7 +614,7 @@ def get_board(slug: str, request: Request) -> dict[str, Any]:
             "project_name": p["name"],
             "current_milestone": priority[0] if priority else None,
             "departments": json.loads(p["departments_json"] or "[]"),
-            "board": reconcile_board_with_live_hub(conn, slug, json.loads(p["board_json"] or "{}")),
+            "board": reconcile_board_with_live_hub(conn, slug, json.loads(p["board_json"] or "{}"), actor=actor, live=cards),
             "roadmap_html": p["roadmap_html"],
             "board_updated_at": p["board_updated_at"],
             "tickets": tickets,

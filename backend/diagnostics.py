@@ -19,6 +19,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 import db
+import state_tracking
 from auth import resolve_actor, require_site_admin
 
 router = APIRouter()
@@ -38,6 +39,8 @@ CREATE INDEX IF NOT EXISTS logs_project ON logs(project,id);
 CREATE INDEX IF NOT EXISTS logs_time ON logs(created_at);
 CREATE UNIQUE INDEX IF NOT EXISTS open_checkout_issue ON logs(project,claim_id)
     WHERE source='checkout' AND resolved_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS open_order_issue ON logs(project,wo)
+    WHERE source='order' AND resolved_at IS NULL;
 """
 
 
@@ -59,7 +62,7 @@ def location(exc):
         f"{Path(f.filename).name}:{f.lineno} {f.name}" for f in frames[-8:])
 
 
-def write(event, checkouts=()):
+def write(event, checkouts=(), orders=()):
     try:
         with closing(connect()) as conn, conn:
             now = db.utc_now()
@@ -85,6 +88,18 @@ def write(event, checkouts=()):
                         conn.execute(sql, dict(row, source="checkout", level="error", code=code,
                             claim_id=claim_id, wo=wo if re.fullmatch("WO-[0-9]{1,12}", wo or "") else "",
                             operation="checkout_status", status=None, elapsed_ms=None))
+            if orders and row["project"]:
+                active = {item[0] for item in conn.execute("""SELECT wo FROM logs
+                    WHERE source='order' AND resolved_at IS NULL AND project=?""", (row["project"],))}
+                for wo, code in orders:
+                    if not re.fullmatch("WO-[0-9]{1,12}", wo):
+                        continue
+                    if code and wo not in active:
+                        conn.execute(sql, dict(row, source="order", level="error", code=code, wo=wo,
+                            operation="order_status", status=None, elapsed_ms=None))
+                    elif not code and wo in active:
+                        conn.execute("""UPDATE logs SET resolved_at=? WHERE project=? AND wo=?
+                            AND source='order' AND resolved_at IS NULL""", (now, row["project"], wo))
             conn.execute("DELETE FROM logs WHERE created_at < strftime('%Y-%m-%dT%H:%M:%SZ','now',?)",
                          (f"-{DAYS} days",))
             conn.execute("DELETE FROM logs WHERE id <= (SELECT max(id) FROM logs) - ?", (MAX_ROWS,))
@@ -141,7 +156,8 @@ def record_request(request, status, elapsed):
                claim_id=int(claim) if re.fullmatch("[0-9]{1,18}", str(claim)) else None,
                wo=wo if isinstance(wo, str) and re.fullmatch("WO-[0-9]{1,12}", wo) else "",
                location=getattr(state, "location", ""), user_id=getattr(state, "user_id", None),
-               key_id=getattr(state, "key_id", None)), getattr(state, "checkout_scan", ()))
+               key_id=getattr(state, "key_id", None)), getattr(state, "checkout_scan", ()),
+          getattr(state, "order_scan", ()))
 
 
 class TraceRequests:
@@ -155,6 +171,7 @@ class TraceRequests:
         request = Request(scope)
         state = request.state
         state.trace_id = secrets.token_hex(12)
+        token = state_tracking.request_state.set(state)
         start = time.monotonic()
         status = None
 
@@ -176,9 +193,10 @@ class TraceRequests:
             response = JSONResponse({"detail": "Internal server error", "request_id": state.trace_id}, status_code=500)
             await response(scope, receive, traced_send)
         finally:
+            state_tracking.request_state.reset(token)
             result = getattr(state, "failure_status", status or 499)
             if result >= 400 or (scope["path"].startswith(("/api/", "/mcp")) and
-                                 scope["path"] not in ("/api/health", "/api/admin/logs")):
+                                 scope["path"] not in ("/api/health", "/api/admin/logs", "/api/admin/state-history")):
                 await asyncio.to_thread(record_request, request, result, round((time.monotonic() - start) * 1000))
 
 
@@ -231,3 +249,19 @@ def logs(request: Request, response: Response, project: str = "", level: str = "
                             [*args, limit + 1]).fetchall()
     return {"items": [dict(r) for r in rows[:limit]], "next": rows[limit-1]["id"] if len(rows) > limit else None,
             "days": DAYS, "max_rows": MAX_ROWS}
+
+
+@router.get("/api/admin/state-history")
+def state_history(request: Request, response: Response, project: str, stream: str = "", q: str = "",
+                  before: int = 0, limit: int = 60, baseline: bool = False):
+    response.headers["Cache-Control"] = "no-store"
+    with db.get_conn() as conn:
+        actor = resolve_actor(request, conn)
+        require_site_admin(actor)
+        if actor.kind != "owner":
+            raise HTTPException(403, "Sign in as site administrator")
+        if not conn.in_transaction:
+            conn.execute("BEGIN")
+        if not conn.execute("SELECT 1 FROM projects WHERE slug=?", (project,)).fetchone():
+            raise HTTPException(404, "Game not found")
+        return state_tracking.history(conn, project, stream, q, before, limit, baseline)

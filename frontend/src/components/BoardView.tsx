@@ -1,5 +1,7 @@
 import { TicketAssignment } from './TicketAssignment'
-import { OrderLink } from './OrderLink'
+import { WorkOrderCard, WorkOrderFields } from './WorkOrderCard'
+import { workStatus } from './workStatus'
+import type { ClaimItem } from '../types'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, CheckCircle2, ExternalLink, GitBranch, Lock, Plus, Unlock } from 'lucide-react'
 import type { BoardPayload, DeptBoardData } from '../types'
@@ -20,6 +22,7 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
   const [loadErr, setLoadErr] = useState('')
   const [woStatusFilter, setWoStatusFilter] = useState('all')
   const [woDeptFilter, setWoDeptFilter] = useState('')
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [expandAllBacklogs, setExpandAllBacklogs] = useState(false)
   const [claimErr, setClaimErr] = useState('')
   const [busyClaimKey, setBusyClaimKey] = useState('')
@@ -46,6 +49,7 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
 
   useEffect(() => {
     setData(null)
+    setExpanded(new Set())
     setLoading(true)
     reload()
   }, [projectSlug, reload])
@@ -65,19 +69,15 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
       (d.orders || []).map((o) => ({ ...o, dept: depId })),
     )
     const dedup = Array.from(new Map(allOrders.map((o) => [o.id, o])).values())
-    const statusOrder = ['waiting on user', 'queued for agent', 'in review', 'in progress', 'blocked', 'ready', 'proposed']
-    dedup.sort((a, b) => {
-      const ai = statusOrder.indexOf(a.status)
-      const bi = statusOrder.indexOf(b.status)
-      return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi) || a.id.localeCompare(b.id)
-    })
+    dedup.sort((a,b) => (a.card?.status || a.status).localeCompare(b.card?.status || b.status)
+      || a.id.localeCompare(b.id, undefined, {numeric:true}))
     return dedup
   }, [deptEntries])
 
   const filteredOrders = useMemo(
     () =>
       uniqueOrders.filter((o) => {
-        if (woStatusFilter !== 'all' && o.status !== woStatusFilter) return false
+        if (woStatusFilter !== 'all' && (o.card?.status || o.status) !== woStatusFilter) return false
         if (woDeptFilter && o.dept !== woDeptFilter) return false
         return true
       }),
@@ -141,6 +141,37 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
     }
   }
 
+  function toggle(key: string) {
+    setExpanded(prev => {
+      const next = new Set(prev)
+      if (!next.delete(key)) next.add(key)
+      return next
+    })
+  }
+
+  function reserved(c: ClaimItem) {
+    const key = 'checkout-'+c.id
+    const pr = safeHttpUrl(c.pr_url)
+    return <WorkOrderCard key={key} card={c.card} project={c.project_slug}
+      id={c.work_order || c.target_id} title={c.target_type==='ticket'?'Ticket':'Checkout'}
+      expanded={expanded.has(key)} onClick={()=>toggle(key)}
+      status={workStatus(c.checkout_status).label}
+      meta={<>{!c.card && <WorkOrderFields holder={c.claimed_by_name} agent={c.agent_name} department={c.dept}/>}
+        {c.state === 'active' && <span className="co-time">{formatLeaseRemaining(c.remaining_seconds)}</span>}</>}>
+      {expanded.has(key) && <div className="board-tools">
+        <WorkOrderFields holder={c.claimed_by_name} agent={c.agent_name} department={c.card?.department || c.dept}/>
+        {c.error_code && <strong className="co-warning">{c.error_code}</strong>}
+        {c.note && <span>{c.note}</span>}
+        {c.branch && <span className="pill mono"><GitBranch size={10}/> {c.branch}</span>}
+        {pr && <a className="btn sm" href={pr} target="_blank" rel="noopener noreferrer"><ExternalLink size={12}/>PR</a>}
+        {c.paths.length > 0 && <span className="mono muted">{c.paths.join(', ')}</span>}
+        {c.target_type==='review' && <button className="btn sm" onClick={()=>onOpenReview(c.target_id)}>Open review</button>}
+        <button className="btn sm" disabled={!!busyClaimKey} onClick={()=>completeClaim(c.id)}><CheckCircle2 size={13}/>Complete</button>
+        <button className="btn sm" disabled={!!busyClaimKey} onClick={()=>releaseClaim(c.id)}><Unlock size={13}/>Release</button>
+      </div>}
+    </WorkOrderCard>
+  }
+
   if (loading && !data) {
     return <p className="muted">Loading studio board…</p>
   }
@@ -158,25 +189,7 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
         {activeClaims.length > 0 && (
           <div className="panel" style={{ padding: 16, marginBottom: 18 }}>
             <div className="eyebrow" style={{ marginBottom: 8 }}>Active Checkouts ({activeClaims.length})</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              {activeClaims.map((c) => {
-                const prHref = safeHttpUrl(c.pr_url)
-                return (
-                <div key={c.id} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 12 }}>
-                  <Lock size={12} color="var(--amber)" />
-                  <strong className="mono">{c.work_order ? <OrderLink wo={c.work_order} project={c.project_slug} /> : `${c.target_type}:${c.target_id}`}</strong>
-                  <span>by <strong>{c.claimed_by_name}</strong></span>
-                  {c.branch && <span className="pill mono"><GitBranch size={10} /> {c.branch}</span>}
-                  {prHref && (
-                    <a className="btn sm" href={prHref} target="_blank" rel="noopener noreferrer">
-                      <ExternalLink size={10} /> PR
-                    </a>
-                  )}
-                  <span className="muted mono" style={{ fontSize: 11 }}>{c.state === 'in_review' ? 'in review' : formatLeaseRemaining(c.remaining_seconds)}</span>
-                </div>
-                )
-              })}
-            </div>
+            <div className="checkout-list">{activeClaims.map(reserved)}</div>
           </div>
         )}
         <div className="panel" style={{ padding: 28 }}>
@@ -209,9 +222,9 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
     },
     { open: 0, cur_open: 0, in_progress: 0, done: 0, total: 0 },
   )
-  const waitingOrders = uniqueOrders.filter((o) => o.status === 'waiting on user').length
+  const waitingOrders = uniqueOrders.filter((o) => o.card ? o.card.status === 'awaiting_review' : o.status === 'waiting on user').length
   const pctDone = backlog.total > 0 ? Math.round((backlog.done / backlog.total) * 100) : 0
-  const woStatuses = Array.from(new Set(uniqueOrders.map((o) => o.status)))
+  const woStatuses = Array.from(new Set(uniqueOrders.map((o) => o.card?.status || o.status)))
 
   return (
     <>
@@ -244,82 +257,7 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
             <h2>Active Checkouts (Live Team Work)</h2>
             <span className="subcount mono">{activeClaims.length} active</span>
           </div>
-          <div className="panel" style={{ marginBottom: 26, overflowX: 'auto' }}>
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Target</th>
-                  <th>Held By</th>
-                  <th>Branch / PR</th>
-                  <th>Paths</th>
-                  <th>Lease</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {activeClaims.map((c) => (
-                  <tr key={c.id}>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <Lock size={12} color={c.state === 'in_review' ? 'var(--green)' : 'var(--amber)'} />
-                        <strong className="mono"><OrderLink wo={c.work_order || c.target_id} project={c.project_slug} /></strong>
-                        <span className={`pill ${c.state === 'in_review' ? 'green' : 'amber'}`}>
-                          {c.state === 'in_review' ? 'in review' : c.target_type}
-                        </span>
-                      </div>
-                      {c.note && <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>{c.note}</div>}
-                    </td>
-                    <td>
-                      <strong>{c.claimed_by_name}</strong>
-                      {c.agent_name && <div className="muted" style={{ fontSize: 11 }}>{c.agent_name}</div>}
-                    </td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                        {c.branch ? <span className="pill mono"><GitBranch size={10} /> {c.branch}</span> : <span className="muted">—</span>}
-                        {safeHttpUrl(c.pr_url) && (
-                          <a className="btn sm" href={safeHttpUrl(c.pr_url)} target="_blank" rel="noopener noreferrer">
-                            <ExternalLink size={10} /> PR
-                          </a>
-                        )}
-                      </div>
-                    </td>
-                    <td className="mono muted" style={{ fontSize: 11 }}>
-                      {c.paths.length > 0 ? c.paths.join(', ') : '—'}
-                    </td>
-                    <td className="mono muted" style={{ fontSize: 11 }}>
-                      {c.state === 'in_review' ? 'awaiting approval' : formatLeaseRemaining(c.remaining_seconds)}
-                    </td>
-                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                      {c.target_type === 'review' && (
-                        <button type="button" className="btn ghost sm" style={{ marginRight: 4 }} onClick={() => onOpenReview(c.target_id)}>
-                          Open
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="btn ghost sm"
-                        style={{ marginRight: 4 }}
-                        disabled={Boolean(busyClaimKey)}
-                        onClick={() => completeClaim(c.id)}
-                        title="Mark merged/completed"
-                      >
-                        <CheckCircle2 size={12} />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn ghost sm"
-                        disabled={Boolean(busyClaimKey)}
-                        onClick={() => releaseClaim(c.id)}
-                        title="Release checkout"
-                      >
-                        <Unlock size={12} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <div className="checkout-list">{activeClaims.map(reserved)}</div>
         </>
       )}
 
@@ -404,7 +342,7 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
           >
             <option value="all">All statuses</option>
             {woStatuses.map((s) => (
-              <option key={s} value={s}>{s}</option>
+              <option key={s} value={s}>{uniqueOrders.some(o=>o.card?.status===s) ? workStatus(s).label : s}</option>
             ))}
           </select>
           <select
@@ -420,77 +358,24 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
           </select>
         </div>
       </div>
-      <div className="panel" style={{ marginBottom: 26, overflowX: 'auto' }}>
-        {filteredOrders.length === 0 ? (
-          <div style={{ padding: 20 }} className="muted">No work orders match the current filter.</div>
-        ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>WO</th>
-                <th>Title</th>
-                <th>Status</th>
-                <th>Checked Out</th>
-                <th>Owner</th>
-                <th>Dept</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredOrders.map((o) => {
-                const normalizedReview = normReviewId(o.review)
-                const claim = claimByWo.get(o.id.toUpperCase())
-                return (
-                  <tr key={o.id}>
-                    <td className="mono"><strong><OrderLink wo={o.id} project={data.project_slug} /></strong></td>
-                    <td>{o.title}</td>
-                    <td>
-                      <span
-                        className={`pill ${
-                          o.status === 'waiting on user'
-                            ? 'red'
-                            : o.status === 'queued for agent'
-                              ? 'green'
-                              : o.status === 'in progress' || o.status === 'in review'
-                                ? 'blue'
-                                : ''
-                        }`}
-                      >
-                          {o.waits_for?.length ? `Waiting for ${o.waits_for.join(', ')}` : o.status}
-                      </span>
-                    </td>
-                    <td>
-                      {claim ? (
-                        <span className={`pill ${claim.state === 'in_review' ? 'green' : 'amber'}`}>
-                          <Lock size={10} /> {claim.claimed_by_name}
-                        </span>
-                      ) : (
-                        <button
-                          className="btn ghost sm"
-                          disabled={o.checkout_blocked || busyClaimKey === `wo:${o.id}`}
-                          title={o.waits_for?.length ? 'Waiting for ' + o.waits_for.join(', ') :
-                            o.checkout_blocked ? `Checkout unavailable while ${o.status}` : undefined}
-                          onClick={() => quickCheckout(o.id, o.dept)}
-                        >
-                          <Lock size={11} /> Check Out
-                        </button>
-                      )}
-                    </td>
-                    <td className="muted">{o.owner || '—'}</td>
-                    <td className="muted">{deptName(o.dept)}</td>
-                    <td style={{ textAlign: 'right' }}>
-                      {normalizedReview && (
-                        <button className="btn ghost sm" onClick={() => onOpenReview(normalizedReview)}>
-                          Review <ArrowRight size={12} />
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        )}
+      <div className="checkout-list">
+        {!filteredOrders.length && <p className="muted">No work orders match the current filter.</p>}
+        {filteredOrders.map(o => {
+          const claim = claimByWo.get(o.id.toUpperCase())
+          const review = normReviewId(o.review)
+          return <WorkOrderCard key={o.id} id={o.id} title={o.title} project={data.project_slug} card={o.card}
+            expanded={expanded.has(o.id)} onClick={()=>toggle(o.id)} status={o.status}
+            meta={<>{!o.card && deptName(o.dept)}{!!o.waits_for?.length && <span className="co-warning">Waiting for {o.waits_for.join(', ')}</span>}</>}>
+            {expanded.has(o.id) && <div className="board-tools">
+              <WorkOrderFields holder={claim?.claimed_by_name} agent={claim?.agent_name} department={deptName(o.dept)} />
+              {o.owner && <span>Owner · {o.owner}</span>}
+              {!!o.waits_for?.length && <span className="co-warning">Waiting for {o.waits_for.join(', ')}</span>}
+              {!claim && <button className="btn sm" disabled={o.checkout_blocked || !!busyClaimKey}
+                onClick={()=>quickCheckout(o.id,o.dept)}><Lock size={12}/>Check Out</button>}
+              {review && <button className="btn sm" onClick={()=>onOpenReview(review)}>Review <ArrowRight size={12}/></button>}
+            </div>}
+          </WorkOrderCard>
+        })}
       </div>
 
       <div className="section-head">

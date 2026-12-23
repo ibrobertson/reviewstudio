@@ -60,7 +60,7 @@ def format_timecode(sec: float | None) -> str:
     return f"{m}:{s:04.1f}"
 
 
-def reconcile_board_with_live_hub(conn: sqlite3.Connection, slug: str, board: dict[str, Any]) -> dict[str, Any]:
+def reconcile_board_with_live_hub(conn: sqlite3.Connection, slug: str, board: dict[str, Any], *, actor, live=None) -> dict[str, Any]:
     """Overlay live Hub review/decision states onto the cached board_json snapshot."""
     if not isinstance(board, dict):
         return board
@@ -111,10 +111,18 @@ def reconcile_board_with_live_hub(conn: sqlite3.Connection, slug: str, board: di
                 return True
         return False
 
+    from auth import can_contribute, permission_for_dept
     from production import GIT_STATUS, order_states, status_owner
+
+    def visible_card(order):
+        if order and can_contribute(permission_for_dept(actor, slug, order["dept"])):
+            return order["card"]
+        return None
+
     managed = status_owner(conn, slug) == "reviewstudio"
     has_native = conn.execute("SELECT 1 FROM native_work_orders WHERE project_slug=? LIMIT 1", (slug,)).fetchone()
-    live = order_states(conn, slug) if managed or has_native else {}
+    if live is None:
+        live = order_states(conn, slug) if managed or has_native or board.get("depts") else {}
     authoritative = {wo: o for wo, o in live.items() if o["source"] == "reviewstudio"
                      or (managed and o["source"] == "import")}
     blockers = {}
@@ -139,6 +147,9 @@ def reconcile_board_with_live_hub(conn: sqlite3.Connection, slug: str, board: di
             if wo in authoritative:
                 context[wo] = o.get("context", {})
                 continue
+            o.pop("card", None)
+            if card := visible_card(live.get(wo)):
+                o["card"] = card
             if _order_answered_on_hub(o):
                 o["status"] = "queued for agent"
             if wo in blockers:
@@ -158,7 +169,7 @@ def reconcile_board_with_live_hub(conn: sqlite3.Connection, slug: str, board: di
             bd["orders"] = []
         status = "queued for agent" if stage == "awaiting_producer" else GIT_STATUS.get(stage, stage)
         reviews = o["review"]["live"]
-        bd["orders"].append(dict(id=wo, title=o["title"], owner=o["owner"], status=status,
+        bd["orders"].append(dict(id=wo, title=o["title"], owner=o["owner"], status=status, card=visible_card(o),
             gate=o["gate"], reviewer=o["reviewer"], revision=o["revision"],
             review=reviews[-1]["id"] if reviews else o["review"]["linked"],
             context=context.get(wo, {}) if o["source"] == "import" else {},
@@ -448,6 +459,7 @@ def serialize_review_summaries(conn: sqlite3.Connection, rows: list[sqlite3.Row]
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
         })
+    claims.annotate_status(conn, [r["active_claim"] for r in out if r["active_claim"]])
     return out
 
 

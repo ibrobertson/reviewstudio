@@ -35,7 +35,6 @@ import { WorkOrderBrief } from './WorkOrderBrief'
 import { agentLabel } from './CheckoutCard'
 import {
   Ownership,
-  Status,
   stamp as when,
   stages,
   status,
@@ -68,7 +67,9 @@ type Props = {
 }
 
 function nextStep(o: Order) {
-  if (o.stage === 'ready') return 'Ready for assignment'
+  if (o.card.status === 'awaiting_review') return 'Waiting for the director’s review'
+  if (o.card.status === 'merge_queue') return 'Waiting for verification on the main branch'
+  if (o.card.status === 'ready') return 'Ready for assignment'
   if (o.stage === 'claimed' && o.claims.length) return o.worker_note ? 'Worker activity unconfirmed' : ''
   let text = o.next_step?.replace(/^Blocked:\s*/i, '') || ''
   for (const review of o.review.live) {
@@ -176,10 +177,10 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
 
   const tracked = orders.filter((o) => o.stage !== 'untracked')
   const groups: [string, Order[]][] = [
-    ['Follow-ups', tracked.filter((o) => o.category === 'director' || o.category === 'internal')],
+    ['Follow-ups', tracked.filter((o) => o.category === 'director' || o.category === 'internal' || o.card.status === 'blocked' || o.card.status === 'stuck')],
     ['Dependencies', tracked.filter((o) => children.has(o.wo) || parents.has(o.wo))],
-    ['Ready', tracked.filter((o) => o.stage === 'ready')],
-    ['Proposed', tracked.filter((o) => o.stage === 'proposed')],
+    ['Ready', tracked.filter((o) => o.card.status === 'ready')],
+    ['Proposed', tracked.filter((o) => o.card.status === 'proposed')],
     ['Done', tracked.filter((o) => o.stage === 'done')],
     ['All orders', tracked],
   ]
@@ -193,7 +194,7 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
   const shown = base.filter(
     (o) =>
       (!department || o.dept === department) &&
-      (stage === 'open' ? o.stage !== 'done' : !stage || o.stage === stage) &&
+      (stage === 'open' ? o.stage !== 'done' : !stage || o.card.status === stage) &&
       (exact
         ? o === exact
         : [
@@ -204,7 +205,7 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
             o.next_actor,
             o.next_step,
             o.stage,
-            status(o)[0],
+            status(o).label,
             o.branch,
             ...(o.claims.length
               ? o.claims.flatMap((c) => [c.claimed_by_name, c.claimed_by_username, agentLabel(c), c.branch])
@@ -235,16 +236,13 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
     const reviews = o.review.live
     const rounds = history.get(id) || []
     const related = full ? index.features.filter(t => index.links(t).some(l => l.wo === id)) : []
-    const step = nextStep(o)
-    const primary = blockers.length ? 'Waiting on ' + blockers.join(', ') : step
+    const step = o.card.error_code ? 'Stuck · ' + o.card.error_code : blockers.length ? 'Waiting on ' + blockers.join(', ') : nextStep(o)
+    const primary = step
     return (
-      <WorkOrderCard production key={path} id={id} title={o.title || id}
+      <WorkOrderCard card={o.card} production key={path} id={id} title={o.title || id}
         expanded={full} onClick={() => expand((prev) => toggle(prev, path))}
         stamp={<span className="round">{reviews[0]?.round_label || o.owner || dept(o)}</span>}
-        status={<Status o={o} />}
         meta={<>
-          <Ownership o={o} />
-          <span className="department"><Layers size={14} />{dept(o)}</span>
           {note}
           {primary && o.stage !== 'done' && <span className="next"><OrderRefs text={primary} /></span>}
           {o.since && <time>{when(o.since)}</time>}
@@ -263,7 +261,7 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
                   <ArrowRight size={15} />
                   {o.stage === 'blocked' ? 'Blocker' : o.stage === 'done' ? 'Outcome' : 'Next step'}
                 </span>
-                <strong><OrderRefs text={step || status(o)[0]} /></strong>
+                <strong><OrderRefs text={step || status(o).label} /></strong>
               </div>
               <div className="buttons">
                 {reviews.map((r) => (
@@ -812,13 +810,13 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
                 setStage(e.target.value)
               }}
             >
-              <option value="">All stages</option>
+              <option value="">All statuses</option>
               <option value="open">All open ({base.filter(o => o.stage !== 'done').length})</option>
               {Object.keys(stages)
-                .filter((k) => stage === k || base.some((o) => o.stage === k))
+                .filter((k) => stage === k || base.some((o) => o.card.status === k))
                 .map((k) => (
                   <option value={k} key={k}>
-                    {stages[k][0]} ({base.filter((o) => o.stage === k).length})
+                    {stages[k].label} ({base.filter((o) => o.card.status === k).length})
                   </option>
                 ))}
             </select>

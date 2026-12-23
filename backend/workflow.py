@@ -216,3 +216,74 @@ def status(conn, package):
         "reasons": reasons, "position": position, "next_in_queue": position == 1 and not locked,
         "github_connected": connected, "can_begin": position == 1 and connected and not locked,
         "result_ids": entry["item"]["result_ids"] if entry else []}, "handoff": handoff(conn, claim_id)}
+
+
+def checkout_status(state, review_id, status, current, queued):
+    """Shared by Checkouts and producer startup. A reservation alone says nothing about review."""
+    if queued:
+        return "merge_queue", None
+    if not review_id:
+        if state == "active":
+            return "checked_out", None
+        return "stuck", "CHECKOUT_NO_REVIEW"
+    if not status:
+        return "stuck", "CHECKOUT_REVIEW_MISSING"
+    if current.get(review_id) != review_id:
+        return "stuck", "CHECKOUT_REVIEW_STALE"
+    if status == "needs_review":
+        return "awaiting_review", None
+    if status in ("approved", "changes_requested", "answered", "pow_wow"):
+        return status, None
+    return "stuck", "CHECKOUT_STATUS_UNKNOWN"
+
+
+def checkout_states(conn, game, *, current=None, checks=None):
+    """One classification for each open reservation. Never expose the linked review or its content here."""
+    current = review_flow.current_rounds(conn, game) if current is None else current
+    checks = integration_checks(conn, game, current) if checks is None else checks
+    states = {}
+    for row in conn.execute("""SELECT c.id,c.state,r.status,i.code,
+            coalesce(nullif(c.submitted_review,''),CASE WHEN c.target_type='review' THEN c.target_id END) AS rid
+          FROM claims c LEFT JOIN reviews r ON r.project_slug=c.project_slug AND
+            r.id=coalesce(nullif(c.submitted_review,''),CASE WHEN c.target_type='review' THEN c.target_id END)
+          LEFT JOIN state_checkout_issues i ON i.id=c.id
+          WHERE c.project_slug=? AND c.state IN ('active','in_review')""", (game,)):
+        cid = row["id"]
+        if row["code"]:
+            status, code = "stuck", row["code"]
+        else:
+            status, code = checkout_status(row["state"], row["rid"], row["status"], current,
+                                           cid in checks and not checks[cid]["reasons"])
+        states[cid] = dict(checkout_status=status, error_code=code)
+    return states
+
+
+def display_status(stage, worker_state, reservations, blocked=False):
+    """One progress badge per order. Stage remains the internal transition and scheduling input."""
+    states = {r["checkout_status"] for r in reservations}
+    from production import STAGES
+    if "stuck" in states or (stage not in STAGES and stage != "untracked"):
+        return "stuck"
+    for status in ("merge_queue", "awaiting_review", "pow_wow", "changes_requested", "answered", "approved", "checked_out"):
+        if status in states:
+            return status
+    if stage == "awaiting_director":
+        return "awaiting_review"
+    if stage in ("done", "blocked"):
+        return stage
+    if blocked:
+        return "blocked"
+    if stage == "running":
+        return "running" if worker_state == "live" else "run_unconfirmed"
+    return stage
+
+
+def order_card(order, departments):
+    """Project the same public operational fields for each authorized work order view."""
+    claim = next(iter(order["claims"]), None)
+    return dict(id=order["wo"], title=order["title"].removeprefix("· ").strip() or order["wo"],
+                status=order["display_status"], department=departments.get(order["dept"]) or order["dept"] or "Unassigned",
+                holder=claim["claimed_by_name"] if claim else "",
+                agent=claim["agent_name"] or claim["agent_key_name"] if claim else "",
+                error_code=next((c["error_code"] for c in order["claims"] if c["error_code"]),
+                                "STATE_ORDER_UNKNOWN" if order["display_status"] == "stuck" else None))

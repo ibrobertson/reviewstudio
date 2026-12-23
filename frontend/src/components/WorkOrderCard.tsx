@@ -1,4 +1,6 @@
 import { ActionRow, OrderLink } from './OrderLink'
+import type { OrderCard } from '../types'
+import { workStatus } from './workStatus'
 import type { ReactNode } from 'react'
 import { Bot, ChevronRight, Layers, UserRound } from 'lucide-react'
 import './checkout.css'
@@ -7,8 +9,10 @@ type Heading = {
   project?: string
   id: string
   title: string
-  status: ReactNode
-  meta: ReactNode
+  card?: OrderCard | null
+  position?: string
+  status?: ReactNode
+  meta?: ReactNode
   stamp?: ReactNode
   subtitle?: string
   label?: string
@@ -16,41 +20,38 @@ type Heading = {
   onClick: () => void
 }
 
-// Roadmap links open Production directly. The other views expand in place.
-// Keep the tree's branch control and the checkout menu outside the heading button.
-export function WorkOrderHeading({ project, id, title, status, meta, stamp, subtitle, expanded, onClick, label,
-  variant = 'card' }: Heading & { variant?: 'card' | 'production' | 'roadmap' }) {
-  const roadmap = variant === 'roadmap'
-  const [heading, identity, name, badge, sub] = {
-    card: ['co-heading', 'co-id', 'co-title', 'co-badge', 'co-sub'],
-    production: ['summary', 'identity', 'title', 'status', 'sub'],
-    roadmap: ['wo-link', 'wo-key', '', 'wo-stage', 'wo-meta'],
-  }[variant]
-  return (
-    <ActionRow className={heading} label={label || (expanded ? 'Collapse ' : 'Expand ') + id + ' · ' + title}
-      expanded={expanded} onClick={onClick}>
-      <span className={identity}>{!roadmap && <ChevronRight size={17} />}<OrderLink wo={id} project={project} /></span>
-      {expanded && stamp}
-      <strong className={name}>{title}{expanded && subtitle && <small>{subtitle}</small>}</strong>
-      {!expanded && roadmap && <span className={sub}>{meta}</span>}
-      <span className={badge}>{status}{roadmap && <ChevronRight size={16} />}</span>
-      {!expanded && !roadmap && <span className={sub}>{meta}</span>}
-    </ActionRow>
-  )
+// The server projects one card per work order. The surrounding view owns its actions and detail.
+export function WorkOrderHeading({project, id, title, status, meta, stamp, subtitle, expanded, onClick, label,
+  card, position}: Heading) {
+  const badge = workStatus(card?.status)
+  const action = expanded === undefined ? 'Open ' : expanded ? 'Collapse ' : 'Expand '
+  return <ActionRow className="co-heading" label={label || action + id + ' · ' + title}
+    expanded={expanded} onClick={onClick}>
+    <span className="co-id"><ChevronRight size={17} /><OrderLink wo={id} project={project} /></span>
+    {expanded && stamp}
+    <strong className="co-title">{title}{expanded && subtitle && <small>{subtitle}</small>}</strong>
+    <span className="co-badge">{card
+      ? <span className={'co-status '+badge.tone}><badge.icon size={14}/>{badge.label}{position}</span>
+      : status}</span>
+    {!expanded && <span className="co-sub">
+      {card && <WorkOrderFields holder={card.holder} agent={card.agent} department={card.department} />}
+      {meta}
+    </span>}
+  </ActionRow>
 }
 
 export function WorkOrderCard({ children, production, ...heading }: Heading & {
   production?: boolean
-  children: ReactNode
+  children?: ReactNode
 }) {
   const mode = heading.expanded ? 'expanded' : 'compact'
-  return (
-    <article className={production ? mode : 'checkout-card ' + mode}
-      data-wo={heading.id} aria-label={heading.id + ' · ' + heading.title}>
-      <WorkOrderHeading {...heading} variant={production ? 'production' : 'card'} />
-      {children}
-    </article>
-  )
+  const id = heading.card?.id || heading.id
+  const title = heading.card?.title || heading.title
+  return <article className={'checkout-card work-order ' + mode + (production ? ' production-order' : '')}
+    data-wo={id} data-status={heading.card?.status} aria-label={id + ' · ' + title}>
+    <WorkOrderHeading {...heading} id={id} title={title} />
+    {children}
+  </article>
 }
 
 export function WorkOrderFields({ holder, agent, department }: {

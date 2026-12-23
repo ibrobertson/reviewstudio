@@ -359,6 +359,9 @@ def apply_change(conn: sqlite3.Connection, project: str, actor: Actor, cmd: Comm
         production.remember(conn, project, actor, op, cmd, result)
     except Exception as exc:
         conn.execute("ROLLBACK TO roadmap_change")
+        if isinstance(exc, sqlite3.IntegrityError) and str(exc).startswith("STATE_"):
+            from state_tracking import StateConflict
+            raise StateConflict(str(exc)) from exc
         if isinstance(exc, sqlite3.IntegrityError):
             message = "Dependency cycle" if "Dependency cycle" in str(exc) else "Invalid or duplicate project reference or value"
             raise HTTPException(422, message) from exc

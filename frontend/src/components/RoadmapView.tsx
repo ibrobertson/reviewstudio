@@ -1,5 +1,5 @@
 import { OrderLink } from './OrderLink'
-import { WorkOrderHeading } from './WorkOrderCard'
+import { WorkOrderCard } from './WorkOrderCard'
 import { ProductionPlans, RelatedDocuments } from './DocumentLibrary'
 import { RoadmapEditor } from './RoadmapEditor'
 import { RoadmapAssignment, type Assignment } from './RoadmapAssignment'
@@ -20,7 +20,7 @@ import { req } from '../api'
 import { errorMessage } from '../utils'
 import { MarkdownView } from './MarkdownView'
 import { Modal } from './Modal'
-import { Ownership, Status, targetKey, toggle, type Focus, type Index, type Link, type Target } from './planning'
+import { Ownership, targetKey, toggle, type Focus, type Index, type Link, type Target } from './planning'
 
 type Props = {
   index: Index
@@ -318,15 +318,9 @@ export function RoadmapView({
     if (!o) return <p key={wo}>{wo} · Unavailable</p>
     return (
       <div className="road-order" key={wo}>
-        <WorkOrderHeading variant="roadmap" id={wo} title={o.title}
+        <WorkOrderCard id={wo} title={o.title} card={o.card}
           onClick={() => visit(f ? { feature: f, wo } : { wo })}
-          label={'Open ' + wo + ' in Production'}
-          status={<Status o={o} />}
-          meta={<>
-            <Ownership o={o} />
-            <span className="department"><Layers size={14} />{dept(o)}</span>
-          </>}
-        />
+          label={'Open ' + wo + ' in Production'} />
         <div className="plan-tools">
           {!f &&
             o.review.live

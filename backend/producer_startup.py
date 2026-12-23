@@ -9,6 +9,7 @@ import claims
 import db
 import production
 import review_flow
+import workflow
 from auth import can_contribute, can_decide, permission_for_dept, permission_for_project, permission_for_review
 
 
@@ -39,25 +40,6 @@ def digest(*parts):
     return hashlib.sha256(json.dumps(parts, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def checkout_status(state, review_id, status, current, queued):
-    """Shared by Checkouts and producer startup. A reservation alone says nothing about review."""
-    if queued:
-        return "merge_queue", None
-    if not review_id:
-        if state == "active":
-            return "checked_out", None
-        return "stuck", "CHECKOUT_NO_REVIEW"
-    if not status:
-        return "stuck", "CHECKOUT_REVIEW_MISSING"
-    if current.get(review_id) != review_id:
-        return "stuck", "CHECKOUT_REVIEW_STALE"
-    if status == "needs_review":
-        return "awaiting_review", None
-    if status in ("approved", "changes_requested", "answered", "pow_wow"):
-        return status, None
-    return "stuck", "CHECKOUT_STATUS_UNKNOWN"
-
-
 def select(row, *names):
     return {name: row[name] for name in names}
 
@@ -74,6 +56,7 @@ def reconcile(conn, game, actor, snapshot, plan):
              for e in production.merge_queue(conn, game)] if lead else []
     positions = {entry["claim_id"]: pos for pos, entry in enumerate(queue, 1)}
     lock = conn.execute("SELECT claim_id FROM merge_locks WHERE project_slug=?", (game,)).fetchone() if lead else None
+    states = workflow.checkout_states(conn, game, current=current)
     checkouts = []
     for c in conn.execute("""SELECT * FROM claims WHERE project_slug=?
             AND (state='in_review' OR (state='active' AND expires_at>?)) ORDER BY id""",
@@ -85,14 +68,13 @@ def reconcile(conn, game, actor, snapshot, plan):
         if rid and rid not in reviews and not can_contribute(project_role):
             continue
         pos = positions.get(c["id"])
-        status, code = checkout_status(c["state"], rid, reviews[rid]["status"] if rid in reviews else None, current, pos)
         order = orders.get(wo)
         checkouts.append(dict(claim_id=c["id"], wo=wo, holder_key_id=c["claimed_by_key_id"],
             paths_reserved=bool(json.loads(c["paths_json"] or "[]")),
             holder_user_id=c["claimed_by_user_id"], mine=c["claimed_by_key_id"] == actor.api_key_id,
             **select(c, "state", "assignment_version", "agent_name", "branch", "target_type", "target_id"),
-            checkout_status=status, error_code=code, review_id=rid, queue_position=pos,
-            **(select(order, "stage", "next_actor", "worker_state", "version") if order else {})))
+            **states[c["id"]], review_id=rid, queue_position=pos,
+            **(select(order, "display_status", "stage", "next_actor", "worker_state", "version") if order else {})))
 
     pending = {}
     for group in [snapshot["unlinked_pending_replies"], *(o["pending_replies"] for o in snapshot["orders"])]:

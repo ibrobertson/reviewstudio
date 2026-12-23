@@ -78,15 +78,11 @@ def _order_labels(conn, actor, rows):
         if claims.WO_NUM_RE.fullmatch(row["work_order"] or ""):
             orders.setdefault(row["project_slug"], set()).add(claims.normalize_wo(row["work_order"]))
     for game, numbers in orders.items():
-        query = "SELECT wo,title,dept,stage FROM production_orders WHERE project_slug=?"
-        args = [game]
-        if len(numbers) == 1:
-            query += " AND wo=?"
-            args.extend(numbers)
-        for order in conn.execute(query, args):
-            if can_contribute(permission_for_dept(actor, game, order["dept"])):
-                labels[game, order["wo"]] = dict(work_order_title=order["title"],
-                    work_order_dept=order["dept"], work_order_stage=order["stage"])
+        import production
+        for wo, order in production.order_states(conn, game).items():
+            if wo in numbers and can_contribute(permission_for_dept(actor, game, order["dept"])):
+                labels[game, wo] = dict(work_order_title=order["card"]["title"], work_order_dept=order["dept"],
+                                        work_order_stage=order["stage"], card=order["card"])
     return labels
 
 
@@ -222,8 +218,8 @@ async def publish_review(
     if not isinstance(meta, dict):
         raise HTTPException(400, "metadata must be a JSON object")
 
-    proj_name = str(meta.get("project") or meta.get("game") or "default").strip()
-    proj_slug = slugify(str(meta.get("project_slug") or proj_name))
+    proj_name = str(meta.get("project") or meta.get("game") or "").strip()
+    proj_slug = slugify(str(meta.get("project_slug") or proj_name or "default"))
     request.state.game = proj_slug
     check_project_slug_allowed(proj_slug)
     title = str(meta.get("title") or meta.get("topic") or "").strip()
@@ -270,7 +266,7 @@ async def publish_review(
         base_review_id = validate_review_id(f"{stamp}-{slugify(title)[:64]}")
 
     # Phase 1: authenticate, authorize, check quota & reserve unique review_id BEFORE file I/O
-    def _preflight() -> tuple[Actor, int | None, int, int | None, str]:
+    def _preflight() -> tuple[Actor, int | None, int, int | None, str, str]:
         with get_conn() as conn:
             actor = resolve_actor(request, conn)
             require_authenticated(actor)
@@ -304,9 +300,9 @@ async def publish_review(
             while conn.execute("SELECT 1 FROM reviews WHERE id = ?", (rid,)).fetchone() or (db.UPLOADS_DIR / proj_slug / rid).exists():
                 rid = f"{base_review_id}-{n}"
                 n += 1
-            return actor, p_owner_uid, q_mb, rem_q, rid
+            return actor, p_owner_uid, q_mb, rem_q, rid, prow["name"]
 
-    actor, proj_owner_uid, quota_mb, remaining_quota, review_id = await asyncio.to_thread(_preflight)
+    actor, proj_owner_uid, quota_mb, remaining_quota, review_id, project_label = await asyncio.to_thread(_preflight)
 
     proj_uploads_root = (db.UPLOADS_DIR / proj_slug).resolve()
     proj_uploads_root.mkdir(parents=True, exist_ok=True)
@@ -475,7 +471,7 @@ async def publish_review(
                 summ = serialize_review_summary(conn, row)
                 if native:
                     summ["brief_revision"] = native["brief_revision"]
-                notifs = _notify_new_review(conn, actor, row, proj_name)
+                notifs = _notify_new_review(conn, actor, row, project_label)
                 return summ, u_claim, notifs
 
         summary, updated_claim, notified = await asyncio.to_thread(_commit)
@@ -570,6 +566,8 @@ def get_review(review_id: str, request: Request) -> dict[str, Any]:
         d_row = dict(row)
         act_claim_row = claims.active_claim_for_review(conn, row)
         act_claim = claims.serialize_claim(act_claim_row) if act_claim_row else None
+        if act_claim:
+            claims.annotate_status(conn, [act_claim])
         path_warnings = (
             claims.find_path_warnings(conn, row["project_slug"], act_claim["paths"], exclude_claim_id=act_claim["id"])
             if act_claim and act_claim["paths"]

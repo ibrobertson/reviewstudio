@@ -718,7 +718,16 @@ class FeedbackPlan:
 
 def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = None,
                    include_done: bool = False, now: float | None = None) -> dict[str, Any]:
-    """Assemble the production picture. Uses SELECT only; pass a read-only connection."""
+    """Read checkout, review, dependency and order rows at the same point in time."""
+    if conn.in_transaction:
+        return _build_snapshot(conn, game, actor, include_done, now)
+    with conn:
+        conn.execute("BEGIN")
+        return _build_snapshot(conn, game, actor, include_done, now)
+
+
+def _build_snapshot(conn, game, actor, include_done, now):
+    """Assemble the production picture using SELECT only."""
     now = time.time() if now is None else now
     now_iso = _stamp(now)
     project = conn.execute("SELECT * FROM projects WHERE slug=?", (game,)).fetchone()
@@ -735,6 +744,7 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
     guidance = FeedbackPlan(conn, game, now_iso)
     integrated, live_round = guidance.integrated, guidance.current
     integration, queued_reviews = guidance.integration, guidance.queued
+    statuses = workflow.checkout_states(conn, game, current=live_round, checks=integration)
     for wo in native:
         published.pop(wo, None)  # a stale board never supplies content for a native order
 
@@ -999,6 +1009,8 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
             "owner": (op["owner"] if op else "") or git.get("owner", ""),
             "milestone": (op["milestone"] if op else "") or git.get("milestone") or published.get(wo, {}).get("milestone", ""),
             "git_status": git.get("status", ""), "stage": stage, "category": category,
+            "display_status": workflow.display_status(stage, worker_state, [statuses[c["id"]] for c in wo_claims],
+                                                      wo in guidance.blocked),
             "next_actor": actor_next, "next_step": step, "since": since,
             "worker_state": worker_state, "worker_note": worker_note,
             "version": op["version"] if op else 0,
@@ -1014,11 +1026,24 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
                        "rounds": len(my_rounds), "stale_link": stale_link},
             "result_count": result_counts.get(wo, 0), "integration_holds": hold,
             "pending_replies": pending, "later_answers": later,
-            "claims": [dict(claims.serialize_claim(c, as_of=now), agent_key_name=c["agent_key_name"] or "")
+            "claims": [dict(claims.serialize_claim(c, as_of=now), **statuses[c["id"]], agent_key_name=c["agent_key_name"] or "")
                        for c in wo_claims],
             "deliveries": wo_deliveries,
             "handoff": _handoff(op, run, checkpoint, live, feedback),
         })
+
+    departments = _loads(project["departments_json"], []) or db.DEFAULT_DEPARTMENTS
+    names = {d.get("id"): d.get("name") for d in departments if isinstance(d, dict)}
+    for order in rows:
+        order["card"] = workflow.order_card(order, names)
+
+    # Observe malformed source stages only on an authorized, single-game scan.
+    if actor is not None:
+        import state_tracking
+        request_state = state_tracking.request_state.get()
+        if request_state is not None:
+            request_state.order_scan = [(o["wo"], o["card"]["error_code"] if
+                o["card"]["error_code"] == "STATE_ORDER_UNKNOWN" else None) for o in rows]
 
     # Director queue: each live round once, whether or not it belongs to an order.
     queue = []
@@ -1069,7 +1094,7 @@ def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = No
         "unlinked_pending_replies": unlinked_pending,
         "conflicts": [{k: c[k] for k in ("id", "wo", "kind", "detail", "created_at")} for c in conflicts],
         "can_author_orders": bool(actor and can_decide(permission_for_project(actor, game))),
-        "departments": _loads(project["departments_json"], []) or db.DEFAULT_DEPARTMENTS,
+        "departments": departments,
         "sources": {"board_updated_at": project["board_updated_at"], "imported_orders": len(imported)-len(native),
                     "native_orders": len(native),
                     "import_commit": max(((r["source_at"], r["source_commit"]) for r in imported.values() if r["wo"] not in native),

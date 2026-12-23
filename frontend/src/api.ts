@@ -604,7 +604,7 @@ export function formatRelativeTime(iso: string): string {
 
 export function formatStatusLabel(status: string): string {
   const map: Record<string, string> = {
-    needs_review: 'Needs Review',
+    needs_review: 'Awaiting Review',
     changes_requested: 'Changes Requested',
     pow_wow: 'Pow Wow',
     answered: 'Answered',

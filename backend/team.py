@@ -8,7 +8,6 @@ from pydantic import Field
 import claims
 import events
 import production
-import producer_startup
 import review_flow
 import workflow
 from production import merge_queue as queue
@@ -66,6 +65,7 @@ def dashboard(project: str, request: Request):
                 order = None
             title = order["title"] if order and order["title"] != item["work_order"] else ""
             dept = item["dept"] if item["dept"] != "unsure" else ""
+            item["card"] = order["card"] if order and item["is_active"] else None
             item.update(can_manage=manage and item["is_active"], review_id=row["submitted_review"],
                         merged_commit=row["merged_commit"] if row["verified_main"] else "",
                         verified_main=row["verified_main"],
@@ -108,6 +108,7 @@ def dashboard(project: str, request: Request):
             lock = None
         current = review_flow.current_rounds(conn, project)
         checks = workflow.integration_checks(conn, project, current)
+        statuses = workflow.checkout_states(conn, project, current=current, checks=checks)
         pending = [entry["item"] for cid, entry in checks.items() if cid in ids and not entry["reasons"]]
         positions = {r["claim_id"]: pos for pos, r in enumerate(pending, 1)}
         for item in items:
@@ -116,9 +117,7 @@ def dashboard(project: str, request: Request):
                 item["integration_holds"] = checks.get(item["id"], {}).get("reasons", [])
             item["queue_position"] = positions.get(item["id"])
             if item["is_active"]:
-                rid = item["review_id"] or (item["target_id"] if item["target_type"] == "review" else "")
-                item["checkout_status"], item["error_code"] = producer_startup.checkout_status(
-                    item["state"], rid, item["review_status"], current, item["queue_position"])
+                item.update(statuses[item["id"]])
             else:
                 item["checkout_status"] = "merged" if item["state"] == "completed" and item["merged_commit"] else None
         request.state.checkout_scan = [(i["id"], i["work_order"], i.get("error_code")) for i in items]

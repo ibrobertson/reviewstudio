@@ -533,6 +533,8 @@ def init_db() -> None:
             _ensure_column(conn, table, "assignment_version", "INTEGER NOT NULL DEFAULT 0")
         import roadmap
         roadmap.init_schema(conn)
+        import state_tracking
+        state_tracking.install(conn)
         # Recover only recorded official authors. Never substitute the current game owner.
         conn.execute("""UPDATE reviews AS r SET
             (answered_by_user_id,answered_by_key_id,answered_by_name,answered_at) =
@@ -583,21 +585,26 @@ def get_conn(immediate: bool = False) -> Iterator[sqlite3.Connection]:
     conn = sqlite3.connect(str(DB_PATH), timeout=15, isolation_level=None if immediate else "")
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
-    if immediate:
-        conn.execute("BEGIN IMMEDIATE")
+    import state_tracking
     try:
+        state_tracking.attach_origin(conn)
+        if immediate:
+            conn.execute("BEGIN IMMEDIATE")
         yield conn
         if immediate:
             if conn.in_transaction:
                 conn.execute("COMMIT")
         else:
             conn.commit()
-    except Exception:
+    except Exception as exc:
         if immediate:
             if conn.in_transaction:
                 conn.execute("ROLLBACK")
         else:
             conn.rollback()
+        if (isinstance(exc, sqlite3.IntegrityError) and str(exc).startswith("STATE_")
+                and state_tracking.request_state.get() is not None):
+            raise state_tracking.StateConflict(str(exc)) from exc
         raise
     finally:
         conn.close()

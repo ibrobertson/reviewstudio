@@ -274,6 +274,18 @@ def ticket_assignment(conn, actor, ticket):
                 actor, ticket["project_slug"], checkout_departments(ticket["area"]))}
 
 
+def annotate_status(conn, items):
+    """Resolve in batches so a list request and its detail use the same classification."""
+    import workflow
+    games = {item["project_slug"] for item in items if item["is_active"]}
+    for game in games:
+        states = workflow.checkout_states(conn, game)
+        for item in items:
+            if item["project_slug"] == game and item["is_active"]:
+                item.update(states.get(item["id"], {}))
+    return items
+
+
 def active_claims_for_project(conn: sqlite3.Connection, project_slug: str) -> list[dict[str, Any]]:
     expire_stale_claims(conn, project_slug)
     rows = conn.execute(
@@ -499,7 +511,7 @@ def list_claims(
                 visible.append(r)
             if len(visible) >= 200:
                 break
-        return {"claims": [serialize_claim(r) for r in visible]}
+        return {"claims": annotate_status(conn, [serialize_claim(r) for r in visible])}
 
 
 @router.post("/api/claims")
@@ -808,10 +820,10 @@ def heartbeat_claim(claim_id: int, body: ClaimHeartbeatIn, request: Request) -> 
         else:
             new_paths = normalize_paths(body.paths, validate=True)
         new_state = body.state if body.state is not None else row["state"]
-        # Reopening a submitted checkout requires a fresh actual round before it
-        # can re-enter the merge queue. A heartbeat cannot manufacture one.
-        if new_state == "in_review" and row["state"] != "in_review" and row["submitted_review"]:
-            raise HTTPException(409, "Publish a new review to resubmit the checkout")
+        # A heartbeat renews an existing lease. Only an actual submission enters review.
+        if new_state == "in_review" and (row["state"] != "in_review" or not row["submitted_review"]):
+            from state_tracking import StateConflict
+            raise StateConflict("STATE_SUBMISSION_REQUIRED", "Publish a new review to submit the checkout.")
 
         warnings = find_path_warnings(conn, row["project_slug"], new_paths, exclude_claim_id=claim_id)
         if warnings and body.paths is not None:

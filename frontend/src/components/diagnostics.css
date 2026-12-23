@@ -9,3 +9,12 @@
 .log-level.error { color:#ff938d; }
 .log-row button { font:12px var(--font-mono); justify-self:start; }
 @media (max-width:900px) { .log-row { grid-template-columns:1fr; gap:7px; } }
+.logs .log-tabs, .state-inventory, .state-issues, .state-transition {
+  display:flex; align-items:center; flex-wrap:wrap; gap:9px; margin:12px 0;
+}
+.log-tabs button[aria-pressed=true] { background:#38261f; border-color:#985238; color:#ffae8b; }
+.state-issues { padding:12px; border:1px solid var(--border); border-radius:9px; }
+.state-issues button { color:#ffca79; overflow-wrap:anywhere; white-space:normal; height:auto; }
+.state-transition { margin:6px 0; color:#b6bfca; }
+.state-transition b { color:#93dacb; }
+.state-inventory { font-size:13px; }

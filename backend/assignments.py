@@ -149,6 +149,11 @@ def build(conn, actor, project, claim_id, include_text, *, snapshot=None, plan=N
     claims.require_checkout_access(conn, actor, project, claims.claim_departments(conn, row, orders),
                                    wo or "this checkout")
     order = orders.get(wo)
+    linked = next((c for c in order["claims"] if c["id"] == claim_id), None) if order else None
+    if linked:
+        claim.update(checkout_status=linked["checkout_status"], error_code=linked["error_code"])
+    else:
+        claims.annotate_status(conn, [claim])
     dept = (order and order["dept"]) or claim["dept"]
     if wo and (not order or not can_contribute(permission_for_dept(actor, project, dept))):
         raise HTTPException(403, "Work order contributor access required")
@@ -161,7 +166,7 @@ def build(conn, actor, project, claim_id, include_text, *, snapshot=None, plan=N
     brief = _brief(conn, project, order)
     handoff = {k: order["handoff"][k] for k in ("checkpoint_id", "revision", "gate", "next_step",
                "incomplete_checks", "evidence", "interruption", "note")} if order else None
-    context = {k: order[k] for k in ("wo", "title", "version", "source", "brief_revision", "stage",
+    context = {k: order[k] for k in ("wo", "title", "version", "source", "brief_revision", "stage", "display_status",
                "worker_state", "next_actor", "next_step", "gate", "reviewer", "revision")} if order else None
     rules = producer_brief.RULES
     docs = _documents(conn, project, plan.documents_for(wo, dept), include_text)
@@ -169,6 +174,8 @@ def build(conn, actor, project, claim_id, include_text, *, snapshot=None, plan=N
     holds = []
     if changes:
         holds.append("recheck_documents")
+    if claim.get("error_code"):
+        holds.append("stuck")
     if claim["state"] == "in_review":
         holds.append("in_review")
     if not claim["paths"]:

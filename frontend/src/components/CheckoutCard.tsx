@@ -6,19 +6,11 @@ import type { ClaimItem } from '../types'
 import { Modal } from './Modal'
 import { WorkOrderCard, WorkOrderFields } from './WorkOrderCard'
 
-export const checkoutStatuses = {
-  checked_out: {label:'Checked Out', tone:'blue', icon:Folder},
-  answered: {label:'Answered', tone:'teal', icon:CheckCheck},
-  pow_wow: {label:'Pow Wow', tone:'purple', icon:Users},
-  stuck: {label:'Stuck', tone:'amber', icon:AlertTriangle},
-  awaiting_review: {label:'Awaiting Review', tone:'blue', icon:Clock3},
-  changes_requested: {label:'Changes Requested', tone:'amber', icon:RotateCcw},
-  approved: {label:'Approved', tone:'green', icon:CircleCheck},
-  merge_queue: {label:'Merge Queue', tone:'purple', icon:GitMerge},
-  merged: {label:'Complete (Merged)', tone:'teal', icon:CheckCheck},
-}
+import { checkoutStatuses } from './workStatus'
+export { checkoutStatuses }
 const checkoutErrors: Record<string, string> = {
   CHECKOUT_NO_REVIEW: 'This checkout is marked in review but has no submission.',
+  CHECKOUT_ORDER_MISMATCH: 'The submitted review belongs to another work order.',
   CHECKOUT_REVIEW_MISSING: 'The linked review could not be found.',
   CHECKOUT_REVIEW_STALE: 'The linked review is no longer current. Check the latest round.',
   CHECKOUT_STATUS_UNKNOWN: 'ReviewStudio could not determine the review status.',
@@ -164,8 +156,8 @@ export function CheckoutCard({c, department, expanded, toggle, locked, busy, peo
         <details><summary>Listener error log</summary><pre>{failure.error_detail}</pre></details>}
     </div>}
   </>
-  return <WorkOrderCard id={id} title={title} expanded={expanded} onClick={toggle} stamp={stamp}
-    subtitle={c.round_label} meta={<>{fields}{warnings}{stamp}</>}
+  return <WorkOrderCard card={c.card} position={position} id={id} title={title} expanded={expanded} onClick={toggle} stamp={stamp}
+    subtitle={c.round_label} meta={<>{!c.card && fields}{warnings}{stamp}</>}
     label={(expanded?'Collapse ':'Expand ')+id+' · '+title+' · '+status.label+position}
     status={<span className={'co-status '+status.tone}><status.icon size={14}/>{status.label}{position}</span>}>
     {!expanded ? <button className="co-more" aria-label={'Actions for '+id} aria-haspopup="dialog" onClick={() => setDialog('menu')}><Ellipsis size={19}/></button> :

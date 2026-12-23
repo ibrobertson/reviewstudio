@@ -3,6 +3,7 @@ import { Copy, RefreshCw, Search } from 'lucide-react'
 import { req } from '../api'
 import { copyTextToClipboard, errorMessage } from '../utils'
 import type { AdminProjectRecord } from '../types'
+import { StateHistory } from './StateHistory'
 import './diagnostics.css'
 
 type Entry = {
@@ -14,6 +15,7 @@ type Entry = {
 type Page = {items: Entry[]; next: number | null; days: number; max_rows: number}
 
 export function Diagnostics({projects}: {projects: AdminProjectRecord[]}) {
+  const [history, showHistory] = useState(false)
   const [project, setProject] = useState('')
   const [source, setSource] = useState('')
   const [level, setLevel] = useState('')
@@ -35,7 +37,13 @@ export function Diagnostics({projects}: {projects: AdminProjectRecord[]}) {
   }, [project, level, source, q, before])
 
   return <section className="logs">
-    <h2>Diagnostic log</h2>
+    <div className="log-tabs">
+      <button className="btn sm" aria-pressed={!history} onClick={()=>showHistory(false)}>Diagnostic log</button>
+      <button className="btn sm" aria-pressed={history} onClick={()=>showHistory(true)}>State history</button>
+    </div>
+    {history ? <StateHistory projects={projects} initial={project} trace={(game,id)=>{
+      setProject(game); setLevel(''); setSource(''); setSearch(id); setQ(id); setBefore([]); showHistory(false)
+    }}/> : <>
     <form className="filters" onSubmit={e=>{e.preventDefault(); setQ(search); setBefore([])}}>
       <select value={project} aria-label="Game" onChange={e=>{setProject(e.target.value); setBefore([])}}>
         <option value="">All games and server</option>
@@ -47,7 +55,7 @@ export function Diagnostics({projects}: {projects: AdminProjectRecord[]}) {
       </select>
       <select value={source} aria-label="Source" onChange={e=>{setSource(e.target.value); setBefore([])}}>
         <option value="">All sources</option>
-        {['http','mcp','browser','checkout','background'].map(s=><option key={s} value={s}>{s.toUpperCase()}</option>)}
+        {['http','mcp','browser','checkout','order','background'].map(s=><option key={s} value={s}>{s.toUpperCase()}</option>)}
       </select>
       <input type="search" aria-label="Search diagnostics" placeholder="Request ID, code, tool, #checkout, WO or key:7"
         value={search} onChange={e=>setSearch(e.target.value)} maxLength={128}/>
@@ -74,6 +82,7 @@ export function Diagnostics({projects}: {projects: AdminProjectRecord[]}) {
         <button className="btn sm" disabled={!before.length} onClick={()=>setBefore(before.slice(0,-1))}>Newer</button>
         <button className="btn sm" disabled={!page.next} onClick={()=>page.next && setBefore([...before,page.next])}>Older</button>
       </div>
+    </>}
     </>}
   </section>
 }

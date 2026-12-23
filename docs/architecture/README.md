@@ -36,16 +36,17 @@ flowchart TD
 5. [Planning and acceptance](#planning)
 6. [Checkout and transfer](#checkout)
 7. [Checkout status and Stuck](#status)
-8. [Worker assignment and evidence](#assignment)
-9. [Editorial clearance and publication](#delivery)
-10. [Review decisions and Pow Wows](#answer)
-11. [Approval through verified main](#integration)
-12. [Automatic delivery and local work](#listener)
-13. [Tickets, redlines and community](#collaboration)
-14. [How the board stays current](#readmodel)
-15. [Storage and recovery](#storage)
-16. [Tracing a failure](#diagnostics)
-17. [A two-producer replay](#example)
+8. [Shared work order cards and state history](#statehistory)
+9. [Worker assignment and evidence](#assignment)
+10. [Editorial clearance and publication](#delivery)
+11. [Review decisions and Pow Wows](#answer)
+12. [Approval through verified main](#integration)
+13. [Automatic delivery and local work](#listener)
+14. [Tickets, redlines and community](#collaboration)
+15. [How the board stays current](#readmodel)
+16. [Storage and recovery](#storage)
+17. [Tracing a failure](#diagnostics)
+18. [A two-producer replay](#example)
 
 <a id="request"></a>
 
@@ -85,11 +86,11 @@ A request carries an actor. A registered MCP name selects a server handler. The 
 
 **4. Read or change records**<br>
 Domain handlers enforce scope and validate input. Multi-record writes commonly use an immediate SQLite transaction. The game project slug scopes records. The event stream can tell a browser to reload. Exceptions roll back the transaction. Media and Git operations need separate cleanup.<br>
-[`db.get_conn`](../../backend/db.py#L582) [`production.record_event`](../../backend/production.py#L491) [`events.broadcast_event`](../../backend/events.py#L56)
+[`db.get_conn`](../../backend/db.py#L584) [`production.record_event`](../../backend/production.py#L491) [`events.broadcast_event`](../../backend/events.py#L56)
 
 **5. Return and refresh**<br>
 A successful MCP call includes structuredContent. Application errors may be carried inside a successful HTTP response. The page renders API data and listens for server-sent events. Use the request ID when an operation fails. See Diagnostics.<br>
-[`mcp_http._rpc_ok`](../../backend/mcp_http.py#L192) [`events.sse_events`](../../backend/events.py#L145) [`diagnostics.TraceRequests`](../../backend/diagnostics.py#L147)
+[`mcp_http._rpc_ok`](../../backend/mcp_http.py#L192) [`events.sse_events`](../../backend/events.py#L145) [`diagnostics.TraceRequests`](../../backend/diagnostics.py#L163)
 
 > Follow a single WO (work order) through Planning, Checkout, Delivery and Integration. Git owns the game files. ReviewStudio owns review rounds, checkouts and operational decisions.
 
@@ -134,7 +135,7 @@ Authentication considers an agent API key, browser session, then scoped share ac
 
 **4. Check the operation**<br>
 Project, department, thread and review grants have different reach. Review permission determines commenting and decision rights. Checkout access covers every department involved in the linked records. The signed-in game owner must personally approve sessions and decide roadmap items.<br>
-[`auth.permission_for_review`](../../backend/auth.py#L540) [`claims.require_checkout_access`](../../backend/claims.py#L542) [`production._require_director`](../../backend/production.py#L472)
+[`auth.permission_for_review`](../../backend/auth.py#L540) [`claims.require_checkout_access`](../../backend/claims.py#L554) [`production._require_director`](../../backend/production.py#L472)
 
 > When a checkout is missing, compare project, user ID and key ID first. Then inspect the department chain. A browser default affects new routing, while an existing checkout keeps its holder.
 
@@ -170,11 +171,11 @@ flowchart TD
 
 **1. Verify setup**<br>
 get_game_setup checks the expected key if supplied, reports the registered profile and stores a setup record for the game and key. The local adapter can supply the expected key automatically. Wrong key stops setup. A setup lasts up to 24 hours and a later setup replaces it.<br>
-[`work_queue.get_game_setup`](../../backend/work_queue.py#L251) [`work_queue._verify_producer`](../../backend/work_queue.py#L231) [`producer_startup.remember_setup`](../../backend/producer_startup.py#L21)
+[`work_queue.get_game_setup`](../../backend/work_queue.py#L251) [`work_queue._verify_producer`](../../backend/work_queue.py#L231) [`producer_startup.remember_setup`](../../backend/producer_startup.py#L22)
 
 **2. Build the project picture**<br>
 get_producer_brief reads one snapshot. Startup reconciliation includes visible active and in-review checkouts, pending feedback metadata, interruptions, internal checks, director rounds, Pow Wows and pending requests. startup.overlaps identifies pairs of existing requests with visible orders in common. Replies from completed orders and earlier rounds go to startup.feedback_history and do not drive startup.next_action. Only a lead sees the startup merge queue. Personal feedback text stays scoped.<br>
-[`work_queue.get_producer_brief`](../../backend/work_queue.py#L263) [`production.build_snapshot`](../../backend/production.py#L719) [`producer_startup.reconcile`](../../backend/producer_startup.py#L65)
+[`work_queue.get_producer_brief`](../../backend/work_queue.py#L263) [`production.build_snapshot`](../../backend/production.py#L719) [`producer_startup.reconcile`](../../backend/producer_startup.py#L47)
 
 **3. Separate personal duties**<br>
 personal selects this user and key’s claims and answers. A separate dispatch plan ranks candidate orders. Startup binds the project picture to the setup, key and game. The revision travels to the inbox. An available order is a candidate. It confers no reservation or grant.<br>
@@ -182,11 +183,11 @@ personal selects this user and key’s claims and answers. A separate dispatch p
 
 **4. Check the inbox**<br>
 Pass startup.revision as startup_revision to get_inbox for that game with mine enabled. The server includes the routed inbox state in startup_token. Detailed feedback and attachments stay in the inbox. SETUP_REQUIRED means the setup is missing, expired or no longer matches the profile.<br>
-[`tickets_inbox.get_inbox`](../../backend/routers/tickets_inbox.py#L514) [`tickets_inbox.build_inbox`](../../backend/routers/tickets_inbox.py#L534) [`producer_startup.inbox_token`](../../backend/producer_startup.py#L163)
+[`tickets_inbox.get_inbox`](../../backend/routers/tickets_inbox.py#L514) [`tickets_inbox.build_inbox`](../../backend/routers/tickets_inbox.py#L534) [`producer_startup.inbox_token`](../../backend/producer_startup.py#L145)
 
 **5. Recheck before insertion**<br>
 A new request carries startup_token. The writer recomputes the brief inputs and inbox under the write lock. It rejects conflicting pending scopes (SESSION_OVERLAP), another holder (SESSION_RESERVED) and a stuck checkout (SESSION_STUCK). Exact retries can reuse an existing request. STARTUP_REQUIRED or STARTUP_STALE returns 409. Recheck setup, brief and inbox.<br>
-[`producer_startup.verify`](../../backend/producer_startup.py#L173) [`production.request_session`](../../backend/production.py#L1861) [`production.request_production_session`](../../backend/production.py#L1887)
+[`producer_startup.verify`](../../backend/producer_startup.py#L155) [`production.request_session`](../../backend/production.py#L1886) [`production.request_production_session`](../../backend/production.py#L1912)
 
 > Example with two keys. Key B holds a trout study, and Key A sees no personal checkout. A can still see the visible study under startup.checkouts with mine false. The gate verifies that the data was fetched and remains current. It cannot prove that a model understood the answer or resolved a creative question.
 
@@ -219,19 +220,19 @@ flowchart TD
 
 **1. Ask for a window**<br>
 A request describes client, scope, worker limit and duration. Retrying the same operation can return its recorded receipt. A request is pending until the owner acts. A request cannot start workers.<br>
-[`production.request_session`](../../backend/production.py#L1861) [`production.replay`](../../backend/production.py#L528) [`production.remember`](../../backend/production.py#L542)
+[`production.request_session`](../../backend/production.py#L1886) [`production.replay`](../../backend/production.py#L528) [`production.remember`](../../backend/production.py#L542)
 
 **2. Owner decides**<br>
 decide_request checks the signed-in game owner and pending state. Approval validates that the selected key belongs to an eligible lead, then creates a grant with scope and expiry. Decline closes the request. A second decision on the same request fails.<br>
-[`production.decide_request`](../../backend/production.py#L1915) [`production._key_owner_actor`](../../backend/production.py#L1958)
+[`production.decide_request`](../../backend/production.py#L1940) [`production._key_owner_actor`](../../backend/production.py#L1983)
 
 **3. Acquire once**<br>
 acquire checks the holder user, key, client, unused grant and expiry. It rejects a competing live lease and assigns an increasing fence number to the new lease. The fence distinguishes a new authorization from a previous session.<br>
-[`production.acquire`](../../backend/production.py#L1994) [`production.acquire_producer_session`](../../backend/production.py#L2031)
+[`production.acquire`](../../backend/production.py#L2019) [`production.acquire_producer_session`](../../backend/production.py#L2056)
 
 **4. Coordinate and stop**<br>
 Lease-bound order writes check the live lease, identity, fence and approved scope. Heartbeats report cancellation. The owner can revoke. End collects open worker information in a handoff. A heartbeat does not extend authorization. The supervisor must stop its local processes.<br>
-[`production._order_writer`](../../backend/production.py#L558) [`production.heartbeat_producer_session`](../../backend/production.py#L2049) [`production.revoke_grant`](../../backend/production.py#L1967) [`production.end`](../../backend/production.py#L2078)
+[`production._order_writer`](../../backend/production.py#L558) [`production.heartbeat_producer_session`](../../backend/production.py#L2074) [`production.revoke_grant`](../../backend/production.py#L1992) [`production.end`](../../backend/production.py#L2103)
 
 > A session coordinates broader production. Assigned checkout work has its own authorization path. The lease is not a universal middleware check on every tool. It also does not grant merge approval.
 
@@ -275,7 +276,7 @@ create_work_order requires a registered department and confirmed milestone-featu
 
 **3. Resolve dependencies**<br>
 Confirmed edges feed roadmap_active_blockers. SQL triggers reject cycles. DispatchPlan reads confirmed targets and blockers, ranks the current milestone first and favors work that unblocks other orders within that group. The dependency record must be resolved or removed. A note about completion does not change the edge.<br>
-[`producer_brief.DispatchPlan`](../../backend/producer_brief.py#L14) [`claims.require_clear_dependencies`](../../backend/claims.py#L523) [`roadmap._link`](../../backend/roadmap.py#L260)
+[`producer_brief.DispatchPlan`](../../backend/producer_brief.py#L14) [`claims.require_clear_dependencies`](../../backend/claims.py#L535) [`roadmap._link`](../../backend/roadmap.py#L260)
 
 **4. Version the design**<br>
 The document catalog resolves current editions and links. A saved library edition records its own title, Markdown and relationships. Assignment packages reference the edition and its decision version. A changed edition or decision can require a fresh check before delivery.<br>
@@ -283,7 +284,7 @@ The document catalog resolves current editions and links. A saved library editio
 
 **5. Accept an edition**<br>
 The director records evidence for a specific current revision. The decision writer checks version and criterion references. The studio_check_decision trigger independently enforces project ownership, revision and decision sequence. Supporting features have a separate count. A merged WO does not automatically accept the target.<br>
-[`roadmap._decision`](../../backend/roadmap.py#L291) [`planning.decide`](../../backend/planning.py#L210) [`document_library.decide`](../../backend/document_library.py#L141)
+[`roadmap._decision`](../../backend/roadmap.py#L291) [`planning.decide`](../../backend/planning.py#L214) [`document_library.decide`](../../backend/document_library.py#L141)
 
 > A WO can contribute to several features. Check each confirmed link and its milestone. Progress counts and owner acceptance answer different questions.
 
@@ -316,19 +317,19 @@ flowchart TD
 
 **1. Find candidates**<br>
 The queue filters requested changes by current round and routing. For a ready WO it checks confirmed targets, blockers, lease scope where applicable, visibility, existing claims and worker state. The list is a preview. Another producer may act before checkout.<br>
-[`work_queue.candidates`](../../backend/work_queue.py#L133) [`work_queue.list_available_work`](../../backend/work_queue.py#L322)
+[`work_queue.candidates`](../../backend/work_queue.py#L133) [`work_queue.list_available_work`](../../backend/work_queue.py#L326)
 
 **2. Reserve atomically**<br>
 claim_next_work selects again in a transaction. insert_claim follows related tickets and reviews to the WO, checks all departments, normalizes paths and compares reservations. Branch and target uniqueness protect concurrent writers. A lost selection can return a null claim. A conflicting explicit reservation can return 409.<br>
-[`work_queue.claim_next_work`](../../backend/work_queue.py#L330) [`claims.insert_claim`](../../backend/claims.py#L609) [`claims.find_path_warnings`](../../backend/claims.py#L159) [`claims.reserve_branch`](../../backend/claims.py#L288)
+[`work_queue.claim_next_work`](../../backend/work_queue.py#L334) [`claims.insert_claim`](../../backend/claims.py#L621) [`claims.find_path_warnings`](../../backend/claims.py#L159) [`claims.reserve_branch`](../../backend/claims.py#L300)
 
 **3. Track the holder**<br>
 Active checkouts have an expiry. A heartbeat can update paths and branch after revalidation. Submitted work enters in_review. Expiry processing only expires active checkouts. An in-review checkout can still have a recorded answer. See Checkout status.<br>
-[`claims.heartbeat_claim`](../../backend/claims.py#L772) [`claims.expire_stale_claims`](../../backend/claims.py#L98) [`claims.on_review_uploaded`](../../backend/claims.py#L305)
+[`claims.heartbeat_claim`](../../backend/claims.py#L784) [`claims.expire_stale_claims`](../../backend/claims.py#L98) [`claims.on_review_uploaded`](../../backend/claims.py#L317)
 
 **4. Transfer or recover**<br>
 A human transfer checks recipient permissions, unfinished worker IDs and versions, and any integration lock. The assignment version changes. An expired checkout can be recovered separately when no newer checkout has replaced it. Confirming a stop records an interruption. It does not terminate a worker.<br>
-[`claims.reassign_claim`](../../backend/claims.py#L917) [`workflow.confirm_handoff`](../../backend/workflow.py#L38) [`team.recover`](../../backend/team.py#L239)
+[`claims.reassign_claim`](../../backend/claims.py#L929) [`workflow.confirm_handoff`](../../backend/workflow.py#L38) [`team.recover`](../../backend/team.py#L238)
 
 > After a transfer the new producer requests the same checkout ID with its own key and reads the checkpoint. A new worker run keeps the former holder’s evidence intact.
 
@@ -349,10 +350,10 @@ flowchart TD
   S1["Find the review<br/>team.dashboard"]
   S1 -.-> C1["An old or explicitly replaced round cannot<br/>become current through a filter."]
   S1 --> S2
-  S2["Classify the reservation<br/>producer_startup.checkout_status"]
+  S2["Classify the reservation<br/>workflow.checkout_states"]
   S2 -.-> C2["CHECKOUT_NO_REVIEW and<br/>CHECKOUT_REVIEW_MISSING distinguish these<br/>failures."]
   S2 --> S3
-  S3["Classify the live round<br/>producer_startup.checkout_status"]
+  S3["Classify the live round<br/>workflow.checkout_states"]
   S3 -.-> C3["CHECKOUT_REVIEW_STALE and<br/>CHECKOUT_STATUS_UNKNOWN identify uncertain<br/>states."]
   S3 --> S4
   S4["Keep a diagnostic trail<br/>diagnostics.record_request"]
@@ -361,31 +362,90 @@ flowchart TD
 
 **1. Find the review**<br>
 Checkouts resolves the submitted review, or the review target when applicable. Current rounds are grouped by game, normalized WO and discussion. The merge queue has priority for eligible entries. An old or explicitly replaced round cannot become current through a filter.<br>
-[`team.dashboard`](../../backend/team.py#L33) [`review_flow.scope`](../../backend/review_flow.py#L6) [`review_flow.current_rounds`](../../backend/review_flow.py#L11)
+[`team.dashboard`](../../backend/team.py#L32) [`review_flow.scope`](../../backend/review_flow.py#L6) [`review_flow.current_rounds`](../../backend/review_flow.py#L11)
 
 **2. Classify the reservation**<br>
-An active checkout without a submission is Checked Out. An in-review checkout without a review is Stuck. A broken review link is also Stuck. CHECKOUT_NO_REVIEW and CHECKOUT_REVIEW_MISSING distinguish these failures.<br>
-[`producer_startup.checkout_status`](../../backend/producer_startup.py#L42) [`CheckoutCard.CheckoutCard`](../../frontend/src/components/CheckoutCard.tsx#L107)
+An active checkout without a review link is Checked Out. An in-review checkout must have its own submission, even if it targets a review. A missing or mismatched link makes it Stuck. CHECKOUT_NO_REVIEW and CHECKOUT_REVIEW_MISSING distinguish these failures.<br>
+[`workflow.checkout_states`](../../backend/workflow.py#L240) [`workflow.checkout_status`](../../backend/workflow.py#L221) [`CheckoutCard.CheckoutCard`](../../frontend/src/components/CheckoutCard.tsx#L99)
 
 **3. Classify the live round**<br>
 Only needs_review means Awaiting Review. A known answer, requested change, approval or Pow Wow has its own label. A stale round or unknown status falls back to Stuck. CHECKOUT_REVIEW_STALE and CHECKOUT_STATUS_UNKNOWN identify uncertain states.<br>
-[`producer_startup.checkout_status`](../../backend/producer_startup.py#L42) [`TeamView.TeamView`](../../frontend/src/components/TeamView.tsx#L16)
+[`workflow.checkout_states`](../../backend/workflow.py#L240) [`workflow.checkout_status`](../../backend/workflow.py#L221) [`TeamView.TeamView`](../../frontend/src/components/TeamView.tsx#L16)
 
 **4. Keep a diagnostic trail**<br>
 The project scan carries checkout IDs and error codes into diagnostics. Repeated observations of the same open issue are coalesced. Seeing a corrected record can close the prior incident. A closed diagnostic leaves the review and its decision history intact.<br>
-[`diagnostics.record_request`](../../backend/diagnostics.py#L124) [`diagnostics.write`](../../backend/diagnostics.py#L62) [`Diagnostics.Diagnostics`](../../frontend/src/components/Diagnostics.tsx#L16)
+[`diagnostics.record_request`](../../backend/diagnostics.py#L139) [`diagnostics.write`](../../backend/diagnostics.py#L65) [`Diagnostics.Diagnostics`](../../frontend/src/components/Diagnostics.tsx#L17)
 
 > Trace a discrepancy by checkout ID, linked review ID and current round. Compare the claim state, the displayed checkout status and Production’s next actor. Each represents a different fact.
 
 **Records**<br>
-[`claims`](../../backend/db.py#L332) [`reviews`](../../backend/db.py#L84) [`review_replacements`](../../backend/production.py#L279) [`logs`](../../backend/diagnostics.py#L29)
+[`claims`](../../backend/db.py#L332) [`reviews`](../../backend/db.py#L84) [`review_replacements`](../../backend/production.py#L279) [`logs`](../../backend/diagnostics.py#L30)
 
 **Tests**<br>
 [`test_diagnostics`](../../backend/test_diagnostics.py#L1) [`test_team_delivery`](../../backend/test_team_delivery.py#L1) [`test_review_flow`](../../backend/test_review_flow.py#L1)
 
+<a id="statehistory"></a>
+
+## 08 · Shared work order cards and state history
+
+How can you verify the same work order across views and trace what changed?
+
+```mermaid
+flowchart TD
+  S1["Install the journal<br/>db.init_db"]
+  S1 -.-> C1["Restarting does not duplicate the<br/>inventory or invent earlier transitions."]
+  S1 --> S2
+  S2["Verify the write<br/>claims.heartbeat_claim"]
+  S2 -.-> C2["A rejected write rolls back. The request<br/>log can still record the failure code."]
+  S2 --> S3
+  S3["Record the change<br/>state_tracking.install_stream"]
+  S3 -.-> C3["A rolled-back change leaves no history<br/>entry. Sequence numbers order committed<br/>entries."]
+  S3 --> S4
+  S4["Compute one card<br/>production.build_snapshot"]
+  S4 -.-> C4["An open dependency prevents an idle order<br/>from appearing Ready. A review verdict<br/>belongs to its round."]
+  S4 --> S5
+  S5["Render each view<br/>WorkOrderCard.WorkOrderCard"]
+  S5 -.-> C5["The card badge is shared. The surrounding<br/>view can add actions and evidence."]
+  S5 --> S6
+  S6["Trace an inconsistency<br/>StateHistory.StateHistory"]
+  S6 -.-> C6["An issue flags a record for investigation.<br/>Reading history never advances it."]
+```
+
+**1. Install the journal**<br>
+Startup installs the rules, stream triggers and an initial inventory in one SQLite transaction. Each stream identifies the game, record, state and any version or work order. The inventory uses the observation time. Restarting does not duplicate the inventory or invent earlier transitions.<br>
+[`db.init_db`](../../backend/db.py#L430) [`state_tracking.install`](../../backend/state_tracking.py#L138) [`state_tracking.streams`](../../backend/state_tracking.py#L48)
+
+**2. Verify the write**<br>
+A heartbeat cannot submit a review. SQLite checks the actual submission link, protected reviews, merge proof, versions and roadmap parent relationships. The service also checks current rounds, permissions and remote Git evidence. A rejected write rolls back. The request log can still record the failure code.<br>
+[`claims.heartbeat_claim`](../../backend/claims.py#L784) [`state_checkout_issues`](../../backend/state_rules.sql#L33) [`state_integration_issues`](../../backend/state_rules.sql#L109) [`db.get_conn`](../../backend/db.py#L584)
+
+**3. Record the change**<br>
+A trigger on each tracked table writes the old and new values alongside the change. A temporary trigger links the request, user and key when available. Direct SQLite writers can record changes without a web request. A rolled-back change leaves no history entry. Sequence numbers order committed entries.<br>
+[`state_tracking.install_stream`](../../backend/state_tracking.py#L101) [`state_tracking.attach_origin`](../../backend/state_tracking.py#L19) [`diagnostics.TraceRequests`](../../backend/diagnostics.py#L163)
+
+**4. Compute one card**<br>
+The snapshot joins current rounds, checkout state, queue eligibility, worker activity and blockers. Each order has one card with its ID, title, department, holder, agent and progress. A checkout problem takes precedence. An open dependency prevents an idle order from appearing Ready. A review verdict belongs to its round.<br>
+[`production.build_snapshot`](../../backend/production.py#L719) [`production._build_snapshot`](../../backend/production.py#L729) [`workflow.display_status`](../../backend/workflow.py#L261) [`workflow.order_card`](../../backend/workflow.py#L281)
+
+**5. Render each view**<br>
+The shared heading reads the card. Dependencies draws connections and Roadmap adds milestone and feature placement. Reviews retains individual rounds and Checkouts retains reservation controls. The card badge is shared. The surrounding view can add actions and evidence.<br>
+[`WorkOrderCard.WorkOrderCard`](../../frontend/src/components/WorkOrderCard.tsx#L43) [`workStatus.workStatus`](../../frontend/src/components/workStatus.ts#L31) [`ProductionView.ProductionView`](../../frontend/src/components/ProductionView.tsx#L85) [`RoadmapView.RoadmapView`](../../frontend/src/components/RoadmapView.tsx#L165) [`ReviewOrderCard.ReviewOrderCard`](../../frontend/src/components/ReviewOrderCard.tsx#L12)
+
+**6. Trace an inconsistency**<br>
+The site administrator selects a game and searches by entity, WO or request ID. Game checks run on the current records. A trace link opens the matching diagnostic request while retained. An issue flags a record for investigation. Reading history never advances it.<br>
+[`StateHistory.StateHistory`](../../frontend/src/components/StateHistory.tsx#L26) [`diagnostics.state_history`](../../backend/diagnostics.py#L255) [`state_tracking.history`](../../backend/state_tracking.py#L190) [`state_tracking.audit`](../../backend/state_tracking.py#L155)
+
+> In the disposable test, an attempted heartbeat into review returns STATE_SUBMISSION_REQUIRED. No state changes. A real review submission then changes the same checkout from active to in_review and the card to Awaiting Review.
+
+**Records**<br>
+[`state_history`](../../backend/state_rules.sql#L2) [`state_origin`](../../backend/state_rules.sql#L16) [`state_checkout_issues`](../../backend/state_rules.sql#L33) [`state_integration_issues`](../../backend/state_rules.sql#L109) [`production_orders`](../../backend/production.py#L70) [`roadmap_revisions`](../../backend/migrations/001_roadmap.sql#L27) [`claims`](../../backend/db.py#L332) [`reviews`](../../backend/db.py#L84)
+
+**Tests**<br>
+[`test_state_tracking`](../../backend/test_state_tracking.py#L1) [`test_diagnostics`](../../backend/test_diagnostics.py#L1) [`test_team_delivery`](../../backend/test_team_delivery.py#L1) [`test_planning`](../../backend/test_planning.py#L1)
+
 <a id="assignment"></a>
 
-## 08 · Worker assignment and evidence
+## 09 · Worker assignment and evidence
 
 What does a department receive, and how is its return checked?
 
@@ -417,7 +477,7 @@ The return template fingerprints scope, holder, checkout version, branch, paths,
 
 **3. Record the worker**<br>
 Progress validates the actor, claim, role and reservation. A first update creates the worker run. Later updates compare run ID and version. Every update appends a checkpoint with the next step, evidence and remaining checks. An unfinished run in the same role blocks a duplicate. A stale run version returns 409.<br>
-[`production.progress`](../../backend/production.py#L1755) [`production._worker_update`](../../backend/production.py#L1709) [`production._run_matches_claim`](../../backend/production.py#L648)
+[`production.progress`](../../backend/production.py#L1780) [`production._worker_update`](../../backend/production.py#L1734) [`production._run_matches_claim`](../../backend/production.py#L648)
 
 **4. Validate the return**<br>
 The producer submits a result against the current assignment. Validation checks allowed role, changed paths, full revision format, unique evidence IDs, criterion names, references and file types. The server computes attachment hashes for retries. Out-of-scope paths or invented criteria are rejected. Missing proof and failed checks are recorded as gaps.<br>
@@ -437,7 +497,7 @@ The stored report preserves its context. The response contains gaps, a review dr
 
 <a id="delivery"></a>
 
-## 09 · Editorial clearance and publication
+## 10 · Editorial clearance and publication
 
 Which checks protect a commit-backed review before it replaces an earlier round?
 
@@ -469,15 +529,15 @@ The editor template names the exact non-editor result IDs. A READY return must r
 
 **3. Upload and check access**<br>
 submit_for_review and uploaded reviews share publication logic. Preflight checks the game and quota. The server streams bounded files and inspects media. Under the write lock, it checks department access again. Upload failure cleans the new review folder. A mismatched department cannot be used to dodge scope.<br>
-[`work_queue.submit_for_review`](../../backend/work_queue.py#L487) [`reviews.publish_review`](../../backend/routers/reviews.py#L214) [`reviews.check_submission`](../../backend/routers/reviews.py#L179) [`storage.write_upload_limited`](../../backend/storage.py#L56)
+[`work_queue.submit_for_review`](../../backend/work_queue.py#L491) [`reviews.publish_review`](../../backend/routers/reviews.py#L210) [`reviews.check_submission`](../../backend/routers/reviews.py#L175) [`storage.write_upload_limited`](../../backend/storage.py#L56)
 
 **4. Pin the exact delivery**<br>
 before_publish rebuilds the managed assignment and checks ready state, title, department, branch and commit. The transaction saves the review and media, binds the checkout, and pins the assignment, results, paths and target scope. A question or preview with no commit skips this commit gate and cannot qualify for integration.<br>
-[`workflow.before_publish`](../../backend/workflow.py#L116) [`claims.on_review_uploaded`](../../backend/claims.py#L305) [`workflow.pin`](../../backend/workflow.py#L141)
+[`workflow.before_publish`](../../backend/workflow.py#L116) [`claims.on_review_uploaded`](../../backend/claims.py#L317) [`workflow.pin`](../../backend/workflow.py#L141)
 
 **5. Notify the audience**<br>
 Publication creates eligible notifications and emits review and claim events after committing. The browser can reload the visible round and its media. A delivered notification proves neither review nor approval.<br>
-[`reviews._notify_new_review`](../../backend/routers/reviews.py#L143) [`notifications.notify`](../../backend/notifications.py#L101) [`events.broadcast_event`](../../backend/events.py#L56)
+[`reviews._notify_new_review`](../../backend/routers/reviews.py#L139) [`notifications.notify`](../../backend/notifications.py#L101) [`events.broadcast_event`](../../backend/events.py#L56)
 
 > If the package reports needs_editor, inspect reviewed_result_ids and the current commit. A review-editor role is checked in code. Independent staffing and the quality of the presentation still require producer oversight.
 
@@ -489,7 +549,7 @@ Publication creates eligible notifications and emits review and claim events aft
 
 <a id="answer"></a>
 
-## 10 · Review decisions and Pow Wows
+## 11 · Review decisions and Pow Wows
 
 How does a director’s answer reach the right producer and survive a correction?
 
@@ -513,11 +573,11 @@ flowchart TD
 
 **1. Read the live discussion**<br>
 ReviewDetail presents media, questions and prior rounds. The server groups round currency by game, normalized WO and discussion. A repeated title on another order cannot give it this answer. Explicit replacements retire a source round. A new order keeps its own decisions.<br>
-[`ReviewDetail.ReviewDetail`](../../frontend/src/components/ReviewDetail.tsx#L165) [`reviews.get_review`](../../backend/routers/reviews.py#L503) [`review_flow.current_rounds`](../../backend/review_flow.py#L11) [`production.replace_round`](../../backend/production.py#L1150)
+[`ReviewDetail.ReviewDetail`](../../frontend/src/components/ReviewDetail.tsx#L166) [`reviews.get_review`](../../backend/routers/reviews.py#L499) [`review_flow.current_rounds`](../../backend/review_flow.py#L11) [`production.replace_round`](../../backend/production.py#L1175)
 
 **2. Record the response**<br>
 submit_feedback checks review permissions and merge locks. A decision maker can answer, approve, request changes or request discussion. A Pow Wow flag marks the round for discussion. A correction supersedes an earlier uncollected official response. Advisory comments leave review status unchanged. Forwarding can send their content to an agent.<br>
-[`reviews.submit_feedback`](../../backend/routers/reviews.py#L714) [`reviews.forward_feedback_to_agent`](../../backend/routers/reviews.py#L848)
+[`reviews.submit_feedback`](../../backend/routers/reviews.py#L712) [`reviews.forward_feedback_to_agent`](../../backend/routers/reviews.py#L846)
 
 **3. Route by identity**<br>
 An active checkout takes precedence, even when held by a human alone. Otherwise routing uses the posting key or the browser poster’s game default. FeedbackPlan checks account eligibility and attaches the next action. Unassigned feedback remains visible for routing. It does not belong to whoever reads it first.<br>
@@ -529,7 +589,7 @@ A change request reactivates the matching submitted checkout. A Pow Wow calls fo
 
 **5. Apply and acknowledge**<br>
 advance validates order version, review linkage, current answer IDs, disposition and routing authority. It writes the disposition, acknowledgement and next action together in the same transaction. If even one answer was corrected or belongs elsewhere, the batch rolls back.<br>
-[`production.advance`](../../backend/production.py#L1533) [`tickets_inbox.can_ack_review`](../../backend/routers/tickets_inbox.py#L744) [`production.advance_work_order`](../../backend/production.py#L1663)
+[`production.advance`](../../backend/production.py#L1558) [`tickets_inbox.can_ack_review`](../../backend/routers/tickets_inbox.py#L744) [`production.advance_work_order`](../../backend/production.py#L1688)
 
 > For a missing reply, follow review ID → feedback ID → claimed key → disposition. A collected answer without the relevant disposition may still require producer action. A Pow Wow is a request to discuss the creative choice.
 
@@ -541,7 +601,7 @@ advance validates order version, review linkage, current answer IDs, disposition
 
 <a id="integration"></a>
 
-## 11 · Approval through verified main
+## 12 · Approval through verified main
 
 What proves the exact reviewed commit reached the game repository?
 
@@ -565,11 +625,11 @@ flowchart TD
 
 **1. Calculate eligibility**<br>
 integration_checks examines in-review submissions in answer order. It requires a current human approval with a user ID and no answering agent key, a commit, the matching branch and WO, and any required brief, scope, reservation and dependency checks. A review can display Approved while its checkout remains outside the merge queue.<br>
-[`workflow.integration_checks`](../../backend/workflow.py#L149) [`workflow.queue`](../../backend/workflow.py#L200) [`team.list_merge_queue`](../../backend/team.py#L137)
+[`workflow.integration_checks`](../../backend/workflow.py#L149) [`workflow.queue`](../../backend/workflow.py#L200) [`team.list_merge_queue`](../../backend/team.py#L136)
 
 **2. Lock the first entry**<br>
 begin_merge checks project lead permission, an idle merge lock and a configured repository. It pins the first eligible claim, review, commit, actor and unique attempt identifier. Another merge waits. A signed-in lead can recover an abandoned lock.<br>
-[`team.begin_merge`](../../backend/team.py#L147) [`team._attempt`](../../backend/team.py#L169) [`team.unlock`](../../backend/team.py#L225)
+[`team.begin_merge`](../../backend/team.py#L146) [`team._attempt`](../../backend/team.py#L168) [`team.unlock`](../../backend/team.py#L224)
 
 **3. Integrate locally**<br>
 The kit checks the base worktree, reconciles a configured remote and verifies the approved branch tip and paths before a new merge. It checks for tree conflicts, merges and pushes when a remote is configured. A moved branch tip needs a new round. A commit already in local main takes the retry path.<br>
@@ -577,11 +637,11 @@ The kit checks the base worktree, reconciles a configured remote and verifies th
 
 **4. Verify independently**<br>
 finish_merge reads the reserved commit and configured repository. Outside the write lock, verify fetches GitHub main into a fresh bare repository and asks Git whether the approved commit is its ancestor. Missing ancestry returns 409. A connection failure returns 503. Neither completes the checkout.<br>
-[`team.finish_merge`](../../backend/team.py#L201) [`github_main.configured`](../../backend/github_main.py#L77) [`github_main.verify`](../../backend/github_main.py#L84)
+[`team.finish_merge`](../../backend/team.py#L200) [`github_main.configured`](../../backend/github_main.py#L77) [`github_main.verify`](../../backend/github_main.py#L84)
 
 **5. Recheck and close**<br>
 The final transaction rechecks attempt, actor, queue entry, commit and repository settings. It records the approved commit separately from verified_main, completes the claim and marks the managed order done. The roadmap still needs its own owner decision. Git ancestry alone cannot prove the tests passed.<br>
-[`team._record_merge`](../../backend/team.py#L178) [`production.record_event`](../../backend/production.py#L491) [`roadmap._decision`](../../backend/roadmap.py#L291)
+[`team._record_merge`](../../backend/team.py#L177) [`production.record_event`](../../backend/production.py#L491) [`roadmap._decision`](../../backend/roadmap.py#L291)
 
 > If an approval appears stuck, inspect integration_holds, then the lock and queue position. A merge commit can differ from the approved SHA because the server checks ancestry, not equality with the tip.
 
@@ -593,7 +653,7 @@ The final transaction rechecks attempt, actor, queue entry, commit and repositor
 
 <a id="listener"></a>
 
-## 12 · Automatic delivery and local work
+## 13 · Automatic delivery and local work
 
 When can a listener actually launch a process on a machine?
 
@@ -645,7 +705,7 @@ The server validates the delivery token and state. A submitted receipt needs a n
 
 <a id="collaboration"></a>
 
-## 13 · Tickets, redlines and community
+## 14 · Tickets, redlines and community
 
 How do people leave evidence or propose work without accidentally authorizing it?
 
@@ -666,11 +726,11 @@ flowchart TD
 
 **1. Capture a redline**<br>
 The browser collects marks and optional media positions. The server checks review access and quota, stores redline data and can composite an annotated image. Media access is checked again when files are served. An annotation can be advisory. It does not itself change the approval state.<br>
-[`RedlineStudio.RedlineStudio`](../../frontend/src/components/RedlineStudio.tsx#L202) [`reviews.create_redline`](../../backend/routers/reviews.py#L893) [`media_utils.composite_redline`](../../backend/media_utils.py#L178) [`reviews._check_review_access_for_id`](../../backend/routers/reviews.py#L1201)
+[`RedlineStudio.RedlineStudio`](../../frontend/src/components/RedlineStudio.tsx#L202) [`reviews.create_redline`](../../backend/routers/reviews.py#L891) [`media_utils.composite_redline`](../../backend/media_utils.py#L178) [`reviews._check_review_access_for_id`](../../backend/routers/reviews.py#L1199)
 
 **2. File and assign a ticket**<br>
 Tickets keep their author, area, optional review link and attachment. A human with assignment rights selects a recipient. Assignment follows the ticket and linked review to their departments and creates a checkout. An agent can file a ticket but cannot assign itself a ticket.<br>
-[`tickets_inbox.create_ticket`](../../backend/routers/tickets_inbox.py#L168) [`tickets_inbox.assign_ticket`](../../backend/routers/tickets_inbox.py#L360) [`claims.can_assign_ticket`](../../backend/claims.py#L598)
+[`tickets_inbox.create_ticket`](../../backend/routers/tickets_inbox.py#L168) [`tickets_inbox.assign_ticket`](../../backend/routers/tickets_inbox.py#L360) [`claims.can_assign_ticket`](../../backend/claims.py#L610)
 
 **3. Continue the discussion**<br>
 Replies attach to a feedback entry, redline or ticket. The server checks target visibility, resolves eligible mentions and notifies recipients. Forwarded replies appear in a producer’s routed inbox. A reply or mention does not transfer the checkout.<br>
@@ -690,7 +750,7 @@ The separate community feed supports posts, comments, files and demo archives. A
 
 <a id="readmodel"></a>
 
-## 14 · How the board stays current
+## 15 · How the board stays current
 
 Who should act next when Git headers, a checkout and a recent reply disagree?
 
@@ -711,19 +771,19 @@ flowchart TD
 
 **1. Determine authority**<br>
 Imported orders can be Git-managed or ReviewStudio-managed. Native orders use server records. The importer compares source age, live edits and review currency. Conflicts preserve discrepancies for resolution. A stale board cannot certify a newer review or a completed integration.<br>
-[`production.status_owner`](../../backend/production.py#L396) [`production.import_orders`](../../backend/production.py#L1274) [`production.set_status_owner`](../../backend/production.py#L1427)
+[`production.status_owner`](../../backend/production.py#L396) [`production.import_orders`](../../backend/production.py#L1299) [`production.set_status_owner`](../../backend/production.py#L1452)
 
 **2. Assemble live state**<br>
 build_snapshot combines order data, round currency, current answers, dispositions, worker runs, checkouts and verified integrations. It derives the visible stage, next actor and director queue without assigning work. A stale heartbeat signals uncertainty. A worker is not confirmed stopped by silence.<br>
-[`production.build_snapshot`](../../backend/production.py#L719) [`production.FeedbackPlan`](../../backend/production.py#L661) [`production._handoff`](../../backend/production.py#L1086)
+[`production.build_snapshot`](../../backend/production.py#L719) [`production.FeedbackPlan`](../../backend/production.py#L661) [`production._handoff`](../../backend/production.py#L1111)
 
 **3. Present several views**<br>
 The production view explains stages. The team dashboard shows individual checkouts and merge eligibility. The roadmap links the same WO to its criteria and target progress. These views answer different questions. Compare IDs rather than matching display labels across views.<br>
-[`ProductionView.ProductionView`](../../frontend/src/components/ProductionView.tsx#L84) [`team.dashboard`](../../backend/team.py#L33) [`planning.game_summary`](../../backend/planning.py#L101)
+[`ProductionView.ProductionView`](../../frontend/src/components/ProductionView.tsx#L85) [`team.dashboard`](../../backend/team.py#L32) [`planning.game_summary`](../../backend/planning.py#L101)
 
 **4. Refresh after changes**<br>
 Notifications use recipients and preferences. A live event can wake the browser. A production event cursor supports replay after a disconnect. Catch-up computes recent changes against the viewer’s last visit. A browser wake-up carries no authority. Refresh the underlying records before acting.<br>
-[`notifications.notify`](../../backend/notifications.py#L101) [`events.sse_events`](../../backend/events.py#L145) [`production.list_events`](../../backend/production.py#L1180) [`catchup.build_catchup`](../../backend/catchup.py#L55)
+[`notifications.notify`](../../backend/notifications.py#L101) [`events.sse_events`](../../backend/events.py#L145) [`production.list_events`](../../backend/production.py#L1205) [`catchup.build_catchup`](../../backend/catchup.py#L55)
 
 > For migrated games the historical archive and departmental backlog preserve context. Dispatch eligibility comes from live orders, confirmed roadmap links and prerequisites.
 
@@ -735,7 +795,7 @@ Notifications use recipients and preferences. A live event can wake the browser.
 
 <a id="storage"></a>
 
-## 15 · Storage and recovery
+## 16 · Storage and recovery
 
 Which records live in SQLite, which bytes live on disk, and what does a backup preserve?
 
@@ -756,7 +816,7 @@ flowchart TD
 
 **1. Initialize storage**<br>
 init_db loads the core schema and upgrade steps, initializes production tables and applies roadmap migrations. get_conn enables foreign keys and can begin an immediate transaction for coordinated writes. A failed write rolls back SQLite changes. External files still need explicit cleanup.<br>
-[`db.init_db`](../../backend/db.py#L430) [`db.get_conn`](../../backend/db.py#L582) [`production.init_schema`](../../backend/production.py#L349) [`roadmap.init_schema`](../../backend/roadmap.py#L21)
+[`db.init_db`](../../backend/db.py#L430) [`db.get_conn`](../../backend/db.py#L584) [`production.init_schema`](../../backend/production.py#L349) [`roadmap.init_schema`](../../backend/roadmap.py#L21)
 
 **2. Bound uploaded content**<br>
 Media and attachments are written under configured data folders. The upload helper counts bytes. Quota checks include project storage. Readers use scoped access and path containment. Files exceeding the permitted size or remaining quota are rejected.<br>
@@ -768,19 +828,19 @@ run_backup uses SQLite’s online backup API and copies the media directories. U
 
 **4. Check recovery coverage**<br>
 The backup overview reports snapshots and the last outcome. Scheduled backups run only when configured. Diagnostics use a separate database. The game repository and deploy keys have independent storage. A standard application backup alone does not restore the Git repository, separate deploy keys or diagnostic history.<br>
-[`backup.backup_overview`](../../backend/backup.py#L227) [`backup.nightly_loop`](../../backend/backup.py#L250) [`github_main._key`](../../backend/github_main.py#L36) [`diagnostics.connect`](../../backend/diagnostics.py#L44)
+[`backup.backup_overview`](../../backend/backup.py#L227) [`backup.nightly_loop`](../../backend/backup.py#L250) [`github_main._key`](../../backend/github_main.py#L36) [`diagnostics.connect`](../../backend/diagnostics.py#L47)
 
 > When restoring, verify the database and its media together. Follow the deployment’s separate recovery procedures for repository access and keys. No production data is required to run the referenced tests.
 
 **Records**<br>
-[`projects`](../../backend/db.py#L71) [`reviews`](../../backend/db.py#L84) [`media_items`](../../backend/db.py#L102) [`redlines`](../../backend/db.py#L129) [`tickets`](../../backend/db.py#L170) [`game_github`](../../backend/db.py#L493) [`logs`](../../backend/diagnostics.py#L29)
+[`projects`](../../backend/db.py#L71) [`reviews`](../../backend/db.py#L84) [`media_items`](../../backend/db.py#L102) [`redlines`](../../backend/db.py#L129) [`tickets`](../../backend/db.py#L170) [`game_github`](../../backend/db.py#L493) [`logs`](../../backend/diagnostics.py#L30)
 
 **Tests**<br>
 [`test_security_backup`](../../backend/test_security_backup.py#L1) [`test_speed`](../../backend/test_speed.py#L1) [`test_starter_kit`](../../backend/test_starter_kit.py#L1)
 
 <a id="diagnostics"></a>
 
-## 16 · Tracing a failure
+## 17 · Tracing a failure
 
 How do you connect a UI alert or failed MCP command to a particular operation?
 
@@ -801,31 +861,31 @@ flowchart TD
 
 **1. Identify the request**<br>
 TraceRequests creates an ID and adds X-Request-ID to the response. The trace tracks elapsed time. Where available, the server resolves the project and numeric actor, key and checkout IDs. A transport status of 200 can still carry an MCP tool failure.<br>
-[`diagnostics.TraceRequests`](../../backend/diagnostics.py#L147) [`diagnostics.project_for`](../../backend/diagnostics.py#L96) [`mcp_http.mcp_endpoint`](../../backend/mcp_http.py#L215)
+[`diagnostics.TraceRequests`](../../backend/diagnostics.py#L163) [`diagnostics.project_for`](../../backend/diagnostics.py#L111) [`mcp_http.mcp_endpoint`](../../backend/mcp_http.py#L215)
 
 **2. Classify the failure**<br>
 HTTP errors, tool failures and uncaught exceptions receive codes. Browser reports send a fixed category and location. The server records exception class and stack locations without copying exception values or request bodies. Inspect the stored operation and code. A missing project means the event may be server-wide.<br>
-[`diagnostics.record_request`](../../backend/diagnostics.py#L124) [`diagnostics.location`](../../backend/diagnostics.py#L55) [`main.report`](../../frontend/src/main.tsx#L10) [`diagnostics.browser_error`](../../backend/diagnostics.py#L195)
+[`diagnostics.record_request`](../../backend/diagnostics.py#L139) [`diagnostics.location`](../../backend/diagnostics.py#L58) [`main.report`](../../frontend/src/main.tsx#L10) [`diagnostics.browser_error`](../../backend/diagnostics.py#L213)
 
 **3. Keep a bounded log**<br>
 Diagnostics use a separate local SQLite store. The writer coalesces open checkout errors per game and checkout. Writes prune history to 14 days and 50,000 rows. A diagnostics write failure is handled independently of the business transaction. Logs are operational evidence. They never close a checkout or approve a delivery.<br>
-[`diagnostics.connect`](../../backend/diagnostics.py#L44) [`diagnostics.write`](../../backend/diagnostics.py#L62)
+[`diagnostics.connect`](../../backend/diagnostics.py#L47) [`diagnostics.write`](../../backend/diagnostics.py#L65)
 
 **4. Find the event**<br>
 In Admin & Sharing → Logs, filter by game, severity or source. Search for the request ID, error code, WO, key or #checkout. Inspect the operation, build version and location. Compare the corresponding Production record. The log reader requires a signed-in site administrator. A game API key is insufficient.<br>
-[`Diagnostics.Diagnostics`](../../frontend/src/components/Diagnostics.tsx#L16) [`diagnostics.logs`](../../backend/diagnostics.py#L208) [`auth.require_site_admin`](../../backend/auth.py#L427)
+[`Diagnostics.Diagnostics`](../../frontend/src/components/Diagnostics.tsx#L17) [`diagnostics.logs`](../../backend/diagnostics.py#L226) [`auth.require_site_admin`](../../backend/auth.py#L427)
 
 > Example investigation. A card shows CHECKOUT_NO_REVIEW. Search Logs by #checkout, then use its request ID to see the triggering scan. Verify the submitted review link and actual claim state before deciding how to recover.
 
 **Records**<br>
-[`logs`](../../backend/diagnostics.py#L29) [`production_events`](../../backend/production.py#L106) [`production_conflicts`](../../backend/production.py#L305)
+[`logs`](../../backend/diagnostics.py#L30) [`production_events`](../../backend/production.py#L106) [`production_conflicts`](../../backend/production.py#L305)
 
 **Tests**<br>
 [`test_diagnostics`](../../backend/test_diagnostics.py#L1) [`test_producer_startup`](../../backend/test_producer_startup.py#L1)
 
 <a id="example"></a>
 
-## 17 · A two-producer replay
+## 18 · A two-producer replay
 
 How can the director queue and one producer’s inbox both be empty while an approved WO still needs attention?
 
@@ -838,7 +898,7 @@ flowchart TD
   S2 -.-> C2["Two separate checks cover freshness and<br/>actual ownership."]
   S2 --> S3
   S3["B submits a review<br/>reviews.publish_review"]
-  S3 -.-> C3["This is an unplanned test fixture. Managed<br/>deliveries also need the evidence and<br/>editor gates in path 09."]
+  S3 -.-> C3["This is an unplanned test fixture. Managed<br/>deliveries also need the checks in<br/>Editorial clearance and publication."]
   S3 --> S4
   S4["The owner approves<br/>producer_startup.reconcile"]
   S4 -.-> C4["A receives check_merge_queue. B receives<br/>route_feedback for the same round."]
@@ -849,28 +909,28 @@ flowchart TD
 
 **1. Start two producers**<br>
 The disposable bend fixture creates separate keys A and B. The test calls setup for each key. A’s original receipt fails when B tries to use it, when the inbox is skipped and after A repeats setup. The direct HTTP request also rejects missing startup data with 409.<br>
-[`producer_startup.setup`](../../backend/producer_startup.py#L29) [`producer_startup.verify`](../../backend/producer_startup.py#L173)
+[`producer_startup.setup`](../../backend/producer_startup.py#L30) [`producer_startup.verify`](../../backend/producer_startup.py#L155)
 
 **2. B reserves WO-001**<br>
 A reads a startup token. B then reserves WO-1 on the study branch. The normalized WO is WO-001. A’s old token is now stale. Even with a refreshed receipt, A cannot schedule B’s reservation. Two separate checks cover freshness and actual ownership.<br>
-[`claims.normalize_wo`](../../backend/claims.py#L55) [`claims.insert_claim`](../../backend/claims.py#L609) [`producer_startup.verify`](../../backend/producer_startup.py#L173)
+[`claims.normalize_wo`](../../backend/claims.py#L55) [`claims.insert_claim`](../../backend/claims.py#L621) [`producer_startup.verify`](../../backend/producer_startup.py#L155)
 
 **3. B submits a review**<br>
-B submits the fixture’s art review with a full commit. A’s brief now reports that review ID in startup.director_queue. Nothing is yet eligible to merge. This is an unplanned test fixture. Managed deliveries also need the evidence and editor gates in path 09.<br>
-[`reviews.publish_review`](../../backend/routers/reviews.py#L214) [`production.build_snapshot`](../../backend/production.py#L719)
+B submits the fixture’s art review with a full commit. A’s brief now reports that review ID in startup.director_queue. Nothing is yet eligible to merge. This is an unplanned test fixture. Managed deliveries also need the checks in Editorial clearance and publication.<br>
+[`reviews.publish_review`](../../backend/routers/reviews.py#L210) [`production.build_snapshot`](../../backend/production.py#L719)
 
 **4. The owner approves**<br>
 A’s earlier token becomes stale again. Both personal arrays for A are empty. Its project summary contains the approval and eligible claim, with the private reply and checkout note excluded. The director queue is now empty. A receives check_merge_queue. B receives route_feedback for the same round.<br>
-[`producer_startup.reconcile`](../../backend/producer_startup.py#L65) [`producer_brief.personal`](../../backend/producer_brief.py#L124) [`workflow.integration_checks`](../../backend/workflow.py#L149)
+[`producer_startup.reconcile`](../../backend/producer_startup.py#L47) [`producer_brief.personal`](../../backend/producer_brief.py#L124) [`workflow.integration_checks`](../../backend/workflow.py#L149)
 
 **5. Check a separate request**<br>
 A requests work on WO-003. An identical retry replays the response. B’s overlapping request is refused. The test counts exactly one pending request and searches the log for SESSION_OVERLAP. The fixture establishes queue eligibility and routing. A separate Git fixture verifies integration.<br>
-[`production.request_session`](../../backend/production.py#L1861) [`production.replay`](../../backend/production.py#L528) [`diagnostics.logs`](../../backend/diagnostics.py#L208)
+[`production.request_session`](../../backend/production.py#L1886) [`production.replay`](../../backend/production.py#L528) [`diagnostics.logs`](../../backend/diagnostics.py#L226)
 
 > Read test_producer_startup from its token and ask helpers through the final count. The example uses generated test records. No production key or real game state appears in the guide.
 
 **Records**<br>
-[`production_startups`](../../backend/production.py#L132) [`claims`](../../backend/db.py#L332) [`reviews`](../../backend/db.py#L84) [`feedback_entries`](../../backend/db.py#L117) [`production_session_requests`](../../backend/production.py#L139) [`logs`](../../backend/diagnostics.py#L29)
+[`production_startups`](../../backend/production.py#L132) [`claims`](../../backend/db.py#L332) [`reviews`](../../backend/db.py#L84) [`feedback_entries`](../../backend/db.py#L117) [`production_session_requests`](../../backend/production.py#L139) [`logs`](../../backend/diagnostics.py#L30)
 
 **Tests**<br>
 [`test_producer_startup`](../../backend/test_producer_startup.py#L1) [`test_team_delivery`](../../backend/test_team_delivery.py#L1)

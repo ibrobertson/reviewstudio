@@ -1,4 +1,5 @@
 import { recipientLabel, type FeedbackRoute } from './feedback'
+import { WorkOrderCard } from './WorkOrderCard'
 import { ActionRow, OrderLink } from './OrderLink'
 import { useEffect, useState } from 'react'
 import { Activity, ArrowRight, ArrowUpRight, ChevronRight, Inbox, Signpost } from 'lucide-react'
@@ -9,7 +10,7 @@ import { MarkdownView } from './MarkdownView'
 import './overview.css'
 
 type Counts = { total: number; done: number; open: number }
-type Order = { wo: string; title: string }
+type Order = { wo: string; title: string; card?: import('../types').OrderCard }
 type Summary = {
   milestone: {
     item_id: string
@@ -87,7 +88,10 @@ function ActivityDetails({ data, navigate, open }: Pick<Props, 'navigate' | 'ope
     <p>All producers · {linked} linked work order{linked === 1 ? '' : 's'}. Feedback stays visible until processed, even after release.</p>
     <div className="ov-card">
       {!data.feedback.length && <p>No pending feedback.</p>}
-      {data.feedback.map(f => <ActionRow label={'Open feedback · ' + f.title} className="ov-row" key={f.id} onClick={() => open(f.review_id)}>
+      {data.feedback.map(f => f.card ? <WorkOrderCard key={f.id} card={f.card} id={f.wo} title={f.title}
+        label={'Open feedback · ' + f.title} onClick={() => open(f.review_id)}
+        meta={<span className="ov-meta">{f.round_label} · {f.decision.replaceAll('_', ' ')}{!f.round_live && ' · Earlier round'}
+          <span className="ov-step">{f.next_step}</span>{recipientLabel(f, f.recipient)} · {f.collected ? 'Collected' : 'Awaiting pickup'}</span>} /> : <ActionRow label={'Open feedback · ' + f.title} className="ov-row" key={f.id} onClick={() => open(f.review_id)}>
         <span><span className="ov-meta"><strong>{f.wo ? <OrderLink wo={f.wo} /> : 'No WO'}</strong> {f.round_label} · {f.decision.replaceAll('_', ' ')}{!f.round_live && ' · Earlier round'}</span>
           {f.title}
           <span className="ov-step">{f.next_step}</span>
@@ -99,7 +103,9 @@ function ActivityDetails({ data, navigate, open }: Pick<Props, 'navigate' | 'ope
     {unconfirmed.length > 0 && <p>Without a recent signal · {unconfirmed.filter(w => w.checked_out).length} checked out · {unconfirmed.filter(w => !w.checked_out).length} without a checkout</p>}
     <div className="ov-card">
       {!data.workers.length && <p>No worker activity reported.</p>}
-      {data.workers.map(w => <div className="ov-row" key={w.wo}>
+      {data.workers.map(w => w.card ? <WorkOrderCard key={w.wo} id={w.wo} title={w.title} card={w.card}
+        onClick={() => navigate('team')} label={'Open checkouts · ' + w.wo}
+        meta={<span className="ov-meta">Worker {w.state} · {w.note}</span>} /> : <div className="ov-row" key={w.wo}>
         <span><span className="ov-meta"><strong><OrderLink wo={w.wo} /></strong> {w.state} · {w.checked_out ? 'Checked out' : 'Not Checked Out'}</span>
           {w.title}<span className="ov-meta">{w.note}</span></span>
       </div>)}
@@ -181,7 +187,8 @@ export function Overview({ project, refresh, inbox, activity, navigate, open }: 
             <button className="ov-row" onClick={showActivity}>WOs with live workers <b>{data.workers.filter(w => w.state === 'live').length}</b></button>
             <button className="ov-row" onClick={showActivity}>Pending feedback <b>{data.feedback.length}</b></button>
             <button className="ov-row" onClick={queue}>Merge queue <b>{data.queued}</b></button>
-            {data.first && <ActionRow label={'Open merge queue · ' + data.first.title} className="ov-row" onClick={queue}>
+            {data.first?.card ? <WorkOrderCard card={data.first.card} id={data.first.wo} title={data.first.title}
+              onClick={queue} label={'Open merge queue · ' + data.first.title} /> : data.first && <ActionRow label={'Open merge queue · ' + data.first.title} className="ov-row" onClick={queue}>
               <span><span className="ov-meta"><strong><OrderLink wo={data.first.wo} /></strong></span>{data.first.title}</span><ChevronRight size={16} />
             </ActionRow>}
           </div>

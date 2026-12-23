@@ -27,7 +27,7 @@ class RoadmapTests(unittest.TestCase):
         paths.start()
         self.addCleanup(paths.stop)
         # A populated pre-roadmap installation, including a real checkout with unknown agent metadata.
-        with patch.object(rm, "init_schema"):
+        with patch.object(rm, "init_schema"), patch("state_tracking.install"):
             db.init_db()
         self.owner = Actor("friend", user_id=1, owned_projects={"river", "lake"})
         self.agent = Actor("agent", user_id=1, api_key_id=9, scoped_project_slug="river",

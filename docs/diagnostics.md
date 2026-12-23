@@ -17,6 +17,7 @@ A signed-in site administrator can open **Admin & Sharing → Logs**. Choose a g
 | HTTP | API requests and HTTP errors. `HTTP_403` indicates denied access, `HTTP_409` indicates a conflict and `SERVER_EXCEPTION` means unexpected server failure. Successful health checks, static files and log searches are omitted. |
 | MCP | Registered tool name and effective outcome. An HTTP 200 can carry `MCP_409` or a JSON-RPC error. `RPC_32602` means invalid arguments. `RPC_32603` indicates an internal tool error. |
 | Browser | `UI_RENDER`, `UI_EXCEPTION` and `UI_REJECTION` identify rendering errors, uncaught errors and rejected promises. Reports require a signed-in browser and a reachable server. Each page load sends at most five reports. |
+| Order | `STATE_ORDER_UNKNOWN` means a work order could not be classified. Check its imported status and stored stage. Refresh Production after correcting the source. |
 | Checkout | A visible checkout could not be classified. The Checks table below describes each code. |
 | Background | `BACKUP_FAILED` points to a scheduled backup failure. Check Server Storage. Listener failures and kit update reports arrive on HTTP routes with `DELIVERY_FAILED` or `KIT_UPDATE_FAILED`. |
 
@@ -25,6 +26,7 @@ A signed-in site administrator can open **Admin & Sharing → Logs**. Choose a g
 | Code | Check |
 | --- | --- |
 | `CHECKOUT_NO_REVIEW` | The reservation says it was submitted but has no linked review. Confirm what was actually submitted. |
+| `CHECKOUT_ORDER_MISMATCH` | Verify that the submitted round belongs to the same game and work order. |
 | `CHECKOUT_REVIEW_MISSING` | The linked ID has no review in this game. Check the original submission. |
 | `CHECKOUT_REVIEW_STALE` | Compare the linked review with the current round of that work order and discussion. Check explicit replacements. |
 | `CHECKOUT_STATUS_UNKNOWN` | Inspect the stored review status and the deployed version. Add a tested mapping for a newly supported status. |
@@ -40,6 +42,24 @@ An active reservation without a submission is **Checked Out**. Only a current `n
 | `SESSION_OVERLAP` | Inspect the existing pending request and select only uncovered work. |
 | `SESSION_RESERVED` | Check who holds the work. Only a human can transfer it. |
 | `SESSION_STUCK` | Resolve the checkout error before requesting that work. |
+
+## Trace a change in State history
+
+Open **Admin & Sharing → Logs → State history**. Select the game, then search for a work order, milestone, feature or request ID. **Game checks** shows current problems for the whole game, independently of the history filters. Click an issue to include installation records and search for the affected item. **Trace request** opens the matching diagnostic log while it is retained.
+
+The [shared card diagram](architecture/README.md#statehistory) follows a write through SQLite and back to the views. A work order in **Merge Queue** can have an **Approved** review and a reservation stored as `in_review`. Those records describe the verdict and the held checkout. Production, Dependencies, Roadmap, Checkouts and Reviews use the same current work order card. The journal tracks the underlying records. A derived badge can change when a related record changes or a signal expires.
+
+| If you see | What to inspect |
+| --- | --- |
+| `STATE_SUBMISSION_REQUIRED` | A heartbeat cannot place a checkout in review. Verify the submitted review ID and matching work order. Use the normal submission flow. |
+| `STATE_REVIEW_REFERENCED` | A live checkout or verified merge still references the review. Inspect that relationship before moving or deleting it. |
+| `STATE_APPROVAL_REQUIRED` or `STATE_MERGE_UNVERIFIED` | Check the review, evidence, eligible commit, merge lock and verified main revision. Approval alone cannot prove integration. |
+| `STATE_ORDER_VERSION`, `STATE_LINK_VERSION` or `STATE_TARGET_VERSION` | Reload the record and compare the new version with the edit. |
+| `STATE_PARENT_UNCONFIRMED` or `STATE_MILESTONE_IN_USE` | Check the current milestone, priority and confirmed features before changing the plan. |
+
+The [stream registry](../backend/state_tracking.py) covers 25 workflow tables, including orders, checkouts, roadmap editions and links, decisions, reviews, workers, grants and deliveries. Entries record identifiers, states and versions where available. A version or assignment change can repeat the same state. Free-form backlog text, notes, review content and credentials stay out of the journal. Installation entries capture the initial observation. No earlier timeline is reconstructed.
+
+The state journal lives in the game database, shares its transaction and backup, and lasts until the game is deleted. Rollback removes the attempted change and its entry. Direct database edits can lack a request or user ID. The administrator endpoint `GET /api/admin/state-history` requires a browser session and a `project`. Optional filters are `stream`, `q`, `baseline`, `before` and `limit` (up to 150). Use `next` as the next page’s `before` value. See [database rules](../backend/state_rules.sql) and [regression tests](../backend/test_state_tracking.py).
 
 ## Data handling and limits
 
