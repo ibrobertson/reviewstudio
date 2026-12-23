@@ -11,7 +11,6 @@ Replies never reach the agent inbox unless the game's owner forwards one.
 from __future__ import annotations
 
 import json
-import re
 import sqlite3
 from typing import Any, Callable
 
@@ -37,13 +36,13 @@ from auth import (
 )
 from db import get_conn, in_chunks, utc_now
 import events
+import mentions
 import notifications
 
 router = APIRouter()
 
 TARGET_TYPES = ("feedback", "redline", "ticket")
 MAX_REPLY_CHARS = 4000
-MENTION_RE = re.compile(r"(?<![\w@.])@([a-z0-9][a-z0-9._-]{1,31})", re.IGNORECASE)
 
 
 _broadcast: Callable[[str, dict[str, Any], int | None], None] = events.broadcast_event
@@ -182,23 +181,6 @@ def mentionable_users(conn: sqlite3.Connection, target: dict[str, Any]) -> dict[
     return out
 
 
-def find_mentions(
-    conn: sqlite3.Connection,
-    target: dict[str, Any],
-    body: str,
-    people: dict[str, dict[str, Any]] | None = None,
-) -> list[str]:
-    if people is None:
-        people = mentionable_users(conn, target)
-    found: list[str] = []
-    for m in MENTION_RE.finditer(body):
-        raw = m.group(1).lower()
-        name = raw if raw in people else raw.rstrip(".-")
-        if name in people and name not in found:
-            found.append(name)
-    return found
-
-
 def serialize_reply(r: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
     d = dict(r)
     return {
@@ -262,6 +244,17 @@ def list_replies(target_type: str, target_id: str, request: Request) -> dict[str
         return {"replies": replies, "can_reply": can_write(actor, target, conn)}
 
 
+@router.get("/api/replies/mentions")
+def reply_mentions(target_type: str, target_id: str, request: Request) -> dict[str, list]:
+    with get_conn() as conn:
+        actor = resolve_actor(request, conn)
+        require_authenticated(actor)
+        target = _load_target(conn, target_type, target_id)
+        if not can_read(actor, target, conn) or not can_write(actor, target, conn):
+            raise HTTPException(403, "You can't reply to this item.")
+        return mentions.suggestions(actor, mentionable_users(conn, target))
+
+
 @router.post("/api/replies")
 def create_reply(body: ReplyIn, request: Request) -> dict[str, Any]:
     text = body.body.strip()
@@ -282,7 +275,7 @@ def create_reply(body: ReplyIn, request: Request) -> dict[str, Any]:
         )
         name, username, role = _author(actor, body, is_lead)
         people = mentionable_users(conn, target)
-        mentions = find_mentions(conn, target, text, people=people)
+        matched = mentions.match(text, people)
         cur = conn.execute(
             """INSERT INTO replies (target_type, target_id, project_slug, review_id, body, mentions_json,
                                     author_name, author_username, author_user_id, author_role, created_at)
@@ -293,7 +286,7 @@ def create_reply(body: ReplyIn, request: Request) -> dict[str, Any]:
                 target["project_slug"],
                 target["review_id"],
                 text,
-                json.dumps(mentions),
+                json.dumps(matched),
                 name,
                 username,
                 actor.user_id if actor.kind != "share" else None,
@@ -303,7 +296,7 @@ def create_reply(body: ReplyIn, request: Request) -> dict[str, Any]:
         )
         row = conn.execute("SELECT * FROM replies WHERE id = ?", (cur.lastrowid,)).fetchone()
         owner_uid = project_owner_id(conn, target["project_slug"])
-        notified = _notify_reply(conn, actor, target, row, mentions, owner_uid, people=people)
+        notified = _notify_reply(conn, actor, target, row, matched, owner_uid, people=people)
     reply = serialize_reply(row)
     _broadcast(
         "reply_added",
@@ -314,7 +307,7 @@ def create_reply(body: ReplyIn, request: Request) -> dict[str, Any]:
             "target_id": target["id"],
             "reply_id": reply["id"],
             "author_name": name,
-            "mentions": mentions,
+            "mentions": matched,
         },
         owner_uid,
     )

@@ -98,6 +98,7 @@ export interface AnswerItem {
 }
 
 export type ReplyTargetType = 'feedback' | 'redline' | 'ticket'
+export type MentionUser = Pick<DirectoryUser, 'username' | 'display_name'>
 
 export interface ReplyItem {
   id: number
@@ -594,6 +595,7 @@ export interface CommunityFile {
 export interface CommunityComment {
   id: number
   body: string
+  mentions: string[]
   author_name: string
   author_username: string
   created_at: string
@@ -604,6 +606,7 @@ export interface CommunityPost {
   id: string
   title: string
   body: string
+  mentions: string[]
   game: string
   link_url: string
   author_user_id: number | null

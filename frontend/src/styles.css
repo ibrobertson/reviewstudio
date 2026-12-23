@@ -1550,7 +1550,7 @@ h1 { font-size: 24px; font-weight: 650; letter-spacing: -.035em; margin: 4px 0 6
 .community-empty .btn { margin-left: auto; }
 .community-error { padding: 8px 10px; border-radius: 6px; background: #4a2626; color: #f6a09a; font-size: 12px; margin-bottom: 10px; }
 .community-viewer { width: min(980px, 100%); }
-.community-body { margin: 0; white-space: pre-wrap; line-height: 1.55; }
+.community-body { margin: 0; white-space: pre-wrap; line-height: 1.55; overflow-wrap: anywhere; }
 .community-link { display: inline-flex; align-items: center; gap: 6px; color: var(--blue); word-break: break-all; }
 .community-media { display: flex; flex-direction: column; gap: 10px; }
 .community-media img, .community-media video { width: 100%; max-height: 70vh; object-fit: contain; background: #0f1012; border-radius: 6px; border: 1px solid var(--line); display: block; }
@@ -1618,6 +1618,22 @@ h1 { font-size: 24px; font-weight: 650; letter-spacing: -.035em; margin: 4px 0 6
 .reply-head .btn.sm { min-height: 20px; padding: 0 4px; }
 .reply-tag { font-size: 9.5px; padding: 0 5px; }
 .mention { color: var(--orange); font-weight: 600; }
+.mention-field { display: block; flex: 1; min-width: 0; position: relative; }
+.mention-field > :is(input, textarea) { display: block; }
+.mention-options {
+  position: absolute; z-index: 6; top: calc(100% + 4px); left: 0; right: 0;
+  background: var(--panel); border: 1px solid #44494f; border-radius: 8px; padding: 4px;
+  box-shadow: 0 8px 24px #0007; max-height: min(186px, 30vh); overflow-y: auto;
+  color: var(--text); font-size: 13px; font-weight: 500;
+}
+.community-comments .mention-options, .reply-compose .mention-options { top: auto; bottom: calc(100% + 4px); }
+.mention-options [role=option] {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; cursor: pointer;
+  min-height: 44px; border-radius: 5px; padding: 6px 10px; overflow-wrap: anywhere;
+}
+.mention-options [role=option]:hover { background: var(--hover); }
+.mention-options [aria-selected=true] { background: #412d24; box-shadow: inset 3px 0 var(--orange); }
+.mention-options .mention { color: #ffad8e; font-weight: 500; }
 .reply-compose { display: grid; gap: 6px; }
 .reply-compose textarea { width: 100%; resize: vertical; padding: 6px 8px; font-size: 12px; font-family: inherit; }
 

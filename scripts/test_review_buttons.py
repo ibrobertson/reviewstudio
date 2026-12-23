@@ -35,7 +35,8 @@ def run():
         owner.post(feedback, json=dict(decision="approved", general_comment="Discuss the canopy",
                    answers=[dict(q_index=0, question="Which tree?", pow_wow=True)])).raise_for_status()
         account = dict(username="viewer", password="amber-otter-lantern-42")
-        uid = owner.post("/api/admin/users", json=account).raise_for_status().json()["user"]["id"]
+        uid = owner.post("/api/admin/users", json=dict(account, display_name="River Artist")).raise_for_status().json()["user"]["id"]
+        owner.post("/api/admin/users", json=dict(account, username="guestartist", display_name="Guest Artist")).raise_for_status()
         owner.post(f"/api/admin/users/{uid}/grants", json=dict(scope_type="project", scope_value="river",
                    project_slug="river", permission="commenter")).raise_for_status()
         viewer = TestClient(app.app)
@@ -54,6 +55,7 @@ def run():
                 time.sleep(.02)
             assert server.started
             env = dict(os.environ, REVIEW_STUDIO_URL=f"http://127.0.0.1:{sock.getsockname()[1]}")
+            env["FIRST_REVIEW"] = first.json()["review"]["id"]
             env.pop("REVIEW_STUDIO_API_KEY", None)
             env.pop("REVIEW_HUB_API_KEY", None)
             subprocess.run(["node", "scripts/test_review_buttons.cjs"], check=True, env=env, timeout=45)

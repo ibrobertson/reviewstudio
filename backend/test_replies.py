@@ -71,6 +71,21 @@ def run_all_tests() -> None:
         assert r.status_code == 200, r.text
         rl_id = r.json()["redline"]["id"]
 
+        # Suggestions use the same audience as delivery, without exposing the user directory.
+        names = f"/api/replies/mentions?target_type=feedback&target_id={fb_id}"
+        suggestions = bob.get(names).raise_for_status().json()["users"]
+        assert [u["username"] for u in suggestions] == ["alice", "carol"]
+        assert all(set(u) == {"username", "display_name"} for u in suggestions)
+        assert alice.get(f"/api/replies/mentions?target_type=redline&target_id={rl_id}").json()["users"][0]["username"] == "bob"
+        share = alice.post("/api/admin/shares", json={"scope_type": "project", "scope_value": "mend-river",
+            "project_slug": "mend-river", "permission": "commenter"}).raise_for_status().json()["share"]
+        guest = TestClient(app)
+        guest.post("/api/auth/share-session", json={"token": share["token"]}).raise_for_status()
+        for denied in (carol, dave, agent, guest):
+            assert denied.get(names).status_code == 403
+        assert guest.get("/api/community/mentions").status_code == 403
+        assert TestClient(app).get(names).status_code == 401
+
         # Alice answers Bob, mentioning him (and Dave, who can't see the game, so isn't matched).
         r = reply(alice, "feedback", fb_id, "What did you mean by too high, @bob? cc @dave")
         assert r.status_code == 200, r.text
@@ -111,6 +126,9 @@ def run_all_tests() -> None:
         r = bob.post("/api/tickets", json={"project_slug": "mend-river", "title": "Jumping trout", "type": "idea"})
         assert r.status_code == 200, r.text
         tid = r.json()["ticket"]["id"]
+        idea = f"/api/replies/mentions?target_type=ticket&target_id={tid}"
+        assert [u["username"] for u in bob.get(idea).json()["users"]] == ["alice"]
+        assert carol.get(idea).status_code == 403
         assert reply(alice, "ticket", tid, "Love it, @bob. Which pool?").status_code == 200
         assert reply(bob, "ticket", tid, "The deep one").status_code == 200
         assert reply(carol, "ticket", tid, "+1").status_code == 403

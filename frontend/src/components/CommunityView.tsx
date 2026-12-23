@@ -25,6 +25,7 @@ import { api, formatBytes, formatRelativeTime } from '../api'
 import type { AuthState, CommunityFeed, CommunityPost, CommunitySeed, ShareableMedia } from '../types'
 import { errorMessage, safeHttpUrl } from '../utils'
 import { MarkdownView } from './MarkdownView'
+import { MentionField, MentionText } from './Mentions'
 import { loadModelViewer, TURNTABLE_RESUME_MS, TURNTABLE_SPEED } from '../modelViewer'
 
 const KIND_FILTERS: [string, string][] = [
@@ -96,11 +97,15 @@ function TextFile({ url, filename, markdown }: { url: string; filename: string; 
 
 export function CommunityView({
   auth,
+  openId,
+  setOpenId,
   refreshKey,
   onCompose,
   onFlash,
 }: {
   auth: AuthState
+  openId: string | null
+  setOpenId: (id: string | null) => void
   refreshKey: number
   onCompose: () => void
   onFlash: (msg: string) => void
@@ -111,7 +116,6 @@ export function CommunityView({
   const [more, setMore] = useState<CommunityPost[]>([])
   const [loadingMore, setLoadingMore] = useState(false)
   const [err, setErr] = useState('')
-  const [openId, setOpenId] = useState<string | null>(null)
   const loadSeqRef = useRef(0)
 
   const load = useCallback(async () => {
@@ -244,7 +248,7 @@ export function CommunityView({
                     </div>
                   </div>
                   <div className="community-card-title">
-                    <div className="row-title">{p.title}</div>
+                    <div className="row-title"><MentionText text={p.title} mentions={p.mentions} /></div>
                   </div>
                 </button>
                 <div className="community-card-body">
@@ -282,6 +286,7 @@ export function CommunityView({
 
       {openId && (
         <PostViewer
+          key={openId}
           postId={openId}
           auth={auth}
           refreshKey={refreshKey}
@@ -456,7 +461,7 @@ function PostViewer({
       <div className="modal community-viewer" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {post?.title || 'Loading…'}
+            {post ? <MentionText text={post.title} mentions={post.mentions} /> : 'Loading…'}
           </span>
           <span style={{ display: 'flex', gap: 6 }}>
             {post?.can_edit && !editing && (
@@ -496,7 +501,8 @@ function PostViewer({
                 <div style={{ display: 'grid', gap: 10 }}>
                   <label>
                     Title
-                    <input value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
+                    <MentionField audience="community" maxLength={200} value={draft.title}
+                      onChange={title => setDraft({ ...draft, title })} />
                   </label>
                   <label>
                     Game
@@ -504,7 +510,8 @@ function PostViewer({
                   </label>
                   <label>
                     Description
-                    <textarea rows={4} value={draft.body} onChange={(e) => setDraft({ ...draft, body: e.target.value })} />
+                    <MentionField audience="community" rows={4} maxLength={5000} value={draft.body}
+                      onChange={body => setDraft({ ...draft, body })} />
                   </label>
                   <label>
                     Link
@@ -525,7 +532,7 @@ function PostViewer({
                 </div>
               ) : (
                 <>
-                  {post.body && <p className="community-body">{post.body}</p>}
+                  {post.body && <p className="community-body"><MentionText text={post.body} mentions={post.mentions} /></p>}
                   {safeHttpUrl(post.link_url) && (
                     <a className="community-link" href={safeHttpUrl(post.link_url)!} target="_blank" rel="noopener noreferrer">
                       <ExternalLink size={13} /> {post.link_url}
@@ -590,24 +597,20 @@ function PostViewer({
                         </button>
                       )}
                     </div>
-                    <div className="community-body">{c.body}</div>
+                    <div className="community-body"><MentionText text={c.body} mentions={c.mentions} /></div>
                   </div>
                 ))}
                 {auth.user && (
                   <div style={{ display: 'flex', gap: 8 }}>
-                    <input
+                    <MentionField
+                      audience="community"
+                      maxLength={3000}
                       value={comment}
-                      placeholder="Say something nice (or useful)…"
-                      onChange={(e) => setComment(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.shiftKey) {
-                          e.preventDefault()
-                          send()
-                        }
-                      }}
-                      style={{ flex: 1 }}
+                      placeholder="Add a comment… @name to mention"
+                      onChange={setComment}
+                      onSend={send}
                     />
-                    <button className="btn primary sm" onClick={send} disabled={busy || !comment.trim()}>
+                    <button aria-label="Post comment" className="btn primary sm" onClick={send} disabled={busy || !comment.trim()}>
                       <Send size={12} />
                     </button>
                   </div>
@@ -715,7 +718,8 @@ export function CommunityComposer({
         <div className="modal-body">
           <label>
             Title
-            <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Trout jumping at dusk" />
+            <MentionField audience="community" autoFocus maxLength={200} value={title} onChange={setTitle}
+              placeholder="e.g. Trout jumping at dusk" />
           </label>
           <div className="modal-grid-2">
             <label>
@@ -734,7 +738,8 @@ export function CommunityComposer({
           </div>
           <label>
             Description
-            <textarea rows={3} value={body} onChange={(e) => setBody(e.target.value)} placeholder="What's new, what to try, what you'd like feedback on" />
+            <MentionField audience="community" rows={3} maxLength={5000} value={body} onChange={setBody}
+              placeholder="What's new, what to try, or @name to mention someone" />
           </label>
 
           {seed?.reviewMedia && seed.reviewMedia.length > 0 && (

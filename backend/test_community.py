@@ -55,6 +55,11 @@ def run_all_tests() -> None:
         # Anonymous visitors can't see the hub
         anon = TestClient(alice.app)
         assert anon.get("/api/community/posts").status_code == 401
+        assert anon.get("/api/community/mentions").status_code == 401
+        assert TestClient(alice.app, headers={"X-API-Key": alice_key}).get("/api/community/mentions").status_code == 403
+        people = bob.get("/api/community/mentions").raise_for_status().json()["users"]
+        assert [u["username"] for u in people] == ["alice", "carol"]
+        assert all(set(u) == {"username", "display_name"} for u in people)
 
         # Validation
         assert post(bob, {"title": ""}, [("a.png", png_bytes(), "image/png")]).status_code == 400
@@ -199,6 +204,29 @@ def run_all_tests() -> None:
             assert post(alice, {"title": "Admin clip"}, [("c.mp4", big[0], big[1])]).status_code == 200
         finally:
             os.environ.pop("REVIEW_STUDIO_COMMUNITY_QUOTA_MB", None)
+
+        # Hub posts and comments reach members outside the author's games.
+        def alerts(client):
+            return client.get("/api/notifications").raise_for_status().json()["notifications"]
+
+        item = post(bob, {"title": "For @CAROL", "link_url": "https://example.org",
+                         "body": "Hi @carol. @bob @unknown test@alice.org"}).raise_for_status().json()["post"]
+        assert item["mentions"] == ["carol", "bob"]
+        url = "/api/community/posts/" + item["id"]
+        assert not alerts(bob)
+        notice, = alerts(carol)
+        assert (notice["kind"], notice["target_type"], notice["target_id"]) == ("mention", "community", item["id"])
+        n = len(alerts(alice))
+        for body in ("Thanks @alice!", "Thanks @alice and @carol"):
+            bob.patch(url, json={"body": body}).raise_for_status()
+        assert len(alerts(alice)) == n + 1 and len(alerts(carol)) == 1
+        carol.put("/api/notifications/prefs", json={"kinds": {"mention": False}}).raise_for_status()
+        alice.post(url + "/comments", json={"body": "@carol @Bob! @bob, x@alice.io"}).raise_for_status()
+        saved = bob.get(url).json()["post"]
+        assert saved["mentions"] == ["carol", "alice"]
+        assert saved["comments"][0]["mentions"] == ["carol", "bob"]
+        assert len(alerts(carol)) == 1 and len(alerts(bob)) == 1
+        assert alerts(bob)[0]["target_id"] == item["id"]
 
         # Admin can delete anyone's post; files go with it
         demo_post_dir = community.COMMUNITY_DIR / [p for p in feed["posts"] if p["title"] == "Playable mech"][0]["id"]

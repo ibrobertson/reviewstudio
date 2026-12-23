@@ -1,8 +1,9 @@
-import { Fragment, useState } from 'react'
+import { useState } from 'react'
 import { Bot, MessageCircle, Send, Trash2 } from 'lucide-react'
 import { api, formatRelativeTime } from '../api'
 import type { ReplyItem, ReplyTargetType } from '../types'
 import { errorMessage } from '../utils'
+import { MentionField, MentionText } from './Mentions'
 
 interface Props {
   targetType: ReplyTargetType
@@ -20,35 +21,6 @@ interface Props {
   onChanged: (message: string) => void
   /** Start opened (otherwise only a "Reply" / "N replies" link shows). */
   defaultOpen?: boolean
-}
-
-const MENTION_RE = /(^|[^\w@.])@([a-z0-9][a-z0-9._-]{1,31})/gi
-
-/** Highlights @mentions of people the server matched; other @words stay plain text. */
-function ReplyBody({ text, mentions }: { text: string; mentions: string[] }) {
-  const known = new Set(mentions.map((m) => m.toLowerCase()))
-  const parts: React.ReactNode[] = []
-  let last = 0
-  for (const m of text.matchAll(MENTION_RE)) {
-    const name = m[2].toLowerCase().replace(/[.-]+$/, '')
-    if (!known.has(name)) continue
-    const at = (m.index ?? 0) + m[1].length
-    parts.push(text.slice(last, at))
-    parts.push(
-      <span key={at} className="mention">
-        {text.slice(at, at + 1 + name.length)}
-      </span>,
-    )
-    last = at + 1 + name.length
-  }
-  parts.push(text.slice(last))
-  return (
-    <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-      {parts.map((p, i) => (
-        <Fragment key={i}>{p}</Fragment>
-      ))}
-    </div>
-  )
 }
 
 export function ReplyThread({
@@ -171,26 +143,24 @@ export function ReplyThread({
                 )}
               </span>
             </div>
-            <ReplyBody text={r.body} mentions={r.mentions} />
+            <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+              <MentionText text={r.body} mentions={r.mentions} />
+            </div>
           </div>
         )
       })}
 
       {canReply ? (
         <div className="reply-compose">
-          <textarea
+          <MentionField
+            audience={currentUserId == null ? null : targetType}
+            targetId={targetId}
             rows={2}
             value={text}
             maxLength={4000}
             placeholder="Reply… (@name to mention someone, Ctrl+Enter to send)"
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              e.stopPropagation() // keep review keyboard shortcuts (J/K, 1-5) out of the reply box
-              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                e.preventDefault()
-                send()
-              }
-            }}
+            onChange={setText}
+            onSend={send}
           />
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             {err && (

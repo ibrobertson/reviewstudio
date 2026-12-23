@@ -495,6 +495,7 @@ export default function App() {
   const [devicesOpen, setDevicesOpen] = useState(false)
   const [notifRefreshKey, setNotifRefreshKey] = useState(0)
   const [communityRefreshKey, setCommunityRefreshKey] = useState(0)
+  const [communityPostId, setCommunityPostId] = useState<string | null>(null)
   const [composer, setComposer] = useState<{
     open: boolean
     seed?: CommunitySeed
@@ -566,6 +567,9 @@ export default function App() {
   }, [])
 
   const isSignedIn = Boolean(auth && auth.authenticated && !auth.needs_setup)
+  useEffect(() => {
+    if (view !== 'community' || selectedReviewId || !isSignedIn) setCommunityPostId(null)
+  }, [view, selectedReviewId, isSignedIn])
   const isSiteAdmin = Boolean((auth?.is_site_admin || auth?.is_owner) && isSignedIn)
   const canCreateProjects = Boolean((auth?.can_create_projects || isSiteAdmin) && isSignedIn)
   const ownedProjects = useMemo(() => projects.filter((p) => p.my_permission === 'owner'), [projects])
@@ -1386,6 +1390,11 @@ export default function App() {
               <NotificationBell
                 refreshKey={notifRefreshKey}
                 onOpen={(n) => {
+                  if (n.target_type === 'community') {
+                    navigateView('community')
+                    setCommunityPostId(n.target_id)
+                    return
+                  }
                   if (n.project_slug && projectSlug !== 'all' && projectSlug !== n.project_slug) setProjectSlug(n.project_slug)
                   if (n.review_id) {
                     openReview(n.review_id)
@@ -1463,6 +1472,8 @@ export default function App() {
             {view === 'community' && (
               <CommunityView
                 auth={auth}
+                openId={communityPostId}
+                setOpenId={setCommunityPostId}
                 refreshKey={communityRefreshKey}
                 onCompose={() => setComposer({ open: true })}
                 onFlash={(m) => flash(m)}

@@ -4,6 +4,7 @@ import type {
   NotificationPrefs,
   ReplyItem,
   ReplyTargetType,
+  MentionUser,
   AdminProjectRecord,
   AnswerItem,
   ApiKeyRecord,
@@ -332,6 +333,11 @@ export const api = {
   getNotificationPrefs: () => req<NotificationPrefs>('/api/notifications/prefs'),
   saveNotificationPrefs: (change: { enabled?: boolean; kinds?: Record<string, boolean> }) =>
     req<NotificationPrefs>('/api/notifications/prefs', { method: 'PUT', body: JSON.stringify(change) }),
+  mentionUsers: (audience: 'community' | ReplyTargetType, id: string, signal: AbortSignal) => {
+    const url = audience === 'community' ? '/api/community/mentions'
+      : '/api/replies/mentions?' + new URLSearchParams({target_type: audience, target_id: id})
+    return req<{ users: MentionUser[] }>(url, { signal, cache: 'no-store' })
+  },
   createReply: (payload: { target_type: ReplyTargetType; target_id: string; body: string; author_name?: string }) =>
     req<{ reply: ReplyItem }>('/api/replies', { method: 'POST', body: JSON.stringify(payload) }),
   deleteReply: (replyId: number) => req<{ deleted: number }>(`/api/replies/${replyId}`, { method: 'DELETE' }),

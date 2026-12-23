@@ -23,7 +23,7 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 | Next | [11. Activity log](#11-activity-log) | Security | S |
 | Done (v1.9.0) | [21. Faster loading for friends abroad](#21-faster-loading-for-friends-abroad) | Operations | S |
 | Next | [22. Error reports from browsers](#22-error-reports-from-browsers) | Operations | S |
-| Next | [23. Name suggestions for @mentions](#23-name-suggestions-for-mentions) | Friends | S |
+| Implemented | [23. Name suggestions for @mentions](#23-name-suggestions-for-mentions) | Friends | S |
 | Next | [24. Download or delete your own data](#24-download-or-delete-your-own-data) | Security | M |
 | Later | [25. Search for everyone](#25-search-for-everyone) | Reviewing | M |
 | Later | [26. "Seen by" on reviews](#26-seen-by-on-reviews) | Friends | S |
@@ -134,7 +134,9 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 **Next · S.** When the page breaks in someone's browser (a script error, a failed load, a crash in a view), send a short report to the hub: the error message and stack, the page, the browser and screen size, the version, and who was signed in. Stored on the server, never sent anywhere else, grouped by message with a count, shown to the site admin on the admin page with **Mark fixed**. Rate-limited per browser, kept 30 days, no screenshots or page contents. **Why:** problems on friends' phones and browsers abroad are otherwise invisible; this pairs with the mobile work in item 7.
 
 ### 23. Name suggestions for @mentions
-**Next · S.** Typing `@` in a reply suggests the people who can see that item (name and username), filtered as you type, picked with the arrow keys and Enter or a tap. Uses the same list the server checks mentions against. **Why:** mentions (v1.10.0) only work when the username is spelled exactly; today a typo silently mentions no one.
+**Implemented.** Type `@` in a reply, Community Hub title, description or comment to find a person by name or username. Tap a suggestion or use the arrow keys and Enter. Escape dismisses the list. For replies, the server uses the same audience for suggestions and delivery. Only signed-in people can request suggestions. Hub suggestions include other active accounts across the site.
+
+Hub mentions open the post from the notification bell. Editing a post alerts only newly mentioned accounts. Repeating a name within one post or comment produces one alert. Mentioning yourself, a muted recipient or an unknown username sends no alert. Upgrading preserves old text without sending alerts for it.
 
 ### 24. Download or delete your own data
 **Next · M.** In the account menu: **Download my data** (a zip of your account details, feedback, redlines, replies, ideas, Community Hub posts and comments with their files, and your notification settings, as JSON plus the files), and **Delete my account** (asks for your password; removes your account, sessions, notifications and Community Hub posts; your feedback, redlines, replies and ideas on others' games stay but show "Deleted user", so creators' history and agents' records still make sense). The site admin sees deleted accounts in the users list. **Why:** friends in the UK and Sweden have these rights under UK GDPR and the EU GDPR, and it's good practice for anyone.

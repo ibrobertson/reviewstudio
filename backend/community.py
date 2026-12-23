@@ -37,6 +37,8 @@ from auth import Actor, owns_project, require_authenticated, resolve_actor
 import db
 from db import DATA_DIR, DEFAULT_QUOTA_MB, MAX_FILE_BYTES, MAX_FILE_MB, env_int, get_conn, in_chunks, utc_now
 import events
+import mentions
+import notifications
 from media_utils import AUDIO_EXTS, CODE_EXTS, MARKDOWN_EXTS, inspect_media
 from security import safe_resolve_under, validate_http_url
 
@@ -139,6 +141,9 @@ def init_community() -> None:
     COMMUNITY_DIR.mkdir(parents=True, exist_ok=True)
     with get_conn() as conn:
         conn.executescript(SCHEMA)
+        # Preserve the names matched at publication, as replies do. Old posts never send alerts.
+        for table in ("community_posts", "community_comments"):
+            db._ensure_column(conn, table, "mentions_json", "TEXT NOT NULL DEFAULT '[]'")
 
 
 # ---- Access ----
@@ -156,6 +161,37 @@ def require_member(actor: Actor) -> None:
     require_authenticated(actor)
     if not _member(actor):
         raise HTTPException(403, "The Community Hub is for signed-in members.")
+
+
+def _members(conn: sqlite3.Connection) -> dict[str, sqlite3.Row]:
+    # The Hub has one site-wide audience, independent of game grants.
+    rows = conn.execute("SELECT id, username, display_name FROM users WHERE active = 1")
+    return {row["username"]: row for row in rows}
+
+
+@router.get("/api/community/mentions")
+def community_mentions(request: Request) -> dict[str, list]:
+    with get_conn() as conn:
+        actor = resolve_actor(request, conn)
+        require_member(actor)
+        return mentions.suggestions(actor, _members(conn))
+
+
+def _hub_mentions(conn: sqlite3.Connection, actor: Actor, post_id: str, title: str, text: str,
+                  previous: str = "") -> tuple[str, set[int]]:
+    """Store all matches, notifying only newly mentioned members on edits."""
+    if "@" not in text:
+        return "[]", set()
+    people = _members(conn)
+    matched = mentions.match(text, people)
+    added = set(matched) - set(mentions.match(previous, people))
+    author = actor.display_name or actor.username
+    sent = notifications.notify(
+        conn, (people[name]["id"] for name in added), "mention",
+        title=f"{author} mentioned you on “{title}”", body=notifications.preview(text),
+        actor_user_id=actor.user_id, actor_name=author, target_type="community", target_id=post_id,
+    )
+    return json.dumps(matched), sent
 
 
 def _can_moderate(actor: Actor, post: sqlite3.Row) -> bool:
@@ -221,6 +257,7 @@ def _post_out(
         "id": p["id"],
         "title": p["title"],
         "body": p["body"],
+        "mentions": json.loads(p["mentions_json"]),
         "game": p["game"],
         "link_url": p["link_url"],
         "author_user_id": p["author_user_id"],
@@ -244,6 +281,7 @@ def _post_out(
             {
                 "id": c["id"],
                 "body": c["body"],
+                "mentions": json.loads(c["mentions_json"]),
                 "author_name": c["display_name"] or c["username"] or "Unknown",
                 "author_username": c["username"] or "",
                 "created_at": c["created_at"],
@@ -577,7 +615,7 @@ async def create_post(
 
         await asyncio.to_thread(_inspect_all)
 
-        def _commit_post() -> dict[str, Any]:
+        def _commit_post() -> tuple[dict[str, Any], set[int]]:
             now = utc_now()
             with get_conn(immediate=True) as conn:
                 if quota is not None:
@@ -587,10 +625,12 @@ async def create_post(
                             413,
                             f"This would go over your Community Hub space ({quota // (1024 * 1024)} MB). Delete older posts first.",
                         )
+                matched, sent = _hub_mentions(conn, actor, post_id, title, f"{title}\n{body}")
                 conn.execute(
-                    """INSERT INTO community_posts (id, author_user_id, via_agent, title, body, game, link_url, created_at, updated_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (post_id, uid, via_agent, title, body, game, link_url, now, now),
+                    """INSERT INTO community_posts (id, author_user_id, via_agent, title, body, game, link_url,
+                                                    created_at, updated_at, mentions_json)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (post_id, uid, via_agent, title, body, game, link_url, now, now, matched),
                 )
                 for rec in records:
                     size = rec["size"] if "size" in rec else rec["path"].stat().st_size
@@ -612,19 +652,20 @@ async def create_post(
                             rec["sort"],
                         ),
                     )
-                return _post_out(conn, _get_post(conn, post_id), actor)
+                return _post_out(conn, _get_post(conn, post_id), actor), sent
 
-        out = await asyncio.to_thread(_commit_post)
+        out, sent = await asyncio.to_thread(_commit_post)
     except BaseException:
         shutil.rmtree(post_dir, ignore_errors=True)
         raise
+    notifications.push(sent)
     _broadcast({"type": "community_updated", "post_id": post_id, "title": title, "author_name": out["author_name"]})
     return {"post": out}
 
 
 @router.patch("/api/community/posts/{post_id}")
 def update_post(post_id: str, body: PostPatch, request: Request) -> dict[str, Any]:
-    with get_conn() as conn:
+    with get_conn(immediate=True) as conn:
         actor = resolve_actor(request, conn)
         require_member(actor)
         p = _get_post(conn, post_id)
@@ -646,12 +687,19 @@ def update_post(post_id: str, body: PostPatch, request: Request) -> dict[str, An
                 if file_cnt == 0:
                     raise HTTPException(400, "Cannot clear the link on a post with no files.")
             fields["link_url"] = cleaned
+        sent = set()
+        title, text = fields.get("title", p["title"]), fields.get("body", p["body"])
+        if (title, text) != (p["title"], p["body"]):
+            fields["mentions_json"], sent = _hub_mentions(
+                conn, actor, post_id, title, f"{title}\n{text}", f"{p['title']}\n{p['body']}"
+            )
         if fields:
             fields["updated_at"] = utc_now()
             conn.execute(
                 f"UPDATE community_posts SET {', '.join(f'{k} = ?' for k in fields)} WHERE id = ?", (*fields.values(), post_id)
             )
         out = _post_out(conn, _get_post(conn, post_id), actor, with_comments=True)
+    notifications.push(sent)
     _broadcast({"type": "community_updated", "post_id": post_id})
     return {"post": out}
 
@@ -678,12 +726,14 @@ def add_comment(post_id: str, body: CommentIn, request: Request) -> dict[str, An
     with get_conn() as conn:
         actor = resolve_actor(request, conn)
         require_member(actor)
-        _get_post(conn, post_id)
+        post = _get_post(conn, post_id)
+        matched, sent = _hub_mentions(conn, actor, post_id, post["title"], text)
         conn.execute(
-            "INSERT INTO community_comments (post_id, author_user_id, body, created_at) VALUES (?, ?, ?, ?)",
-            (post_id, actor.user_id, text, utc_now()),
+            "INSERT INTO community_comments (post_id, author_user_id, body, created_at, mentions_json) VALUES (?, ?, ?, ?, ?)",
+            (post_id, actor.user_id, text, utc_now(), matched),
         )
-        out = _post_out(conn, _get_post(conn, post_id), actor, with_comments=True)
+        out = _post_out(conn, post, actor, with_comments=True)
+    notifications.push(sent)
     _broadcast({"type": "community_updated", "post_id": post_id})
     return {"post": out}
 
