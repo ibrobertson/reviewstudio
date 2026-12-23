@@ -173,7 +173,7 @@ get_game_setup checks the expected key if supplied, reports the registered profi
 [`work_queue.get_game_setup`](../../backend/work_queue.py#L251) [`work_queue._verify_producer`](../../backend/work_queue.py#L231) [`producer_startup.remember_setup`](../../backend/producer_startup.py#L21)
 
 **2. Build the project picture**<br>
-get_producer_brief reads one snapshot. Startup reconciliation includes visible active and in-review checkouts, pending feedback metadata, interruptions, internal checks, director rounds, Pow Wows and pending requests. startup.overlaps identifies pairs of existing requests with visible orders in common. Only a lead sees the startup merge queue. Personal feedback text stays scoped.<br>
+get_producer_brief reads one snapshot. Startup reconciliation includes visible active and in-review checkouts, pending feedback metadata, interruptions, internal checks, director rounds, Pow Wows and pending requests. startup.overlaps identifies pairs of existing requests with visible orders in common. Replies from completed orders and earlier rounds go to startup.feedback_history and do not drive startup.next_action. Only a lead sees the startup merge queue. Personal feedback text stays scoped.<br>
 [`work_queue.get_producer_brief`](../../backend/work_queue.py#L263) [`production.build_snapshot`](../../backend/production.py#L719) [`producer_startup.reconcile`](../../backend/producer_startup.py#L65)
 
 **3. Separate personal duties**<br>
@@ -182,11 +182,11 @@ personal selects this user and key’s claims and answers. A separate dispatch p
 
 **4. Check the inbox**<br>
 Pass startup.revision as startup_revision to get_inbox for that game with mine enabled. The server includes the routed inbox state in startup_token. Detailed feedback and attachments stay in the inbox. SETUP_REQUIRED means the setup is missing, expired or no longer matches the profile.<br>
-[`tickets_inbox.get_inbox`](../../backend/routers/tickets_inbox.py#L514) [`tickets_inbox.build_inbox`](../../backend/routers/tickets_inbox.py#L534) [`producer_startup.inbox_token`](../../backend/producer_startup.py#L152)
+[`tickets_inbox.get_inbox`](../../backend/routers/tickets_inbox.py#L514) [`tickets_inbox.build_inbox`](../../backend/routers/tickets_inbox.py#L534) [`producer_startup.inbox_token`](../../backend/producer_startup.py#L163)
 
 **5. Recheck before insertion**<br>
 A new request carries startup_token. The writer recomputes the brief inputs and inbox under the write lock. It rejects conflicting pending scopes (SESSION_OVERLAP), another holder (SESSION_RESERVED) and a stuck checkout (SESSION_STUCK). Exact retries can reuse an existing request. STARTUP_REQUIRED or STARTUP_STALE returns 409. Recheck setup, brief and inbox.<br>
-[`producer_startup.verify`](../../backend/producer_startup.py#L162) [`production.request_session`](../../backend/production.py#L1861) [`production.request_production_session`](../../backend/production.py#L1887)
+[`producer_startup.verify`](../../backend/producer_startup.py#L173) [`production.request_session`](../../backend/production.py#L1861) [`production.request_production_session`](../../backend/production.py#L1887)
 
 > Example with two keys. Key B holds a trout study, and Key A sees no personal checkout. A can still see the visible study under startup.checkouts with mine false. The gate verifies that the data was fetched and remains current. It cannot prove that a model understood the answer or resolved a creative question.
 
@@ -849,11 +849,11 @@ flowchart TD
 
 **1. Start two producers**<br>
 The disposable bend fixture creates separate keys A and B. The test calls setup for each key. A’s original receipt fails when B tries to use it, when the inbox is skipped and after A repeats setup. The direct HTTP request also rejects missing startup data with 409.<br>
-[`producer_startup.setup`](../../backend/producer_startup.py#L29) [`producer_startup.verify`](../../backend/producer_startup.py#L162)
+[`producer_startup.setup`](../../backend/producer_startup.py#L29) [`producer_startup.verify`](../../backend/producer_startup.py#L173)
 
 **2. B reserves WO-001**<br>
 A reads a startup token. B then reserves WO-1 on the study branch. The normalized WO is WO-001. A’s old token is now stale. Even with a refreshed receipt, A cannot schedule B’s reservation. Two separate checks cover freshness and actual ownership.<br>
-[`claims.normalize_wo`](../../backend/claims.py#L55) [`claims.insert_claim`](../../backend/claims.py#L609) [`producer_startup.verify`](../../backend/producer_startup.py#L162)
+[`claims.normalize_wo`](../../backend/claims.py#L55) [`claims.insert_claim`](../../backend/claims.py#L609) [`producer_startup.verify`](../../backend/producer_startup.py#L173)
 
 **3. B submits a review**<br>
 B submits the fixture’s art review with a full commit. A’s brief now reports that review ID in startup.director_queue. Nothing is yet eligible to merge. This is an unplanned test fixture. Managed deliveries also need the evidence and editor gates in path 09.<br>

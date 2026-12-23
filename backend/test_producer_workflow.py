@@ -246,6 +246,10 @@ def run(project="studio-test", seed=None, inspect=None):
         assert after["coverage"]["assigned"]["done"] == before["coverage"]["assigned"]["done"] + 1
         order = next(o for o in lead("get_production_snapshot", include_done=True)["orders"] if o["wo"] == wo)
         assert order["merged"] and order["stage"] == "done" and not order["claims"]
+        startup = lead("get_producer_brief")["startup"]
+        assert not any(f["wo"] == wo for f in startup["pending_feedback"])
+        assert any(f["review_id"] == second["id"] and f["reason"] == "completed_order"
+                   for f in startup["feedback_history"])
         print("PASS verified main, completion, roadmap progress and separate acceptance")
 
 

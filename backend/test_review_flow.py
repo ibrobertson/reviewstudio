@@ -96,6 +96,11 @@ def run():
         assert nxt in owner.get(f"/api/reviews/{a}").json()["replacement"]["choices"]
         assert owner.put(url, json=link).is_success
         assert not brief()[a]["round_live"] and brief()[a]["next_action"] == "check_replacement"
+        startup = tool(b, "get_producer_brief")["startup"]
+        assert not any(f["review_id"] == a for f in startup["pending_feedback"])
+        assert any(f["review_id"] == a and f["reason"] == "earlier_round"
+                   for f in startup["feedback_history"])
+        assert any(f["review_id"] == other for f in startup["pending_feedback"])
         assert nxt in current()
         readback = mcp_call(b, "tools/call", dict(name="get_review",
                              arguments=dict(review_id=a))).json()["result"]["structuredContent"]

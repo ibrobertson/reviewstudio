@@ -101,7 +101,17 @@ def reconcile(conn, game, actor, snapshot, plan):
             if r:
                 pending[f["id"]] = dict(feedback_id=f["id"], wo=claims.normalize_wo(r["work_order"]),
                     **select(f, "review_id", "claim_id", "decision", "round_live", "assigned_key_id", "routing", "next_action"))
-    feedback = sorted(pending.values(), key=lambda x: (not x["round_live"], x["feedback_id"]))
+    # The full snapshot also carries replies retained after merge and replacement.
+    # Keep them inspectable without sending a producer back to settled work.
+    completed = {o["wo"] for o in snapshot["orders"] if o["stage"] == "done"}
+    feedback, history = [], []
+    for item in sorted(pending.values(), key=lambda x: x["feedback_id"]):
+        if item["wo"] in completed:
+            history.append(dict(item, reason="completed_order"))
+        elif not item["round_live"]:
+            history.append(dict(item, reason="earlier_round"))
+        else:
+            feedback.append(item)
     interrupted, checks = [], []
     for o in orders.values():
         if o["stage"] in ("done", "untracked"):
@@ -121,7 +131,8 @@ def reconcile(conn, game, actor, snapshot, plan):
         return dict(**select(row, "id", "client", "holder_key_id", "max_workers", timing), scope=scope,
                     scope_filtered=len(scope) != len(row["scope"]))
     result = dict(
-        checkouts=checkouts, pending_feedback=feedback, interrupted=interrupted, internal_checks=checks,
+        checkouts=checkouts, pending_feedback=feedback, feedback_history=history,
+        interrupted=interrupted, internal_checks=checks,
         director_queue=[select(r, "review_id", "wo", "kind") for r in snapshot["director_queue"]
                         if r["review_id"] in reviews],
         pow_wows=[rid for rid, r in reviews.items() if r["status"] == "pow_wow" and current.get(rid) == rid],
@@ -139,10 +150,10 @@ def reconcile(conn, game, actor, snapshot, plan):
     result["revision"] = digest(nonce, game, actor.api_key_id, snapshot["cursor"], plan.priority, result) if nonce else None
     result["next_action"] = (
         "get_game_setup" if not nonce else
-        "route_feedback" if any(f["round_live"] and f["assigned_key_id"] == actor.api_key_id for f in feedback) else
+        "route_feedback" if any(f["assigned_key_id"] == actor.api_key_id for f in feedback) else
         "check_merge_queue" if queue else
         "check_assignments" if any(c["mine"] for c in checkouts) else
-        "check_routing" if any(f["round_live"] and f["routing"] == "unassigned" for f in feedback) else
+        "check_routing" if any(f["routing"] == "unassigned" for f in feedback) else
         "check_interruptions" if interrupted else
         "check_existing_session" if auth["session"] or auth["grants"] or auth["pending_requests"] else
         "plan_scope")
