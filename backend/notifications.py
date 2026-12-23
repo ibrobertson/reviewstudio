@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -176,18 +176,22 @@ def _serialize(r: sqlite3.Row) -> dict[str, Any]:
 
 
 @router.get("/api/notifications")
-def list_notifications(request: Request, limit: int = 40) -> dict[str, Any]:
+def list_notifications(request: Request, limit: int = 40, view: Literal["all", "unread", "mentions"] = "all",
+                       before: int | None = None) -> dict[str, Any]:
     limit = max(1, min(limit, 100))
     with get_conn() as conn:
         actor = _person(request, conn)
+        where = {"all": "", "unread": " AND read_at IS NULL", "mentions": " AND kind = 'mention'"}[view]
         rows = conn.execute(
-            "SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT ?", (actor.user_id, limit)
+            f"""SELECT * FROM notifications WHERE user_id = ?{where} AND (? IS NULL OR id < ?)
+                ORDER BY id DESC LIMIT ?""", (actor.user_id, before, before, limit + 1)
         ).fetchall()
         unread = conn.execute(
             "SELECT COUNT(*) FROM notifications WHERE user_id = ? AND read_at IS NULL", (actor.user_id,)
         ).fetchone()[0]
         enabled = get_prefs(conn, actor.user_id)["enabled"]
-    return {"notifications": [_serialize(r) for r in rows], "unread": unread, "enabled": enabled}
+    return {"notifications": [_serialize(r) for r in rows[:limit]], "unread": unread, "enabled": enabled,
+            "has_more": len(rows) > limit}
 
 
 class ReadIn(BaseModel):

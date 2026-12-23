@@ -1,6 +1,6 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { api } from '../api'
-import { insertMention, matchingUsers, mentionAt, mentionPattern } from '../mentions'
+import { addressedReply, insertMention, matchingUsers, mentionAt, mentionPattern } from '../mentions'
 import type { MentionUser, ReplyTargetType } from '../types'
 
 /** Highlight only the names the server matched when this item was saved. */
@@ -20,7 +20,10 @@ export function MentionText({ text, mentions = [] }: { text: string; mentions: s
 }
 
 type Editor = HTMLInputElement | HTMLTextAreaElement
+export type ReplyEditor = { replyTo: (username: string) => boolean }
 type Props = {
+  ref?: React.Ref<ReplyEditor>
+  disabled?: boolean
   audience: 'community' | ReplyTargetType | null
   targetId?: string | number
   value: string
@@ -32,7 +35,7 @@ type Props = {
   autoFocus?: boolean
 }
 
-export function MentionField({ audience, targetId, value, onChange, onSend, rows, maxLength, placeholder, autoFocus }: Props) {
+export function MentionField({ ref, disabled, audience, targetId, value, onChange, onSend, rows, maxLength, placeholder, autoFocus }: Props) {
   const id = useId()
   const field = useRef<HTMLSpanElement>(null)
   const selection = useRef<number | null>(null)
@@ -42,6 +45,20 @@ export function MentionField({ audience, targetId, value, onChange, onSend, rows
   const [active, setActive] = useState(0)
   const token = audience && caret != null ? mentionAt(value, caret) : null
   const looking = !!token
+
+  useImperativeHandle(ref, () => ({
+    replyTo(username) {
+      const input = field.current?.querySelector<Editor>('textarea, input')
+      const next = addressedReply(value, username, maxLength)
+      if (!input || next === null) return false
+      onChange(next)
+      setCaret(null)
+      input.focus()
+      input.setSelectionRange(input.value.length, input.value.length)
+      input.scrollIntoView({ block: 'nearest' })
+      return true
+    },
+  }))
 
   // Fetch once per @, not on every keystroke. Never send draft text to the server.
   useEffect(() => {
@@ -86,7 +103,7 @@ export function MentionField({ audience, targetId, value, onChange, onSend, rows
     setCaret(null)
   }
   const props = {
-    value, maxLength, placeholder, autoFocus,
+    value, maxLength, placeholder, autoFocus, disabled,
     'aria-autocomplete': audience ? 'list' as const : undefined,
     'aria-controls': visible ? id : undefined,
     'aria-activedescendant': visible ? id + '-' + selected : undefined,

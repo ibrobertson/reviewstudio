@@ -146,6 +146,19 @@ def run_all_tests() -> None:
         tid = r.json()["ticket"]["id"]
         assert kinds(alice) == ["friend_activity", "new_round"], kinds(alice)
 
+        # Filter before paging, including older mentions that have already been read.
+        mentions = carol.get("/api/notifications?view=mentions&limit=1").raise_for_status().json()
+        assert [n["kind"] for n in mentions["notifications"]] == ["mention"]
+        assert mentions["notifications"][0]["read"] and mentions["unread"] == 0
+        assert carol.get("/api/notifications?view=unread").json()["notifications"] == []
+        first_page = alice.get("/api/notifications?view=unread&limit=1").json()
+        assert first_page["unread"] == 2 and first_page["has_more"]
+        before = first_page["notifications"][0]["id"]
+        older = alice.get(f"/api/notifications?view=unread&before={before}").json()
+        assert not older["has_more"] and older["unread"] == 2
+        assert [n["kind"] for n in older["notifications"]] == ["new_round"]
+        assert bob.get("/api/notifications?view=bad").status_code == 422
+
     print("test_notifications: all passed")
 
 

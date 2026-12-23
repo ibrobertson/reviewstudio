@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Bell, BellOff, Check, Settings } from 'lucide-react'
 import { api, formatRelativeTime } from '../api'
-import type { NotificationItem, NotificationPrefs } from '../types'
+import type { NotificationItem, NotificationPrefs, NotificationView } from '../types'
 import { errorMessage } from '../utils'
 
 interface Props {
@@ -14,6 +14,9 @@ interface Props {
 export function NotificationBell({ refreshKey, onOpen }: Props) {
   const [open, setOpen] = useState(false)
   const [items, setItems] = useState<NotificationItem[]>([])
+  const [view, setView] = useState<NotificationView>('all')
+  const [more, setMore] = useState(false)
+  const [loading, setLoading] = useState(false)
   const [unread, setUnread] = useState(0)
   const [enabled, setEnabled] = useState(true)
   const [showSettings, setShowSettings] = useState(false)
@@ -23,18 +26,24 @@ export function NotificationBell({ refreshKey, onOpen }: Props) {
   const boxRef = useRef<HTMLDivElement>(null)
   const loadSeqRef = useRef(0)
 
-  const load = useCallback(() => {
+  const load = useCallback((before?: number) => {
     const seq = ++loadSeqRef.current
+    setLoading(true)
+    setErr('')
     api
-      .listNotifications()
+      .listNotifications(view, before)
       .then((r) => {
         if (seq !== loadSeqRef.current) return
-        setItems(r.notifications)
+        setItems(cur => before ? [...cur, ...r.notifications] : r.notifications)
+        setMore(r.has_more)
         setUnread(r.unread)
         setEnabled(r.enabled)
       })
-      .catch(() => {})
-  }, [])
+      .catch(ex => {
+        if (seq === loadSeqRef.current) setErr(errorMessage(ex, 'Could not load notifications.'))
+      })
+      .finally(() => { if (seq === loadSeqRef.current) setLoading(false) })
+  }, [view])
 
   useEffect(() => {
     load()
@@ -90,7 +99,8 @@ export function NotificationBell({ refreshKey, onOpen }: Props) {
         .markNotificationsRead({ ids: [n.id] })
         .then((r) => {
           setUnread(r.unread)
-          setItems((cur) => cur.map((x) => (x.id === n.id ? { ...x, read: true } : x)))
+          setItems(cur => view === 'unread' ? cur.filter(x => x.id !== n.id)
+            : cur.map(x => x.id === n.id ? { ...x, read: true } : x))
         })
         .catch(() => {})
     }
@@ -100,7 +110,7 @@ export function NotificationBell({ refreshKey, onOpen }: Props) {
     try {
       const r = await api.markNotificationsRead({ all: true })
       setUnread(r.unread)
-      setItems((cur) => cur.map((x) => ({ ...x, read: true })))
+      load()
     } catch (ex) {
       setErr(errorMessage(ex, 'Could not mark notifications read.'))
     }
@@ -179,7 +189,7 @@ export function NotificationBell({ refreshKey, onOpen }: Props) {
               <div className="notif-head">
                 <strong>Notifications</strong>
                 <span style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
-                  {unread > 0 && (
+                  {unread > 0 && view !== 'mentions' && (
                     <button type="button" className="btn ghost sm" onClick={markAll} title="Mark all as read">
                       <Check size={12} /> Mark all read
                     </button>
@@ -188,6 +198,19 @@ export function NotificationBell({ refreshKey, onOpen }: Props) {
                     <Settings size={13} />
                   </button>
                 </span>
+              </div>
+              <div className="notif-filters" role="group" aria-label="Filter notifications">
+                {(['all', 'unread', 'mentions'] as const).map(key => (
+                  <button type="button" key={key} aria-pressed={view === key} onClick={() => {
+                    if (view === key) return
+                    setItems([])
+                    setMore(false)
+                    setView(key)
+                  }}>
+                    {{ all: 'All', unread: 'Unread', mentions: 'Mentions' }[key]}
+                    {key === 'unread' && unread > 0 && <span>{unread}</span>}
+                  </button>
+                ))}
               </div>
               {err && (
                 <div role="alert" style={{ color: 'var(--red)', fontSize: 12, padding: '6px 12px' }}>
@@ -202,9 +225,13 @@ export function NotificationBell({ refreshKey, onOpen }: Props) {
                   </button>
                 </div>
               )}
-              <div className="notif-list">
+              <div className="notif-list" key={view} aria-busy={loading}>
                 {items.length === 0 ? (
-                  <div className="muted notif-empty">Nothing yet. Replies, mentions and new reviews show up here.</div>
+                  !err && <div className="muted notif-empty">{loading ? 'Loading…' : {
+                    all: 'Nothing yet. Replies, mentions and new reviews show up here.',
+                    unread: 'You’re all caught up.',
+                    mentions: 'No mentions yet.',
+                  }[view]}</div>
                 ) : (
                   items.map((n) => (
                     <button type="button" key={n.id} className={`notif-item ${n.read ? '' : 'unread'}`} onClick={() => click(n)}>
@@ -217,6 +244,10 @@ export function NotificationBell({ refreshKey, onOpen }: Props) {
                     </button>
                   ))
                 )}
+                {more && items.length > 0 && <button type="button" className="btn ghost notif-more"
+                  disabled={loading} onClick={() => load(items[items.length - 1].id)}>
+                  {loading ? 'Loading…' : 'Show older notifications'}
+                </button>}
               </div>
             </>
           )}

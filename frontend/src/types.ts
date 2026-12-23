@@ -592,6 +592,12 @@ export interface CommunityFile {
   demo_url?: string
 }
 
+export interface HubReaction {
+  emoji: string
+  count: number
+  mine: boolean
+}
+
 export interface CommunityComment {
   id: number
   body: string
@@ -599,6 +605,9 @@ export interface CommunityComment {
   author_name: string
   author_username: string
   created_at: string
+  reactions: HubReaction[]
+  edited_at: string | null
+  can_edit: boolean
   can_delete: boolean
 }
 
@@ -618,6 +627,7 @@ export interface CommunityPost {
   files: CommunityFile[]
   kinds: string[]
   comment_count: number
+  reactions: HubReaction[]
   can_edit: boolean
   comments?: CommunityComment[]
 }
@@ -648,6 +658,8 @@ export interface CommunitySeed {
   /** Keys (`media:<id>` / `redline:<id>`) ticked when the composer opens; default all. */
   selected?: string[]
 }
+
+export type NotificationView = 'all' | 'unread' | 'mentions'
 
 export interface NotificationItem {
   id: number

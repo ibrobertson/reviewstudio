@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { insertMention, matchingUsers, mentionAt, mentionPattern } from '../src/mentions.ts'
+import { addressedReply, insertMention, matchingUsers, mentionAt, mentionPattern } from '../src/mentions.ts'
+
+test('reply addresses one person while preserving the draft and other mentions', () => {
+  assert.equal(addressedReply('', 'bob', 30), '@bob ')
+  assert.equal(addressedReply('Hi @alice!', 'bob', 30), '@bob Hi @alice!')
+  assert.equal(addressedReply('Thanks @BoB.', 'bob', 30), 'Thanks @BoB.')
+  assert.equal(addressedReply('Hello @bobby', 'bob', 30), '@bob Hello @bobby')
+  assert.equal(addressedReply('full', 'bob', 4), null)
+})
 
 test('open only on a mention at the caret, including after punctuation or a line break', () => {
   for (const s of ['email@river', 'tést@river', '@@all', '.@river', '@_other', '@name ', '@' + 'x'.repeat(33)]) {

@@ -27,7 +27,7 @@ import stat
 import zipfile
 import zlib
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
@@ -134,6 +134,17 @@ CREATE TABLE IF NOT EXISTS community_comments (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_community_comments_post ON community_comments(post_id);
+CREATE TABLE IF NOT EXISTS community_reactions (
+    post_id TEXT NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
+    comment_id INTEGER REFERENCES community_comments(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    emoji TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_community_post_vote
+    ON community_reactions(post_id, user_id) WHERE comment_id IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_community_comment_vote
+    ON community_reactions(comment_id, user_id) WHERE comment_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_community_reactions_post ON community_reactions(post_id);
 """
 
 
@@ -144,6 +155,7 @@ def init_community() -> None:
         # Preserve the names matched at publication, as replies do. Old posts never send alerts.
         for table in ("community_posts", "community_comments"):
             db._ensure_column(conn, table, "mentions_json", "TEXT NOT NULL DEFAULT '[]'")
+        db._ensure_column(conn, "community_comments", "edited_at", "TEXT")
 
 
 # ---- Access ----
@@ -240,6 +252,23 @@ def _file_out(f: sqlite3.Row) -> dict[str, Any]:
     return out
 
 
+def _reaction_counts(conn: sqlite3.Connection, actor: Actor, post_ids: list[str], *, comments: bool):
+    """One aggregate query per batch. Other members' identities stay private."""
+    result = {}
+    for chunk in in_chunks(post_ids):
+        ph = ",".join("?" for _ in chunk)
+        rows = conn.execute(
+            f"""SELECT post_id, comment_id, emoji, COUNT(*) AS n, MAX(user_id = ?) AS mine
+                FROM community_reactions WHERE post_id IN ({ph}) AND (? OR comment_id IS NULL)
+                GROUP BY post_id, comment_id, emoji""", (actor.user_id, *chunk, comments)
+        )
+        for row in rows:
+            result.setdefault((row["post_id"], row["comment_id"]), []).append(
+                {"emoji": row["emoji"], "count": row["n"], "mine": bool(row["mine"])}
+            )
+    return result
+
+
 def _post_out(
     conn: sqlite3.Connection,
     p: sqlite3.Row,
@@ -248,7 +277,10 @@ def _post_out(
     *,
     files: list[sqlite3.Row] | None = None,
     n_comments: int | None = None,
+    reactions: dict | None = None,
 ) -> dict[str, Any]:
+    if reactions is None:
+        reactions = _reaction_counts(conn, actor, [p["id"]], comments=with_comments)
     if files is None:
         files = conn.execute("SELECT * FROM community_files WHERE post_id = ? ORDER BY sort, id", (p["id"],)).fetchall()
     if n_comments is None:
@@ -258,6 +290,7 @@ def _post_out(
         "title": p["title"],
         "body": p["body"],
         "mentions": json.loads(p["mentions_json"]),
+        "reactions": reactions.get((p["id"], None), []),
         "game": p["game"],
         "link_url": p["link_url"],
         "author_user_id": p["author_user_id"],
@@ -282,6 +315,9 @@ def _post_out(
                 "id": c["id"],
                 "body": c["body"],
                 "mentions": json.loads(c["mentions_json"]),
+                "reactions": reactions.get((p["id"], c["id"]), []),
+                "edited_at": c["edited_at"],
+                "can_edit": actor.kind in ("owner", "friend") and actor.user_id == c["author_user_id"],
                 "author_name": c["display_name"] or c["username"] or "Unknown",
                 "author_username": c["username"] or "",
                 "created_at": c["created_at"],
@@ -384,6 +420,15 @@ class CommentIn(BaseModel):
     body: str
 
 
+class CommentEdit(CommentIn):
+    original_body: str
+
+
+class ReactionIn(BaseModel):
+    comment_id: int | None = None
+    emoji: Literal["👍", "❤️", "😂", "🎉", "😮"] | None
+
+
 def _clean_link(url: str) -> str:
     return validate_http_url(url, max_len=1000, field="Link")
 
@@ -436,8 +481,9 @@ def list_posts(request: Request, kind: str = "", author: str = "", before: str =
                 tuple(chunk),
             ).fetchall():
                 counts_by_post[c["post_id"]] = int(c["n"])
+        reactions = _reaction_counts(conn, actor, post_ids, comments=False)
         posts = [
-            _post_out(conn, r, actor, files=files_by_post.get(r["id"], []), n_comments=counts_by_post.get(r["id"], 0))
+            _post_out(conn, r, actor, files=files_by_post[r["id"]], n_comments=counts_by_post[r["id"]], reactions=reactions)
             for r in rows
         ]
         next_cursor = f"{rows[-1]['created_at']}|{rows[-1]['id']}" if has_more and rows else ""
@@ -734,6 +780,58 @@ def add_comment(post_id: str, body: CommentIn, request: Request) -> dict[str, An
         )
         out = _post_out(conn, post, actor, with_comments=True)
     notifications.push(sent)
+    _broadcast({"type": "community_updated", "post_id": post_id})
+    return {"post": out}
+
+
+@router.patch("/api/community/comments/{comment_id}")
+def edit_comment(comment_id: int, body: CommentEdit, request: Request) -> dict[str, Any]:
+    text = body.body.strip()
+    if not text or len(text) > 3000:
+        raise HTTPException(400, "Write a comment between 1 and 3000 characters.")
+    with get_conn(immediate=True) as conn:
+        actor = resolve_actor(request, conn)
+        require_member(actor)
+        comment = conn.execute("SELECT * FROM community_comments WHERE id = ?", (comment_id,)).fetchone()
+        if not comment:
+            raise HTTPException(404, "Comment not found")
+        if actor.kind not in ("owner", "friend") or actor.user_id != comment["author_user_id"]:
+            raise HTTPException(403, "Only the author can edit a comment.")
+        if comment["body"] != body.original_body:
+            raise HTTPException(409, "This comment changed elsewhere. Copy your draft and reopen the editor.")
+        post_id = comment["post_id"]
+        post = _get_post(conn, post_id)
+        if text == comment["body"]:
+            return {"post": _post_out(conn, post, actor, with_comments=True)}
+        matched, sent = _hub_mentions(conn, actor, post_id, post["title"], text, comment["body"])
+        conn.execute("UPDATE community_comments SET body=?, mentions_json=?, edited_at=? WHERE id=?",
+                     (text, matched, utc_now(), comment_id))
+        out = _post_out(conn, post, actor, with_comments=True)
+    notifications.push(sent)
+    _broadcast({"type": "community_updated", "post_id": post_id})
+    return {"post": out}
+
+
+@router.put("/api/community/posts/{post_id}/reaction")
+def set_reaction(post_id: str, body: ReactionIn, request: Request) -> dict[str, Any]:
+    with get_conn(immediate=True) as conn:
+        actor = resolve_actor(request, conn)
+        require_member(actor)
+        if actor.kind not in ("owner", "friend"):
+            raise HTTPException(403, "Sign in to react.")
+        post = _get_post(conn, post_id)
+        if body.comment_id is not None and not conn.execute(
+            "SELECT 1 FROM community_comments WHERE id=? AND post_id=?", (body.comment_id, post_id)
+        ).fetchone():
+            raise HTTPException(404, "Comment not found on this post")
+        target = (post_id, body.comment_id, actor.user_id)
+        if body.emoji is None:
+            conn.execute("DELETE FROM community_reactions WHERE post_id=? AND comment_id IS ? AND user_id=?", target)
+        else:
+            conn.execute("""INSERT INTO community_reactions(post_id, comment_id, user_id, emoji)
+                            VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET emoji=excluded.emoji""",
+                         (*target, body.emoji))
+        out = _post_out(conn, post, actor, with_comments=True)
     _broadcast({"type": "community_updated", "post_id": post_id})
     return {"post": out}
 

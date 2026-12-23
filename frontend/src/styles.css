@@ -1563,6 +1563,40 @@ h1 { font-size: 24px; font-weight: 650; letter-spacing: -.035em; margin: 4px 0 6
 .demo-bar { display: flex; gap: 6px; }
 .community-comments { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
 .community-comment { padding: 8px 10px; background: #191b1e; border-radius: 6px; }
+.community-comment .row-meta { gap: 4px; margin-bottom: 3px; }
+.community-comment .row-meta strong { overflow-wrap: anywhere; }
+.hub-actions { position: relative; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.community-comment .hub-actions { margin-top: 6px; }
+.hub-actions .hub-copy { margin-left: auto; }
+.hub-actions .btn.sm { min-height: 32px; font-size: 12px; }
+.hub-reaction-total, .hub-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 16px;
+  border: 1px solid var(--line); background: var(--hover); font-size: 14px; color: var(--text);
+}
+.hub-chip { min-height: 30px; }
+.hub-chip span, .hub-reaction-total { font-size: 12px; }
+.hub-chip:hover, .hub-reaction-total:hover { border-color: var(--muted); }
+.hub-chip[aria-pressed=true], .hub-emoji-picker button[aria-pressed=true] {
+  border-color: var(--orange); background: #3d2821; color: #ffb494;
+}
+.hub-emoji-picker {
+  display: flex; z-index: 5; position: absolute; left: 0; bottom: calc(100% + 5px);
+  max-width: 100%; padding: 4px; border-radius: 12px; background: var(--panel);
+  box-shadow: 0 8px 22px #0008; border: 1px solid #45494f;
+}
+.hub-emoji-picker button {
+  padding: 0; width: 44px; min-width: 0; height: 44px; border: 1px solid transparent;
+  color: inherit; background: none; border-radius: 8px; font-size: 21px;
+}
+.hub-emoji-picker button:hover { background: #35383c; }
+.hub-comment-edit { display: grid; gap: 8px; margin-top: 6px; }
+.hub-comment-edit > div:last-child { display: flex; gap: 6px; justify-content: flex-end; }
+@media (max-width: 640px) {
+  .hub-actions .btn.sm, .hub-chip, .community-comment .row-meta .btn.sm, .hub-comment-edit .btn.sm {
+    min-height: 40px; min-width: 40px;
+  }
+  .community-viewer .modal-body { padding: 12px; }
+}
 .community-drop {
   display: flex; flex-direction: row; align-items: center; gap: 10px;
   padding: 14px; border: 1px dashed #3f444a; border-radius: 8px; cursor: pointer; font-weight: 400; font-size: 12px; color: var(--muted);
@@ -1653,6 +1687,16 @@ h1 { font-size: 24px; font-weight: 650; letter-spacing: -.035em; margin: 4px 0 6
 }
 .notif-head { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .notif-list { overflow-y: auto; }
+.notif-filters { display: flex; gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); }
+.notif-filters button {
+  flex: 1; display: flex; justify-content: center; align-items: center; gap: 5px;
+  min-height: 36px; border: 1px solid transparent; border-radius: 6px; background: none;
+  color: #bac0c7; font-size: 12px; font-weight: 550;
+}
+.notif-filters button:hover { background: var(--hover); color: var(--text); }
+.notif-filters button[aria-pressed=true] { color: #ffba9e; background: #402920; border-color: #76402c; }
+.notif-filters button span { padding: 0 5px; font-size: 11px; border-radius: 10px; background: #0005; }
+.notif-more { width: 100%; }
 .notif-empty { padding: 22px 14px; font-size: 12px; text-align: center; }
 .notif-off { padding: 8px 12px; font-size: 12px; background: #2a2519; border-bottom: 1px solid var(--line); }
 .notif-item {

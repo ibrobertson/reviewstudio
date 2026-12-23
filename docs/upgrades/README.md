@@ -23,7 +23,7 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 | Next | [11. Activity log](#11-activity-log) | Security | S |
 | Done (v1.9.0) | [21. Faster loading for friends abroad](#21-faster-loading-for-friends-abroad) | Operations | S |
 | Next | [22. Error reports from browsers](#22-error-reports-from-browsers) | Operations | S |
-| Implemented | [23. Name suggestions for @mentions](#23-name-suggestions-for-mentions) | Friends | S |
+| Done (v1.43.5) | [23. Name suggestions for @mentions](#23-name-suggestions-for-mentions) | Friends | S |
 | Next | [24. Download or delete your own data](#24-download-or-delete-your-own-data) | Security | M |
 | Later | [25. Search for everyone](#25-search-for-everyone) | Reviewing | M |
 | Later | [26. "Seen by" on reviews](#26-seen-by-on-reviews) | Friends | S |
@@ -77,6 +77,8 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 **Done in v1.11.0**, with per-person on/off settings for each kind. **Now · M.** A bell with unread counts, fed by the existing SSE events: new reviews on games shared with you, replies and mentions, your idea was sent to the agent, a review you commented on got a new round. Per-user settings for what to show. **Why:** friends currently have to check each game to see what's new.
 
 ### 12. Friend voting and reactions
+**Community Hub reactions shipped separately in 1.43.5.** Each member can leave one reaction per post or comment, change it, or tap the same reaction to remove it. Other members see totals. This does not affect review decisions, approval or work order priority.
+
 **Later · M.** Thumbs-up or emoji reactions on reviews, feedback and ideas; ideas sorted by votes in the triage queue, with the vote count passed to the agent when forwarded. **Why:** a cheap way for several friends to agree without each writing the same comment.
 
 ### 16. Push notifications off-site
@@ -136,7 +138,14 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 ### 23. Name suggestions for @mentions
 **Implemented.** Type `@` in a reply, Community Hub title, description or comment to find a person by name or username. Tap a suggestion or use the arrow keys and Enter. Escape dismisses the list. For replies, the server uses the same audience for suggestions and delivery. Only signed-in people can request suggestions. Hub suggestions include other active accounts across the site.
 
-Hub mentions open the post from the notification bell. Editing a post alerts only newly mentioned accounts. Repeating a name within one post or comment produces one alert. Mentioning yourself, a muted recipient or an unknown username sends no alert. Upgrading preserves old text without sending alerts for it.
+Hub mentions open the post from the notification bell. Editing a post or comment alerts only newly mentioned accounts. Repeating a name within one post or comment produces one alert. Mentioning yourself, a muted recipient or an unknown username sends no alert. Upgrading preserves old text without sending alerts for it.
+
+**Community and quality of life in 1.43.5**
+
+- The bell filters by All, Unread or Mentions before loading each page. The badge always counts all unread notifications.
+- Reply inserts the author's handle into the current draft. You can change it before posting.
+- Comment authors can edit their own words. Edited comments keep their reactions and show an Edited label. A stale edit leaves the newer comment intact.
+- Copy link opens the selected Hub post, including after sign-in. The link contains no project name or access token and grants no new permissions.
 
 ### 24. Download or delete your own data
 **Next · M.** In the account menu: **Download my data** (a zip of your account details, feedback, redlines, replies, ideas, Community Hub posts and comments with their files, and your notification settings, as JSON plus the files), and **Delete my account** (asks for your password; removes your account, sessions, notifications and Community Hub posts; your feedback, redlines, replies and ideas on others' games stay but show "Deleted user", so creators' history and agents' records still make sense). The site admin sees deleted accounts in the users list. **Why:** friends in the UK and Sweden have these rights under UK GDPR and the EU GDPR, and it's good practice for anyone.

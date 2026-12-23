@@ -94,6 +94,7 @@ type SortId = 'newest' | 'attention' | 'updated' | 'work_order' | 'redlines' | '
 
 interface RouteState {
   projectSlug: string
+  communityPostId?: string | null
   view: ViewId
   shortcut?: Shortcut
   wo?: string
@@ -114,6 +115,7 @@ function readRouteFromUrl(): RouteState {
       ? section : undefined
   return {
     projectSlug: qs.get('project') || '',
+    communityPostId: view === 'community' ? qs.get('post') : null,
     view, shortcut, wo,
     selectedReviewId: qs.get('review'),
     deptFilter: qs.get('dept') || '',
@@ -121,6 +123,9 @@ function readRouteFromUrl(): RouteState {
 }
 
 function buildUrlFromRoute(r: RouteState): string {
+  if (r.view === 'community' && r.communityPostId && !r.selectedReviewId) {
+    return '/?' + new URLSearchParams({ view: 'community', post: r.communityPostId })
+  }
   const qs = new URLSearchParams()
   if (r.projectSlug) qs.set('project', r.projectSlug)
   if (r.selectedReviewId) {
@@ -495,7 +500,7 @@ export default function App() {
   const [devicesOpen, setDevicesOpen] = useState(false)
   const [notifRefreshKey, setNotifRefreshKey] = useState(0)
   const [communityRefreshKey, setCommunityRefreshKey] = useState(0)
-  const [communityPostId, setCommunityPostId] = useState<string | null>(null)
+  const [communityPostId, setCommunityPostId] = useState(initialRoute.communityPostId ?? null)
   const [composer, setComposer] = useState<{
     open: boolean
     seed?: CommunitySeed
@@ -568,8 +573,8 @@ export default function App() {
 
   const isSignedIn = Boolean(auth && auth.authenticated && !auth.needs_setup)
   useEffect(() => {
-    if (view !== 'community' || selectedReviewId || !isSignedIn) setCommunityPostId(null)
-  }, [view, selectedReviewId, isSignedIn])
+    if (view !== 'community' || selectedReviewId) setCommunityPostId(null)
+  }, [view, selectedReviewId])
   const isSiteAdmin = Boolean((auth?.is_site_admin || auth?.is_owner) && isSignedIn)
   const canCreateProjects = Boolean((auth?.can_create_projects || isSiteAdmin) && isSignedIn)
   const ownedProjects = useMemo(() => projects.filter((p) => p.my_permission === 'owner'), [projects])
@@ -630,7 +635,7 @@ export default function App() {
   // Real browser history (pushState + popstate so Back/Forward work naturally!)
   useEffect(() => {
     if (!isSignedIn) return
-    const nextUrl = buildUrlFromRoute({ projectSlug, view, shortcut, wo: focusedOrder, selectedReviewId, deptFilter })
+    const nextUrl = buildUrlFromRoute({ projectSlug, view, shortcut, wo: focusedOrder, selectedReviewId, deptFilter, communityPostId })
     const curUrl = window.location.pathname + window.location.search
     if (!hasMountedRef.current) {
       hasMountedRef.current = true
@@ -644,7 +649,7 @@ export default function App() {
     if (nextUrl !== curUrl) {
       window.history.pushState(null, '', nextUrl)
     }
-  }, [isSignedIn, projectSlug, selectedReviewId, view, shortcut, focusedOrder, deptFilter])
+  }, [isSignedIn, projectSlug, selectedReviewId, view, shortcut, focusedOrder, deptFilter, communityPostId])
 
   useEffect(() => {
     const onPop = () => {
@@ -652,6 +657,7 @@ export default function App() {
       const r = readRouteFromUrl()
       if (r.projectSlug) setProjectSlug(r.projectSlug)
       setView(r.view)
+      setCommunityPostId(r.communityPostId ?? null)
       setShortcut(r.shortcut)
       setFocus(r.wo ? { wo: r.wo } : undefined, r.projectSlug)
       setSelectedReviewId(r.selectedReviewId)
@@ -1064,6 +1070,7 @@ export default function App() {
     setFocus(undefined)
     setProjectsLoaded(false)
     setProjectSlug('')
+    setCommunityPostId(null)
     setReviews([])
     setTickets([])
     setOverview(null)
@@ -2422,8 +2429,8 @@ export default function App() {
           setCommunityRefreshKey((n) => n + 1)
           // Stay where you were (mid-review or in the viewer); the notice links to the hub
           flash(`Shared “${post.title}” to the Community Hub`, 'View →', () => {
-            setSelectedReviewId(null)
-            setView('community')
+            navigateView('community')
+            setCommunityPostId(post.id)
           })
         }}
       />

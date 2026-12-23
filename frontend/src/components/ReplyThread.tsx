@@ -1,9 +1,9 @@
-import { useState } from 'react'
-import { Bot, MessageCircle, Send, Trash2 } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { Bot, MessageCircle, Reply, Send, Trash2 } from 'lucide-react'
 import { api, formatRelativeTime } from '../api'
 import type { ReplyItem, ReplyTargetType } from '../types'
 import { errorMessage } from '../utils'
-import { MentionField, MentionText } from './Mentions'
+import { MentionField, MentionText, type ReplyEditor } from './Mentions'
 
 interface Props {
   targetType: ReplyTargetType
@@ -36,6 +36,7 @@ export function ReplyThread({
 }: Props) {
   const [open, setOpen] = useState(defaultOpen)
   const [text, setText] = useState('')
+  const editor = useRef<ReplyEditor>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
 
@@ -119,6 +120,14 @@ export function ReplyThread({
                 </span>
               )}
               <span style={{ marginLeft: 'auto', display: 'flex', gap: 2 }}>
+                {canReply && currentUserId && !mine && r.author_username && r.author_role !== 'agent' && (
+                  <button type="button" className="btn ghost sm" disabled={busy}
+                    aria-label={`Reply to @${r.author_username}`} onClick={() => {
+                      setErr(editor.current?.replyTo(r.author_username) ? '' : 'Make room in your draft for the mention.')
+                    }}>
+                    <Reply size={13} /> Reply
+                  </button>
+                )}
                 {isOwner && !r.forwarded_at && r.author_role !== 'owner' && r.author_role !== 'agent' && (
                   <button
                     type="button"
@@ -153,6 +162,8 @@ export function ReplyThread({
       {canReply ? (
         <div className="reply-compose">
           <MentionField
+            ref={editor}
+            disabled={busy}
             audience={currentUserId == null ? null : targetType}
             targetId={targetId}
             rows={2}

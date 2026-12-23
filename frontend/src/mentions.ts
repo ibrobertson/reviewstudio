@@ -3,6 +3,15 @@ import type { MentionUser } from './types'
 // Keep the boundary and handle characters in sync with backend/mentions.py.
 export const mentionPattern = /(?<![\p{L}\p{N}_@.])@([a-z0-9][a-z0-9._-]{1,31})/giu
 
+export function addressedReply(text: string, username: string, limit: number) {
+  for (const [, name] of text.matchAll(mentionPattern)) {
+    const handle = name.toLowerCase()
+    if (handle === username || handle.replace(/[.-]+$/, '') === username) return text
+  }
+  const next = '@' + username + ' ' + text
+  return next.length <= limit ? next : null
+}
+
 export function mentionAt(text: string, caret: number) {
   const match = text.slice(0, caret).match(/(?<![\p{L}\p{N}_@.])@([a-z0-9][a-z0-9._-]{0,31})?$/iu)
   if (!match) return null

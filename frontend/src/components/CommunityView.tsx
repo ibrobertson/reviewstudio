@@ -15,17 +15,19 @@ import {
   Pencil,
   Play,
   Plus,
+  Reply,
   Send,
+  SmilePlus,
   Trash2,
   Upload,
   Users,
   X,
 } from 'lucide-react'
 import { api, formatBytes, formatRelativeTime } from '../api'
-import type { AuthState, CommunityFeed, CommunityPost, CommunitySeed, ShareableMedia } from '../types'
-import { errorMessage, safeHttpUrl } from '../utils'
+import type { AuthState, CommunityFeed, CommunityPost, CommunitySeed, HubReaction, ShareableMedia } from '../types'
+import { copyTextToClipboard, errorMessage, safeHttpUrl } from '../utils'
 import { MarkdownView } from './MarkdownView'
-import { MentionField, MentionText } from './Mentions'
+import { MentionField, MentionText, type ReplyEditor } from './Mentions'
 import { loadModelViewer, TURNTABLE_RESUME_MS, TURNTABLE_SPEED } from '../modelViewer'
 
 const KIND_FILTERS: [string, string][] = [
@@ -264,6 +266,12 @@ export function CommunityView({
                     </button>
                     {p.game && <span>· {p.game}</span>}
                     <span>· {formatRelativeTime(p.created_at)}</span>
+                    {p.reactions.length > 0 && (
+                      <button type="button" className="hub-reaction-total" onClick={() => setOpenId(p.id)}
+                        title="View reactions">
+                        {p.reactions.map(r => r.emoji).join('')} {p.reactions.reduce((sum, r) => sum + r.count, 0)}
+                      </button>
+                    )}
                     {p.comment_count > 0 && (
                       <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                         <MessageSquare size={11} /> {p.comment_count}
@@ -347,6 +355,55 @@ function DemoPlayer({ url, filename }: { url: string; filename: string }) {
   )
 }
 
+const emojis = { '👍': 'Like', '❤️': 'Love', '😂': 'Laugh', '🎉': 'Celebrate', '😮': 'Wow' }
+
+function PostActions({ reactions, onReact, onReply, username, busy, children }: {
+  reactions: HubReaction[]
+  onReact: (emoji: string | null) => void
+  onReply: (name: string) => void
+  username: string
+  busy: boolean
+  children?: React.ReactNode
+}) {
+  const [picking, setPicking] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const mine = reactions.find(r => r.mine)?.emoji
+  const react = (emoji: string) => {
+    setPicking(false)
+    onReact(emoji === mine ? null : emoji)
+  }
+  return (
+    <div className="hub-actions">
+      {reactions.map(r => (
+        <button key={r.emoji} className="hub-chip" disabled={busy} aria-pressed={r.mine}
+          title={r.mine ? 'Remove reaction' : 'React'} onClick={() => react(r.emoji)}>
+          {r.emoji} <span>{r.count}</span>
+        </button>
+      ))}
+      <div onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setPicking(false) }}
+        onKeyDown={e => {
+          if (picking && e.key === 'Escape') {
+            e.stopPropagation()
+            setPicking(false)
+            trigger.current?.focus()
+          }
+        }}>
+        <button className="btn ghost sm" ref={trigger} title="React" aria-label="React" aria-expanded={picking}
+          disabled={busy} onClick={() => setPicking(!picking)}><SmilePlus size={16} /></button>
+        {picking && <div className="hub-emoji-picker" role="group" aria-label="Choose a reaction">
+          {Object.entries(emojis).map(([emoji, label]) => (
+            <button key={emoji} title={label} aria-label={label} aria-pressed={mine === emoji}
+              onClick={() => react(emoji)}>{emoji}</button>
+          ))}
+        </div>}
+      </div>
+      {username && <button className="btn ghost sm" disabled={busy} aria-label={`Reply to @${username}`}
+        onClick={() => onReply(username)}><Reply size={14} /> Reply</button>}
+      {children}
+    </div>
+  )
+}
+
 function PostViewer({
   postId,
   auth,
@@ -365,33 +422,83 @@ function PostViewer({
   const [post, setPost] = useState<CommunityPost | null>(null)
   const [err, setErr] = useState('')
   const [comment, setComment] = useState('')
+  const composer = useRef<ReplyEditor>(null)
+  const [edit, setEdit] = useState<{ id: number; original: string; text: string } | null>(null)
+  const [copied, setCopied] = useState(false)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState({ title: '', body: '', game: '', link_url: '' })
   const [busy, setBusy] = useState(false)
+  const loadSeq = useRef(0)
 
   useEffect(() => {
-    let active = true
-    setErr('')
+    const seq = ++loadSeq.current
     api
       .getCommunityPost(postId)
       .then((r) => {
-        if (active) setPost(r.post)
+        if (seq === loadSeq.current) setPost(r.post)
       })
       .catch((ex) => {
-        if (active) setErr(errorMessage(ex, 'Could not load the post.'))
+        if (seq === loadSeq.current) setErr(errorMessage(ex, 'Could not load the post.'))
       })
     return () => {
-      active = false
+      loadSeq.current++
     }
   }, [postId, refreshKey])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) onClose()
+      if (e.key !== 'Escape' || busy) return
+      if (edit) setEdit(null)
+      else if (editing) setEditing(false)
+      else onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [busy, onClose])
+  }, [busy, edit, editing, onClose])
+
+  const replyTo = (username: string) => {
+    setErr(composer.current?.replyTo(username) ? '' : 'Make room in your comment for the mention.')
+  }
+
+  const copyLink = async () => {
+    const query = new URLSearchParams({ view: 'community', post: postId })
+    const ok = await copyTextToClipboard(window.location.origin + '/?' + query)
+    setCopied(ok)
+    if (ok) window.setTimeout(() => setCopied(false), 2200)
+    else setErr('Copy failed. You can copy the post link from the address bar.')
+  }
+
+  const react = async (emoji: string | null, commentId?: number) => {
+    if (busy) return
+    setBusy(true)
+    setErr('')
+    try {
+      const r = await api.reactToCommunity(postId, emoji, commentId)
+      loadSeq.current++
+      setPost(r.post)
+      onChanged()
+    } catch (ex) {
+      setErr(errorMessage(ex, 'Could not save your reaction.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const saveComment = async () => {
+    if (!edit?.text.trim() || busy) return
+    setBusy(true)
+    setErr('')
+    try {
+      const r = await api.editCommunityComment(edit.id, edit.text, edit.original)
+      loadSeq.current++
+      setPost(r.post)
+      setEdit(null)
+    } catch (ex) {
+      setErr(errorMessage(ex, 'Could not save your comment.'))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const send = async () => {
     if (!comment.trim() || busy) return
@@ -399,6 +506,7 @@ function PostViewer({
     setErr('')
     try {
       const r = await api.addCommunityComment(postId, comment)
+      loadSeq.current++
       setPost(r.post)
       setComment('')
       onChanged()
@@ -415,6 +523,7 @@ function PostViewer({
     setErr('')
     try {
       const r = await api.updateCommunityPost(postId, draft)
+      loadSeq.current++
       setPost(r.post)
       setEditing(false)
       onChanged()
@@ -447,6 +556,7 @@ function PostViewer({
     setErr('')
     try {
       const r = await api.deleteCommunityComment(commentId)
+      loadSeq.current++
       setPost(r.post)
       onChanged()
     } catch (ex) {
@@ -461,7 +571,7 @@ function PostViewer({
       <div className="modal community-viewer" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {post ? <MentionText text={post.title} mentions={post.mentions} /> : 'Loading…'}
+            {post ? <MentionText text={post.title} mentions={post.mentions} /> : err ? 'Post unavailable' : 'Loading…'}
           </span>
           <span style={{ display: 'flex', gap: 6 }}>
             {post?.can_edit && !editing && (
@@ -487,7 +597,7 @@ function PostViewer({
           </span>
         </div>
         <div className="modal-body">
-          {err && <div className="community-error">{err}</div>}
+          {err && !edit && <div role="alert" className="community-error">{err}</div>}
           {post && (
             <>
               <div className="row-meta">
@@ -577,6 +687,14 @@ function PostViewer({
                 )}
               </div>
 
+              <PostActions reactions={post.reactions} onReact={emoji => react(emoji)}
+                username={auth.user?.id === post.author_user_id ? '' : post.author_username}
+                busy={busy} onReply={replyTo}>
+                <button className="btn ghost sm hub-copy" onClick={copyLink} title="Copy link to this post">
+                  <Link2 size={14} /> {copied ? 'Copied' : 'Copy link'}
+                </button>
+              </PostActions>
+
               <div className="community-comments">
                 <div className="eyebrow">Comments ({post.comments?.length || 0})</div>
                 {(post.comments || []).map((c) => (
@@ -584,12 +702,20 @@ function PostViewer({
                     <div className="row-meta">
                       <strong style={{ color: 'var(--text)' }}>{c.author_name}</strong>
                       <span>{formatRelativeTime(c.created_at)}</span>
-                      {c.can_delete && (
+                      {c.edited_at && <span title={new Date(c.edited_at).toLocaleString()}>Edited</span>}
+                      <span style={{marginLeft: 'auto'}} />
+                      {c.can_edit && !edit && (
+                        <button className="btn ghost sm" title="Edit comment" aria-label="Edit comment" disabled={busy}
+                          onClick={() => { setErr(''); setEdit({id: c.id, original: c.body, text: c.body}) }}>
+                          <Pencil size={13} />
+                        </button>
+                      )}
+                      {c.can_delete && edit?.id !== c.id && (
                         <button
                           type="button"
                           className="btn ghost sm"
-                          style={{ marginLeft: 'auto', padding: '0 4px' }}
                           title="Delete comment"
+                          aria-label="Delete comment"
                           disabled={busy}
                           onClick={() => removeComment(c.id)}
                         >
@@ -597,12 +723,30 @@ function PostViewer({
                         </button>
                       )}
                     </div>
-                    <div className="community-body"><MentionText text={c.body} mentions={c.mentions} /></div>
+                    {edit?.id === c.id ? (
+                      <div className="hub-comment-edit">
+                        {err && <div role="alert" className="community-error">{err}</div>}
+                        <MentionField audience="community" value={edit.text} rows={2} maxLength={3000}
+                          autoFocus disabled={busy} onChange={text => setEdit({ ...edit, text })} onSend={saveComment} />
+                        <div>
+                          <button className="btn ghost sm" disabled={busy} onClick={() => { setEdit(null); setErr('') }}>Cancel</button>
+                          <button className="btn primary sm" disabled={busy || !edit.text.trim()} onClick={saveComment}>Save comment</button>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="community-body"><MentionText text={c.body} mentions={c.mentions} /></div>
+                        <PostActions reactions={c.reactions} onReact={emoji => react(emoji, c.id)}
+                          busy={busy} username={c.can_edit ? '' : c.author_username} onReply={replyTo} />
+                      </>
+                    )}
                   </div>
                 ))}
                 {auth.user && (
                   <div style={{ display: 'flex', gap: 8 }}>
                     <MentionField
+                      ref={composer}
+                      disabled={busy}
                       audience="community"
                       maxLength={3000}
                       value={comment}

@@ -1,6 +1,7 @@
 import type {
   CatchupPayload,
   NotificationItem,
+  NotificationView,
   NotificationPrefs,
   ReplyItem,
   ReplyTargetType,
@@ -170,6 +171,14 @@ export const api = {
     }),
   deleteCommunityComment: (commentId: number) =>
     req<{ post: CommunityPost }>(`/api/community/comments/${commentId}`, { method: 'DELETE' }),
+  editCommunityComment: (id: number, body: string, original_body: string) =>
+    req<{ post: CommunityPost }>(`/api/community/comments/${id}`, {
+      method: 'PATCH', body: JSON.stringify({ body, original_body }),
+    }),
+  reactToCommunity: (postId: string, emoji: string | null, comment_id?: number) =>
+    req<{ post: CommunityPost }>(`/api/community/posts/${encodeURIComponent(postId)}/reaction`, {
+      method: 'PUT', body: JSON.stringify({ emoji, comment_id }),
+    }),
 
   // Auth & sessions
   getMe: () => req<AuthState>('/api/auth/me'),
@@ -326,8 +335,10 @@ export const api = {
   getCatchup: (slug: string) => req<CatchupPayload>(`/api/projects/${encodeURIComponent(slug)}/catchup`),
   dismissCatchup: (slug: string) =>
     req<{ ok: boolean; since: string }>(`/api/projects/${encodeURIComponent(slug)}/catchup/dismiss`, { method: 'POST' }),
-  listNotifications: () =>
-    req<{ notifications: NotificationItem[]; unread: number; enabled: boolean }>('/api/notifications'),
+  listNotifications: (view: NotificationView, before?: number) =>
+    req<{ notifications: NotificationItem[]; unread: number; enabled: boolean; has_more: boolean }>(
+      '/api/notifications?view=' + view + (before ? '&before=' + before : ''),
+    ),
   markNotificationsRead: (payload: { ids?: number[]; all?: boolean }) =>
     req<{ ok: boolean; unread: number }>('/api/notifications/read', { method: 'POST', body: JSON.stringify(payload) }),
   getNotificationPrefs: () => req<NotificationPrefs>('/api/notifications/prefs'),

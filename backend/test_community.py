@@ -228,6 +228,55 @@ def run_all_tests() -> None:
         assert len(alerts(carol)) == 1 and len(alerts(bob)) == 1
         assert alerts(bob)[0]["target_id"] == item["id"]
 
+        # Reactions are one per person and item, replaceable and safe to retry.
+        def react(client, emoji, comment_id=None, where=url):
+            return client.put(where + "/reaction", json={"emoji": emoji, "comment_id": comment_id})
+
+        aid = saved["comments"][0]["id"]
+        agent = TestClient(alice.app, headers={"X-API-Key": alice_key})
+        assert react(anon, "👍").status_code == 401
+        assert react(agent, "👍").status_code == 403
+        assert react(bob, "invalid").status_code == 422
+        assert react(bob, "👍", aid, "/api/community/posts/" + shot["id"]).status_code == 404
+        for _ in range(2):
+            got = react(alice, "👍").raise_for_status().json()["post"]
+            assert got["reactions"] == [{"emoji": "👍", "count": 1, "mine": True}]
+        assert react(bob, "👍").json()["post"]["reactions"][0]["count"] == 2
+        assert carol.get(url).json()["post"]["reactions"] == [{"emoji": "👍", "count": 2, "mine": False}]
+        react(bob, "❤️").raise_for_status()
+        feed_item = next(p for p in bob.get("/api/community/posts").json()["posts"] if p["id"] == item["id"])
+        assert {r["emoji"]: r["mine"] for r in feed_item["reactions"]} == {"👍": False, "❤️": True}
+        assert react(bob, None).json()["post"]["reactions"] == [{"emoji": "👍", "count": 1, "mine": False}]
+        assert react(bob, "🎉", aid).json()["post"]["comments"][0]["reactions"][0]["mine"]
+
+        # Only the author edits, even if the other member owns the post or runs the site.
+        edit_url = f"/api/community/comments/{aid}"
+        original = saved["comments"][0]["body"]
+        patch = {"body": "Thanks @bob!", "original_body": original}
+        assert bob.patch(edit_url, json=patch).status_code == 403
+        assert agent.patch(edit_url, json=patch).status_code == 403
+        assert anon.patch(edit_url, json=patch).status_code == 401
+        assert alice.patch(edit_url, json=dict(patch, body="   ")).status_code == 400
+        edited = alice.patch(edit_url, json=patch).raise_for_status().json()["post"]["comments"][0]
+        assert edited["body"] == patch["body"] and edited["edited_at"] and edited["can_edit"]
+        assert edited["mentions"] == ["bob"] and edited["reactions"][0]["count"] == 1
+        assert not bob.get(url).json()["post"]["comments"][0]["can_edit"]
+        assert len(alerts(bob)) == 1
+        assert alice.patch(edit_url, json=dict(patch, body="old tab")).status_code == 409
+        r = carol.post(url + "/comments", json={"body": "New note"}).json()["post"]["comments"][-1]
+        update = {"body": "New note for @bob", "original_body": r["body"]}
+        path = f"/api/community/comments/{r['id']}"
+        assert alice.patch(path, json=update).status_code == 403
+        carol.patch(path, json=update).raise_for_status()
+        assert len(alerts(bob)) == 2
+        bob.delete(edit_url).raise_for_status()
+        assert react(bob, "👍", aid).status_code == 404
+        with community.db.get_conn() as conn:
+            assert not conn.execute("SELECT 1 FROM community_reactions WHERE comment_id=?", (aid,)).fetchone()
+        bob.delete(url).raise_for_status()
+        with community.db.get_conn() as conn:
+            assert not conn.execute("SELECT 1 FROM community_reactions WHERE post_id=?", (item["id"],)).fetchone()
+
         # Admin can delete anyone's post; files go with it
         demo_post_dir = community.COMMUNITY_DIR / [p for p in feed["posts"] if p["title"] == "Playable mech"][0]["id"]
         assert demo_post_dir.exists()
