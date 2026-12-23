@@ -197,6 +197,7 @@ def list_notifications(request: Request, limit: int = 40, view: Literal["all", "
 class ReadIn(BaseModel):
     ids: list[int] = Field(default_factory=list, max_length=500)
     all: bool = False
+    unread: bool = False
 
 
 @router.post("/api/notifications/read")
@@ -204,7 +205,12 @@ def mark_read(body: ReadIn, request: Request) -> dict[str, Any]:
     now = utc_now()
     with get_conn() as conn:
         actor = _person(request, conn)
-        if body.all:
+        if body.unread and (body.all or len(body.ids) != 1):
+            raise HTTPException(400, "Choose one notification to mark unread.")
+        if body.unread:
+            conn.execute("UPDATE notifications SET read_at = NULL WHERE user_id = ? AND id = ?",
+                         (actor.user_id, body.ids[0]))
+        elif body.all:
             conn.execute(
                 "UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL", (now, actor.user_id)
             )

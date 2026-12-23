@@ -7,6 +7,7 @@ import {
   Map as MapIcon,
   AlertTriangle,
   ArrowRight,
+  Bookmark,
   Box,
   Check,
   ChevronDown,
@@ -70,6 +71,7 @@ import { groupReviews, orderId } from './components/reviewGroups'
 import { ReviewDetail } from './components/ReviewDetail'
 import { communitySeedFor, shareablesFor } from './communityShare'
 import { CommunityComposer, CommunityView } from './components/CommunityView'
+import { Timestamp } from './components/Timestamp'
 import { CheckoutTag, holderLabel } from './components/CheckoutTag'
 import { GameSetup } from './components/GameSetup'
 import { Overview, type Shortcut } from './components/Overview'
@@ -95,6 +97,7 @@ type SortId = 'newest' | 'attention' | 'updated' | 'work_order' | 'redlines' | '
 interface RouteState {
   projectSlug: string
   communityPostId?: string | null
+  hubGame?: string
   view: ViewId
   shortcut?: Shortcut
   wo?: string
@@ -116,6 +119,7 @@ function readRouteFromUrl(): RouteState {
   return {
     projectSlug: qs.get('project') || '',
     communityPostId: view === 'community' ? qs.get('post') : null,
+    hubGame: view === 'community' ? qs.get('game') || '' : '',
     view, shortcut, wo,
     selectedReviewId: qs.get('review'),
     deptFilter: qs.get('dept') || '',
@@ -125,6 +129,9 @@ function readRouteFromUrl(): RouteState {
 function buildUrlFromRoute(r: RouteState): string {
   if (r.view === 'community' && r.communityPostId && !r.selectedReviewId) {
     return '/?' + new URLSearchParams({ view: 'community', post: r.communityPostId })
+  }
+  if (r.view === 'community' && r.hubGame && !r.selectedReviewId) {
+    return '/?' + new URLSearchParams({ view: 'community', game: r.hubGame })
   }
   const qs = new URLSearchParams()
   if (r.projectSlug) qs.set('project', r.projectSlug)
@@ -474,6 +481,7 @@ export default function App() {
   // Library filters & display modes
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
+  const [savedReviews, setSavedReviews] = useState(false)
   const [agentFilter, setAgentFilter] = useState('')
   const [holderFilter, setHolderFilter] = useState('')
   useEffect(() => setHolderFilter(''), [projectSlug])
@@ -501,6 +509,7 @@ export default function App() {
   const [notifRefreshKey, setNotifRefreshKey] = useState(0)
   const [communityRefreshKey, setCommunityRefreshKey] = useState(0)
   const [communityPostId, setCommunityPostId] = useState(initialRoute.communityPostId ?? null)
+  const [hubGame, setHubGame] = useState(initialRoute.hubGame || '')
   const [composer, setComposer] = useState<{
     open: boolean
     seed?: CommunitySeed
@@ -635,7 +644,7 @@ export default function App() {
   // Real browser history (pushState + popstate so Back/Forward work naturally!)
   useEffect(() => {
     if (!isSignedIn) return
-    const nextUrl = buildUrlFromRoute({ projectSlug, view, shortcut, wo: focusedOrder, selectedReviewId, deptFilter, communityPostId })
+    const nextUrl = buildUrlFromRoute({ projectSlug, view, shortcut, wo: focusedOrder, selectedReviewId, deptFilter, communityPostId, hubGame })
     const curUrl = window.location.pathname + window.location.search
     if (!hasMountedRef.current) {
       hasMountedRef.current = true
@@ -649,7 +658,7 @@ export default function App() {
     if (nextUrl !== curUrl) {
       window.history.pushState(null, '', nextUrl)
     }
-  }, [isSignedIn, projectSlug, selectedReviewId, view, shortcut, focusedOrder, deptFilter, communityPostId])
+  }, [isSignedIn, projectSlug, selectedReviewId, view, shortcut, focusedOrder, deptFilter, communityPostId, hubGame])
 
   useEffect(() => {
     const onPop = () => {
@@ -658,6 +667,7 @@ export default function App() {
       if (r.projectSlug) setProjectSlug(r.projectSlug)
       setView(r.view)
       setCommunityPostId(r.communityPostId ?? null)
+      if (!r.communityPostId) setHubGame(r.hubGame || '')
       setShortcut(r.shortcut)
       setFocus(r.wo ? { wo: r.wo } : undefined, r.projectSlug)
       setSelectedReviewId(r.selectedReviewId)
@@ -985,6 +995,7 @@ export default function App() {
         .includes(needle)
     }
     const matchesReview = (r: ReviewSummary) => {
+      if (savedReviews && !r.bookmarked) return false
       if (statusFilter === 'all' && hideSuperseded && r.status === 'superseded') return false
       if (statusFilter !== 'all' && r.status !== statusFilter) return false
       if (deptFilter && r.dept !== deptFilter) return false
@@ -993,7 +1004,7 @@ export default function App() {
     }
 
     return groupReviews(reviews, matchesReview)
-  }, [reviews, statusFilter, hideSuperseded, deptFilter, agentFilter, holderFilter, auth?.user?.id, search])
+  }, [reviews, statusFilter, savedReviews, hideSuperseded, deptFilter, agentFilter, holderFilter, auth?.user?.id, search])
 
   // Games and shared libraries with no numbered orders should open on their reviews.
   const mode = reviewMode === 'orders' && !reviews.some(orderId) ? 'individual' : reviewMode
@@ -1071,6 +1082,8 @@ export default function App() {
     setProjectsLoaded(false)
     setProjectSlug('')
     setCommunityPostId(null)
+    setHubGame('')
+    setSavedReviews(false)
     setReviews([])
     setTickets([])
     setOverview(null)
@@ -1479,10 +1492,13 @@ export default function App() {
             {view === 'community' && (
               <CommunityView
                 auth={auth}
+                game={hubGame}
+                setGame={setHubGame}
+                currentGame={activeProject?.name || ''}
                 openId={communityPostId}
                 setOpenId={setCommunityPostId}
                 refreshKey={communityRefreshKey}
-                onCompose={() => setComposer({ open: true })}
+                onCompose={() => setComposer({ open: true, seed: hubGame ? { game: hubGame } : undefined })}
                 onFlash={(m) => flash(m)}
               />
             )}
@@ -1900,6 +1916,10 @@ export default function App() {
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                   />
+                  {auth.user?.id && <button className={'btn sm' + (savedReviews ? ' selected' : '')}
+                    aria-pressed={savedReviews} onClick={() => setSavedReviews(!savedReviews)}>
+                    <Bookmark size={13} /> Saved reviews
+                  </button>}
                   {[
                     ['all', 'All'],
                     ['needs_review', 'Needs Review'],
@@ -2044,7 +2064,7 @@ export default function App() {
                             <td className="num mono muted">
                               {lead.media_count}f · {lead.question_count}q · {lead.redline_count}rl
                             </td>
-                            <td className="num muted">{formatRelativeTime(lead.created_at)}</td>
+                            <td className="num muted"><Timestamp iso={lead.created_at} /></td>
                           </tr>
                         ))}
                       </tbody>
@@ -2083,7 +2103,7 @@ export default function App() {
                             <span>{lead.media_count} file{lead.media_count === 1 ? '' : 's'}</span>
                             {lead.question_count > 0 && <span>· {lead.question_count} Qs</span>}
                             {lead.redline_count > 0 && <span>· {lead.redline_count} redlines</span>}
-                            <span style={{ marginLeft: 'auto' }}>{formatRelativeTime(lead.created_at)}</span>
+                            <span style={{ marginLeft: 'auto' }}><Timestamp iso={lead.created_at} /></span>
                           </div>
                           <ReviewCheckout review={lead} userId={auth.user?.id} refresh={refreshAll} />
                           {rounds.length > 1 && (
@@ -2271,7 +2291,7 @@ export default function App() {
                                       <ImageIcon size={12} /> Screenshot
                                     </button>
                                   )}
-                                  <span className="muted">{formatRelativeTime(t.created_at)}</span>
+                                  <Timestamp iso={t.created_at} />
                                 </div>
                                 <ReplyThread
                                   targetType="ticket"

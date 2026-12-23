@@ -230,6 +230,11 @@ CREATE INDEX IF NOT EXISTS idx_replies_project ON replies(project_slug);
 CREATE INDEX IF NOT EXISTS idx_replies_review ON replies(review_id);
 
 -- In-app notifications and each person's choice of kinds (v1.11.0, see notifications.py)
+CREATE TABLE IF NOT EXISTS review_bookmarks (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    review_id TEXT NOT NULL REFERENCES reviews(id) ON DELETE CASCADE,
+    PRIMARY KEY (user_id, review_id)
+);
 CREATE TABLE IF NOT EXISTS notifications (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

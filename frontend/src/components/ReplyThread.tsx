@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react'
 import { Bot, MessageCircle, Reply, Send, Trash2 } from 'lucide-react'
-import { api, formatRelativeTime } from '../api'
+import { api } from '../api'
+import { useDraft } from '../useDraft'
+import { Timestamp } from './Timestamp'
 import type { ReplyItem, ReplyTargetType } from '../types'
 import { errorMessage } from '../utils'
 import { MentionField, MentionText, type ReplyEditor } from './Mentions'
@@ -35,7 +37,7 @@ export function ReplyThread({
   defaultOpen = false,
 }: Props) {
   const [open, setOpen] = useState(defaultOpen)
-  const [text, setText] = useState('')
+  const { text, change: setText, local } = useDraft(canReply ? currentUserId : null, targetType + '.' + targetId)
   const editor = useRef<ReplyEditor>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -45,7 +47,7 @@ export function ReplyThread({
     return (
       <button type="button" className="btn ghost sm reply-toggle" onClick={() => setOpen(true)}>
         <MessageCircle size={12} />
-        {replies.length === 0 ? 'Reply' : replies.length === 1 ? '1 reply' : `${replies.length} replies`}
+        {text ? 'Resume draft' : replies.length === 0 ? 'Reply' : replies.length === 1 ? '1 reply' : `${replies.length} replies`}
       </button>
     )
   }
@@ -113,7 +115,7 @@ export function ReplyThread({
               {r.author_role === 'owner' && <span className="pill green reply-tag">creator</span>}
               {r.author_role === 'agent' && <span className="pill blue reply-tag">agent</span>}
               {r.author_role === 'guest' && <span className="pill reply-tag">guest</span>}
-              <span className="muted">{formatRelativeTime(r.created_at)}</span>
+              <Timestamp iso={r.created_at} />
               {r.forwarded_at && (
                 <span className="muted" title="Sent to the creator's agents">
                   · {r.collected_at ? `picked up by ${r.collected_by || 'agent'}` : 'sent to agent'}
@@ -173,6 +175,10 @@ export function ReplyThread({
             onChange={setText}
             onSend={send}
           />
+          {currentUserId && text && <div className="draft-actions">
+            {local ? 'Draft saved on this device' : 'Draft in this tab only'}
+            <button className="btn ghost sm" disabled={busy} onClick={() => setText('')}>Discard draft</button>
+          </div>}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             {err && (
               <span role="alert" style={{ color: 'var(--red)', fontSize: 11.5 }}>

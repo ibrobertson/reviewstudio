@@ -1,6 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   Box,
+  ArrowDown,
+  Bookmark,
+  Pin,
+  Search,
   Code2,
   Download,
   ExternalLink,
@@ -23,7 +27,9 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import { api, formatBytes, formatRelativeTime } from '../api'
+import { api, formatBytes } from '../api'
+import { useDraft } from '../useDraft'
+import { Timestamp } from './Timestamp'
 import type { AuthState, CommunityFeed, CommunityPost, CommunitySeed, HubReaction, ShareableMedia } from '../types'
 import { copyTextToClipboard, errorMessage, safeHttpUrl } from '../utils'
 import { MarkdownView } from './MarkdownView'
@@ -99,6 +105,9 @@ function TextFile({ url, filename, markdown }: { url: string; filename: string; 
 
 export function CommunityView({
   auth,
+  game,
+  setGame,
+  currentGame,
   openId,
   setOpenId,
   refreshKey,
@@ -106,6 +115,9 @@ export function CommunityView({
   onFlash,
 }: {
   auth: AuthState
+  game: string
+  currentGame: string
+  setGame: (value: string) => void
   openId: string | null
   setOpenId: (id: string | null) => void
   refreshKey: number
@@ -113,6 +125,13 @@ export function CommunityView({
   onFlash: (msg: string) => void
 }) {
   const [kind, setKind] = useState('')
+  const [query, setQuery] = useState('')
+  const [q, setQ] = useState('')
+  const [saved, setSaved] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setQ(query.trim()), 200)
+    return () => clearTimeout(timer)
+  }, [query])
   const [author, setAuthor] = useState('')
   const [feed, setFeed] = useState<CommunityFeed | null>(null)
   const [more, setMore] = useState<CommunityPost[]>([])
@@ -122,8 +141,9 @@ export function CommunityView({
 
   const load = useCallback(async () => {
     const seq = ++loadSeqRef.current
+    setLoadingMore(false)
     try {
-      const res = await api.listCommunity({ kind, author })
+      const res = await api.listCommunity({ kind, author, game, q, saved })
       if (seq !== loadSeqRef.current) return
       setFeed(res)
       setMore([])
@@ -132,13 +152,22 @@ export function CommunityView({
       if (seq !== loadSeqRef.current) return
       setErr(errorMessage(ex, 'Could not load the Community Hub.'))
     }
-  }, [kind, author])
+  }, [kind, author, game, q, saved])
 
   useEffect(() => {
     load()
   }, [load, refreshKey])
 
   const posts = [...(feed?.posts || []), ...more]
+  const games = Array.from(new Set([game, currentGame, ...(feed?.games || [])].filter(Boolean)))
+  const filtered = query.trim() || saved || kind || author
+  const clear = () => { setQuery(''); setQ(''); setSaved(false); setKind(''); setAuthor('') }
+  const bookmarkChanged = (id: string, bookmarked: boolean) => {
+    const update = (items: CommunityPost[]) => items.map(item => item.id === id ? {...item, bookmarked} : item)
+      .filter(item => !saved || item.bookmarked)
+    setFeed(f => f && { ...f, posts: update(f.posts) })
+    setMore(update)
+  }
   const loadMore = async () => {
     if (loadingMore) return
     const last = posts[posts.length - 1]
@@ -148,7 +177,7 @@ export function CommunityView({
     setLoadingMore(true)
     setErr('')
     try {
-      const res = await api.listCommunity({ kind, author, before: cursor })
+      const res = await api.listCommunity({ kind, author, game, q, saved, before: cursor })
       if (seq !== loadSeqRef.current) return
       setMore((m) => [...m, ...res.posts])
       setFeed((f) => (f ? { ...f, has_more: res.has_more, next_cursor: res.next_cursor } : f))
@@ -167,8 +196,7 @@ export function CommunityView({
           <div className="eyebrow">WORKSPACE / COMMUNITY</div>
           <h1>Community Hub</h1>
           <p className="subtitle">
-            The latest screens, clips, audio, 3D models, code and playable demos from everyone on the hub, in one
-            place. Every item in your reviews has a Share button that posts it here.
+            {game ? 'Posts for ' + game + ' · Visible to all Hub members' : 'Screens, clips and playable demos from across the studio.'}
           </p>
         </div>
         <button className="btn primary" onClick={onCompose}>
@@ -176,6 +204,20 @@ export function CommunityView({
         </button>
       </div>
 
+      <div className="hub-filterbar">
+        <label className="hub-search">
+          <Search size={16} />
+          <input type="search" placeholder="Search title, game or author" aria-label="Search Community Hub"
+            value={query} onChange={e => setQuery(e.target.value)} />
+        </label>
+        <select aria-label="Game feed" value={game} onChange={e => setGame(e.target.value)}>
+          <option value="">All games</option>
+          {games.map(g => <option key={g} value={g}>{g}</option>)}
+        </select>
+        <button className={'btn' + (saved ? ' selected' : '')} aria-pressed={saved} onClick={() => setSaved(!saved)}>
+          <Bookmark size={14} fill={saved ? 'currentColor' : 'none'} /> Saved posts
+        </button>
+      </div>
       <div className="filters">
         {KIND_FILTERS.map(([k, label]) => (
           <button key={k || 'all'} className={`btn sm ${kind === k ? 'selected' : ''}`} onClick={() => setKind(k)}>
@@ -202,14 +244,14 @@ export function CommunityView({
         <div className="panel community-empty">
           <Users size={22} />
           <div>
-            <strong>Nothing here yet.</strong>
+            <strong>{filtered ? 'No matching posts' : 'Nothing here yet.'}</strong>
             <p className="muted" style={{ margin: '4px 0 0' }}>
-              Share a screenshot, a clip or a playable web build of what you're working on.
+              {saved ? 'Use the bookmark on a post to save it here.' : filtered ? 'Try a different title, game or author.'
+                : 'Share a screenshot, a clip or a playable web build of your game.'}
             </p>
           </div>
-          <button className="btn primary" onClick={onCompose}>
-            <Plus size={14} /> Share something
-          </button>
+          {filtered && <button className="btn sm" onClick={clear}>Clear filters</button>}
+          {game && <button className="btn sm" onClick={() => setGame('')}>All games</button>}
         </div>
       ) : (
         <div className="community-grid">
@@ -250,6 +292,7 @@ export function CommunityView({
                     </div>
                   </div>
                   <div className="community-card-title">
+                    {p.pinned && <span className="hub-pinned"><Pin size={12}/> Pinned</span>}
                     <div className="row-title"><MentionText text={p.title} mentions={p.mentions} /></div>
                   </div>
                 </button>
@@ -264,8 +307,9 @@ export function CommunityView({
                     >
                       {p.author_name}
                     </button>
-                    {p.game && <span>· {p.game}</span>}
-                    <span>· {formatRelativeTime(p.created_at)}</span>
+                    {p.game && <button className="hub-game" title={'View ' + p.game + ' feed'}
+                      onClick={() => setGame(p.game)}>{p.game}</button>}
+                    <Timestamp iso={p.created_at} />
                     {p.reactions.length > 0 && (
                       <button type="button" className="hub-reaction-total" onClick={() => setOpenId(p.id)}
                         title="View reactions">
@@ -273,10 +317,11 @@ export function CommunityView({
                       </button>
                     )}
                     {p.comment_count > 0 && (
-                      <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                      <button className="btn ghost sm" title="Open comments" onClick={() => setOpenId(p.id)}>
                         <MessageSquare size={11} /> {p.comment_count}
-                      </span>
+                      </button>
                     )}
+                    <SavePost post={p} onChange={bookmarkChanged} onError={setErr} />
                   </div>
                 </div>
               </div>
@@ -297,6 +342,7 @@ export function CommunityView({
           key={openId}
           postId={openId}
           auth={auth}
+          onBookmark={bookmarkChanged}
           refreshKey={refreshKey}
           onClose={() => setOpenId(null)}
           onChanged={load}
@@ -404,8 +450,29 @@ function PostActions({ reactions, onReact, onReply, username, busy, children }: 
   )
 }
 
+type BookmarkChange = (id: string, saved: boolean) => void
+
+function SavePost({post, onChange, onError}: {
+  post: CommunityPost; onChange: BookmarkChange; onError: (message: string) => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const label = post.bookmarked ? 'Remove post bookmark' : 'Save post'
+  return <button type="button" className="btn ghost sm hub-save" aria-label={label} title={label}
+    aria-pressed={post.bookmarked} disabled={busy} onClick={async () => {
+      setBusy(true)
+      try {
+        const {enabled} = await api.setHubFlag(post.id, 'bookmark', !post.bookmarked)
+        onChange(post.id, enabled)
+      } catch (e) { onError(errorMessage(e, 'Could not save bookmark.')) }
+      finally { setBusy(false) }
+    }}>
+    <Bookmark size={16} fill={post.bookmarked ? 'currentColor' : 'none'}/>
+  </button>
+}
+
 function PostViewer({
   postId,
+  onBookmark,
   auth,
   refreshKey,
   onClose,
@@ -413,6 +480,7 @@ function PostViewer({
   onFlash,
 }: {
   postId: string
+  onBookmark: BookmarkChange
   auth: AuthState
   refreshKey: number
   onClose: () => void
@@ -421,7 +489,8 @@ function PostViewer({
 }) {
   const [post, setPost] = useState<CommunityPost | null>(null)
   const [err, setErr] = useState('')
-  const [comment, setComment] = useState('')
+  const { text: comment, change: setComment, local } = useDraft(auth.user?.id, 'hub.' + postId)
+  const newest = useRef<HTMLDivElement>(null)
   const composer = useRef<ReplyEditor>(null)
   const [edit, setEdit] = useState<{ id: number; original: string; text: string } | null>(null)
   const [copied, setCopied] = useState(false)
@@ -466,6 +535,18 @@ function PostViewer({
     setCopied(ok)
     if (ok) window.setTimeout(() => setCopied(false), 2200)
     else setErr('Copy failed. You can copy the post link from the address bar.')
+  }
+
+  const togglePin = async () => {
+    if (!post || busy) return
+    setBusy(true)
+    setErr('')
+    try {
+      const { enabled } = await api.setHubFlag(post.id, 'pin', !post.pinned)
+      setPost(p => p && { ...p, pinned: enabled })
+      onChanged()
+    } catch (e) { setErr(errorMessage(e, 'Could not update pin.')) }
+    finally { setBusy(false) }
   }
 
   const react = async (emoji: string | null, commentId?: number) => {
@@ -604,7 +685,18 @@ function PostViewer({
                 <strong style={{ color: 'var(--text)' }}>{post.author_name}</strong>
                 {post.via_agent && <span className="pill">via {post.via_agent}</span>}
                 {post.game && <span>· {post.game}</span>}
-                <span>· {formatRelativeTime(post.created_at)}</span>
+                <Timestamp iso={post.created_at} />
+                {auth.is_site_admin ? <button className="btn ghost sm" disabled={busy} aria-pressed={post.pinned}
+                  onClick={togglePin}><Pin size={13}/>{post.pinned ? 'Unpin post' : 'Pin post'}</button>
+                  : post.pinned && <span className="hub-pinned"><Pin size={12}/> Pinned</span>}
+                <SavePost post={post} onChange={(id, bookmarked) => {
+                  setPost(p => p && { ...p, bookmarked })
+                  onBookmark(id, bookmarked)
+                }} onError={setErr} />
+                {!!post.comments?.length && <button className="btn sm" onClick={() => {
+                  newest.current?.focus({preventScroll:true})
+                  newest.current?.scrollIntoView({block:'center'})
+                }}><ArrowDown size={13}/> Newest comment</button>}
               </div>
 
               {editing ? (
@@ -697,11 +789,11 @@ function PostViewer({
 
               <div className="community-comments">
                 <div className="eyebrow">Comments ({post.comments?.length || 0})</div>
-                {(post.comments || []).map((c) => (
-                  <div key={c.id} className="community-comment">
+                {(post.comments || []).map((c, i, all) => (
+                  <div key={c.id} className="community-comment" tabIndex={-1} ref={i === all.length - 1 ? newest : null}>
                     <div className="row-meta">
                       <strong style={{ color: 'var(--text)' }}>{c.author_name}</strong>
-                      <span>{formatRelativeTime(c.created_at)}</span>
+                      <Timestamp iso={c.created_at} />
                       {c.edited_at && <span title={new Date(c.edited_at).toLocaleString()}>Edited</span>}
                       <span style={{marginLeft: 'auto'}} />
                       {c.can_edit && !edit && (
@@ -759,6 +851,10 @@ function PostViewer({
                     </button>
                   </div>
                 )}
+                {comment && <div className="draft-actions">
+                  {local ? 'Draft saved on this device' : 'Draft in this tab only'}
+                  <button className="btn ghost sm" disabled={busy} onClick={() => setComment('')}>Discard draft</button>
+                </div>}
               </div>
             </>
           )}
@@ -792,7 +888,7 @@ export function CommunityComposer({
   const [progress, setProgress] = useState<number | null>(null)
   const [err, setErr] = useState('')
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return
     setTitle(seed?.title || '')
     setGame(seed?.game || '')

@@ -1524,6 +1524,29 @@ h1 { font-size: 24px; font-weight: 650; letter-spacing: -.035em; margin: 4px 0 6
   text-align: left;
 }
 .community-card-title { padding: 10px 12px 0; min-width: 0; }
+.hub-filterbar {
+  display: grid; grid-template-columns: minmax(200px, 1fr) minmax(140px, 240px) auto;
+  align-items: center; gap: 10px; margin-bottom: 12px;
+}
+.hub-filterbar > * { min-width: 0; height: 39px; }
+.hub-search { display: flex; gap: 9px; align-items: center; color: var(--muted);
+  background: var(--panel); border: 1px solid var(--line); padding: 0 12px; border-radius: 7px; }
+.hub-search input { background: transparent; border: none; padding: 0; min-width: 0; flex: 1; }
+.hub-search:focus-within { outline: 2px solid var(--orange); }
+.hub-search input:focus-visible { outline: 0; }
+.hub-pinned { display: inline-flex; align-items: center; gap: 4px; color: var(--amber); font-size: 11px; }
+.hub-game { color: #a9caff; background: #203042; border: 1px solid #30445b; border-radius: 5px;
+  padding: 3px 7px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hub-game:hover { border-color: var(--blue); }
+.btn.hub-save { margin-left: auto; min-height: 34px; width: 34px; }
+.btn.hub-save[aria-pressed=true] { color: #ff9f79; }
+.community-comment:focus { outline: 2px solid var(--orange); }
+.btn.copy-order { margin: 0 12px 6px; justify-self: start; }
+@media (max-width: 900px) {
+  .hub-filterbar { grid-template-columns: minmax(0, 1fr) auto; }
+  .hub-search { grid-column: 1 / -1; }
+  .hub-filterbar > *, .btn.hub-save { min-height: 42px; }
+}
 .community-card-title .row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .community-cover {
   position: relative;
@@ -1673,6 +1696,16 @@ h1 { font-size: 24px; font-weight: 650; letter-spacing: -.035em; margin: 4px 0 6
 
 /* Notification bell */
 .notif { position: relative; }
+/* The sticky header creates its own stacking context below the desktop sidebar. */
+.topbar:has(.notif-panel) { z-index: 20; }
+.timestamp {
+  all: unset; color: var(--muted); font: inherit; cursor: pointer;
+  white-space: normal; text-align: left; overflow-wrap: anywhere;
+}
+.timestamp:hover { text-decoration: underline; color: var(--text); }
+.timestamp:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.draft-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  color: var(--muted); font-size: 11px; gap: 4px; }
 .btn.notif-bell { position: relative; padding: 0 9px; }
 .notif-count {
   position: absolute; top: 2px; right: 1px; min-width: 16px; height: 16px; padding: 0 4px;
@@ -1686,6 +1719,9 @@ h1 { font-size: 24px; font-weight: 650; letter-spacing: -.035em; margin: 4px 0 6
   box-shadow: 0 14px 40px #000a; z-index: 35; overflow: hidden;
 }
 .notif-head { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
+@media (min-width: 761px) and (max-width: 1120px) {
+  .notif-panel { position: fixed; top: 58px; right: clamp(12px, 100vw - 640px, 335px); }
+}
 .notif-list { overflow-y: auto; }
 .notif-filters { display: flex; gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); }
 .notif-filters button {
@@ -1699,9 +1735,12 @@ h1 { font-size: 24px; font-weight: 650; letter-spacing: -.035em; margin: 4px 0 6
 .notif-more { width: 100%; }
 .notif-empty { padding: 22px 14px; font-size: 12px; text-align: center; }
 .notif-off { padding: 8px 12px; font-size: 12px; background: #2a2519; border-bottom: 1px solid var(--line); }
+.notif-row { position: relative; border-bottom: 1px solid var(--line-soft); padding-right: 40px; }
+.notif-row:hover { background: var(--hover); }
+.btn.notif-unread { position: absolute; right: 1px; top: 2px; width: 38px; min-height: 38px; }
 .notif-item {
   all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: 3px; width: 100%;
-  padding: 9px 12px 9px 20px; border-bottom: 1px solid var(--line-soft); position: relative; font-size: 12px;
+  padding: 9px 6px 3px 20px; position: relative; font-size: 12px; overflow-wrap: anywhere;
 }
 .notif-item:hover, .notif-item:focus-visible { background: var(--hover); }
 .notif-item.unread::before {
@@ -1709,7 +1748,7 @@ h1 { font-size: 24px; font-weight: 650; letter-spacing: -.035em; margin: 4px 0 6
 }
 .notif-item.unread .notif-title { font-weight: 650; }
 .notif-body { color: var(--muted); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.notif-meta { display: flex; gap: 8px; color: var(--dim); font-size: 10.5px; }
+.notif-meta { display: flex; flex-wrap: wrap; gap: 8px; color: var(--muted); font-size: 10.5px; padding: 0 0 9px 20px; }
 .notif-settings { padding: 10px 12px; overflow-y: auto; display: grid; gap: 10px; }
 .notif-toggle { display: flex; gap: 9px; align-items: flex-start; font-size: 12px; cursor: pointer; }
 .notif-toggle input { margin-top: 2px; }

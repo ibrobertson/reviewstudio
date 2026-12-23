@@ -84,6 +84,16 @@ def run_all_tests() -> None:
         for denied in (carol, dave, agent, guest):
             assert denied.get(names).status_code == 403
         assert guest.get("/api/community/mentions").status_code == 403
+        path = f"/api/reviews/{review_id}"
+        for denied in (dave, agent, guest):
+            assert denied.put(path + "/bookmark", json={"saved": True}).status_code in (403, 404)
+        for _ in range(2):
+            assert carol.put(path + "/bookmark", json={"saved": True}).raise_for_status().json()["bookmarked"]
+        assert carol.get(path).json()["review"]["bookmarked"]
+        assert carol.get("/api/reviews").json()["reviews"][0]["bookmarked"]
+        assert not bob.get(path).json()["review"]["bookmarked"]
+        assert not alice.get("/api/reviews").json()["reviews"][0]["bookmarked"]
+        assert not carol.put(path + "/bookmark", json={"saved": False}).json()["bookmarked"]
         assert TestClient(app).get(names).status_code == 401
 
         # Alice answers Bob, mentioning him (and Dave, who can't see the game, so isn't matched).

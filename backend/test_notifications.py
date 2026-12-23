@@ -158,6 +158,13 @@ def run_all_tests() -> None:
         assert not older["has_more"] and older["unread"] == 2
         assert [n["kind"] for n in older["notifications"]] == ["new_round"]
         assert bob.get("/api/notifications?view=bad").status_code == 422
+        unread = {"ids": [top["id"]], "unread": True}
+        bob.post("/api/notifications/read", json=unread).raise_for_status()
+        assert not kinds(carol)
+        for _ in range(2):
+            assert carol.post("/api/notifications/read", json=unread).json()["unread"] == 1
+        assert kinds(carol) == ["new_review"]
+        assert carol.post("/api/notifications/read", json={**unread, "all": True}).status_code == 400
 
     print("test_notifications: all passed")
 

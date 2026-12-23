@@ -110,6 +110,11 @@ CREATE TABLE IF NOT EXISTS community_posts (
     updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_community_posts_created ON community_posts(created_at);
+CREATE TABLE IF NOT EXISTS community_bookmarks (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    post_id TEXT NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
+    PRIMARY KEY (user_id, post_id)
+);
 CREATE TABLE IF NOT EXISTS community_files (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     post_id TEXT NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
@@ -156,6 +161,7 @@ def init_community() -> None:
         for table in ("community_posts", "community_comments"):
             db._ensure_column(conn, table, "mentions_json", "TEXT NOT NULL DEFAULT '[]'")
         db._ensure_column(conn, "community_comments", "edited_at", "TEXT")
+        db._ensure_column(conn, "community_posts", "pinned", "INTEGER NOT NULL DEFAULT 0")
 
 
 # ---- Access ----
@@ -278,7 +284,12 @@ def _post_out(
     files: list[sqlite3.Row] | None = None,
     n_comments: int | None = None,
     reactions: dict | None = None,
+    bookmarked: bool | None = None,
 ) -> dict[str, Any]:
+    if bookmarked is None:
+        bookmarked = actor.kind in ("owner", "friend") and bool(conn.execute(
+            "SELECT 1 FROM community_bookmarks WHERE user_id=? AND post_id=?", (actor.user_id, p["id"])
+        ).fetchone())
     if reactions is None:
         reactions = _reaction_counts(conn, actor, [p["id"]], comments=with_comments)
     if files is None:
@@ -287,6 +298,8 @@ def _post_out(
         n_comments = conn.execute("SELECT COUNT(*) AS n FROM community_comments WHERE post_id = ?", (p["id"],)).fetchone()["n"]
     out = {
         "id": p["id"],
+        "bookmarked": bookmarked,
+        "pinned": bool(p["pinned"]),
         "title": p["title"],
         "body": p["body"],
         "mentions": json.loads(p["mentions_json"]),
@@ -329,7 +342,7 @@ def _post_out(
     return out
 
 
-POST_SELECT = """SELECT p.*, u.username, u.display_name FROM community_posts p
+POST_SELECT = """SELECT p.*, p.rowid AS feed_order, u.username, u.display_name FROM community_posts p
                  LEFT JOIN users u ON u.id = p.author_user_id"""
 
 
@@ -434,14 +447,36 @@ def _clean_link(url: str) -> str:
 
 
 @router.get("/api/community/posts")
-def list_posts(request: Request, kind: str = "", author: str = "", before: str = "", limit: int = 30) -> dict[str, Any]:
+def list_posts(request: Request, kind: str = "", author: str = "", before: str = "", limit: int = 30,
+               game: str = "", q: str = "", saved: bool = False) -> dict[str, Any]:
     page_limit = max(1, min(100, limit))
     with get_conn() as conn:
         actor = resolve_actor(request, conn)
         require_member(actor)
         where, params = [], []
+        # A Hub game is a public post label. Never enumerate private projects here.
+        conn.create_function("fold", 1, lambda value: (value or "").strip().casefold())
+        if game.strip():
+            where.append("fold(p.game)=?")
+            params.append(game.strip().casefold())
+        needle = q.strip().lstrip("@").casefold()
+        if needle:
+            where.append("""(instr(fold(p.title), ?) OR instr(fold(p.game), ?) OR
+                            instr(fold(u.username), ?) OR instr(fold(u.display_name), ?))""")
+            params.extend([needle] * 4)
+        uid = actor.user_id if actor.kind in ("owner", "friend") else None
+        if saved:
+            where.append("EXISTS (SELECT 1 FROM community_bookmarks WHERE user_id=? AND post_id=p.id)")
+            params.append(uid)
         if before:
-            if "|" in before:
+            # Carry the sort key, even if the cursor post has since been deleted.
+            if before.count("|") == 2:
+                pin, stamp, rid = before.split("|")
+                if pin not in ("0", "1") or not rid.isdecimal() or len(rid) > 18:
+                    raise HTTPException(400, "Invalid feed cursor")
+                where.append("(p.pinned,p.created_at,p.rowid) < (?,?,?)")
+                params.extend([int(pin), stamp, int(rid)])
+            elif "|" in before:
                 b_ts, b_id = before.split("|", 1)
                 b_row = conn.execute("SELECT rowid FROM community_posts WHERE id = ?", (b_id,)).fetchone()
                 if b_row:
@@ -463,7 +498,7 @@ def list_posts(request: Request, kind: str = "", author: str = "", before: str =
             where.append("EXISTS (SELECT 1 FROM community_files f WHERE f.post_id = p.id AND f.kind IN ('doc', 'code'))")
         elif kind == "link":
             where.append("p.link_url != ''")
-        sql = POST_SELECT + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY p.created_at DESC, p.rowid DESC LIMIT ?"
+        sql = POST_SELECT + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY p.pinned DESC, p.created_at DESC, p.rowid DESC LIMIT ?"
         rows = conn.execute(sql, (*params, page_limit + 1)).fetchall()
         has_more = len(rows) > page_limit
         rows = rows[:page_limit]
@@ -482,20 +517,49 @@ def list_posts(request: Request, kind: str = "", author: str = "", before: str =
             ).fetchall():
                 counts_by_post[c["post_id"]] = int(c["n"])
         reactions = _reaction_counts(conn, actor, post_ids, comments=False)
+        bookmarks = {r[0] for r in conn.execute("SELECT post_id FROM community_bookmarks WHERE user_id=?", (uid,))}
         posts = [
-            _post_out(conn, r, actor, files=files_by_post[r["id"]], n_comments=counts_by_post[r["id"]], reactions=reactions)
+            _post_out(conn, r, actor, files=files_by_post[r["id"]], n_comments=counts_by_post[r["id"]],
+                      reactions=reactions, bookmarked=r["id"] in bookmarks)
             for r in rows
         ]
-        next_cursor = f"{rows[-1]['created_at']}|{rows[-1]['id']}" if has_more and rows else ""
+        next_cursor = f"{rows[-1]['pinned']}|{rows[-1]['created_at']}|{rows[-1]['feed_order']}" if has_more and rows else ""
         quota = _quota_bytes(actor)
         return {
             "posts": posts,
+            "games": [r[0] for r in conn.execute("""SELECT MIN(trim(game)) FROM community_posts
+                      WHERE fold(game) != '' GROUP BY fold(game) ORDER BY fold(game)""")],
             "has_more": has_more,
             "next_cursor": next_cursor,
             "my_used_bytes": _used_bytes(conn, actor.user_id) if actor.user_id else 0,
             "my_quota_bytes": quota,
             "max_file_mb": db.MAX_FILE_MB,
         }
+
+
+class HubFlag(BaseModel):
+    enabled: bool
+
+
+@router.put("/api/community/posts/{post_id}/flags/{flag}")
+def set_post_flag(post_id: str, flag: Literal["pin", "bookmark"], body: HubFlag, request: Request):
+    with get_conn(immediate=True) as conn:
+        actor = resolve_actor(request, conn)
+        require_member(actor)
+        if actor.kind not in ("owner", "friend"):
+            raise HTTPException(403, "Sign in to manage posts.")
+        _get_post(conn, post_id)
+        if flag == "pin":
+            if not actor.is_site_admin:
+                raise HTTPException(403, "Only the site admin can pin posts.")
+            conn.execute("UPDATE community_posts SET pinned=? WHERE id=?", (body.enabled, post_id))
+        else:
+            sql = ("INSERT OR IGNORE INTO community_bookmarks(user_id, post_id) VALUES (?, ?)" if body.enabled
+                   else "DELETE FROM community_bookmarks WHERE user_id=? AND post_id=?")
+            conn.execute(sql, (actor.user_id, post_id))
+    if flag == "pin":
+        _broadcast({"type": "community_updated", "post_id": post_id})
+    return {"enabled": body.enabled}
 
 
 @router.get("/api/community/posts/{post_id}")

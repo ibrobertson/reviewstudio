@@ -132,14 +132,23 @@ export interface DeviceSession {
 
 export const api = {
   // Community Hub
-  listCommunity: (params: { kind?: string; author?: string; before?: string } = {}) => {
+  listCommunity: (params: { kind?: string; author?: string; before?: string; game?: string; q?: string; saved?: boolean } = {}) => {
     const qs = new URLSearchParams()
     if (params.kind) qs.set('kind', params.kind)
     if (params.author) qs.set('author', params.author)
     if (params.before) qs.set('before', params.before)
+    if (params.game) qs.set('game', params.game)
+    if (params.q) qs.set('q', params.q)
+    if (params.saved) qs.set('saved', 'true')
     return req<CommunityFeed>(`/api/community/posts${qs.toString() ? `?${qs}` : ''}`)
   },
   getCommunityPost: (id: string) => req<{ post: CommunityPost }>(`/api/community/posts/${encodeURIComponent(id)}`),
+  setHubFlag: (id: string, flag: 'pin' | 'bookmark', enabled: boolean) =>
+    req<{ enabled: boolean }>(`/api/community/posts/${encodeURIComponent(id)}/flags/${flag}`,
+      { method: 'PUT', body: JSON.stringify({ enabled }) }),
+  bookmarkReview: (id: string, saved: boolean) =>
+    req<{ bookmarked: boolean }>(`/api/reviews/${encodeURIComponent(id)}/bookmark`,
+      { method: 'PUT', body: JSON.stringify({ saved }) }),
   createCommunityPost: (
     meta: {
       title: string
@@ -339,7 +348,7 @@ export const api = {
     req<{ notifications: NotificationItem[]; unread: number; enabled: boolean; has_more: boolean }>(
       '/api/notifications?view=' + view + (before ? '&before=' + before : ''),
     ),
-  markNotificationsRead: (payload: { ids?: number[]; all?: boolean }) =>
+  markNotificationsRead: (payload: { ids?: number[]; all?: boolean; unread?: boolean }) =>
     req<{ ok: boolean; unread: number }>('/api/notifications/read', { method: 'POST', body: JSON.stringify(payload) }),
   getNotificationPrefs: () => req<NotificationPrefs>('/api/notifications/prefs'),
   saveNotificationPrefs: (change: { enabled?: boolean; kinds?: Record<string, boolean> }) =>
@@ -601,15 +610,19 @@ export function normReviewId(s: string | undefined | null): string {
   return out.replace(/^\/+|\/+$/g, '')
 }
 
-export function formatRelativeTime(iso: string): string {
-  if (!iso) return ''
+export function studioDate(iso: string): Date {
   let norm = iso.trim()
   if (!norm.includes('T') && norm.includes(' ')) norm = norm.replace(' ', 'T')
   // SQLite UTC timestamps without explicit timezone offset must be parsed as UTC
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(norm) && !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(norm)) {
     norm += 'Z'
   }
-  const d = new Date(norm)
+  return new Date(norm)
+}
+
+export function formatRelativeTime(iso: string): string {
+  if (!iso) return ''
+  const d = studioDate(iso)
   if (Number.isNaN(d.getTime())) return iso
   const diff = (Date.now() - d.getTime()) / 1000
   if (diff < 60) return 'just now'

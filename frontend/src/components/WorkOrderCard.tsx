@@ -1,8 +1,10 @@
 import { ActionRow, OrderLink } from './OrderLink'
 import type { OrderCard } from '../types'
 import { workStatus } from './workStatus'
-import type { ReactNode } from 'react'
-import { Bot, ChevronRight, Layers, UserRound } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { Bot, ChevronRight, Copy, Layers, UserRound } from 'lucide-react'
+import { orderRoute } from './reviewGroups'
+import { copyTextToClipboard } from '../utils'
 import './checkout.css'
 
 type Heading = {
@@ -40,16 +42,35 @@ export function WorkOrderHeading({project, id, title, status, meta, stamp, subti
   </ActionRow>
 }
 
-export function WorkOrderCard({ children, production, ...heading }: Heading & {
+export function WorkOrderCard({ children, production, summary, ...heading }: Heading & {
   production?: boolean
+  summary?: string[]
   children?: ReactNode
 }) {
   const mode = heading.expanded ? 'expanded' : 'compact'
   const id = heading.card?.id || heading.id
   const title = heading.card?.title || heading.title
+  const [copied, setCopied] = useState('')
+  const route = orderRoute(heading.project || '', id)
+  const copy = async () => {
+    const c = heading.card
+    const text = [
+      title && title !== id ? id + ' · ' + title : id,
+      c && 'Status · ' + workStatus(c.status).label,
+      c?.department && 'Department · ' + c.department,
+      c?.holder && 'Checked out by · ' + c.holder,
+      c?.agent && 'Agent · ' + c.agent,
+      ...(summary || []),
+      route && window.location.origin + route.href,
+    ].filter(Boolean).join('\n')
+    setCopied(await copyTextToClipboard(text) ? 'Copied' : 'Copy failed')
+    window.setTimeout(() => setCopied(''), 2000)
+  }
   return <article className={'checkout-card work-order ' + mode + (production ? ' production-order' : '')}
     data-wo={id} data-status={heading.card?.status} aria-label={id + ' · ' + title}>
     <WorkOrderHeading {...heading} id={id} title={title} />
+    {heading.expanded && route && <button type="button" className="btn sm ghost copy-order"
+      onClick={copy}><Copy size={13}/>{copied || 'Copy summary'}</button>}
     {children}
   </article>
 }

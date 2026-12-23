@@ -13,6 +13,7 @@ from typing import Any
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
+from pydantic import BaseModel
 
 from auth import (
     Actor,
@@ -130,7 +131,11 @@ def list_reviews(
                 or needle in f"{r['title']} {r['id']} {r['work_order']} {r['dept']} {r['agent']} {r['note']} {r['thread_key']}".lower()
             ]
         items = serialize_review_summaries(conn, rows)
+        saved = set()
+        if actor.kind in ("friend", "owner"):
+            saved = {r[0] for r in conn.execute("SELECT review_id FROM review_bookmarks WHERE user_id=?", (actor.user_id,))}
         for item, row in zip(items, rows):
+            item["bookmarked"] = row["id"] in saved
             item.update(labels.get((row["project_slug"], claims.normalize_wo(row["work_order"])), {}))
             item["can_contribute"] = actor.kind != "share" and can_contribute(permission_for_review(actor, row))
         return {"reviews": items, "total": len(items)}
@@ -495,6 +500,26 @@ async def publish_review(
     return {"review": summary, "url": f"/?project={proj_slug}&review={review_id}", "claim": updated_claim}
 
 
+class BookmarkIn(BaseModel):
+    saved: bool
+
+
+@router.put("/api/reviews/{review_id}/bookmark")
+def bookmark_review(review_id: str, body: BookmarkIn, request: Request):
+    with get_conn(immediate=True) as conn:
+        actor = resolve_actor(request, conn)
+        require_authenticated(actor)
+        if actor.kind not in ("owner", "friend"):
+            raise HTTPException(403, "Sign in to bookmark reviews.")
+        row = conn.execute("SELECT * FROM reviews WHERE id=?", (review_id,)).fetchone()
+        if not row or permission_for_review(actor, row) is None:
+            raise HTTPException(404, "Review not found")
+        sql = ("INSERT OR IGNORE INTO review_bookmarks(user_id, review_id) VALUES (?, ?)" if body.saved
+               else "DELETE FROM review_bookmarks WHERE user_id=? AND review_id=?")
+        conn.execute(sql, (actor.user_id, review_id))
+    return {"bookmarked": body.saved}
+
+
 @router.get("/api/reviews/{review_id}")
 def get_review(review_id: str, request: Request) -> dict[str, Any]:
     with get_conn() as conn:
@@ -596,6 +621,9 @@ def get_review(review_id: str, request: Request) -> dict[str, Any]:
             "path_warnings": path_warnings,
             "review": {
                 **answer_fields(row),
+                "bookmarked": actor.kind in ("owner", "friend") and bool(conn.execute(
+                    "SELECT 1 FROM review_bookmarks WHERE user_id=? AND review_id=?", (actor.user_id, review_id)
+                ).fetchone()),
                 **_order_labels(conn, actor, [row]).get((row["project_slug"], claims.normalize_wo(row["work_order"])), {}),
                 "commit_sha": row["commit_sha"],
                 "brief_revision": conn.execute("SELECT (SELECT revision FROM native_review_briefs WHERE review_id=?)",

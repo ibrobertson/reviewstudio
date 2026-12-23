@@ -145,6 +145,7 @@ export interface OrderLabel {
 }
 
 export interface ReviewSummary extends OrderLabel {
+  bookmarked?: boolean
   can_contribute?: boolean
   commit_sha?: string
   diff_stat?: string
@@ -299,6 +300,7 @@ export interface ReviewDetailPayload {
   active_claim?: ClaimItem | null
   path_warnings?: PathWarning[]
   review: OrderLabel & {
+    bookmarked?: boolean
     answered_by_name?: string
     answered_at?: string | null
     commit_sha?: string
@@ -612,6 +614,8 @@ export interface CommunityComment {
 }
 
 export interface CommunityPost {
+  bookmarked: boolean
+  pinned: boolean
   id: string
   title: string
   body: string
@@ -633,6 +637,7 @@ export interface CommunityPost {
 }
 
 export interface CommunityFeed {
+  games: string[]
   posts: CommunityPost[]
   has_more: boolean
   next_cursor?: string

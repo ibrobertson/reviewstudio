@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Bell, BellOff, Check, Settings } from 'lucide-react'
-import { api, formatRelativeTime } from '../api'
+import { ArrowLeft, Bell, BellOff, Check, Mail, Settings } from 'lucide-react'
+import { api } from '../api'
+import { Timestamp } from './Timestamp'
 import type { NotificationItem, NotificationPrefs, NotificationView } from '../types'
 import { errorMessage } from '../utils'
 
@@ -113,6 +114,16 @@ export function NotificationBell({ refreshKey, onOpen }: Props) {
       load()
     } catch (ex) {
       setErr(errorMessage(ex, 'Could not mark notifications read.'))
+    }
+  }
+
+  const markUnread = async (id: number) => {
+    try {
+      const r = await api.markNotificationsRead({ ids: [id], unread: true })
+      setUnread(r.unread)
+      setItems(cur => cur.map(n => n.id === id ? { ...n, read: false } : n))
+    } catch (ex) {
+      setErr(errorMessage(ex, 'Could not mark notification unread.'))
     }
   }
 
@@ -234,14 +245,18 @@ export function NotificationBell({ refreshKey, onOpen }: Props) {
                   }[view]}</div>
                 ) : (
                   items.map((n) => (
-                    <button type="button" key={n.id} className={`notif-item ${n.read ? '' : 'unread'}`} onClick={() => click(n)}>
-                      <span className="notif-title">{n.title}</span>
-                      {n.body && <span className="notif-body">{n.body}</span>}
+                    <div key={n.id} className="notif-row">
+                      <button type="button" className={`notif-item ${n.read ? '' : 'unread'}`} onClick={() => click(n)}>
+                        <span className="notif-title">{n.title}</span>
+                        {n.body && <span className="notif-body">{n.body}</span>}
+                      </button>
                       <span className="notif-meta">
                         {n.project_slug && <span className="mono">{n.project_slug}</span>}
-                        <span>{formatRelativeTime(n.created_at)}</span>
+                        <Timestamp iso={n.created_at} />
                       </span>
-                    </button>
+                      {n.read && <button type="button" className="btn ghost sm notif-unread" title="Mark unread"
+                        aria-label={'Mark unread: ' + n.title} onClick={() => markUnread(n.id)}><Mail size={15} /></button>}
+                    </div>
                   ))
                 )}
                 {more && items.length > 0 && <button type="button" className="btn ghost notif-more"

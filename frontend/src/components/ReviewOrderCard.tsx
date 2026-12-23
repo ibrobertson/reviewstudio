@@ -46,6 +46,9 @@ export function ReviewOrderCard({ group, open, deptName, checkout, grouped, allG
     {formatRelativeTime(lead.created_at)}</time>
   return (
     <WorkOrderCard card={lead.card} project={lead.project_slug} id={id} title={title} expanded={expanded} onClick={() => toggle(!expanded)}
+      summary={[lead.title !== lead.card?.title ? lead.title : '', lead.round_label,
+        'Review · ' + formatStatusLabel(lead.status), lead.note,
+        window.location.origin + '/?review=' + encodeURIComponent(lead.id)]}
       stamp={<span className="co-time">{grouped && count + ' · '}{date}</span>}
       subtitle={lead.round_label}
       status={<span className={'pill ' + statusPillClass(lead.status)}>{formatStatusLabel(lead.status)}</span>}

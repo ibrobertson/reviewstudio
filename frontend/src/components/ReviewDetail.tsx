@@ -26,6 +26,7 @@ import {
   Image as ImageIcon,
   Layers,
   Link2,
+  Bookmark,
   Lock,
   MessageSquare,
   Music,
@@ -62,6 +63,7 @@ import { extractMarkdownHeadings, MarkdownView } from './MarkdownView'
 import { RedlineStudio, type CapturedFrameInput } from './RedlineStudio'
 import { ModelViewerCard } from './ModelViewerCard'
 import { ReplyThread } from './ReplyThread'
+import { Timestamp } from './Timestamp'
 import { AudioPlayerCard } from './AudioPlayerCard'
 import { ShareModal } from './ShareModal'
 import { communitySeedFor, shareablesFor } from '../communityShare'
@@ -185,6 +187,7 @@ export function ReviewDetail({
   const [loadError, setLoadError] = useState('')
   const [submitError, setSubmitError] = useState('')
   const [shareOpen, setShareOpen] = useState(false)
+  const [savingBookmark, setSavingBookmark] = useState(false)
   const [claimFormOpen, setClaimFormOpen] = useState(false)
   const [checkoutAgent, setCheckoutAgent] = useState('default')
   const [keyOptions, setKeyOptions] = useState<ApiKeyRecord[]>([])
@@ -991,7 +994,7 @@ export function ReviewDetail({
               </a>
             )}
             <span className="muted mono" style={{ fontSize: 11 }} title={review.created_at}>
-              {formatRelativeTime(review.created_at)} · {review.created_at.replace('T', ' ').slice(0, 16)}
+              <Timestamp iso={review.created_at} />
             </span>
             {canManage && (
               <button className="btn sm" onClick={() => setShareOpen(true)} title="Share this review or thread with friends">
@@ -1014,6 +1017,20 @@ export function ReviewDetail({
             <button className="btn ghost sm" onClick={copyReviewLink} title="Copy direct link to this review">
               <Link2 size={12} /> Copy link
             </button>
+            {auth?.user?.id && <button className={'btn sm' + (review.bookmarked ? ' selected' : '')}
+              aria-pressed={!!review.bookmarked} disabled={savingBookmark} onClick={async () => {
+                setSavingBookmark(true)
+                try {
+                  const { bookmarked } = await api.bookmarkReview(review.id, !review.bookmarked)
+                  setData(cur => cur && ({ ...cur, review: { ...cur.review, bookmarked } }))
+                  onMutated(bookmarked ? 'Review saved' : 'Review removed from bookmarks')
+                } catch (ex) {
+                  setSubmitError(errorMessage(ex, 'Could not update bookmark.'))
+                } finally { setSavingBookmark(false) }
+              }}>
+              <Bookmark size={13} fill={review.bookmarked ? 'currentColor' : 'none'} />
+              {review.bookmarked ? 'Saved' : 'Save review'}
+            </button>}
             {isOwner && review.status === 'pow_wow' && (
               <button className="btn amber sm" onClick={copyPowWowPrompt} title="Copy Pow Wow prompt for chat">
                 <ClipboardCopy size={12} /> Copy Pow Wow

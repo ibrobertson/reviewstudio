@@ -240,7 +240,8 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
       : o.card.error_code ? 'Stuck · ' + o.card.error_code : blockers.length ? 'Waiting on ' + blockers.join(', ') : nextStep(o)
     const primary = step
     return (
-      <WorkOrderCard card={o.card} production key={path} id={id} title={o.title || id}
+      <WorkOrderCard card={o.card} production project={project} key={path} id={id} title={o.title || id}
+        summary={[o.next_actor && 'Next actor · ' + o.next_actor, step].filter(Boolean) as string[]}
         expanded={full} onClick={() => expand((prev) => toggle(prev, path))}
         stamp={<span className="round">{reviews[0]?.round_label || o.owner || dept(o)}</span>}
         meta={<>

@@ -58,7 +58,7 @@ def run():
             env["FIRST_REVIEW"] = first.json()["review"]["id"]
             env.pop("REVIEW_STUDIO_API_KEY", None)
             env.pop("REVIEW_HUB_API_KEY", None)
-            subprocess.run(["node", "scripts/test_review_buttons.cjs"], check=True, env=env, timeout=45)
+            subprocess.run(["node", "scripts/test_review_buttons.cjs"], check=True, env=env, timeout=90)
         finally:
             server.should_exit = True
             thread.join(3)

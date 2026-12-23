@@ -24,6 +24,7 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 | Done (v1.9.0) | [21. Faster loading for friends abroad](#21-faster-loading-for-friends-abroad) | Operations | S |
 | Next | [22. Error reports from browsers](#22-error-reports-from-browsers) | Operations | S |
 | Done (v1.43.5) | [23. Name suggestions for @mentions](#23-name-suggestions-for-mentions) | Friends | S |
+| Done (v1.43.6) | Community Hub game feeds, search, pins, private bookmarks and browser drafts | Friends | S |
 | Next | [24. Download or delete your own data](#24-download-or-delete-your-own-data) | Security | M |
 | Later | [25. Search for everyone](#25-search-for-everyone) | Reviewing | M |
 | Later | [26. "Seen by" on reviews](#26-seen-by-on-reviews) | Friends | S |
@@ -78,6 +79,8 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 
 ### 12. Friend voting and reactions
 **Community Hub reactions shipped separately in 1.43.5.** Each member can leave one reaction per post or comment, change it, or tap the same reaction to remove it. Other members see totals. This does not affect review decisions, approval or work order priority.
+
+**Game feeds and shortcuts in 1.43.6.** Game feeds use existing Hub post labels and keep the same audience. Search by title, game or author, jump to the newest comment and bookmark posts or reviews privately. Site admins can pin posts. This browser saves comment and reply drafts per account. The bell stays clear of the sidebar and lets you mark one alert unread. Tap a relative time to see the exact time or copy a work order summary from its card.
 
 **Later · M.** Thumbs-up or emoji reactions on reviews, feedback and ideas; ideas sorted by votes in the triage queue, with the vote count passed to the agent when forwarded. **Why:** a cheap way for several friends to agree without each writing the same comment.
 

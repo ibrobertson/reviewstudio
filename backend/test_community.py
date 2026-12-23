@@ -111,6 +111,34 @@ def run_all_tests() -> None:
 
         # Feed and filters
         feed = carol.get("/api/community/posts").json()
+        assert feed["games"] == ["Bob's Game"]
+        collection = "/api/community/posts"
+        flags = f"{collection}/{shot['id']}/flags/"
+        scoped = carol.get(collection, params={"game": "BOB'S game", "q": "walk", "kind": "image"}).json()
+        assert [p["id"] for p in scoped["posts"]] == [shot["id"]]
+        assert not bob.get(collection, params={"game": "Bob's"}).json()["posts"]
+        assert not bob.get(collection, params={"q": "%"}).json()["posts"]
+        assert len(alice.get(collection, params={"q": "@BOB"}).json()["posts"]) == 2
+        assert len(alice.get(collection, params={"q": "game"}).json()["posts"]) == 1
+        agent = TestClient(alice.app, headers={"X-API-Key": alice_key})
+        for denied in (bob, carol, agent, anon):
+            assert denied.put(flags+"pin", json={"enabled": True}).status_code in (401, 403)
+        alice.put(flags+"pin", json={"enabled": True}).raise_for_status()
+        first = bob.get(collection, params={"limit": 1}).json()
+        assert first["posts"][0]["id"] == shot["id"] and first["posts"][0]["pinned"]
+        more = bob.get(collection, params={"before": first["next_cursor"]}).json()
+        assert [p["title"] for p in more["posts"]] == ["Playable mech"]
+        assert not more["has_more"]
+        alice.put(flags+"pin", json={"enabled": False}).raise_for_status()
+        assert agent.put(flags+"bookmark", json={"enabled": True}).status_code == 403
+        for _ in range(2):
+            bob.put(flags+"bookmark", json={"enabled": True}).raise_for_status()
+        assert not alice.get(collection+"?saved=true").json()["posts"]
+        assert [p["id"] for p in bob.get(collection+"?saved=true").json()["posts"]] == [shot["id"]]
+        assert bob.get(collection+"/"+shot["id"]).json()["post"]["bookmarked"]
+        assert not carol.get(collection+"/"+shot["id"]).json()["post"]["bookmarked"]
+        bob.put(flags+"bookmark", json={"enabled": False}).raise_for_status()
+        assert not bob.get(collection+"?saved=true").json()["posts"]
         assert [p["title"] for p in feed["posts"]] == ["Playable mech", "Mech walk"]
         assert [p["title"] for p in carol.get("/api/community/posts?kind=demo").json()["posts"]] == ["Playable mech"]
         assert [p["title"] for p in carol.get("/api/community/posts?author=bob&kind=image").json()["posts"]] == ["Mech walk"]

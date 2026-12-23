@@ -157,6 +157,7 @@ export function CheckoutCard({c, department, expanded, toggle, locked, busy, peo
     </div>}
   </>
   return <WorkOrderCard card={c.card} position={position} id={id} title={title} expanded={expanded} onClick={toggle} stamp={stamp}
+    project={c.project_slug} summary={[c.branch && 'Branch · ' + c.branch, c.note].filter(Boolean)}
     subtitle={c.round_label} meta={<>{!c.card && fields}{warnings}{stamp}</>}
     label={(expanded?'Collapse ':'Expand ')+id+' · '+title+' · '+status.label+position}
     status={<span className={'co-status '+status.tone}><status.icon size={14}/>{status.label}{position}</span>}>
