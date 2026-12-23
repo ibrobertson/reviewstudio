@@ -62,7 +62,7 @@ export function TeamView({project, refresh, open, deptName, queue, clearShortcut
   const active = data?.claims.filter(c=>c.is_active) || []
   const department = (c: Checkout) => deptName(c.display_dept || c.dept) || 'Unassigned'
   const categories = Object.keys(checkoutStatuses) as CheckoutStatus[]
-  const counts = {open: active.length, awaiting_review: 0, changes_requested: 0, approved: 0, merge_queue: 0, merged: 0}
+  const counts = Object.fromEntries(categories.map(key=>[key,0]))
   for (const c of data?.claims || []) {
     if (c.checkout_status) counts[c.checkout_status]++
   }
@@ -111,7 +111,7 @@ export function TeamView({project, refresh, open, deptName, queue, clearShortcut
         </div>
       </div>
       <div className="checkout-filters" role="group" aria-label="Filter checkouts by status">
-        <button aria-pressed={category === 'open'} onClick={()=>selectCategory('open')}>All open <b>{counts.open}</b></button>
+        <button aria-pressed={category === 'open'} onClick={()=>selectCategory('open')}>All open <b>{active.length}</b></button>
         {categories.map(key=><button key={key} aria-pressed={category === key} onClick={()=>selectCategory(key)}>
           {checkoutStatuses[key].label} <b>{counts[key]}</b>
         </button>)}

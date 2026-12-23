@@ -4,7 +4,6 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
-import logging
 import os
 from typing import Any, Callable
 from urllib.parse import urlparse
@@ -15,12 +14,12 @@ from pydantic import ValidationError
 
 from auth import require_authenticated, resolve_actor
 from db import env_str, get_conn
+import diagnostics
 import production
 import planning
 import document_library
 import work_queue
 
-logger = logging.getLogger("reviewstudio.mcp")
 router = APIRouter()
 
 MCP_PROTOCOL_VERSION = "2025-03-26"
@@ -121,12 +120,13 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "get_inbox",
-        "description": "Fetch uncollected human feedback, redlines, decisions, tickets, and replies. Only a human can assign a ticket to this key.",
+        "description": "Fetch routed feedback, redlines, decisions, tickets and replies. For session startup pass startup_revision from get_producer_brief to receive startup_token.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "project": {"type": "string", "default": "all"},
                 "mine": {"type": "boolean", "default": True},
+                "startup_revision": {"type": "string", "description": "startup.revision from get_producer_brief for this project and key."},
                 "include_collected": {"type": "boolean", "default": False},
             },
         },
@@ -214,6 +214,15 @@ def _check_mcp_origin(request: Request) -> None:
 @router.post("/mcp")
 async def mcp_endpoint(request: Request) -> Response:
     """Streamable HTTP JSON-RPC 2.0 endpoint for MCP-capable agents (uses X-API-Key auth)."""
+    state = request.state
+    state.source = "mcp"
+    state.operation = "rpc"
+
+    def error(rid, code, message):
+        state.error_code = f"RPC_{abs(code)}"
+        state.failure_status = 500 if code == -32603 else 400
+        return _rpc_err(rid, code, message, {"request_id": state.trace_id})
+
     def _auth() -> Any:
         with get_conn() as conn:
             actor = resolve_actor(request, conn)
@@ -232,10 +241,10 @@ async def mcp_endpoint(request: Request) -> Response:
     try:
         payload = await request.json()
     except Exception:
-        return _rpc_err(None, -32700, "Invalid JSON")
+        return error(None, -32700, "Invalid JSON")
 
     if not isinstance(payload, dict) or payload.get("jsonrpc") != "2.0":
-        return _rpc_err(payload.get("id") if isinstance(payload, dict) else None, -32600, "Invalid JSON-RPC request")
+        return error(payload.get("id") if isinstance(payload, dict) else None, -32600, "Invalid JSON-RPC request")
 
     has_id = "id" in payload and payload.get("id") is not None
     req_id = payload.get("id")
@@ -244,7 +253,7 @@ async def mcp_endpoint(request: Request) -> Response:
     if raw_params is not None and not isinstance(raw_params, dict):
         if not has_id:
             return Response(status_code=202)
-        return _rpc_err(req_id, -32602, "params must be an object")
+        return error(req_id, -32602, "params must be an object")
     params = raw_params or {}
 
     # JSON-RPC 2.0 notifications have no id and MUST NOT receive a response body
@@ -257,7 +266,7 @@ async def mcp_endpoint(request: Request) -> Response:
             {
                 "protocolVersion": MCP_PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "review-studio", "version": env_str("REVIEW_STUDIO_VERSION", "1.41.0")},
+                "serverInfo": {"name": "review-studio", "version": env_str("REVIEW_STUDIO_VERSION", "1.42.0")},
             },
         )
     if method == "ping":
@@ -268,11 +277,16 @@ async def mcp_endpoint(request: Request) -> Response:
         name = str(params.get("name") or "")
         raw_args = params.get("arguments")
         if raw_args is not None and not isinstance(raw_args, dict):
-            return _rpc_err(req_id, -32602, "arguments must be an object")
+            return error(req_id, -32602, "arguments must be an object")
         args = raw_args or {}
         fn = _handlers.get(name)
         if not fn:
-            return _rpc_err(req_id, -32601, f"Unknown tool: {name}")
+            return error(req_id, -32601, f"Unknown tool: {name}")
+        state.operation = name  # Only registered tools, never arbitrary client strings.
+        state.game = args.get("project") or args.get("project_slug")
+        state.review = args.get("review_id")
+        state.claim = args.get("claim_id")
+        state.wo = args.get("wo")
         try:
             res = await asyncio.to_thread(fn, args, request)
             if inspect.isawaitable(res):
@@ -286,19 +300,22 @@ async def mcp_endpoint(request: Request) -> Response:
                 },
             )
         except HTTPException as exc:
+            state.failure_status = exc.status_code
+            state.error_code = getattr(exc, "diagnostic_code", f"MCP_{exc.status_code}")
+            state.location = diagnostics.location(exc)
             detail = exc.detail
             text = json.dumps(detail) if isinstance(detail, (dict, list)) else str(detail)
             return _rpc_ok(
                 req_id,
                 {
-                    "content": [{"type": "text", "text": f"HTTP {exc.status_code}: {text}"}],
+                    "content": [{"type": "text", "text": f"HTTP {exc.status_code}: {text} [request {state.trace_id}]"}],
                     "isError": True,
                 },
             )
         except (KeyError, ValueError, TypeError, ValidationError) as exc:
-            return _rpc_err(req_id, -32602, f"Invalid arguments: {exc}")
-        except Exception:
-            logger.exception("Unhandled error in MCP tool %r", name)
-            return _rpc_err(req_id, -32603, "Internal server error")
+            return error(req_id, -32602, f"Invalid arguments: {exc}")
+        except Exception as exc:
+            state.location = diagnostics.location(exc)
+            return error(req_id, -32603, "Internal server error")
 
-    return _rpc_err(req_id, -32601, f"Method not found: {method}")
+    return error(req_id, -32601, f"Method not found: {method}")

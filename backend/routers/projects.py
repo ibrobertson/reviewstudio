@@ -141,6 +141,7 @@ def list_projects(request: Request) -> dict[str, Any]:
 @router.post("/api/projects")
 def upsert_project(body: ProjectUpsert, request: Request) -> dict[str, Any]:
     slug = slugify(body.slug or body.name)
+    request.state.game = slug
     check_project_slug_allowed(slug)
     with get_conn() as conn:
         actor = resolve_actor(request, conn)

@@ -15,6 +15,7 @@ import document_library
 import db
 import game_setup
 import producer_brief
+import producer_startup
 import notifications
 import production
 from auth import (can_contribute, permission_for_dept, permission_for_project,
@@ -253,13 +254,15 @@ def get_game_setup(args, req):
     with db.get_conn(immediate=True) as conn:
         actor = production._write_context(conn, req, args.project)
         _verify_producer(actor, args)
-        return game_setup.for_producer(conn, args.project, actor)
+        data = game_setup.for_producer(conn, args.project, actor)
+        producer_startup.remember_setup(conn, args.project, actor.api_key_id, data["agent"]["profile"])
+        return data
 
 
 @tool(BriefQuery)
 def get_producer_brief(args, req):
-    """Read the generated handoff, your key's checkouts, next steps, pending answer IDs, confirmed targets and blockers.
-    At startup check get_game_setup. Verify agent.key_id, then get_inbox for full feedback and other inbox items. No checkout or dispatch authorization."""
+    """After get_game_setup, reconcile project checkouts, answers, interrupted work, merges and sessions.
+    Verify agent.key_id. Pass startup.revision to get_inbox as startup_revision. No checkout or dispatch authorization."""
     actor = _producer(args, req)
     with production.read_only_conn() as conn:
         conn.execute("BEGIN")
@@ -270,6 +273,8 @@ def get_producer_brief(args, req):
         plan = producer_brief.DispatchPlan(conn, args.project)
         plan.documents = document_library.catalog(conn, args.project)
         registry = producer_brief.departments(snapshot)
+        startup = producer_startup.reconcile(conn, args.project, actor, snapshot, plan)
+        req.state.checkout_scan = [(c["claim_id"], c["wo"], c["error_code"]) for c in startup["checkouts"]]
         mine, feedback = producer_brief.personal(conn, actor, snapshot, live, plan, registry)
         for item in mine:
             if "version" not in item:
@@ -298,7 +303,7 @@ def get_producer_brief(args, req):
         return {
             "project": args.project, "agent": {"key_id": actor.api_key_id, "name": actor.api_key_name,
                 "profile": db.producer_profile(conn, args.project, actor.api_key_id)},
-            "setup_tool": "get_game_setup",
+            "setup_tool": "get_game_setup", "startup": startup,
             "generated_at": snapshot["generated_at"], "cursor": snapshot["cursor"],
             "priority": plan.priority, "status_owner": snapshot["status_owner"],
             "session": {"state": "mine" if own else "another_producer" if session else "paused",
@@ -306,7 +311,7 @@ def get_producer_brief(args, req):
                             "max_workers": session["max_workers"], "expires_at": session["expires_at"]} if own else {})},
             "pending_feedback": feedback, "checkouts": mine, "available": page("orders", available, args),
             "handoff": producer_brief.handoff(conn, snapshot, mine, feedback, available),
-            "instructions": "Verify key, then get_inbox. Call get_assignment for each checkout. Follow next_action and next_step. Check earlier rounds manually. "
+            "instructions": "Verify key and inspect startup before available work. Pass startup.revision to get_inbox as startup_revision for a session token. Call get_assignment for each checkout. Follow next_action and next_step. Check earlier rounds manually. "
                             "Confirm authorization, checkout, prerequisites and paths before dispatch. "
                             "Use file_ticket only for a concrete issue outside your departments. A denial alone "
                             "is not an issue. Only a human can assign a ticket.",
@@ -343,6 +348,8 @@ def claim_next_work(args, req):
                                     target_id=item["target_id"], dept=item["dept"], paths=args.paths,
                                     branch=args.branch, note=args.note, agent_name=args.agent_name)
         claim = claims.insert_claim(conn, actor, body)
+    req.state.claim = claim["id"]
+    req.state.wo = claim["work_order"]
     claims.publish_claim(claim, game["owner_user_id"])
     return {"claim": claim, "item": item}
 

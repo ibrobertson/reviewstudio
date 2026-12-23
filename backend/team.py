@@ -8,6 +8,8 @@ from pydantic import Field
 import claims
 import events
 import production
+import producer_startup
+import review_flow
 import workflow
 from production import merge_queue as queue
 import github_main
@@ -25,17 +27,6 @@ def lead(actor, project):
 def lock_info(conn, project):
     r = conn.execute("SELECT claim_id,review_id,commit_sha,started_at FROM merge_locks WHERE project_slug=?", (project,)).fetchone()
     return dict(r) if r else None
-
-
-def checkout_status(item, queued):
-    """Keep lease state separate from the last confirmed review or merge outcome."""
-    if not item["is_active"]:
-        return "merged" if item["state"] == "completed" and item["merged_commit"] else None
-    if queued:
-        return "merge_queue"
-    if item["review_status"] in ("approved", "changes_requested"):
-        return item["review_status"]
-    return "awaiting_review"
 
 
 @router.get("/api/projects/{project}/team")
@@ -115,7 +106,8 @@ def dashboard(project: str, request: Request):
         lock = lock_info(conn, project)
         if lock and lock["claim_id"] not in ids:
             lock = None
-        checks = workflow.integration_checks(conn, project)
+        current = review_flow.current_rounds(conn, project)
+        checks = workflow.integration_checks(conn, project, current)
         pending = [entry["item"] for cid, entry in checks.items() if cid in ids and not entry["reasons"]]
         positions = {r["claim_id"]: pos for pos, r in enumerate(pending, 1)}
         for item in items:
@@ -123,7 +115,13 @@ def dashboard(project: str, request: Request):
                 item["handoff"] = workflow.handoff(conn, item["id"])
                 item["integration_holds"] = checks.get(item["id"], {}).get("reasons", [])
             item["queue_position"] = positions.get(item["id"])
-            item["checkout_status"] = checkout_status(item, item["id"] in positions)
+            if item["is_active"]:
+                rid = item["review_id"] or (item["target_id"] if item["target_type"] == "review" else "")
+                item["checkout_status"], item["error_code"] = producer_startup.checkout_status(
+                    item["state"], rid, item["review_status"], current, item["queue_position"])
+            else:
+                item["checkout_status"] = "merged" if item["state"] == "completed" and item["merged_commit"] else None
+        request.state.checkout_scan = [(i["id"], i["work_order"], i.get("error_code")) for i in items]
         return dict(claims=items, teams=teams, lock=lock, can_unlock=lead(actor, project) and actor.kind != "agent",
                     queue=pending,
                     available=list(candidates(conn, actor, game, Available(project=project), live=orders)))

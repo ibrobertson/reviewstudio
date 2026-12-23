@@ -129,6 +129,13 @@ CREATE TABLE IF NOT EXISTS production_idempotency (
     PRIMARY KEY(project_slug, scope, key)
 );
 
+CREATE TABLE IF NOT EXISTS production_startups (
+    project_slug TEXT NOT NULL REFERENCES projects(slug) ON DELETE CASCADE,
+    key_id INTEGER NOT NULL REFERENCES api_keys(id) ON DELETE CASCADE,
+    profile TEXT NOT NULL, nonce TEXT NOT NULL, started_at TEXT NOT NULL,
+    PRIMARY KEY(project_slug,key_id)
+);
+
 CREATE TABLE IF NOT EXISTS production_session_requests (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     project_slug TEXT NOT NULL REFERENCES projects(slug) ON DELETE CASCADE,
@@ -499,6 +506,8 @@ def _scope(actor: Actor) -> str:
 def _request_hash(op: str, body: BaseModel, *, legacy=False) -> str:
     data = body.model_dump(exclude={"idempotency_key"})
     # Omitted optional fields must preserve receipts issued to older producers.
+    if op == "request_production_session":
+        data.pop("startup_token", None)  # A refreshed startup does not change the requested work.
     prefix = ""
     if not legacy and op == "record_worker_progress" and body.worker_run_id:
         # Sending an empty list clears it. Omitting that field retains the saved checkpoint.
@@ -1839,6 +1848,7 @@ class SessionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     project: str = Field(min_length=1)
     client: ProductionClient
+    startup_token: str = Field("", max_length=64, description="Required for new requests. From get_inbox with the producer brief's startup.revision.")
     scope: list[str] = Field(default_factory=list, max_length=100,
                              description="Work-order ids, or empty for the director to choose")
     max_workers: int = Field(1, ge=1, le=16)
@@ -1858,6 +1868,8 @@ def request_session(conn: sqlite3.Connection, actor: Actor, body: SessionRequest
                                AND state='pending'""", (game, digest)).fetchone()
     if existing:
         return {"request_id": existing["id"], "state": "pending", "reused": True, "authorized": False}
+    import producer_startup
+    producer_startup.verify(conn, actor, body, scope)
     cur = conn.execute("""INSERT INTO production_session_requests(project_slug,client,holder_user_id,holder_key_id,
         runner_key_id,scope_json,scope_hash,max_workers,duration_minutes,reason,requested_by_user_id,
         requested_by_key_id,requested_by_name,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
@@ -2136,7 +2148,7 @@ _tool("get_production_snapshot", SnapshotArgs, lambda a, req: snapshot_for(req, 
 _tool("get_production_events", EventsArgs, _events,
       "Replay ordered production events after a cursor, for resuming after a disconnect.")
 _tool("request_production_session", SessionRequest, request_production_session,
-      "Ask the director for a production session (client, scope, worker limit, duration). Creates or reuses a "
+      "Run get_game_setup, get_producer_brief and get_inbox with startup_revision first. Supply startup_token to create a "
       "pending request. It cannot authorize anything; only the game's owner approves in ReviewStudio.")
 _tool("acquire_producer_session", Acquire, acquire_producer_session,
       "Consume a grant the director approved for this agent key and client. Returns a fenced lease. "

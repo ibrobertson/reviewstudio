@@ -355,6 +355,8 @@ def receipt(game: str, key: int, delivery: int, body: Receipt, request: Request)
                 raise HTTPException(409, "Missing new review round")
         conn.execute("UPDATE listeners SET seen=? WHERE game=? AND key_id=?", (now,game,key))
         if body.state == "failed":
+            request.state.error_code = "DELIVERY_FAILED"
+            request.state.claim = job["claim_id"]
             summary = scrub_log_text(body.error_summary, 300)
             detail = scrub_log_text(body.error_detail, 8000)
             conn.execute("UPDATE deliveries SET state=?,updated=?,error_summary=?,error_detail=? WHERE id=?",
@@ -371,6 +373,8 @@ def kit_update_result(game: str, key: int, body: KitUpdateResult, request: Reque
     with get_conn(immediate=True) as conn:
         actor, listener, now = session(conn, request, game, key, False)
         report = body.model_dump()
+        if not body.ok or not body.install_ok:
+            request.state.error_code = "KIT_UPDATE_FAILED"
         report["error"] = scrub_log_text(report["error"], 1000)
         report["from_commit"] = _clean_commit(report["from_commit"])
         report["to_commit"] = _clean_commit(report["to_commit"])

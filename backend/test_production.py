@@ -286,11 +286,16 @@ def run() -> None:
         assert lee.post(f"/api/projects/{GAME}/production/conflicts/{conflict_id}/resolve").status_code == 200
 
         # ---- Phase 2: sessions are requested by clients and authorized only by the owner ----
+        def startup(agent):
+            tool(agent, "get_game_setup", project=GAME)
+            brief = tool(agent, "get_producer_brief", project=GAME)
+            return tool(agent, "get_inbox", project=GAME, startup_revision=brief["startup"]["revision"])["startup_token"]
+
         deliveries_before = count("deliveries")
-        req = tool(codex, "request_production_session", project=GAME, client="codex", scope=["WO-007"],
+        req = tool(codex, "request_production_session", project=GAME, startup_token=startup(codex), client="codex", scope=["WO-007"],
                    max_workers=2, duration_minutes=60, reason="Revise WO-007", idempotency_key="req-codex-1")
         assert req["state"] == "pending" and req["authorized"] is False
-        assert tool(codex, "request_production_session", project=GAME, client="codex", scope=["wo-7"],
+        assert tool(codex, "request_production_session", project=GAME, startup_token=startup(codex), client="codex", scope=["wo-7"],
                     max_workers=2, duration_minutes=60, idempotency_key="req-codex-2")["request_id"] == req["request_id"]
         decide = f"/api/projects/{GAME}/production/requests/{req['request_id']}/decide"
         assert codex.post(decide, json=dict(approve=True)).status_code == 403          # the model cannot approve
@@ -330,7 +335,7 @@ def run() -> None:
         assert tool(codex, "record_worker_progress", **progress)["replayed"] is True
         assert count("production_checkpoints") == 1
         # A second request from Claude cannot start while Codex's session is live.
-        req_b = tool(claude, "request_production_session", project=GAME, client="claude", scope=["WO-007"],
+        req_b = tool(claude, "request_production_session", project=GAME, startup_token=startup(claude), client="claude", scope=["WO-007"],
                      idempotency_key="req-claude-1")
         grant_b = owner.post(f"/api/projects/{GAME}/production/requests/{req_b['request_id']}/decide",
                              json=dict(approve=True)).json()["grant_id"]
@@ -391,7 +396,7 @@ def run() -> None:
         assert owner.get(f"/api/projects/{GAME}/production").json()["authorization"]["mode"] == "paused"
 
         # An approved grant that expires unused can no longer start a session.
-        req_c = tool(claude, "request_production_session", project=GAME, client="claude", idempotency_key="req-claude-3",
+        req_c = tool(claude, "request_production_session", project=GAME, startup_token=startup(claude), client="claude", idempotency_key="req-claude-3",
                      reason="later")
         grant_c = owner.post(f"/api/projects/{GAME}/production/requests/{req_c['request_id']}/decide",
                              json=dict(approve=True)).json()["grant_id"]
@@ -400,7 +405,7 @@ def run() -> None:
         assert "expired" in tool(claude, "acquire_producer_session", expect_error=True, project=GAME, grant_id=grant_c,
                                  client="claude", idempotency_key="acq-claude-3")
         # Declining leaves nothing to start.
-        req_d = tool(claude, "request_production_session", project=GAME, client="claude", idempotency_key="req-claude-4",
+        req_d = tool(claude, "request_production_session", project=GAME, startup_token=startup(claude), client="claude", idempotency_key="req-claude-4",
                      reason="decline me")
         assert owner.post(f"/api/projects/{GAME}/production/requests/{req_d['request_id']}/decide",
                           json=dict(approve=False)).json()["state"] == "declined"

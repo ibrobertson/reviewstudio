@@ -107,7 +107,11 @@ def run(project="studio-test", seed=None, inspect=None):
                   feature_id=feature["item_id"], brief_md="Verify the movement setting.",
                   idempotency_key="pace-trial")["wo"]
         for client in devs:
-            request = lead("request_production_session", client=client, scope=[wo], idempotency_key="request-"+client)
+            lead("get_game_setup")
+            startup = lead("get_producer_brief")["startup"]
+            inbox = lead("get_inbox", startup_revision=startup["revision"])
+            request = lead("request_production_session", client=client, scope=[wo],
+                           startup_token=inbox["startup_token"], idempotency_key="request-"+client)
             grant = post(owner, f"projects/{project}/production/requests/{request['request_id']}/decide",
                          approve=True, client=client)
             lease = lead("acquire_producer_session", client=client, grant_id=grant["grant_id"],

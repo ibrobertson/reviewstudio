@@ -260,4 +260,6 @@ async def nightly_loop() -> None:
         try:
             await asyncio.to_thread(run_backup, "nightly")
         except Exception as exc:
-            print(f"[backup] nightly backup failed: {exc}", flush=True)
+            import diagnostics
+            diagnostics.write(dict(level="error", source="background", operation="nightly_backup",
+                                   code="BACKUP_FAILED", location=diagnostics.location(exc)))

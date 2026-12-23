@@ -1,22 +1,33 @@
 import { useEffect, useState } from 'react'
 import { AlertTriangle, CheckCheck, ChevronRight, CircleCheck, Clock3, Ellipsis, FileText, Folder,
-  GitBranch, GitMerge, RotateCcw } from 'lucide-react'
+  GitBranch, GitMerge, RotateCcw, Users } from 'lucide-react'
 import { api } from '../api'
 import type { ClaimItem } from '../types'
 import { Modal } from './Modal'
 import { WorkOrderCard, WorkOrderFields } from './WorkOrderCard'
 
 export const checkoutStatuses = {
+  checked_out: {label:'Checked Out', tone:'blue', icon:Folder},
+  answered: {label:'Answered', tone:'teal', icon:CheckCheck},
+  pow_wow: {label:'Pow Wow', tone:'purple', icon:Users},
+  stuck: {label:'Stuck', tone:'amber', icon:AlertTriangle},
   awaiting_review: {label:'Awaiting Review', tone:'blue', icon:Clock3},
   changes_requested: {label:'Changes Requested', tone:'amber', icon:RotateCcw},
   approved: {label:'Approved', tone:'green', icon:CircleCheck},
   merge_queue: {label:'Merge Queue', tone:'purple', icon:GitMerge},
   merged: {label:'Complete (Merged)', tone:'teal', icon:CheckCheck},
 }
+const checkoutErrors: Record<string, string> = {
+  CHECKOUT_NO_REVIEW: 'This checkout is marked in review but has no submission.',
+  CHECKOUT_REVIEW_MISSING: 'The linked review could not be found.',
+  CHECKOUT_REVIEW_STALE: 'The linked review is no longer current. Check the latest round.',
+  CHECKOUT_STATUS_UNKNOWN: 'ReviewStudio could not determine the review status.',
+}
 export type CheckoutStatus = keyof typeof checkoutStatuses
 
 export type Checkout = ClaimItem & {
   checkout_status: CheckoutStatus | null
+  error_code?: string | null
   queue_position: number | null
   handoff?: {state: 'locked'|'confirm_stopped'|'ready'; workers: {id: number; version: number; role: string}[]}
   integration_holds?: string[]
@@ -116,7 +127,7 @@ export function CheckoutCard({c, department, expanded, toggle, locked, busy, peo
   const title = c.title || (c.target_type === 'ticket' ? 'Ticket' : 'Work order')
   const review = c.review_id || (c.target_type === 'review' ? c.target_id : '')
   const agent = agentLabel(c)
-  const status = checkoutStatuses[c.checkout_status || 'awaiting_review']
+  const status = checkoutStatuses[c.checkout_status || 'stuck'] ?? checkoutStatuses.stuck
   const position = c.queue_position ? ' #' + c.queue_position : ''
   const decision = c.review_status === 'approved' ? 'Approved by' :
     c.review_status === 'changes_requested' ? 'Changes requested by' :
@@ -138,10 +149,12 @@ export function CheckoutCard({c, department, expanded, toggle, locked, busy, peo
   const fields = <WorkOrderFields holder={c.claimed_by_name} agent={agent} department={department}/>
   const stamp = <Timestamp c={c}/>
   const warnings = <>
+    {c.error_code && <span className="co-warning">{c.error_code}</span>}
     {failure && <span className="co-warning"><AlertTriangle size={14}/>Listener failed</span>}
     {expiring && <span className="co-warning">{minutes} min left</span>}
   </>
   const notes = <>
+    {c.error_code && <p className="co-warning">{checkoutErrors[c.error_code]} <code>{c.error_code}</code></p>}
     {integrationHold && <p className="co-warning">Integration on hold · {integrationHold}</p>}
     {c.ticket_author && <p>Submitted by {c.ticket_author}</p>}
     {c.note && <p>{c.note}</p>}
@@ -158,7 +171,7 @@ export function CheckoutCard({c, department, expanded, toggle, locked, busy, peo
     {!expanded ? <button className="co-more" aria-label={'Actions for '+id} aria-haspopup="dialog" onClick={() => setDialog('menu')}><Ellipsis size={19}/></button> :
     <>
       {fields}
-      {(integrationHold || c.ticket_author || c.note || failure || detail || minutes !== null) && <div className="co-info">
+      {(c.error_code || integrationHold || c.ticket_author || c.note || failure || detail || minutes !== null) && <div className="co-info">
         {detail && <span>{detail}</span>}
         {minutes !== null && <span className={expiring ? 'co-warning' : ''} title={new Date(c.expires_at).toLocaleString()}>
           {minutes} min left</span>}

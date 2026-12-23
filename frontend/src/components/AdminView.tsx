@@ -1,3 +1,4 @@
+import { Diagnostics } from './Diagnostics'
 import { setupCommand } from '../setupCommand'
 import { AgentDispatch } from './AgentDispatch'
 import { TeamGuide } from './TeamGuide'
@@ -159,7 +160,7 @@ export function AdminView({ connectProducer, openKeys, initialProject, auth, pro
     [projects, isSiteAdmin],
   )
 
-  const [tab, setTab] = useState<'games' | 'keys' | 'shares' | 'users' | 'storage'>(
+  const [tab, setTab] = useState<'games' | 'keys' | 'shares' | 'users' | 'storage' | 'logs'>(
     openKeys ? 'keys' : isSiteAdmin ? 'users' : manageableProjects.length > 0 || canCreate ? 'games' : 'keys',
   )
   const [users, setUsers] = useState<UserRecord[]>([])
@@ -293,10 +294,10 @@ export function AdminView({ connectProducer, openKeys, initialProject, auth, pro
   useEffect(() => {
     if (tab === 'games' && manageableProjects.length === 0 && !canCreate) setTab('keys')
     else if (tab === 'shares' && manageableProjects.length === 0 && !isSiteAdmin) setTab('keys')
-    else if ((tab === 'users' || tab === 'storage') && !isSiteAdmin) setTab('keys')
+    else if ((tab === 'users' || tab === 'storage' || tab === 'logs') && !isSiteAdmin) setTab('keys')
   }, [tab, manageableProjects.length, canCreate, isSiteAdmin])
 
-  const switchTab = (next: 'games' | 'keys' | 'shares' | 'users' | 'storage') => {
+  const switchTab = (next: 'games' | 'keys' | 'shares' | 'users' | 'storage' | 'logs') => {
     if (next !== tab) setJustCreatedKey('')
     setTab(next)
   }
@@ -524,6 +525,7 @@ export function AdminView({ connectProducer, openKeys, initialProject, auth, pro
             <button className={`btn sm ${tab === 'users' ? 'selected' : ''}`} onClick={() => switchTab('users')}>
               <Users size={13} /> Users &amp; Grants ({users.length})
             </button>
+            <button className={`btn sm ${tab === 'logs' ? 'selected' : ''}`} onClick={() => switchTab('logs')}>Logs</button>
             <button className={`btn sm ${tab === 'storage' ? 'selected' : ''}`} onClick={() => switchTab('storage')}>
               <HardDrive size={13} /> Server Storage ({adminProjects.length})
             </button>
@@ -1387,6 +1389,8 @@ export function AdminView({ connectProducer, openKeys, initialProject, auth, pro
           </div>
           <RoleGuidePanel />
         </>
+      ) : tab === 'logs' && isSiteAdmin ? (
+        <Diagnostics projects={adminProjects}/>
       ) : tab === 'storage' && isSiteAdmin ? (
         <>
           <BackupsPanel onFlash={onFlash} />

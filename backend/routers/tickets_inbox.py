@@ -167,6 +167,7 @@ def list_tickets(request: Request, project: str = Query("all"), status: str = Qu
 @router.post("/api/tickets")
 def create_ticket(body: TicketCreate, request: Request) -> dict[str, Any]:
     slug = slugify(body.project_slug)
+    request.state.game = slug
     check_project_slug_allowed(slug)
     now = utc_now()
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -515,218 +516,229 @@ def get_inbox(
     project: str = Query("all"),
     include_collected: bool = Query(False),
     mine: bool = Query(False),
+    startup_revision: str = "",
 ) -> dict[str, Any]:
     """Structured inbox for agents/producers: claim/author-aware when mine=1 or caller is a contributor."""
     with get_conn() as conn:
         actor = resolve_actor(request, conn)
         require_authenticated(actor)
-        if actor.kind == "share":
-            raise HTTPException(403, "Share links cannot access agent inbox")
-        if project and project != "all":
-            if not has_project_team_access(actor, project, "contributor") and actor.kind != "setup_open":
-                raise HTTPException(403, f"Contributor, lead, or owner permission required for '{project}'")
-            target_slugs = [project]
-        else:
-            target_slugs = sorted(team_project_slugs(actor, "contributor")) if actor.kind != "setup_open" else [
-                r["slug"] for r in conn.execute("SELECT slug FROM projects").fetchall()
-            ]
-        if not target_slugs:
-            return {
-                "project": project,
-                "counts": {"feedback": 0, "redlines": 0, "decisions": 0, "tickets": 0, "unclaimed_tickets": 0, "replies": 0, "total": 0},
-                "feedback": [],
-                "redlines": [],
-                "decisions": [],
-                "tickets": [],
-                "unclaimed_tickets": [],
-                "replies": [],
-            }
-        ph = ",".join("?" for _ in target_slugs)
+        inbox = build_inbox(conn, actor, project, include_collected, mine)
+        if startup_revision:
+            import producer_startup
+            if not mine or include_collected or project in ("", "all") or not actor.api_key_id:
+                raise HTTPException(422, "Use the producer key and one game with mine=true and include_collected=false.")
+            inbox["startup_token"] = producer_startup.inbox_token(conn, actor, project, startup_revision, inbox)
+        return inbox
 
-        def _should_filter_mine(proj_slug: str) -> bool:
-            if mine or actor.kind == "agent":
-                return True
-            if actor.kind == "setup_open":
-                return False
-            return not (owns_project(actor, proj_slug) or can_decide(permission_for_project(actor, proj_slug)))
 
-        col_clause = "" if include_collected else "AND f.collected_at IS NULL"
-        fb_rows = conn.execute(
-            f"""SELECT f.*, r.project_slug, r.title AS review_title, r.dept, r.work_order
-                FROM feedback_entries f
-                JOIN reviews r ON r.id = f.review_id
-                WHERE r.project_slug IN ({ph})
-                  AND (COALESCE(f.advisory, 0) = 0 OR f.forwarded_at IS NOT NULL)
-                  {col_clause}
-                ORDER BY f.created_at ASC""",
-            target_slugs,
-        ).fetchall()
-        from production import FeedbackPlan, status_owner
-        managed = {slug for slug in target_slugs if status_owner(conn, slug) == "reviewstudio"}
-        plans = {}
-        feedback_items = []
-        for f in fb_rows:
-            rev = conn.execute("SELECT * FROM reviews WHERE id = ?", (f["review_id"],)).fetchone()
-            if not rev or not can_contribute(permission_for_review(actor, rev)):
-                continue
-            if _should_filter_mine(f["project_slug"]) and not _matches_review_route(actor, conn, rev):
-                continue
-            item = serialize_feedback(f)
-            game = f["project_slug"]
-            if game not in plans:
-                plans[game] = FeedbackPlan(conn, game, utc_now())
-            if conn.execute("""SELECT 1 FROM production_dispositions WHERE feedback_id=?
-                    UNION ALL SELECT 1 FROM feedback_entries WHERE review_id=? AND id>?
-                    AND advisory=0 AND ?=0 LIMIT 1""", (f["id"], rev["id"], f["id"], f["advisory"])).fetchone():
-                item.update(next_action="history", next_step="Already handled or corrected. Keep for reference.")
-            else:
-                guidance = plans[game].describe(rev, f["decision"])
-                item.update({k: guidance[k] for k in ("routing", "claim_id", "round_live", "next_action", "next_step")})
-            item["project_slug"] = f["project_slug"]
-            item["review_title"] = f["review_title"]
-            item["dept"] = f["dept"]
-            item["work_order"] = f["work_order"]
-            # The file collector must leave WO answers for the producer's atomic disposition.
-            wo = claims.normalize_wo(f["work_order"])
-            item["requires_disposition"] = bool(wo and conn.execute("""SELECT 1 FROM production_orders p
-                LEFT JOIN native_order_heads n USING(project_slug,wo)
-                WHERE p.project_slug=? AND p.wo=? AND (? OR n.wo IS NOT NULL)""",
-                (f["project_slug"], wo, f["project_slug"] in managed)).fetchone())
-            item["markdown"] = render_answers_markdown(rev, f)
-            item["suggested_filename"] = (
-                f"answers_{f['review_id']}_friend_{f['id']}.md"
-                if item["advisory"]
-                else f"answers_{f['review_id']}.md"
-            )
-            feedback_items.append(item)
-
-        rl_clause = "" if include_collected else "AND rl.collected_at IS NULL"
-        rl_rows = conn.execute(
-            f"""SELECT rl.*, r.project_slug, r.title AS review_title
-                FROM redlines rl
-                JOIN reviews r ON r.id = rl.review_id
-                WHERE r.project_slug IN ({ph})
-                  AND (COALESCE(rl.advisory, 0) = 0 OR rl.forwarded_at IS NOT NULL)
-                  {rl_clause}
-                ORDER BY rl.created_at ASC""",
-            target_slugs,
-        ).fetchall()
-        redline_items = []
-        for rl in rl_rows:
-            rev = conn.execute("SELECT * FROM reviews WHERE id = ?", (rl["review_id"],)).fetchone()
-            if not rev or not can_contribute(permission_for_review(actor, rev)):
-                continue
-            if _should_filter_mine(rl["project_slug"]) and not _matches_review_route(actor, conn, rev):
-                continue
-            item = serialize_redline(rl)
-            item["project_slug"] = rl["project_slug"]
-            item["review_title"] = rl["review_title"]
-            stem = safe_filename(Path(rl["media_filename"] or "image").stem)
-            if rl["kind"] in ("video_comments", "audio_comments"):
-                item["markdown"] = render_video_comments_markdown(rl["review_id"], rl["media_filename"], rl)
-                item["suggested_filename"] = f"redline_{rl['review_id']}__{stem}.md"
-            else:
-                suffix = f"_t{int(rl['timestamp_sec'])}s" if rl["timestamp_sec"] is not None else ""
-                item["suggested_filename"] = f"redline_{rl['review_id']}__{stem}{suffix}_r{rl['id']}.png"
-            redline_items.append(item)
-
-        dec_clause = "" if include_collected else "AND collected_at IS NULL"
-        dec_rows = conn.execute(
-            f"""SELECT * FROM decisions
-                WHERE project_slug IN ({ph})
-                  AND status IN ('answered', 'pow_wow', 'resolved')
-                  AND (answer != '' OR comment != '')
-                  {dec_clause}
-                ORDER BY updated_at ASC""",
-            target_slugs,
-        ).fetchall()
-        decision_items = []
-        for d in dec_rows:
-            if _should_filter_mine(d["project_slug"]):
-                if d["review_id"]:
-                    rev = conn.execute("SELECT * FROM reviews WHERE id = ?", (d["review_id"],)).fetchone()
-                    if not rev or not _matches_review_route(actor, conn, rev):
-                        continue
-                elif actor.kind == "agent" or not can_decide(permission_for_project(actor, d["project_slug"])):
-                    continue
-            decision_items.append(serialize_decision(d))
-
-        tk_clause = "" if include_collected else "AND collected_at IS NULL AND status = 'inbox'"
-        tk_rows = conn.execute(
-            f"""SELECT * FROM tickets
-                WHERE project_slug IN ({ph})
-                  AND (COALESCE(advisory, 0) = 0 OR forwarded_at IS NOT NULL)
-                  {tk_clause}
-                ORDER BY created_at ASC""",
-            target_slugs,
-        ).fetchall()
-        ticket_items = []
-        unclaimed_ticket_items = []
-        for t in tk_rows:
-            tk_claim = claims.active_claim_for_ticket(conn, t["project_slug"], t["id"])
-            matches = _matches_claim_route(conn, actor, tk_claim)
-            if actor.kind == "agent" and not matches:
-                continue
-            item = serialize_ticket(t)
-            item["active_claim"] = claims.serialize_claim(tk_claim) if tk_claim else None
-            item["markdown"] = render_ticket_markdown(t)
-            item["suggested_filename"] = f"ticket_{t['id'].replace('T-', '')}_{slugify(t['title'])[:40]}.md"
-            if _should_filter_mine(t["project_slug"]):
-                if matches:
-                    ticket_items.append(item)
-                elif not tk_claim:
-                    area = (t["area"] or "").strip().lower()
-                    if (
-                        can_contribute(permission_for_project(actor, t["project_slug"]))
-                        or not area
-                        or area == "unsure"
-                        or can_contribute(permission_for_dept(actor, t["project_slug"], area))
-                    ):
-                        unclaimed_ticket_items.append(item)
-            else:
-                ticket_items.append(item)
-                if not tk_claim:
-                    unclaimed_ticket_items.append(item)
-
-        raw_replies = replies.inbox_replies(conn, target_slugs, include_collected)
-        reply_items = []
-        for rp in raw_replies:
-            pslug = rp["project_slug"]
-            if _should_filter_mine(pslug):
-                if rp.get("target_type") == "ticket":
-                    tk_claim = claims.active_claim_for_ticket(conn, pslug, str(rp.get("target_id") or ""))
-                    if not _matches_claim_route(conn, actor, tk_claim):
-                        continue
-                elif rp.get("review_id"):
-                    rev = conn.execute("SELECT * FROM reviews WHERE id = ?", (rp["review_id"],)).fetchone()
-                    if not rev or not can_contribute(permission_for_review(actor, rev)) or not _matches_review_route(actor, conn, rev):
-                        continue
-                elif actor.kind == "agent":
-                    continue
-            reply_items.append(rp)
-
+def build_inbox(conn, actor, project, include_collected, mine):
+    if actor.kind == "share":
+        raise HTTPException(403, "Share links cannot access agent inbox")
+    if project and project != "all":
+        if not has_project_team_access(actor, project, "contributor") and actor.kind != "setup_open":
+            raise HTTPException(403, f"Contributor, lead, or owner permission required for '{project}'")
+        target_slugs = [project]
+    else:
+        target_slugs = sorted(team_project_slugs(actor, "contributor")) if actor.kind != "setup_open" else [
+            r["slug"] for r in conn.execute("SELECT slug FROM projects").fetchall()
+        ]
+    if not target_slugs:
         return {
             "project": project,
-            "counts": {
-                "feedback": len(feedback_items),
-                "redlines": len(redline_items),
-                "decisions": len(decision_items),
-                "tickets": len(ticket_items),
-                "unclaimed_tickets": len(unclaimed_ticket_items),
-                "replies": len(reply_items),
-                "total": len(feedback_items)
-                + len(redline_items)
-                + len(decision_items)
-                + len(ticket_items)
-                + len(reply_items),
-            },
-            "feedback": feedback_items,
-            "redlines": redline_items,
-            "decisions": decision_items,
-            "tickets": ticket_items,
-            "unclaimed_tickets": unclaimed_ticket_items,
-            "replies": reply_items,
+            "counts": {"feedback": 0, "redlines": 0, "decisions": 0, "tickets": 0, "unclaimed_tickets": 0, "replies": 0, "total": 0},
+            "feedback": [],
+            "redlines": [],
+            "decisions": [],
+            "tickets": [],
+            "unclaimed_tickets": [],
+            "replies": [],
         }
+    ph = ",".join("?" for _ in target_slugs)
+
+    def _should_filter_mine(proj_slug: str) -> bool:
+        if mine or actor.kind == "agent":
+            return True
+        if actor.kind == "setup_open":
+            return False
+        return not (owns_project(actor, proj_slug) or can_decide(permission_for_project(actor, proj_slug)))
+
+    col_clause = "" if include_collected else "AND f.collected_at IS NULL"
+    fb_rows = conn.execute(
+        f"""SELECT f.*, r.project_slug, r.title AS review_title, r.dept, r.work_order
+            FROM feedback_entries f
+            JOIN reviews r ON r.id = f.review_id
+            WHERE r.project_slug IN ({ph})
+              AND (COALESCE(f.advisory, 0) = 0 OR f.forwarded_at IS NOT NULL)
+              {col_clause}
+            ORDER BY f.created_at ASC""",
+        target_slugs,
+    ).fetchall()
+    from production import FeedbackPlan, status_owner
+    managed = {slug for slug in target_slugs if status_owner(conn, slug) == "reviewstudio"}
+    plans = {}
+    feedback_items = []
+    for f in fb_rows:
+        rev = conn.execute("SELECT * FROM reviews WHERE id = ?", (f["review_id"],)).fetchone()
+        if not rev or not can_contribute(permission_for_review(actor, rev)):
+            continue
+        if _should_filter_mine(f["project_slug"]) and not _matches_review_route(actor, conn, rev):
+            continue
+        item = serialize_feedback(f)
+        game = f["project_slug"]
+        if game not in plans:
+            plans[game] = FeedbackPlan(conn, game, utc_now())
+        if conn.execute("""SELECT 1 FROM production_dispositions WHERE feedback_id=?
+                UNION ALL SELECT 1 FROM feedback_entries WHERE review_id=? AND id>?
+                AND advisory=0 AND ?=0 LIMIT 1""", (f["id"], rev["id"], f["id"], f["advisory"])).fetchone():
+            item.update(next_action="history", next_step="Already handled or corrected. Keep for reference.")
+        else:
+            guidance = plans[game].describe(rev, f["decision"])
+            item.update({k: guidance[k] for k in ("routing", "claim_id", "round_live", "next_action", "next_step")})
+        item["project_slug"] = f["project_slug"]
+        item["review_title"] = f["review_title"]
+        item["dept"] = f["dept"]
+        item["work_order"] = f["work_order"]
+        # The file collector must leave WO answers for the producer's atomic disposition.
+        wo = claims.normalize_wo(f["work_order"])
+        item["requires_disposition"] = bool(wo and conn.execute("""SELECT 1 FROM production_orders p
+            LEFT JOIN native_order_heads n USING(project_slug,wo)
+            WHERE p.project_slug=? AND p.wo=? AND (? OR n.wo IS NOT NULL)""",
+            (f["project_slug"], wo, f["project_slug"] in managed)).fetchone())
+        item["markdown"] = render_answers_markdown(rev, f)
+        item["suggested_filename"] = (
+            f"answers_{f['review_id']}_friend_{f['id']}.md"
+            if item["advisory"]
+            else f"answers_{f['review_id']}.md"
+        )
+        feedback_items.append(item)
+
+    rl_clause = "" if include_collected else "AND rl.collected_at IS NULL"
+    rl_rows = conn.execute(
+        f"""SELECT rl.*, r.project_slug, r.title AS review_title
+            FROM redlines rl
+            JOIN reviews r ON r.id = rl.review_id
+            WHERE r.project_slug IN ({ph})
+              AND (COALESCE(rl.advisory, 0) = 0 OR rl.forwarded_at IS NOT NULL)
+              {rl_clause}
+            ORDER BY rl.created_at ASC""",
+        target_slugs,
+    ).fetchall()
+    redline_items = []
+    for rl in rl_rows:
+        rev = conn.execute("SELECT * FROM reviews WHERE id = ?", (rl["review_id"],)).fetchone()
+        if not rev or not can_contribute(permission_for_review(actor, rev)):
+            continue
+        if _should_filter_mine(rl["project_slug"]) and not _matches_review_route(actor, conn, rev):
+            continue
+        item = serialize_redline(rl)
+        item["project_slug"] = rl["project_slug"]
+        item["review_title"] = rl["review_title"]
+        stem = safe_filename(Path(rl["media_filename"] or "image").stem)
+        if rl["kind"] in ("video_comments", "audio_comments"):
+            item["markdown"] = render_video_comments_markdown(rl["review_id"], rl["media_filename"], rl)
+            item["suggested_filename"] = f"redline_{rl['review_id']}__{stem}.md"
+        else:
+            suffix = f"_t{int(rl['timestamp_sec'])}s" if rl["timestamp_sec"] is not None else ""
+            item["suggested_filename"] = f"redline_{rl['review_id']}__{stem}{suffix}_r{rl['id']}.png"
+        redline_items.append(item)
+
+    dec_clause = "" if include_collected else "AND collected_at IS NULL"
+    dec_rows = conn.execute(
+        f"""SELECT * FROM decisions
+            WHERE project_slug IN ({ph})
+              AND status IN ('answered', 'pow_wow', 'resolved')
+              AND (answer != '' OR comment != '')
+              {dec_clause}
+            ORDER BY updated_at ASC""",
+        target_slugs,
+    ).fetchall()
+    decision_items = []
+    for d in dec_rows:
+        if _should_filter_mine(d["project_slug"]):
+            if d["review_id"]:
+                rev = conn.execute("SELECT * FROM reviews WHERE id = ?", (d["review_id"],)).fetchone()
+                if not rev or not _matches_review_route(actor, conn, rev):
+                    continue
+            elif actor.kind == "agent" or not can_decide(permission_for_project(actor, d["project_slug"])):
+                continue
+        decision_items.append(serialize_decision(d))
+
+    tk_clause = "" if include_collected else "AND collected_at IS NULL AND status = 'inbox'"
+    tk_rows = conn.execute(
+        f"""SELECT * FROM tickets
+            WHERE project_slug IN ({ph})
+              AND (COALESCE(advisory, 0) = 0 OR forwarded_at IS NOT NULL)
+              {tk_clause}
+            ORDER BY created_at ASC""",
+        target_slugs,
+    ).fetchall()
+    ticket_items = []
+    unclaimed_ticket_items = []
+    for t in tk_rows:
+        tk_claim = claims.active_claim_for_ticket(conn, t["project_slug"], t["id"])
+        matches = _matches_claim_route(conn, actor, tk_claim)
+        if actor.kind == "agent" and not matches:
+            continue
+        item = serialize_ticket(t)
+        item["active_claim"] = claims.serialize_claim(tk_claim) if tk_claim else None
+        item["markdown"] = render_ticket_markdown(t)
+        item["suggested_filename"] = f"ticket_{t['id'].replace('T-', '')}_{slugify(t['title'])[:40]}.md"
+        if _should_filter_mine(t["project_slug"]):
+            if matches:
+                ticket_items.append(item)
+            elif not tk_claim:
+                area = (t["area"] or "").strip().lower()
+                if (
+                    can_contribute(permission_for_project(actor, t["project_slug"]))
+                    or not area
+                    or area == "unsure"
+                    or can_contribute(permission_for_dept(actor, t["project_slug"], area))
+                ):
+                    unclaimed_ticket_items.append(item)
+        else:
+            ticket_items.append(item)
+            if not tk_claim:
+                unclaimed_ticket_items.append(item)
+
+    raw_replies = replies.inbox_replies(conn, target_slugs, include_collected)
+    reply_items = []
+    for rp in raw_replies:
+        pslug = rp["project_slug"]
+        if _should_filter_mine(pslug):
+            if rp.get("target_type") == "ticket":
+                tk_claim = claims.active_claim_for_ticket(conn, pslug, str(rp.get("target_id") or ""))
+                if not _matches_claim_route(conn, actor, tk_claim):
+                    continue
+            elif rp.get("review_id"):
+                rev = conn.execute("SELECT * FROM reviews WHERE id = ?", (rp["review_id"],)).fetchone()
+                if not rev or not can_contribute(permission_for_review(actor, rev)) or not _matches_review_route(actor, conn, rev):
+                    continue
+            elif actor.kind == "agent":
+                continue
+        reply_items.append(rp)
+
+    return {
+        "project": project,
+        "counts": {
+            "feedback": len(feedback_items),
+            "redlines": len(redline_items),
+            "decisions": len(decision_items),
+            "tickets": len(ticket_items),
+            "unclaimed_tickets": len(unclaimed_ticket_items),
+            "replies": len(reply_items),
+            "total": len(feedback_items)
+            + len(redline_items)
+            + len(decision_items)
+            + len(ticket_items)
+            + len(reply_items),
+        },
+        "feedback": feedback_items,
+        "redlines": redline_items,
+        "decisions": decision_items,
+        "tickets": ticket_items,
+        "unclaimed_tickets": unclaimed_ticket_items,
+        "replies": reply_items,
+    }
 
 
 def can_ack_review(conn: sqlite3.Connection, actor: Actor, rev: sqlite3.Row | None, team_slugs: set[str]) -> bool:

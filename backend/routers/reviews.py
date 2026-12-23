@@ -224,6 +224,7 @@ async def publish_review(
 
     proj_name = str(meta.get("project") or meta.get("game") or "default").strip()
     proj_slug = slugify(str(meta.get("project_slug") or proj_name))
+    request.state.game = proj_slug
     check_project_slug_allowed(proj_slug)
     title = str(meta.get("title") or meta.get("topic") or "").strip()
     if not title:
@@ -235,6 +236,7 @@ async def publish_review(
     work_order = str(meta.get("work_order") or "").strip()
     if not work_order and expected_claim is None:
         work_order = infer_work_order(title, note)
+    request.state.wo = work_order
     thread_key, round_label = infer_thread_and_round(
         title, work_order, str(meta.get("thread_key") or ""), str(meta.get("round_label") or "")
     )

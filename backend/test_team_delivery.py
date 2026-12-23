@@ -74,7 +74,7 @@ def run():
         github.transport(td, root / ".git")
         github.connect(owner, project)
         one, two = claim(call, 1), claim(other, 2)
-        assert card_for(one)["checkout_status"] == "awaiting_review"
+        assert card_for(one)["checkout_status"] == "checked_out"
         paths = []
         for agent, cid in ((call, one), (other, two)):
             info = git.prepare(agent, root, project, cid)

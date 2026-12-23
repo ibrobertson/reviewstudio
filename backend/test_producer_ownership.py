@@ -95,7 +95,12 @@ def run():
         advance(lead, "WO-001", "ready", "unblock-001")
         assert tool(b, "list_available_work")["items"][0]["target_id"] == "WO-001"
 
+        tool(lead, "get_game_setup")
+        startup = brief(lead)["startup"]
+        assert startup["checkouts"][0]["holder_key_id"] == bid and not startup["checkouts"][0]["mine"]
+        inbox = tool(lead, "get_inbox", startup_revision=startup["revision"])
         request = tool(lead, "request_production_session", client="codex", scope=["WO-004"],
+                       startup_token=inbox["startup_token"],
                        reason="Check an unrelated order", idempotency_key="request-lease")
         grant = post(owner, f"{base}/requests/{request['request_id']}/decide", approve=True)
         lease = tool(lead, "acquire_producer_session", grant_id=grant["grant_id"],
@@ -196,6 +201,7 @@ def run():
         assert brief(c)["pending_feedback"][0]["feedback_id"] == newest
         assert brief(c)["checkouts"][0]["worker_state"] == "unknown"
         assert order("WO-002")["worker_state"] == "unknown"
+        assert [o["wo"] for o in brief(lead)["startup"]["interrupted"]] == ["WO-002"]
         tool(c, "record_worker_progress", 409, **work, worker_run_id=run["worker_run_id"],
              expected_version=1, idempotency_key="reuse-old-run")
         resumed = tool(c, "record_worker_progress", **work, idempotency_key="new-run-1")

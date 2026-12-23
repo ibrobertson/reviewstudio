@@ -14,9 +14,38 @@ snapshot's `status_owner` before editing live work order fields. Keep using
 the existing source for documents and fields awaiting migration. Never infer
 ownership or acceptance from prose, a branch name or a previous session.
 
-## Generated handoffs and studio history
+## Mandatory producer startup
 
-At startup, call `get_game_setup(project, expected_key_id)` when available. Verify the key and any registered harness and computer against this connection. Stop on a mismatch. If the profile is empty, keep the machine unknown and direct the user to Game Setup → Producers. Use the returned department roles, skills and workflow. A setup fetch records contact only and grants no authority.
+Before proposing a session, run these checks for the same game and key.
+
+1. Call `get_game_setup(project, expected_key_id)`. Verify the game, key,
+   harness and computer. Stop on a mismatch. If no profile exists, keep
+   the computer unknown and use Game Setup → Producers to register it.
+2. Call `get_producer_brief(project, expected_key_id)`. Verify `agent.key_id`.
+   Read `startup` first. ReviewStudio reconciles the production snapshot,
+   all visible checkouts across keys, live director reviews, Pow Wows,
+   pending answers, interruptions, internal checks, merge queue for leads,
+   grants and existing session requests. Personal `checkouts` and
+   `pending_feedback` can both be empty while the game has unfinished work.
+3. Call `get_inbox(project, mine=true, startup_revision=brief.startup.revision)`.
+   Follow `startup.next_action`. Match each assigned response to its exact
+   live review and checkout. Read `get_assignment` for each personal checkout.
+   Use `get_production_snapshot`, `list_claims` and, as lead, `list_merge_queue`
+   for details. Check interrupted work and handoffs before fresh work.
+4. Route assigned answers first. Only a human can transfer a checkout.
+   A queued commit still requires a lead and verified integration. A Stuck
+   checkout has an error code in Admin & Sharing → Logs. Keep it out of
+   dispatch until resolved. Use the director’s review responses and recorded
+   Pow Wow decisions for creative direction. Never infer taste or approval
+   from a workflow state.
+5. Check existing requests and grants before choosing independent work.
+   Only for additional production, pass `inbox.startup_token` as
+   `startup_token` to `request_production_session`. The server checks the
+   current records again. On a conflict refresh the brief and inbox. For
+   a missing revision, repeat setup. Retry lost responses with the original
+   idempotency key. Startup grants no authority.
+
+## Generated handoffs and studio history
 
 Read `get_producer_brief` at startup and after each change. Its `handoff`
 summarizes this key’s checkouts, outstanding feedback IDs and the next three
@@ -356,7 +385,7 @@ Use ReviewStudio’s `routing`, `round_live`, `next_action` and `next_step` on p
 The director decides when production runs. These tools are the same for Codex, Claude Code, Agy, OpenCode and custom clients (see `docs/production-sessions.md`).
 
 1. For team-wide details beyond the personal briefing, use the read-only `get_production_snapshot`. It lists each order's stage, next actor and next step, the director's queue (each live round once), outstanding answers, checkouts, runners, the current session and the last handoff, and a `cursor`. After a disconnect, `get_production_events` replays events after that cursor.
-2. To run production, call `request_production_session` with `client`, optional `scope`, `max_workers` and `duration_minutes`. This never authorizes anything. Only the game's owner approves it, signed in to ReviewStudio in a browser. Then call `acquire_producer_session` with the returned `grant_id` and the same `client` to receive a `lease_id` and `fence`.
+2. To run production, call `request_production_session` with `startup_token`, `client`, optional `scope`, `max_workers` and `duration_minutes`. This never authorizes anything. Only the game's owner approves it, signed in to ReviewStudio in a browser. Then call `acquire_producer_session` with the returned `grant_id` and the same `client` to receive a `lease_id` and `fence`.
 3. Pass `lease_id` and `fence` on writes for your approved session and stay within its scope. `heartbeat_producer_session` reports `cancel: true` once the director stops the session or it expires; stop issuing work then. A heartbeat never extends the authorization.
 4. Before dispatch, call `record_worker_progress` with the claim, a role from `get_assignment.result_roles` and your client (`codex`, `claude`, `agy`, `opencode` or `custom`). Use the checkout branch and reserved paths. Each role can have one unfinished worker. On conflict, refresh the assignment and check with the existing worker. Use `worker_run_id` and `expected_version` for updates. After a transfer, start a fresh run from the saved handoff.
    Omitted notes, evidence and incomplete checks survive partial updates. Send an empty list to clear evidence or incomplete checks. Record each worker checkpoint with `record_worker_progress`: branch, revision, gate, next step, incomplete checks, evidence and any interruption. A native resume id is optional; another client must be able to continue from the record alone.

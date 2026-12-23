@@ -301,6 +301,13 @@ def build_user_actor(conn: sqlite3.Connection, user_row: sqlite3.Row) -> Actor:
 
 
 def resolve_actor(request: Request, conn: sqlite3.Connection) -> Actor:
+    actor = _resolve_actor(request, conn)
+    request.state.user_id = actor.user_id
+    request.state.key_id = actor.api_key_id
+    return actor
+
+
+def _resolve_actor(request: Request, conn: sqlite3.Connection) -> Actor:
     # 1. Agent API Key (X-API-Key or Authorization: Bearer rhk_...)
     api_key = request.headers.get("x-api-key", "").strip()
     if not api_key:

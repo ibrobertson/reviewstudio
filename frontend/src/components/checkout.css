@@ -155,3 +155,5 @@
   width: auto;
   flex: none;
 }
+
+.co-warning code { overflow-wrap:anywhere; white-space:normal; }

@@ -32,7 +32,8 @@ import type {
 export class ApiError extends Error {
   status: number
   detail: string
-  constructor(status: number, detail: string) {
+  constructor(status: number, detail: string, requestId?: string | null) {
+    if (requestId) detail += ' · Request ' + requestId
     super(`${status}: ${detail}`)
     this.name = 'ApiError'
     this.status = status
@@ -61,7 +62,7 @@ export async function req<T>(url: string, init?: RequestInit): Promise<T> {
   })
   if (!res.ok) {
     const text = await res.text().catch(() => res.statusText)
-    throw new ApiError(res.status, parseErrorDetail(text, res.statusText))
+    throw new ApiError(res.status, parseErrorDetail(text, res.statusText), res.headers.get('X-Request-ID'))
   }
   if (res.status === 204) return undefined as T
   return res.json() as Promise<T>
@@ -100,7 +101,7 @@ function uploadWithProgress<T>(
         }
         return
       }
-      reject(new ApiError(xhr.status, parseErrorDetail(xhr.responseText, xhr.statusText)))
+      reject(new ApiError(xhr.status, parseErrorDetail(xhr.responseText, xhr.statusText), xhr.getResponseHeader('X-Request-ID')))
     }
     xhr.onerror = () => {
       cleanup()

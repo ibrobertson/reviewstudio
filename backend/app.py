@@ -14,6 +14,7 @@ import tarfile
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, PlainTextResponse
 from starlette.datastructures import Headers
@@ -24,6 +25,7 @@ from auth import resolve_actor
 from backup import backup_dir, nightly_loop
 import claims
 import community
+import diagnostics
 from db import env_str, get_conn, init_db, utc_now
 import events
 import work_queue
@@ -45,7 +47,7 @@ from routers import auth_admin, projects, reviews, tickets_inbox
 from schemas import InboxAckIn, TicketCreate
 from security import safe_resolve_under
 
-VERSION = env_str("REVIEW_STUDIO_VERSION", "1.41.0")
+VERSION = env_str("REVIEW_STUDIO_VERSION", "1.42.0")
 STATIC_DIR = Path(env_str("REVIEW_STUDIO_STATIC", str(Path(__file__).resolve().parent.parent / "frontend" / "dist")))
 # The public starter kit (kit/ in the repo), served as /kit.tar.gz.
 KIT_DIR = Path(env_str("REVIEW_STUDIO_KIT", str(Path(__file__).resolve().parent.parent / "kit")))
@@ -154,6 +156,17 @@ async def security_headers_middleware(request: Request, call_next):
     resp.headers.setdefault("X-Frame-Options", "DENY")
     resp.headers.setdefault("Referrer-Policy", "same-origin")
     return resp
+
+
+app.add_middleware(diagnostics.TraceRequests)
+app.include_router(diagnostics.router)
+
+
+@app.exception_handler(HTTPException)
+async def traced_error(request: Request, exc: HTTPException):
+    request.state.location = diagnostics.location(exc)
+    request.state.error_code = getattr(exc, "diagnostic_code", f"HTTP_{exc.status_code}")
+    return await http_exception_handler(request, exc)
 
 
 # ---- Public endpoints: health, agent guide, starter kit ----
@@ -320,6 +333,7 @@ mcp_http.register_handlers({
         project=str(a.get("project", "all")),
         include_collected=_parse_bool_arg(a.get("include_collected"), False),
         mine=_parse_bool_arg(a.get("mine"), True),
+        startup_revision=str(a.get("startup_revision") or ""),
     ),
     "ack_inbox": lambda a, req: tickets_inbox.ack_inbox(InboxAckIn(**a), req),
     "get_review": lambda a, req: reviews.get_review(str(a["review_id"]), req),

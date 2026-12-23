@@ -504,10 +504,13 @@ def list_claims(
 
 @router.post("/api/claims")
 def create_claim(body: ClaimCreateIn, request: Request) -> dict[str, Any]:
+    request.state.game = body.project_slug
     with get_conn(immediate=True) as conn:
         actor = resolve_actor(request, conn)
         require_authenticated(actor)
         claim = insert_claim(conn, actor, body)
+        request.state.claim = claim["id"]
+        request.state.wo = claim["work_order"]
         owner_uid = project_owner_id(conn, claim["project_slug"])
     publish_claim(claim, owner_uid)
     return {"claim": claim, "path_warnings": []}

@@ -8,7 +8,7 @@ RUN npm run build && grep -q 'ReviewStudio home' dist/assets/index-*.js
 
 # Stage 2: Python FastAPI + SQLite + Pillow + ffmpeg runtime
 FROM python:3.12-slim
-ARG VERSION=1.41.0
+ARG VERSION=1.42.0
 # Commit of kit/ recorded in downloaded kits (.kit-origin); optional
 ARG KIT_COMMIT=unknown
 LABEL org.opencontainers.image.title="ReviewStudio" \
@@ -44,4 +44,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD curl -fsS http://127.0.0.1:8085/api/health || exit 1
 
 WORKDIR /app/backend
-CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8085"]
+CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8085", "--no-access-log"]

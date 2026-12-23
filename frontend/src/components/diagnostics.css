@@ -1,0 +1,11 @@
+.logs .filters input { flex:1; min-width:min(300px,100%); }
+.logs .filters select { max-width:100%; height:32px; }
+.log-row { display:grid; grid-template-columns: minmax(160px,22%) minmax(0,1fr) auto; gap:14px;
+  align-items:start; padding:13px 0; border-bottom:1px solid var(--border); font-size:13px; overflow-wrap:anywhere; }
+.log-row .muted { margin-top:5px; font-size:12px; }
+.log-row code { display:block; margin-top:6px; white-space:normal; }
+.log-level { text-transform:uppercase; font:600 11px var(--font-mono); color:#8acac1; }
+.log-level.warning { color:#efbb6c; }
+.log-level.error { color:#ff938d; }
+.log-row button { font:12px var(--font-mono); justify-self:start; }
+@media (max-width:900px) { .log-row { grid-template-columns:1fr; gap:7px; } }
