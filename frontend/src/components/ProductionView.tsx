@@ -171,6 +171,7 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
     run(() => req(`${url}/status-owner`, { method: 'POST', body: JSON.stringify({ status_owner: owner }) }))
   const resolve = (id: number) => run(() => req(`${url}/conflicts/${id}/resolve`, { method: 'POST' }))
   const briefs = data?.orders.filter((o) => o.source === 'reviewstudio') ?? []
+  const pool = data?.idle_pool
   const auth = data?.authorization
   const session = auth?.session?.expired ? null : auth?.session
   const automatic =
@@ -579,6 +580,30 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
           )}
         </div>}
       </div>
+      {pool && pool.items.some(item => !single || item.wo === focus?.wo) && (
+        <section className="panel" style={{ padding: 14, marginBottom: 16 }}>
+          <h2>Work to resume</h2>
+          {pool.items.filter(item => !single || item.wo === focus?.wo).map(item => (
+            <div key={item.claim_id} style={{ overflowWrap: 'anywhere', marginTop: 12 }}>
+              <div className="team-line">
+                <OrderLink wo={item.wo} />
+                <strong>{item.state === 'returned' ? 'In shared pool' : item.state === 'held' ? 'Recovery needed' :
+                  item.state === 'warning' ? 'Save a checkpoint' : 'Return pending'}</strong>
+                {item.alert && <span>{item.alert}</span>}
+                {item.state === 'warning' && item.deadline && <span>Check due {when(item.deadline)}</span>}
+                <span>{item.reason}</span>
+              </div>
+              <div>{item.machine || 'Host unknown'} · <code>{item.worktree || 'Worktree not reported'}</code></div>
+              <div>Branch <code>{item.branch || 'not recorded'}</code> · Last revision <code>{item.revision || 'unknown'}</code></div>
+              <div className="muted">
+                {item.verified_revision ? <>Remote matched <code>{item.verified_revision}</code>{item.verified_at && <> at {when(item.verified_at)}</>}</> : 'Remote copy unverified'}
+                {item.dirty ? ' · Local edits reported' : ''}
+                {item.recorded_at && <> · Inspected {when(item.recorded_at)}</>}
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
       {pending && (
         <section className="panel">
           {!data.director_queue.length && <p>No reviews are waiting.</p>}
@@ -640,6 +665,17 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
           </section>
           <section className="panel" style={{ marginBottom: 16, padding: 14 }}>
             <div className="team-line">
+              {pool && isDirector && (
+                <label style={{ flexBasis: '100%' }}>
+                  <input type="checkbox" disabled={busy} checked={pool.enabled} onChange={() => {
+                    if (!pool.enabled && !confirm('Allow unused new reservations and verified clean handoffs to return to the shared pool? Existing checkouts stay unchanged.')) return
+                    run(() => req(url + '/idle-pool', { method: 'PUT', body: JSON.stringify({
+                      enabled: !pool.enabled, warning_minutes: pool.warning_minutes, return_minutes: pool.return_minutes,
+                    }) }))
+                  }} /> Return unused work to the shared pool
+                  <div className="muted">Warn after {pool.warning_minutes} minutes. Check for return after {pool.return_minutes} minutes or on lost contact. Unverified work stays protected.</div>
+                </label>
+              )}
               {session ? <Play size={16} /> : <CirclePause size={16} />}
               <strong>{session ? `Authorized session · ${session.client}` : 'Paused'}</strong>
               <span className="muted">

@@ -24,6 +24,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from auth import resolve_actor
 from backup import backup_dir, nightly_loop
 import claims
+import producer_pool
 import community
 import review_activity
 import collaboration
@@ -63,6 +64,7 @@ AGENT_GUIDE_PATH = Path(__file__).resolve().parent / "agent_guide.md"
 async def _lifespan(application: FastAPI):
     init_db()
     community.init_community()
+    pool_task = asyncio.create_task(producer_pool.maintenance())
     backup_task = None
     if backup_dir() is not None:
         backup_task = asyncio.create_task(nightly_loop())
@@ -70,6 +72,8 @@ async def _lifespan(application: FastAPI):
     try:
         yield
     finally:
+        pool_task.cancel()
+        await asyncio.gather(pool_task, return_exceptions=True)
         if backup_task is not None:
             backup_task.cancel()
             try:

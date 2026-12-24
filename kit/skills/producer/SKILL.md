@@ -68,7 +68,7 @@ authoritative record before acting on the discrepancy.
 
 ## Generated handoffs and studio history
 
-Read `get_producer_brief` at startup and after each change. Its `handoff`
+Read `get_producer_brief` at startup and after a relevant change. Reuse that snapshot throughout the same decision. Its `handoff`
 summarizes this key’s checkouts, outstanding feedback IDs and the next three
 eligible orders. Each checkout’s `resume` includes the checkpoint, remaining
 checks, latest result, next step and holds. Recheck `get_assignment` before
@@ -116,6 +116,10 @@ can hold each role per checkout. On conflict, refresh the assignment and
 verify the existing worker before resuming. Use the saved `worker_run_id`
 and current `expected_version` for updates. Omitted notes, checks and evidence
 survive a partial update. Send an empty list to clear checks or evidence.
+For a managed checkout, use `prepare_worktree` to record its location and
+verify any returned revision. Include the checkout ID with progress and status.
+On a stop, preserve local edits, verify worker shutdown, record interrupted
+runs and call `pause_worktree`. Check `idle_pool` for recovery holds.
 After a transfer, read the handoff and start a new run even when the checkout
 returns to its original holder.
 Review `document_changes` before resuming. Each entry compares revision and
@@ -283,7 +287,7 @@ it as a reason to stop sending.
 1. For a connected game, use the [Production session procedure](#production-sessions-in-reviewstudio) first. Verify the game and your key before reading the inbox. A status check is read-only. Keep listeners optional.
 2. Before implementation, sync the game and kit using the Git procedure below. Read the game's instructions and only the documents needed for the selected work. Use Git roadmap and board files for legacy records and exports.
 3. Review the human's message, key-scoped inbox, unfinished checkouts and department reports. Process tickets assigned to your key and record answers in the authoritative system before acknowledging them. Offer a Pow Wow when requested.
-4. Refresh the briefing and inbox after each worker result, review event or handoff, before refilling a slot and on resume. An idle conversation receives no automatic MCP push. Do not start a watch, listener or polling loop for this procedure.
+4. During authorized production use one [producer watch](../../docs/PRODUCER-WATCH.md) if the paired host supports it. Reuse an existing watch. On a notification, worker return, handoff or reconnect, refresh the brief and personal inbox once. Route answers, then immediately refill independent work. A status check never starts a watch. Avoid model polling and duplicate listeners.
 5. Route answers and review findings first. Use the approved session and the shared queue for independent work. Check active workers, capacity and reserved paths before dispatch.
 
 ## Backlog items

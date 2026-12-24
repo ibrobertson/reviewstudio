@@ -292,6 +292,9 @@ def execution_window(conn, job, listener, *, starting):
     claim = conn.execute("SELECT * FROM claims WHERE id=?", (job["claim_id"],)).fetchone()
     lease = session_limits.authorize(conn, job["game"], job["key_id"], claim["work_order"],
                                      bound=claim["production_lease_id"])
+    if starting:
+        import producer_pool
+        producer_pool.require_current(conn, job["game"], claim["id"])
     if not starting and (not job["execution"] or job["production_lease_id"] != (lease["id"] if lease else None)):
         raise HTTPException(409, "Delivery authorization changed")
     if lease and session_limits.contact_lost(lease):

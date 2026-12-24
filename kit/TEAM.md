@@ -8,6 +8,8 @@ For connected games use the [generated handoff and studio history](skills/produc
 Use MCP for migrated backlogs, orders and reports. All file-based board,
 report, backlog and handoff steps below apply only to Git-managed records.
 
+See [producer notifications and shared recovery](docs/PRODUCER-WATCH.md) for the opt-in pilot.
+
 ## How reviews flow between teammates
 
 - **Shared visibility:** Every review, round, redline, ticket, and work order posted by any teammate's agent immediately appears in the shared game for everyone with access (with live updates and bell notifications).

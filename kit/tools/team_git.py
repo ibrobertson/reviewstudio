@@ -83,11 +83,18 @@ def prepare(call, root, project, cid, base="main", remote=""):
     row = my_claim(call, project, cid)
     branch = row["branch"] or f"studio/claim-{cid}"
     validate_branch(root, branch, base)
+    expected = row.get("restore_revision")
+    if expected and not remote:
+        raise ValueError("A returned worktree requires a configured Git remote")
+    if row.get("pool_managed") and not row["branch"]:
+        call("heartbeat_claim", claim_id=cid, branch=branch)
     remote_branch_ref = f"refs/remotes/{remote}/{branch}" if remote else "refs/remotes/origin/" + branch
     remote_base_ref = f"refs/remotes/{remote}/{base}" if remote else ""
     if remote:
         fetch_ref(root, remote, base, required=True)
-        fetch_ref(root, remote, branch, required=False)
+        fetch_ref(root, remote, branch, required=bool(expected))
+    if expected and git(root, "rev-parse", remote_branch_ref) != expected:
+        raise ValueError("Remote revision changed. Preserve the checkout for recovery.")
     primary = Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")).parent
     path = primary.with_name(f"{primary.name}-claim-{cid}")
     # A recovered lease has a new ID but may still have the original linked worktree.
@@ -131,11 +138,47 @@ def prepare(call, root, project, cid, base="main", remote=""):
         else:
             start = "refs/heads/" + base
         git(root, "worktree", "add", "-b", branch, str(path), start)
+    if expected:
+        clean(path)
+        if git(path, "rev-parse", "HEAD") != expected:
+            raise ValueError("Local revision differs from the return checkpoint")
     call("heartbeat_claim", claim_id=cid, branch=branch)
+    if row.get("pool_managed"):
+        report_location(call, project, row, path, branch, remote)
     out = {"worktree": str(path), "branch": branch, "claim_id": cid, "paths": row["paths"]}
     if remote:
         out["remote"] = remote
     return out
+
+
+def report_location(call, project, row, path, branch, remote, stopped=False):
+    from producer_connection import computer
+    if git(path, "branch", "--show-current") != branch:
+        raise ValueError("Checkout branch changed")
+    head = git(path, "rev-parse", "HEAD")
+    verified = False
+    if remote:
+        match = subprocess.run(["git", "-C", str(path), "ls-remote", "--heads", "--", remote,
+                                "refs/heads/" + branch], capture_output=True, text=True, timeout=15)
+        verified = match.returncode == 0 and match.stdout.strip() == head + "\trefs/heads/" + branch
+    dirty = bool(git(path, "status", "--porcelain", "--untracked-files=all"))
+    if git(path, "rev-parse", "HEAD") != head or git(path, "branch", "--show-current") != branch:
+        raise ValueError("Worktree changed during inspection")
+    return call("record_checkout_location", project=project, claim_id=row["id"],
+                assignment_version=row["assignment_version"], machine=computer(), worktree=str(path.resolve()),
+                branch=branch, revision=head, dirty=dirty, remote_verified=verified, stopped=stopped)
+
+
+def pause_worktree(call, root, project, cid, remote):
+    row = my_claim(call, project, cid)
+    branch = row["branch"]
+    validate_branch(root, branch, "main")
+    for entry in git(root, "worktree", "list", "--porcelain", "-z", raw=True).decode().split("\0\0"):
+        lines = entry.split("\0")
+        if f"branch refs/heads/{branch}" in lines:
+            path = Path(lines[0].removeprefix("worktree "))
+            return report_location(call, project, row, path, branch, validate_remote(root, remote), stopped=True)
+    raise ValueError("Original worktree unavailable. Keep the reservation for recovery.")
 
 
 def clean(root):

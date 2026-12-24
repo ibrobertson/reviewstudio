@@ -203,6 +203,12 @@ def check_submission(conn, actor, project, work_order, thread, department):
     claims.require_checkout_access(conn, actor, project, required, wo or "this review", action="submit")
     session_limits.authorize(conn, project, actor.api_key_id, wo,
                              bound=holder["production_lease_id"] if holder else None)
+    if actor.kind == "agent" and wo:
+        import producer_pool
+        if holder:
+            producer_pool.require_current(conn, project, holder["id"])
+        elif producer_pool.recovery(conn, project, wo):
+            raise HTTPException(409, "Resume the saved work order before publishing")
     expected = recorded or (holder["dept"] if holder else "")
     if expected and expected != "unsure" and department != expected and (actor.kind == "agent"
             or not can_decide(permission_for_project(actor, project))):
@@ -855,7 +861,7 @@ def submit_feedback(review_id: str, body: FeedbackIn, request: Request) -> dict[
             if act_claim and new_status == "approved" and act_claim["submitted_review"] == review_id:
                 conn.execute("UPDATE claims SET state='in_review' WHERE id=?", (act_claim["id"],))
             if act_claim and new_status == "changes_requested" and act_claim["submitted_review"] == review_id:
-                conn.execute("UPDATE claims SET state='active',expires_at=? WHERE id=?",
+                conn.execute("UPDATE claims SET state='active',expires_at=?, heartbeat_at=CASE WHEN pool_managed THEN strftime('%Y-%m-%dT%H:%M:%SZ','now') ELSE heartbeat_at END WHERE id=?",
                              (claims.lease_expiry(), act_claim["id"]))
             target_uids = []
             if act_claim and act_claim["claimed_by_user_id"]:

@@ -16,6 +16,7 @@ import db
 import game_setup
 import handoff_log
 import producer_brief
+import producer_pool
 import producer_startup
 import notifications
 import production
@@ -141,7 +142,7 @@ def candidates(conn, actor, game, args, *, live=None, plan=None, as_of=None):
     plan = plan or producer_brief.DispatchPlan(conn, project)
     history = conn.execute("""SELECT target_type, target_id, work_order, state FROM claims
                               WHERE project_slug = ? AND state IN ('active','in_review','completed')
-                              AND (state!='active' OR ? IS NULL OR expires_at>?)""", (project, as_of, as_of))
+                              AND (state!='active' OR ? IS NULL OR pool_managed=1 OR expires_at>?)""", (project, as_of, as_of))
     taken, busy_orders = set(), set()
     for c in history:
         taken.add((c["target_type"], c["target_id"]))
@@ -321,6 +322,8 @@ def get_producer_brief(args, req):
             "project": args.project, "agent": {"key_id": actor.api_key_id, "name": actor.api_key_name,
                 "profile": profile},
             "setup_tool": "get_game_setup", "startup": startup,
+            "wake_revision": producer_pool.revision(conn, args.project),
+            "idle_pool": snapshot["idle_pool"] if can_decide(permission_for_project(actor, args.project)) else None,
             "department_requests": department_exchange.queue(conn, args.project, actor),
             "generated_at": snapshot["generated_at"], "cursor": snapshot["cursor"],
             "priority": plan.priority, "status_owner": snapshot["status_owner"],
@@ -444,6 +447,10 @@ def activity(args, req, personal):
             elif not visible(actor, row):
                 continue
             item = claims.serialize_claim(row)
+            if personal and row["pool_managed"]:
+                old = producer_pool.recovery(conn, args.project, row["work_order"])
+                if old and not producer_pool.restored(conn, row):
+                    item["restore_revision"] = old["revision"]
             if row["brief_revision"] is not None:
                 item.update(source="reviewstudio", brief_revision=row["brief_revision"])
             items.append(item)
@@ -537,3 +544,56 @@ async def submit_for_review(args, req):
 
     return await reviews.publish_review(req, await asyncio.to_thread(metadata), files=[], attachments=[],
                                         expected_claim=args.claim_id)
+
+
+class WaitForChange(Project):
+    expected_key_id: int = Field(gt=0)
+    after: int = Field(ge=0)
+    timeout_seconds: int = Field(20, ge=0, le=25)
+
+
+@tool(WaitForChange)
+async def wait_for_producer_change(args, req):
+    """Wait for a game change after get_producer_brief.wake_revision. Lead only.
+    An invalidation hint only. Refresh the brief and inbox on change. Never renews a lease."""
+    def check():
+        actor = _producer(args, req)
+        if not can_decide(permission_for_project(actor, args.project)):
+            raise HTTPException(403, "Producer notifications require lead access")
+        return current()
+
+    def current():
+        with production.read_only_conn() as conn:
+            return producer_pool.revision(conn, args.project)
+
+    revision = await asyncio.to_thread(check)
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + args.timeout_seconds
+    while revision == args.after and (remaining := deadline - loop.time()) > 0:
+        if await req.is_disconnected():
+            break
+        await asyncio.sleep(min(1, remaining))
+        revision = await asyncio.to_thread(current)
+    # Recheck access after a long wait, including a revoked or replaced key.
+    revision = await asyncio.to_thread(check)
+    return {"changed": revision != args.after, "wake_revision": revision}
+
+
+class Workspace(Project):
+    claim_id: int = Field(gt=0)
+    assignment_version: int = Field(ge=0)
+    machine: str = Field(min_length=1, max_length=160, pattern=r"^[a-zA-Z0-9_.-]+$")
+    worktree: str = Field(min_length=1, max_length=1024, pattern=r"^[^\r\n]+$")
+    branch: str = Field(min_length=1, max_length=160)
+    revision: str = Field(pattern=r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
+    dirty: bool
+    remote_verified: bool
+    stopped: bool = False
+
+
+@tool(Workspace)
+def record_checkout_location(args, req):
+    """Report the local adapter's Git inspection. Only confirm stopped after every writer has exited."""
+    with get_conn(immediate=True) as conn:
+        actor = production._write_context(conn, req, args.project)
+        return producer_pool.save(conn, actor, args)

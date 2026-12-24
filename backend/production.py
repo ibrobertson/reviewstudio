@@ -29,6 +29,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 import claims
+import producer_pool
 import review_flow
 import session_limits
 import workflow
@@ -561,9 +562,10 @@ def _lease_live(row: sqlite3.Row | None, now_iso: str) -> bool:
 def _order_writer(conn, game, wo, actor, lease_id, fence, *, integration=False):
     """A checkout owns its order. A director grant coordinates otherwise unclaimed work."""
     now = utc_now()
+    producer_pool.sweep(conn, game, now)
     lead = can_decide(permission_for_project(actor, game))
     claim = conn.execute("""SELECT * FROM claims WHERE project_slug=? AND work_order=?
-                            AND (state='in_review' OR (state='active' AND expires_at>?))""",
+                            AND (state='in_review' OR (state='active' AND (pool_managed=1 OR expires_at>?)))""",
                          (game, wo, now)).fetchone()
     held = claim is not None and claims.can_act_on_claim(conn, actor, claim)[0]
     if integration and not lead:
@@ -779,7 +781,7 @@ def _build_snapshot(conn, game, actor, include_done, now):
            ON k.id=c.claimed_by_key_id AND k.created_by=c.claimed_by_user_id
            WHERE c.project_slug=? AND c.state IN ('active','in_review')""", (game,))]
     for c in claim_rows:   # an expired lease is shown as expired without writing it
-        if c["state"] == "active" and c["expires_at"] <= now_iso:
+        if c["state"] == "active" and not c["pool_managed"] and c["expires_at"] <= now_iso:
             c["state"] = "expired"
     claim_rows = [c for c in claim_rows if c["state"] in claims.ACTIVE_STATES]
     listeners = [dict(r) for r in conn.execute(
@@ -1083,6 +1085,8 @@ def _build_snapshot(conn, game, actor, include_done, now):
     return {
         "format": SNAPSHOT_FORMAT, "version": FORMAT_VERSION, "project": game, "generated_at": now_iso,
         "cursor": cursor, "status_owner": owner,
+        "idle_pool": (producer_pool.inspect_pool(conn, game, db.parse_utc(now_iso))
+                      if actor is None or can_decide(permission_for_project(actor, game)) else None),
         "authorization": {
             "mode": "paused" if not session["active"] else "authorized_session",
             "session": session["active"], "pending_requests": session["pending"], "grants": session["grants"],
@@ -1455,6 +1459,24 @@ class OwnerChange(BaseModel):
     status_owner: Literal["git", "reviewstudio"]
 
 
+class PoolPolicy(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool
+    warning_minutes: int = Field(15, ge=1, le=1439)
+    return_minutes: int = Field(30, ge=2, le=1440)
+
+
+@router.put("/idle-pool")
+def set_pool_policy(game: str, body: PoolPolicy, request: Request):
+    with get_conn(immediate=True) as conn:
+        actor = resolve_actor(request, conn)
+        require_authenticated(actor)
+        _require_director(conn, actor, game, "change the idle checkout policy")
+        if body.warning_minutes >= body.return_minutes:
+            raise HTTPException(422, "The warning must precede automatic return")
+        return producer_pool.configure(conn, game, body, actor)
+
+
 @router.post("/status-owner")
 def set_status_owner(game: str, body: OwnerChange, request: Request):
     """Choose who writes live status. Browser sign-in, game owner only.
@@ -1568,6 +1590,14 @@ def advance(conn: sqlite3.Connection, actor: Actor, body: Advance) -> dict:
         raise HTTPException(422, "Use a WO-### id")
     integration = body.to_stage in ("ready_to_integrate", "done")
     lease, claim = _order_writer(conn, game, wo, actor, body.lease_id, body.fence, integration=integration)
+    if actor.kind == "agent" and not claim and producer_pool.recovery(conn, game, wo):
+        raise HTTPException(409, "Restore the returned order before advancing it")
+    if actor.kind == "agent" and claim and claim["pool_managed"]:
+        if integration and not claims.can_act_on_claim(conn, actor, claim)[0] and claim["state"] != "in_review":
+            raise HTTPException(409, "Verify the current checkout before advancing")
+        producer_pool.require_current(conn, game, claim["id"])
+        if not integration and body.claim_id is None:
+            raise HTTPException(409, "Include the managed checkout id")
     if body.claim_id is not None and (not claim or body.claim_id != claim["id"]):
         raise HTTPException(409, "Checkout is no longer active for this work order")
     row = conn.execute("SELECT * FROM production_orders WHERE project_slug=? AND wo=?", (game, wo)).fetchone()
@@ -1797,6 +1827,14 @@ def progress(conn: sqlite3.Connection, actor: Actor, body: Progress) -> dict:
         raise HTTPException(422, "Use a WO-### id")
     lease, claim = _order_writer(conn, game, wo, actor, body.lease_id, body.fence)
     claim_id = claim["id"] if claim else None
+    if claim and claim["pool_managed"] and body.claim_id is None:
+        raise HTTPException(409, "Include the current checkout id with worker progress")
+    if not claim and actor.kind == "agent" and conn.execute("""SELECT 1 FROM claims
+            WHERE project_slug=? AND work_order=? AND pool_managed=1""", (game, wo)).fetchone():
+        raise HTTPException(409, "Check out this returned work order before dispatch")
+    if claim and claim["pool_managed"] and actor.kind == "agent" and (
+            not body.worker_run_id or body.state not in ("interrupted", "abandoned")):
+        producer_pool.require_current(conn, game, claim_id)
     if body.claim_id is not None and body.claim_id != claim_id:
         raise HTTPException(409, "Checkout is no longer active for this work order")
     # A dependency can be added to an existing checkout. Still allow a worker to

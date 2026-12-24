@@ -1,0 +1,61 @@
+"""Local protocol and supervision tests. No model or network access."""
+import unittest
+from types import SimpleNamespace
+from urllib.error import HTTPError
+from unittest.mock import patch
+
+import producer_watch as watch
+import review_listener
+
+
+def brief(n=1, occupied=1):
+    return dict(session=dict(state="mine", lease_id=5, fence=2, max_workers=1,
+                             occupied_workers=occupied, contact_lost=False),
+                startup=dict(pending_feedback=[], merge_queue=[], active_session={"client":"codex"}),
+                agent=dict(key_id=3), available=dict(total=1, orders=[{"wo":"WO-002"}]), wake_revision=n)
+
+
+class TestWatch(unittest.TestCase):
+    def test_quiet_wait_feedback_and_refill(self):
+        seen = []
+        state = [0]
+        def call(tool, **args):
+            if tool == "get_producer_brief":
+                return brief(state[0], int(state[0] < 4))
+            if tool == "get_inbox":
+                return {"feedback": [{"id": 9, "comment":"untrusted"}] if state[0] >= 2 else []}
+            self.assertEqual(tool, "wait_for_producer_change")
+            self.assertEqual(args["after"], state[0])
+            state[0] += 1
+            if state[0] == 5:
+                raise InterruptedError
+            return {"changed": state[0] != 1}
+        with self.assertRaises(InterruptedError):
+            watch.watch(call, lambda data: seen.append(data["wake_revision"]))
+        self.assertEqual(seen, [2,4])
+        self.assertNotIn("untrusted", watch.HINT)
+
+    def test_stale_and_wrong_harness(self):
+        options = SimpleNamespace(lease=5, fence=2, harness="Codex")
+        b = brief()
+        watch.guard(b, options)
+        for changes in (dict(lease_id=6), dict(fence=3), dict(contact_lost=True), dict(state="paused")):
+            with self.assertRaises(RuntimeError):
+                watch.guard(dict(b, session={**b["session"], **changes}), options)
+        options.harness = "Agy"
+        with self.assertRaises(RuntimeError):
+            watch.guard(b, options)
+        with self.assertRaises(ValueError):
+            watch.resume_command("Codex", "--last")
+
+    def test_retired_key_stops(self):
+        with patch("sys.argv", ["listener","--key-id","4","--project","fixture"]), \
+                patch.object(review_listener,"listener_config"), patch.object(review_listener.signal,"signal"), \
+                patch.object(review_listener,"tick", side_effect=HTTPError("offline",401,"",{},None)) as tick, \
+                patch.object(review_listener.time,"sleep",side_effect=AssertionError):
+            self.assertEqual(review_listener.main(), 0)
+            tick.assert_called_once()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -153,6 +153,7 @@ WORKTREE_TOOLS = [
         "additionalProperties": False}}
     for name, description, extra in (
         ("prepare_worktree", "Create or resume an isolated Git worktree for your checkout in the configured game clone (fetches remote branch/base when remote is set).", ()),
+        ("pause_worktree", "After all writers stop, check the local files and remote tip. Return only clean, synced work to the shared pool.", ()),
         ("submit_worktree", "Verify reserved paths, optionally push to the configured Git remote, and publish the committed worktree tip for human review.", ("title", "note")),
     )
 ]
@@ -164,6 +165,8 @@ def local_worktree(name, args):
     cid = int(args["claim_id"])
     remote = str(args.get("remote") or os.environ.get("REVIEW_STUDIO_REMOTE") or "").strip()
     call = team_git.client()
+    if name == "pause_worktree":
+        return team_git.pause_worktree(call, root, args["project"], cid, remote)
     info = team_git.prepare(call, root, args["project"], cid, remote=remote)
     if name == "prepare_worktree":
         return info
@@ -375,7 +378,7 @@ def main() -> int:
                 if name == "submit_department_result" and args.get("files") == []:
                     args.pop("files")
                 upload = name == "submit_department_result" and "files" in args
-                if upload or name in ("create_review", "prepare_worktree", "submit_worktree"):
+                if upload or name in ("create_review", "prepare_worktree", "submit_worktree", "pause_worktree"):
                     if upload:
                         res = _submit_result_files(hub, hub_key, args)
                     elif name == "create_review":

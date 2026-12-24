@@ -109,7 +109,7 @@ BEGIN
     SELECT RAISE(ABORT,'STATE_ORDER_RESERVED')
         WHERE NEW.stage='done' AND EXISTS (
           SELECT 1 FROM claims c WHERE c.project_slug=NEW.project_slug AND c.work_order=NEW.wo
-          AND (c.state='in_review' OR (c.state='active' AND c.expires_at>strftime('%Y-%m-%dT%H:%M:%SZ','now'))));
+          AND (c.state='in_review' OR (c.state='active' AND (c.pool_managed=1 OR c.expires_at>strftime('%Y-%m-%dT%H:%M:%SZ','now')))));
     SELECT RAISE(ABORT,'STATE_MERGE_UNVERIFIED')
         WHERE NEW.stage='done' AND OLD.ops_version>OLD.import_version AND
           (EXISTS (SELECT 1 FROM native_work_orders WHERE project_slug=NEW.project_slug AND wo=NEW.wo)

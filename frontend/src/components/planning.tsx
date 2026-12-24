@@ -87,6 +87,27 @@ type Session = {
   max_workers: number
 }
 export type Snapshot = {
+  idle_pool?: {
+    enabled: boolean
+    warning_minutes: number
+    return_minutes: number
+    items: {
+      wo: string
+      claim_id: number
+      state: 'held' | 'warning' | 'returned' | 'return_due'
+      alert: string
+      machine?: string
+      worktree?: string
+      branch: string
+      revision?: string
+      verified_revision?: string
+      verified_at?: string
+      dirty?: number
+      deadline?: string
+      recorded_at?: string
+      reason: string
+    }[]
+  } | null
   department_requests?: import('./DepartmentRequests').DepartmentRequest[]
   can_author_orders: boolean
   departments: { id: string; name: string }[]

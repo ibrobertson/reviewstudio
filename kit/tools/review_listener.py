@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
@@ -346,6 +347,14 @@ def main():
     while True:
         try:
             tick(args)
+        except HTTPError as exc:
+            if exc.code in (401, 403):
+                print("ReviewStudio denied listener access. Stopped. Repair the pairing in Game Setup.", file=sys.stderr)
+                # A systemd Restart=on-failure unit must not retry a retired key forever.
+                return 1 if args.once else 0
+            print("Dispatch error: HTTP", exc.code, file=sys.stderr)
+            if args.once:
+                return 1
         except Exception as exc:
             print("Dispatch error:", type(exc).__name__, str(exc)[:240], file=sys.stderr)
             if args.once:

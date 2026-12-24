@@ -137,7 +137,7 @@ def reconcile(conn, game, actor, snapshot, plan, *, scan=None):
     checkouts = []
     for c in conn.execute("""SELECT c.*,u.username AS holder_username FROM claims c
             LEFT JOIN users u ON u.id=c.claimed_by_user_id WHERE c.project_slug=?
-            AND (c.state='in_review' OR (c.state='active' AND c.expires_at>?)) ORDER BY c.id""",
+            AND (c.state='in_review' OR (c.state='active' AND (c.pool_managed=1 OR c.expires_at>?))) ORDER BY c.id""",
             (game, snapshot["generated_at"])):
         wo = claims.normalize_wo(c["work_order"])
         if not can_contribute(permission_for_dept(actor, game, c["dept"])) or (wo and wo not in orders):

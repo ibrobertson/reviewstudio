@@ -289,6 +289,8 @@ def _submit(args, req, uploads=()):
             if replay:
                 # A receipt is immutable, but the holder may have corrected the evidence since.
                 return dict(replay, workflow=package["workflow"])
+            import producer_pool
+            producer_pool.require_current(conn, args.project, args.claim_id)
             if package["checkout"]["state"] != "active":
                 raise HTTPException(409, "Only an active checkout can submit new results")
             receipt = _save(conn, actor, args, package, attached, folder)

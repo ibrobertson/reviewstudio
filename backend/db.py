@@ -608,6 +608,9 @@ def init_db() -> None:
         # A checkout can return to the same holder within one timestamp tick.
         for table in ("claims", "production_worker_runs"):
             _ensure_column(conn, table, "assignment_version", "INTEGER NOT NULL DEFAULT 0")
+        _ensure_column(conn, "claims", "pool_managed", "INTEGER NOT NULL DEFAULT 0")
+        import producer_pool
+        producer_pool.install(conn)
         import roadmap
         roadmap.init_schema(conn)
         import state_tracking

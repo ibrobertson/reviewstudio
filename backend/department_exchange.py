@@ -209,7 +209,7 @@ def read(args, request):
             order = _order(conn, game, wo)
             result["can_open"] = order["stage"] != "done" and _member(actor, game, order["dept"])
             claim = conn.execute("""SELECT * FROM claims WHERE project_slug=? AND work_order=?
-                AND (state='in_review' OR (state='active' AND expires_at>?))""", (game, wo, db.utc_now())).fetchone()
+                AND (state='in_review' OR (state='active' AND (pool_managed=1 OR expires_at>?)))""", (game, wo, db.utc_now())).fetchone()
             result["can_require"] = bool(result["can_open"] and workflow.managed(conn, game, wo)
                 and (_lead(actor, game) or (claim and claims.can_act_on_claim(conn, actor, claim)[0])))
         return result
@@ -343,7 +343,7 @@ def change(body, request):
         if r["wo"] == related:
             raise HTTPException(422, "Link a different work order")
         binding = conn.execute("""SELECT production_lease_id FROM claims WHERE project_slug=? AND work_order=?
-            AND claimed_by_key_id=? AND (state='in_review' OR (state='active' AND expires_at>?))""",
+            AND claimed_by_key_id=? AND (state='in_review' OR (state='active' AND (pool_managed=1 OR expires_at>?)))""",
             (game, r["wo"], actor.api_key_id, now)).fetchone()
         lease = session_limits.authorize(conn, game, actor.api_key_id, r["wo"], bound=binding[0] if binding else None)
         conn.execute("""INSERT INTO department_messages(request_id,version,action,author,user_id,key_id,message,

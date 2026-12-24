@@ -130,7 +130,7 @@ def build(conn, actor, project, claim_id, include_text, *, snapshot=None, plan=N
         (project, claim_id, actor.user_id, actor.api_key_id)).fetchone()
     if not row:
         raise HTTPException(403, "Use the current checkout holder's producer key")
-    if row["state"] != "in_review" and (row["state"] != "active" or row["expires_at"] <= db.utc_now()):
+    if row["state"] != "in_review" and (row["state"] != "active" or (not row["pool_managed"] and row["expires_at"] <= db.utc_now())):
         raise HTTPException(409, "Checkout is closed or expired")
     claim = claims.serialize_claim(row)
     ticket = None

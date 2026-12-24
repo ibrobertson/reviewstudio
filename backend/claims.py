@@ -102,15 +102,17 @@ def expire_stale_claims(conn: sqlite3.Connection, project_slug: str = "") -> int
     """Expire 'active' claims past their lease. Claims in 'in_review' wait for human approval without expiring."""
     now = utc_now()
     if project_slug:
+        import producer_pool
+        producer_pool.sweep(conn, project_slug, now)
         cur = conn.execute(
             """UPDATE claims SET state = 'expired', closed_at = expires_at
-               WHERE project_slug = ? AND state = 'active' AND expires_at <= ?""",
+               WHERE project_slug = ? AND state = 'active' AND pool_managed=0 AND expires_at <= ?""",
             (project_slug, now),
         )
     else:
         cur = conn.execute(
             """UPDATE claims SET state = 'expired', closed_at = expires_at
-               WHERE state = 'active' AND expires_at <= ?""",
+               WHERE state = 'active' AND pool_managed=0 AND expires_at <= ?""",
             (now,),
         )
     return cur.rowcount or 0
@@ -141,6 +143,7 @@ def serialize_claim(row: sqlite3.Row | dict[str, Any], *, as_of: float | None = 
         "dept": d.get("dept") or "",
         "claimed_by_user_id": d["claimed_by_user_id"],
         "claimed_by_key_id": d.get("claimed_by_key_id"),
+        "pool_managed": bool(d.get("pool_managed")),
         "assignment_version": d.get("assignment_version", 0),
         "claimed_by_name": d.get("claimed_by_name") or "",
         "claimed_by_username": d.get("claimed_by_username") or "",
@@ -223,7 +226,7 @@ def active_claim_for_review(conn: sqlite3.Connection, review_row: sqlite3.Row | 
            SELECT claims.*, users.username AS claimed_by_username
            FROM claims JOIN users ON users.id = claims.claimed_by_user_id
            WHERE project_slug = :project AND state IN ('active', 'in_review')
-           AND (state='in_review' OR expires_at > :now)
+           AND (state='in_review' OR pool_managed=1 OR expires_at > :now)
            AND ((:wo != '' AND work_order = :wo)
                 OR (target_type = 'review' AND target_id IN (SELECT id FROM rounds))
                 OR (target_type = 'ticket' AND target_id IN (
@@ -256,7 +259,7 @@ def active_claim_for_ticket(conn: sqlite3.Connection, project_slug: str, ticket_
     return conn.execute(
         """SELECT * FROM claims
            WHERE project_slug = ? AND target_type = 'ticket' AND target_id = ?
-             AND (state='in_review' OR (state='active' AND expires_at>?))
+             AND (state='in_review' OR (state='active' AND (pool_managed=1 OR expires_at>?)))
            ORDER BY id DESC LIMIT 1""",
         (project_slug, ticket_id, utc_now()),
     ).fetchone()
@@ -707,6 +710,13 @@ def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn, *,
             raise HTTPException(409, f"{wo} is {order['stage']}. Refresh the board before checkout.")
         require_clear_dependencies(conn, proj, wo)
 
+    import producer_pool
+    saved = producer_pool.recovery(conn, proj, wo) if wo else None
+    if saved:
+        if ttype != "wo" or body.branch and body.branch != saved["branch"]:
+            raise HTTPException(409, "Resume this work order on its saved branch")
+        body = body.model_copy(update={"branch": saved["branch"],
+                                       "paths": list(dict.fromkeys(json.loads(saved["paths_json"]) + body.paths))})
     paths = normalize_paths(body.paths, validate=True)
     warnings = find_path_warnings(conn, proj, paths)
     if warnings:
@@ -780,6 +790,8 @@ def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn, *,
             },
         )
 
+    if saved:
+        conn.execute("UPDATE claims SET pool_managed=1 WHERE id=?", (cur.lastrowid,))
     if lease:
         conn.execute("UPDATE claims SET production_lease_id=? WHERE id=?", (lease["id"], cur.lastrowid))
     row = conn.execute("SELECT * FROM claims WHERE id = ?", (cur.lastrowid,)).fetchone()
@@ -812,9 +824,14 @@ def heartbeat_claim(claim_id: int, body: ClaimHeartbeatIn, request: Request) -> 
         now = utc_now()
         session_limits.authorize(conn, row["project_slug"], actor.api_key_id, row["work_order"],
                                  bound=row["production_lease_id"])
+        if row["pool_managed"] and actor.kind == "agent":
+            import producer_pool
+            producer_pool.require_current(conn, row["project_slug"], claim_id, preparing=True)
         exp = lease_expiry(body.lease_hours)
         new_branch = reserve_branch(conn, row["project_slug"],
                                     row["branch"] if body.branch is None else body.branch, claim_id)
+        if row["pool_managed"] and row["branch"] and new_branch != row["branch"]:
+            raise HTTPException(409, "Keep the managed worktree on its recorded branch")
         new_pr = row["pr_url"] if new_pr_val is None else new_pr_val
         new_note = row["note"] if body.note is None else body.note.strip()[:500]
         new_agent = row["agent_name"] if body.agent_name is None else body.agent_name.strip()[:80]
@@ -870,6 +887,8 @@ def release_claim(claim_id: int, request: Request, body: ConfirmStopped | None =
         is_holder, is_lead = can_act_on_claim(conn, actor, row, allow_revoked_holder=True)
         if not (is_holder or is_lead):
             raise HTTPException(403, "Only the checkout holder or a lead/owner can release this checkout")
+        if row["pool_managed"] and actor.kind == "agent" and (row["branch"] or row["paths_json"] != "[]"):
+            raise HTTPException(409, "Use pause_worktree to verify saved work or request a director handoff")
         import workflow
         workflow.confirm_handoff(conn, actor, row, body.stopped_workers if body else {})
         now = utc_now()
