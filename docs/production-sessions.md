@@ -2,6 +2,12 @@
 
 Design proposal · ReviewStudio · Mend River pilot
 
+## Proposed shared pool recovery
+
+See [Resuming interrupted work from the shared pool](shared-pool-resume.md)
+for the proposed checkout policy, recovery record and director experience.
+The proposal has no effect on current sessions or checkout rules.
+
 ## Session limits and recovery in 1.44
 
 A producer with a named scope can act only on those orders during its session. This applies to direct and queue checkouts, existing claims, progress, department results, publication and integration. An independent producer can keep working on another checkout outside that scope. Empty scope keeps the existing unrestricted selection and ordinary ownership checks.
