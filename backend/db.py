@@ -450,6 +450,7 @@ def init_db() -> None:
         _ensure_column(conn, "reviews", "created_by_key_id", "INTEGER")
         _ensure_column(conn, "reviews", "branch", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "reviews", "pr_url", "TEXT NOT NULL DEFAULT ''")
+        _ensure_column(conn, "notifications", "community_comment_id", "INTEGER")
         _ensure_column(conn, "projects", "next_wo_number", "INTEGER NOT NULL DEFAULT 1")
         _ensure_column(conn, "claims", "claimed_by_key_id", "INTEGER")
         # Multi-creator & quota columns (v1.3.0)

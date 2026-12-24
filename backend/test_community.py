@@ -244,6 +244,7 @@ def run_all_tests() -> None:
         assert not alerts(bob)
         notice, = alerts(carol)
         assert (notice["kind"], notice["target_type"], notice["target_id"]) == ("mention", "community", item["id"])
+        assert notice["community_comment_id"] is None
         n = len(alerts(alice))
         for body in ("Thanks @alice!", "Thanks @alice and @carol"):
             bob.patch(url, json={"body": body}).raise_for_status()
@@ -255,6 +256,7 @@ def run_all_tests() -> None:
         assert saved["comments"][0]["mentions"] == ["carol", "bob"]
         assert len(alerts(carol)) == 1 and len(alerts(bob)) == 1
         assert alerts(bob)[0]["target_id"] == item["id"]
+        assert alerts(bob)[0]["community_comment_id"] == saved["comments"][0]["id"]
 
         # Reactions are one per person and item, replaceable and safe to retry.
         def react(client, emoji, comment_id=None, where=url):
@@ -296,6 +298,7 @@ def run_all_tests() -> None:
         path = f"/api/community/comments/{r['id']}"
         assert alice.patch(path, json=update).status_code == 403
         carol.patch(path, json=update).raise_for_status()
+        assert alerts(bob)[0]["community_comment_id"] == r["id"]
         assert len(alerts(bob)) == 2
         bob.delete(edit_url).raise_for_status()
         assert react(bob, "👍", aid).status_code == 404
@@ -312,6 +315,18 @@ def run_all_tests() -> None:
         assert not demo_post_dir.exists()
         assert anon.get(demo["demo_url"]).status_code == 404
 
+        # The dashboard is limited to the three newest posts, even if an older one is pinned.
+        latest = "/api/community/latest"
+        assert anon.get(latest, params={"game": "Forest"}).status_code == 401
+        for i in range(4):
+            p = post(bob, {"title": f"Forest {i}", "link_url": "https://example.org", "game": "Forest"}).raise_for_status().json()["post"]
+            if not i:
+                alice.put(f"/api/community/posts/{p['id']}/flags/pin", json={"enabled": True}).raise_for_status()
+        carol.post(f"/api/community/posts/{p['id']}/comments", json={"body": "Nice"}).raise_for_status()
+        posts = carol.get(latest, params={"game": "  FOREST "}).raise_for_status().json()["posts"]
+        assert [r["title"] for r in posts] == ["Forest 3", "Forest 2", "Forest 1"]
+        assert posts[0]["comment_count"] == 1 and "body" not in posts[0]
+        assert not carol.get(latest, params={"game": ""}).json()["posts"]
         print("ALL COMMUNITY HUB TESTS PASSED!")
 
 

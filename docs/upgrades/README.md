@@ -25,6 +25,7 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 | Next | [22. Error reports from browsers](#22-error-reports-from-browsers) | Operations | S |
 | Done (v1.43.5) | [23. Name suggestions for @mentions](#23-name-suggestions-for-mentions) | Friends | S |
 | Done (v1.43.6) | Community Hub game feeds, search, pins, private bookmarks and browser drafts | Friends | S |
+| Done (v1.43.7) | Game activity preview, comment links and highlights, recently viewed reviews and saved filters | Friends | S |
 | Next | [24. Download or delete your own data](#24-download-or-delete-your-own-data) | Security | M |
 | Later | [25. Search for everyone](#25-search-for-everyone) | Reviewing | M |
 | Later | [26. "Seen by" on reviews](#26-seen-by-on-reviews) | Friends | S |

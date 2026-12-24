@@ -111,6 +111,7 @@ def notify(
     review_id: str = "",
     target_type: str = "",
     target_id: str = "",
+    community_comment_id: int | None = None,
 ) -> set[int]:
     """Store a notification for each user who wants this kind. Never notifies the person who acted.
 
@@ -125,9 +126,10 @@ def notify(
             continue
         conn.execute(
             """INSERT INTO notifications
-               (user_id, kind, title, body, actor_name, project_slug, review_id, target_type, target_id, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (uid, kind, title[:200], body[:280], actor_name[:80], project_slug, review_id, target_type, str(target_id), now),
+               (user_id, kind, title, body, actor_name, project_slug, review_id, target_type, target_id,
+                community_comment_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (uid, kind, title[:200], body[:280], actor_name[:80], project_slug, review_id, target_type,
+             str(target_id), community_comment_id, now),
         )
         _prune(conn, uid)
         sent.add(uid)
@@ -170,6 +172,7 @@ def _serialize(r: sqlite3.Row) -> dict[str, Any]:
         "review_id": r["review_id"],
         "target_type": r["target_type"],
         "target_id": r["target_id"],
+        "community_comment_id": r["community_comment_id"],
         "created_at": r["created_at"],
         "read": r["read_at"] is not None,
     }

@@ -2,9 +2,9 @@ import { recipientLabel, type FeedbackRoute } from './feedback'
 import { WorkOrderCard } from './WorkOrderCard'
 import { ActionRow, OrderLink } from './OrderLink'
 import { useEffect, useState } from 'react'
-import { Activity, ArrowRight, ArrowUpRight, ChevronRight, Inbox, Signpost } from 'lucide-react'
-import { req } from '../api'
-import type { ProjectOverviewPayload } from '../types'
+import { Activity, ArrowRight, ArrowUpRight, ChevronRight, Inbox, Signpost, Users } from 'lucide-react'
+import { req, formatRelativeTime } from '../api'
+import type { CommunityPost, ProjectOverviewPayload } from '../types'
 import { errorMessage } from '../utils'
 import { MarkdownView } from './MarkdownView'
 import './overview.css'
@@ -40,6 +40,9 @@ type Summary = {
 export type Shortcut = 'all' | 'open' | 'dependencies' | 'session' | 'queue'
 type Props = {
   project: string
+  game?: string
+  hubRefresh: number
+  openFeed: (post?: string) => void
   refresh: number
   inbox: ProjectOverviewPayload | null
   activity: boolean
@@ -113,7 +116,38 @@ function ActivityDetails({ data, navigate, open }: Pick<Props, 'navigate' | 'ope
   </>
 }
 
-export function Overview({ project, refresh, inbox, activity, navigate, open }: Props) {
+type Preview = Pick<CommunityPost, 'id' | 'title' | 'created_at' | 'author_name' | 'comment_count'>
+
+function GameFeed({ game, hubRefresh, openFeed }: Pick<Props, 'hubRefresh' | 'openFeed'> & { game: string }) {
+  const [posts, setPosts] = useState<Preview[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    req<{ posts: Preview[] }>('/api/community/latest?' + new URLSearchParams({ game }), { signal: controller.signal })
+      .then(res => {
+        if (controller.signal.aborted) return
+        setPosts(res.posts)
+        setFailed(false)
+      })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true) })
+    return () => controller.abort()
+  }, [game, hubRefresh])
+  return <section aria-label="Latest community posts">
+    <h2><Users size={18} /> Community
+      <button className="ov-link" onClick={() => openFeed()}>View game feed <ArrowRight size={15} /></button>
+    </h2>
+    <div className="ov-card">
+      {failed ? <p role="status">Couldn’t refresh community posts.</p>
+        : !posts ? <p>Loading posts…</p> : !posts.length && <p>No posts for {game} yet.</p>}
+      {posts?.map(p => <button className="ov-row" key={p.id} onClick={() => openFeed(p.id)}>
+        <span>{p.title}<span className="ov-meta">{p.author_name} · {formatRelativeTime(p.created_at)} · {p.comment_count} {p.comment_count === 1 ? 'comment' : 'comments'}</span></span>
+        <ChevronRight size={16}/>
+      </button>)}
+    </div>
+  </section>
+}
+
+export function Overview({ project, refresh, inbox, activity, navigate, open, game, hubRefresh, openFeed }: Props) {
   const [data, setData] = useState<Summary>()
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
@@ -195,5 +229,6 @@ export function Overview({ project, refresh, inbox, activity, navigate, open }: 
         </section>
       </div>
     </>}
+    {!activity && game && <GameFeed key={game} game={game} openFeed={openFeed} hubRefresh={hubRefresh} />}
   </div>
 }

@@ -67,6 +67,8 @@ import {
 } from './api'
 import { copyTextToClipboard, errorMessage } from './utils'
 import { ReviewOrderCard } from './components/ReviewOrderCard'
+import { RecentlyViewed, useReviewLibrary } from './components/ReviewLibrary'
+import type { LibraryPreferences } from './components/reviewPreferences'
 import { groupReviews, orderId } from './components/reviewGroups'
 import { ReviewDetail } from './components/ReviewDetail'
 import { communitySeedFor, shareablesFor } from './communityShare'
@@ -92,11 +94,12 @@ import { KitUpdateBadge } from './components/KitUpdateBadge'
 import { CatchupStrip } from './components/CatchupStrip'
 
 type ViewId = 'overview' | 'activity' | 'needs' | 'reviews' | 'board' | 'documents' | 'team' | 'production' | 'setup' | 'tickets' | 'admin' | 'community'
-type SortId = 'newest' | 'attention' | 'updated' | 'work_order' | 'redlines' | 'holder'
+type SortId = LibraryPreferences['sortBy']
 
 interface RouteState {
   projectSlug: string
   communityPostId?: string | null
+  commentId?: number | null
   hubGame?: string
   view: ViewId
   shortcut?: Shortcut
@@ -119,6 +122,8 @@ function readRouteFromUrl(): RouteState {
   return {
     projectSlug: qs.get('project') || '',
     communityPostId: view === 'community' ? qs.get('post') : null,
+    commentId: view === 'community' && qs.get('post') && /^\d+$/.test(qs.get('comment') || '')
+      ? Number(qs.get('comment')) || null : null,
     hubGame: view === 'community' ? qs.get('game') || '' : '',
     view, shortcut, wo,
     selectedReviewId: qs.get('review'),
@@ -128,7 +133,9 @@ function readRouteFromUrl(): RouteState {
 
 function buildUrlFromRoute(r: RouteState): string {
   if (r.view === 'community' && r.communityPostId && !r.selectedReviewId) {
-    return '/?' + new URLSearchParams({ view: 'community', post: r.communityPostId })
+    const qs = new URLSearchParams({ view: 'community', post: r.communityPostId })
+    if (r.commentId) qs.set('comment', String(r.commentId))
+    return '/?' + qs
   }
   if (r.view === 'community' && r.hubGame && !r.selectedReviewId) {
     return '/?' + new URLSearchParams({ view: 'community', game: r.hubGame })
@@ -137,6 +144,10 @@ function buildUrlFromRoute(r: RouteState): string {
   if (r.projectSlug) qs.set('project', r.projectSlug)
   if (r.selectedReviewId) {
     qs.set('review', r.selectedReviewId)
+    if (r.view === 'reviews') {
+      qs.set('view', 'reviews')
+      if (r.deptFilter) qs.set('dept', r.deptFilter)
+    }
   } else {
     if (r.view !== 'overview') qs.set('view', r.view)
     if (r.wo && r.view === 'production') qs.set('wo', r.wo)
@@ -466,7 +477,7 @@ export default function App() {
   const setFocus = (next?: Focus, project = projectSlug) => setOrderScope(next && { project, focus: next })
   const focusedOrder = focus?.tree ? undefined : focus?.wo
   const [selectedReviewId, setSelectedReviewId] = useState<string | null>(initialRoute.selectedReviewId)
-  const [deptFilter, setDeptFilter] = useState(initialRoute.deptFilter)
+  const [routeDept, setRouteDept] = useState(initialRoute.deptFilter || '')
   const [triage, setTriage] = useState(false)
   const [triageSkipped, setTriageSkipped] = useState<string[]>([])
 
@@ -479,16 +490,13 @@ export default function App() {
   const [startWithKeys, setStartWithKeys] = useState(false)
 
   // Library filters & display modes
-  const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all')
-  const [savedReviews, setSavedReviews] = useState(false)
-  const [agentFilter, setAgentFilter] = useState('')
-  const [holderFilter, setHolderFilter] = useState('')
-  useEffect(() => setHolderFilter(''), [projectSlug])
-  const [hideSuperseded, setHideSuperseded] = useState(false)
-  const [reviewMode, setReviewMode] = useState<'orders' | 'individual' | 'unlinked'>('orders')
-  const [libraryLayout, setLibraryLayout] = useState<'cards' | 'grid' | 'list'>('cards')
-  const [sortBy, setSortBy] = useState<SortId>('newest')
+  const { filters, search, setSearch, change, reset } = useReviewLibrary(auth?.user?.id, projectSlug)
+  const { statusFilter, savedReviews, hideSuperseded, reviewMode, libraryLayout } = filters
+  const deptFilter = routeDept || filters.department
+  const resetLibrary = (patch?: Partial<LibraryPreferences>) => {
+    setRouteDept('')
+    reset(patch)
+  }
   const [showRecent, setShowRecent] = useState(true)
 
   // Tickets view filters & screenshot preview
@@ -508,7 +516,12 @@ export default function App() {
   const [devicesOpen, setDevicesOpen] = useState(false)
   const [notifRefreshKey, setNotifRefreshKey] = useState(0)
   const [communityRefreshKey, setCommunityRefreshKey] = useState(0)
-  const [communityPostId, setCommunityPostId] = useState(initialRoute.communityPostId ?? null)
+  const [communityPostId, setPostId] = useState(initialRoute.communityPostId ?? null)
+  const [commentId, setCommentId] = useState(initialRoute.commentId ?? null)
+  const setCommunityPostId = (id: string | null, comment: number | null = null) => {
+    setPostId(id)
+    setCommentId(comment)
+  }
   const [hubGame, setHubGame] = useState(initialRoute.hubGame || '')
   const [composer, setComposer] = useState<{
     open: boolean
@@ -644,7 +657,7 @@ export default function App() {
   // Real browser history (pushState + popstate so Back/Forward work naturally!)
   useEffect(() => {
     if (!isSignedIn) return
-    const nextUrl = buildUrlFromRoute({ projectSlug, view, shortcut, wo: focusedOrder, selectedReviewId, deptFilter, communityPostId, hubGame })
+    const nextUrl = buildUrlFromRoute({ projectSlug, view, shortcut, wo: focusedOrder, selectedReviewId, deptFilter, communityPostId, commentId, hubGame })
     const curUrl = window.location.pathname + window.location.search
     if (!hasMountedRef.current) {
       hasMountedRef.current = true
@@ -658,7 +671,7 @@ export default function App() {
     if (nextUrl !== curUrl) {
       window.history.pushState(null, '', nextUrl)
     }
-  }, [isSignedIn, projectSlug, selectedReviewId, view, shortcut, focusedOrder, deptFilter, communityPostId, hubGame])
+  }, [isSignedIn, projectSlug, selectedReviewId, view, shortcut, focusedOrder, deptFilter, communityPostId, commentId, hubGame])
 
   useEffect(() => {
     const onPop = () => {
@@ -666,12 +679,12 @@ export default function App() {
       const r = readRouteFromUrl()
       if (r.projectSlug) setProjectSlug(r.projectSlug)
       setView(r.view)
-      setCommunityPostId(r.communityPostId ?? null)
+      setCommunityPostId(r.communityPostId ?? null, r.commentId)
       if (!r.communityPostId) setHubGame(r.hubGame || '')
       setShortcut(r.shortcut)
       setFocus(r.wo ? { wo: r.wo } : undefined, r.projectSlug)
       setSelectedReviewId(r.selectedReviewId)
-      setDeptFilter(r.deptFilter)
+      setRouteDept(r.deptFilter)
       setTriage(false)
       // Ensure the flag cannot get stuck true if popped state matched current React state
       Promise.resolve().then(() => {
@@ -969,12 +982,11 @@ export default function App() {
     return Array.from(labels).sort((a, b) => a[1].localeCompare(b[1]))
   }, [reviews])
 
-  // A release or handoff may remove the last checkout for the selected person.
-  useEffect(() => {
-    if (/^\d+$/.test(holderFilter) && !holders.some(([id]) => String(id) === holderFilter)) {
-      setHolderFilter('')
-    }
-  }, [holderFilter, holders])
+  // A remembered agent or checkout holder may have left this project.
+  const agentFilter = agents.includes(filters.agentFilter) ? filters.agentFilter : ''
+  const holderFilter = isActiveProjectTeam && (!/^\d+$/.test(filters.holderFilter) ||
+    holders.some(([id]) => String(id) === filters.holderFilter)) ? filters.holderFilter : ''
+  const sortBy = !isActiveProjectTeam && filters.sortBy === 'holder' ? 'newest' : filters.sortBy
 
   const reviewGroups = useMemo(() => {
     const needle = search.trim().toLowerCase()
@@ -1038,6 +1050,15 @@ export default function App() {
     return cards
   }, [reviewGroups, mode, sortBy])
 
+  const libraryNav = useMemo(() => {
+    if (!selectedReviewId || triage || view !== 'reviews') return
+    // Grouped cards also contain history that failed the active filters.
+    const matches = new Set(reviewGroups.individual.map(group => group.lead.id))
+    const ids = displayCards.flatMap(group => group.rounds.filter(r => matches.has(r.id)).map(r => r.id))
+    const i = ids.indexOf(selectedReviewId)
+    return i < 0 || ids.length < 2 ? undefined : { previous: ids[i - 1], next: ids[i + 1] }
+  }, [displayCards, reviewGroups, selectedReviewId, triage, view])
+
   const filteredTickets = useMemo(() => {
     const q = ticketSearch.trim().toLowerCase()
     return tickets.filter((t) => {
@@ -1070,7 +1091,7 @@ export default function App() {
     setView(nextView)
     setSelectedReviewId(null)
     setTriage(false)
-    if (nextView === 'reviews') setDeptFilter('')
+    if (nextView === 'reviews') setRouteDept('')
     setMobileMenuOpen(false)
   }
 
@@ -1083,12 +1104,11 @@ export default function App() {
     setProjectSlug('')
     setCommunityPostId(null)
     setHubGame('')
-    setSavedReviews(false)
     setReviews([])
     setTickets([])
     setOverview(null)
     setSelectedReviewId(null)
-    setDeptFilter('')
+    setRouteDept('')
     setTriage(false)
     setTriageSkipped([])
     setPasswordOpen(false)
@@ -1183,7 +1203,7 @@ export default function App() {
                 setFocus(undefined)
                 setProjectSlug(e.target.value)
                 setSelectedReviewId(null)
-                setDeptFilter('')
+                setRouteDept('')
                 setMobileMenuOpen(false)
               }}
             >
@@ -1412,7 +1432,7 @@ export default function App() {
                 onOpen={(n) => {
                   if (n.target_type === 'community') {
                     navigateView('community')
-                    setCommunityPostId(n.target_id)
+                    setCommunityPostId(n.target_id, n.community_comment_id)
                     return
                   }
                   if (n.project_slug && projectSlug !== 'all' && projectSlug !== n.project_slug) setProjectSlug(n.project_slug)
@@ -1464,6 +1484,7 @@ export default function App() {
           <ReviewDetail
             key={selectedReviewId}
             reviewId={selectedReviewId}
+            libraryNav={libraryNav}
             projectName={projectName}
             deptName={deptName}
             auth={auth}
@@ -1496,6 +1517,7 @@ export default function App() {
                 setGame={setHubGame}
                 currentGame={activeProject?.name || ''}
                 openId={communityPostId}
+                commentId={commentId}
                 setOpenId={setCommunityPostId}
                 refreshKey={communityRefreshKey}
                 onCompose={() => setComposer({ open: true, seed: hubGame ? { game: hubGame } : undefined })}
@@ -1506,6 +1528,12 @@ export default function App() {
             {singleGame && (view === 'overview' || view === 'activity') && (
               <Overview key={projectSlug} project={projectSlug} refresh={boardRefreshKey} inbox={inbox}
                 activity={view === 'activity'} open={openReview}
+                game={auth.user?.id ? activeProject?.name : undefined} hubRefresh={communityRefreshKey}
+                openFeed={post => {
+                  navigateView('community')
+                  setHubGame(activeProject?.name || '')
+                  setCommunityPostId(post || null)
+                }}
                 navigate={(target, section) => navigateView(target, false, section)} />
             )}
 
@@ -1667,8 +1695,7 @@ export default function App() {
                       <button
                         className="right"
                         onClick={() => {
-                          setStatusFilter('needs_review')
-                          setDeptFilter('')
+                          resetLibrary({ statusFilter: 'needs_review' })
                           setView('reviews')
                         }}
                       >
@@ -1800,8 +1827,7 @@ export default function App() {
                       className="dept-card"
                       key={d.id}
                       onClick={() => {
-                        setDeptFilter(d.id)
-                        setStatusFilter('all')
+                        resetLibrary({ department: d.id })
                         setView('reviews')
                       }}
                     >
@@ -1910,6 +1936,7 @@ export default function App() {
                   />
                 )}
 
+                {auth.user?.id && <RecentlyViewed user={auth.user.id} reviews={reviews} open={openReview} />}
                 <div className="filters">
                   <input
                     placeholder="Filter title, WO, agent, @username…"
@@ -1917,7 +1944,7 @@ export default function App() {
                     onChange={(e) => setSearch(e.target.value)}
                   />
                   {auth.user?.id && <button className={'btn sm' + (savedReviews ? ' selected' : '')}
-                    aria-pressed={savedReviews} onClick={() => setSavedReviews(!savedReviews)}>
+                    aria-pressed={savedReviews} onClick={() => change({ savedReviews: !savedReviews })}>
                     <Bookmark size={13} /> Saved reviews
                   </button>}
                   {[
@@ -1932,12 +1959,12 @@ export default function App() {
                     <button
                       key={k}
                       className={`btn sm ${statusFilter === k ? 'selected' : ''}`}
-                      onClick={() => setStatusFilter(k)}
+                      onClick={() => change({ statusFilter: k })}
                     >
                       {lbl}
                     </button>
                   ))}
-                  <select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} style={{ height: 32, fontSize: 12 }}>
+                  <select aria-label="Department filter" value={deptFilter} onChange={(e) => { setRouteDept(''); change({ department: e.target.value }) }} style={{ height: 32, fontSize: 12 }}>
                     <option value="">All departments</option>
                     {departments.map((d) => (
                       <option key={d.id} value={d.id}>{d.name}</option>
@@ -1945,7 +1972,7 @@ export default function App() {
                   </select>
                   {isActiveProjectTeam && (
                     <select aria-label="Checked out by" title="Checked out by" value={holderFilter}
-                      onChange={(e) => setHolderFilter(e.target.value)} style={{ height: 32, fontSize: 12, maxWidth: '100%' }}>
+                      onChange={(e) => change({ holderFilter: e.target.value })} style={{ height: 32, fontSize: 12, maxWidth: '100%' }}>
                       <option value="">Checked out by: All</option>
                       <option value="mine">My checkouts</option>
                       <option value="held">All checked out</option>
@@ -1954,7 +1981,7 @@ export default function App() {
                     </select>
                   )}
                   {agents.length > 0 && (
-                    <select value={agentFilter} onChange={(e) => setAgentFilter(e.target.value)} style={{ height: 32, fontSize: 12 }}>
+                    <select aria-label="Agent filter" value={agentFilter} onChange={(e) => change({ agentFilter: e.target.value })} style={{ height: 32, fontSize: 12 }}>
                       <option value="">All agents</option>
                       {agents.map((a) => (
                         <option key={a} value={a}>{a}</option>
@@ -1964,7 +1991,7 @@ export default function App() {
                   <select
                     aria-label="Sort reviews"
                     value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as SortId)}
+                    onChange={(e) => change({ sortBy: e.target.value as SortId })}
                     style={{ height: 32, fontSize: 12 }}
                   >
                     <option value="newest">Sort: Newest</option>
@@ -1977,7 +2004,7 @@ export default function App() {
                   {statusFilter === 'all' && (
                     <button
                       className={`btn sm ${hideSuperseded ? 'selected' : ''}`}
-                      onClick={() => setHideSuperseded((h) => !h)}
+                      onClick={() => change({ hideSuperseded: !hideSuperseded })}
                       title="Hide superseded earlier rounds"
                     >
                       {hideSuperseded ? 'Hiding superseded' : 'Hide superseded'}
@@ -1986,32 +2013,33 @@ export default function App() {
                   <div className="seg-group" role="group" aria-label="Layout">
                     <button
                       className={`btn sm ${libraryLayout === 'cards' ? 'selected' : ''}`}
-                      onClick={() => setLibraryLayout('cards')}
+                      onClick={() => change({ libraryLayout: 'cards' })}
                       title="Expandable cards"
                     >
                       <Layers size={13} />
                     </button>
                     <button
                       className={`btn sm ${libraryLayout === 'grid' ? 'selected' : ''}`}
-                      onClick={() => setLibraryLayout('grid')}
+                      onClick={() => change({ libraryLayout: 'grid' })}
                       title="Gallery grid"
                     >
                       <Grid2X2 size={13} />
                     </button>
                     <button
                       className={`btn sm ${libraryLayout === 'list' ? 'selected' : ''}`}
-                      onClick={() => setLibraryLayout('list')}
+                      onClick={() => change({ libraryLayout: 'list' })}
                       title="Compact list"
                     >
                       <List size={13} />
                     </button>
                   </div>
+                  <button className="btn sm ghost" onClick={() => resetLibrary()}>Reset filters</button>
                 </div>
 
                 <div className="checkout-filters review-modes" role="group" aria-label="Group reviews">
                   {([['orders', 'Work orders'], ['individual', 'Individual reviews'], ['unlinked', 'Without a WO']] as const).map(([id, name]) => (
                     <button key={id} aria-pressed={mode === id} disabled={id === 'orders' && !reviews.some(orderId)}
-                      onClick={() => { setReviewMode(id); if (id === 'individual') setSortBy('newest') }}>
+                      onClick={() => change({ reviewMode: id })}>
                       {name} <b>{reviewGroups[id].length}</b>
                     </button>
                   ))}
@@ -2155,8 +2183,7 @@ export default function App() {
                   projectSlug={projectSlug}
                   refreshKey={boardRefreshKey}
                   onOpenDept={(depId) => {
-                    setDeptFilter(depId)
-                    setStatusFilter('all')
+                    resetLibrary({ department: depId })
                     setView('reviews')
                   }}
                   onOpenReview={(rid) => openReview(rid)}
@@ -2428,8 +2455,7 @@ export default function App() {
           waitingCount={waitingReviews.length}
           onOpenReview={(id) => openReview(id, false)}
           onOpenDept={(depId) => {
-            setDeptFilter(depId)
-            setStatusFilter('all')
+            resetLibrary({ department: depId })
             setSelectedReviewId(null)
             setView('reviews')
           }}

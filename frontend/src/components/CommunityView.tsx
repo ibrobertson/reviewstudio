@@ -109,6 +109,7 @@ export function CommunityView({
   setGame,
   currentGame,
   openId,
+  commentId,
   setOpenId,
   refreshKey,
   onCompose,
@@ -119,6 +120,7 @@ export function CommunityView({
   currentGame: string
   setGame: (value: string) => void
   openId: string | null
+  commentId: number | null
   setOpenId: (id: string | null) => void
   refreshKey: number
   onCompose: () => void
@@ -133,6 +135,13 @@ export function CommunityView({
     return () => clearTimeout(timer)
   }, [query])
   const [author, setAuthor] = useState('')
+  const mine = !!author && author === auth.user?.username
+  const copyFeed = async () => {
+    const qs = new URLSearchParams({ view: 'community' })
+    if (game) qs.set('game', game)
+    const copied = await copyTextToClipboard(window.location.origin + '/?' + qs)
+    onFlash(copied ? 'Feed link copied' : 'Copy failed. Use the address bar to copy the feed link.')
+  }
   const [feed, setFeed] = useState<CommunityFeed | null>(null)
   const [more, setMore] = useState<CommunityPost[]>([])
   const [loadingMore, setLoadingMore] = useState(false)
@@ -219,12 +228,19 @@ export function CommunityView({
         </button>
       </div>
       <div className="filters">
+        {auth.user?.username && <button className={'btn sm' + (mine ? ' selected' : '')}
+          aria-pressed={mine} onClick={() => setAuthor(mine ? '' : auth.user!.username)}>
+          My posts
+        </button>}
+        <button className="btn sm" onClick={copyFeed} title="Share this game feed without personal filters">
+          <Link2 size={13} /> Copy feed link
+        </button>
         {KIND_FILTERS.map(([k, label]) => (
           <button key={k || 'all'} className={`btn sm ${kind === k ? 'selected' : ''}`} onClick={() => setKind(k)}>
             {label}
           </button>
         ))}
-        {author && (
+        {author && !mine && (
           <button className="btn sm selected" onClick={() => setAuthor('')} title="Show everyone">
             @{author} <X size={11} />
           </button>
@@ -341,6 +357,7 @@ export function CommunityView({
         <PostViewer
           key={openId}
           postId={openId}
+          commentId={commentId}
           auth={auth}
           onBookmark={bookmarkChanged}
           refreshKey={refreshKey}
@@ -472,6 +489,7 @@ function SavePost({post, onChange, onError}: {
 
 function PostViewer({
   postId,
+  commentId,
   onBookmark,
   auth,
   refreshKey,
@@ -480,6 +498,7 @@ function PostViewer({
   onFlash,
 }: {
   postId: string
+  commentId: number | null
   onBookmark: BookmarkChange
   auth: AuthState
   refreshKey: number
@@ -491,6 +510,29 @@ function PostViewer({
   const [err, setErr] = useState('')
   const { text: comment, change: setComment, local } = useDraft(auth.user?.id, 'hub.' + postId)
   const newest = useRef<HTMLDivElement>(null)
+  const target = useRef<HTMLDivElement | null>(null)
+  const seenKey = auth.user?.id ? 'reviewstudio.comments.' + auth.user.id + '.' + postId : ''
+  // Keep the marker from entry for this visit, even after a live refresh.
+  const [lastVisit] = useState(() => {
+    try {
+      const stored = seenKey ? localStorage.getItem(seenKey) : null
+      return stored === null ? null : Number(stored)
+    } catch { return null }
+  })
+  const latestId = post?.comments?.at(-1)?.id ?? 0
+  useEffect(() => {
+    if (!post || !seenKey) return
+    try {
+      const previous = localStorage.getItem(seenKey)
+      if (previous === null || latestId > Number(previous)) localStorage.setItem(seenKey, String(latestId))
+    } catch { /* Continue without a visit marker when browser storage is unavailable. */ }
+  }, [post, latestId, seenKey])
+  const foundComment = post?.comments?.some(c => c.id === commentId)
+  useLayoutEffect(() => {
+    if (!commentId || !foundComment) return
+    target.current?.focus({ preventScroll: true })
+    target.current?.scrollIntoView({ block: 'center' })
+  }, [commentId, foundComment])
   const composer = useRef<ReplyEditor>(null)
   const [edit, setEdit] = useState<{ id: number; original: string; text: string } | null>(null)
   const [copied, setCopied] = useState(false)
@@ -789,10 +831,17 @@ function PostViewer({
 
               <div className="community-comments">
                 <div className="eyebrow">Comments ({post.comments?.length || 0})</div>
+                {commentId && !foundComment && <p role="status">The linked comment is no longer available.</p>}
                 {(post.comments || []).map((c, i, all) => (
-                  <div key={c.id} className="community-comment" tabIndex={-1} ref={i === all.length - 1 ? newest : null}>
+                  <div key={c.id} className={'community-comment' + (c.id === commentId ? ' linked' : '')}
+                    tabIndex={-1} ref={el => {
+                      if (i === all.length - 1) newest.current = el
+                      if (c.id === commentId) target.current = el
+                    }}>
                     <div className="row-meta">
                       <strong style={{ color: 'var(--text)' }}>{c.author_name}</strong>
+                      {lastVisit !== null && c.id > lastVisit && !c.can_edit &&
+                        <span className="comment-new" title="New since your last visit">New</span>}
                       <Timestamp iso={c.created_at} />
                       {c.edited_at && <span title={new Date(c.edited_at).toLocaleString()}>Edited</span>}
                       <span style={{marginLeft: 'auto'}} />

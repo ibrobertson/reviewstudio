@@ -676,6 +676,7 @@ export interface NotificationItem {
   review_id: string
   target_type: string
   target_id: string
+  community_comment_id: number | null
   created_at: string
   read: boolean
 }

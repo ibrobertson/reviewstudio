@@ -3,6 +3,7 @@ import { workStatus } from './workStatus'
 import { TicketAssignment } from './TicketAssignment'
 import { OrderLink } from './OrderLink'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { recordReview } from './reviewPreferences'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -78,6 +79,7 @@ interface ReviewDetailProps {
   triageRemaining: number
   onBack: () => void
   onOpenReview: (id: string) => void
+  libraryNav?: { previous?: string; next?: string }
   onTriageNext: () => void
   onTriageSkip?: () => void
   onMutated: (toast: string) => void
@@ -176,6 +178,7 @@ export function ReviewDetail({
   triageRemaining,
   onBack,
   onOpenReview,
+  libraryNav,
   onTriageNext,
   onTriageSkip,
   onMutated,
@@ -183,6 +186,9 @@ export function ReviewDetail({
   onShareToCommunity,
 }: ReviewDetailProps) {
   const [data, setData] = useState<ReviewDetailPayload | null>(null)
+  useEffect(() => {
+    if (data?.review.id === reviewId) recordReview(auth?.user?.id, reviewId)
+  }, [auth?.user?.id, reviewId, data?.review.id])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [submitError, setSubmitError] = useState('')
@@ -579,7 +585,8 @@ export function ReviewDetail({
         }
         return
       }
-      if (document.querySelector('.modal-backdrop')) return
+      if (e.defaultPrevented || e.isComposing || submitting ||
+        document.querySelector('.modal-backdrop, .notif-panel, [aria-modal="true"]')) return
       const t = e.target as HTMLElement | null
       const tag = t?.tagName || ''
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
@@ -589,8 +596,16 @@ export function ReviewDetail({
         }
         return
       }
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return
+      if (['INPUT', 'TEXTAREA', 'SELECT', 'AUDIO', 'VIDEO'].includes(tag) || t?.isContentEditable) return
       if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (!triage && libraryNav && (e.key === '[' || e.key === ']')) {
+        const id = e.key === '[' ? libraryNav.previous : libraryNav.next
+        if (id && !e.repeat) {
+          e.preventDefault()
+          confirmLeaveIfDirty(() => onOpenReview(id))
+        }
+        return
+      }
       const qCount = data.review.questions.length
       if (qCount > 0 && e.key.toLowerCase() === 'j') {
         e.preventDefault()
@@ -621,7 +636,7 @@ export function ReviewDetail({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [data, auth, studioState, shareOpen, previewRedline, editing, triage, submit, onOpenReview, onTriageSkip, activeQIdx, confirmLeaveIfDirty])
+  }, [data, auth, studioState, shareOpen, previewRedline, editing, triage, submit, submitting, libraryNav, onOpenReview, onTriageSkip, activeQIdx, confirmLeaveIfDirty])
 
   const toggleAttachment = async (att: MediaItem) => {
     if (openAttId === att.id) {
@@ -1195,6 +1210,16 @@ export function ReviewDetail({
         </div>
 
         <div className="detail-nav">
+          {libraryNav && <div className="library-step" role="group" aria-label="Navigate filtered reviews">
+            <button className="btn sm" disabled={!libraryNav.previous} aria-keyshortcuts="["
+              onClick={() => libraryNav.previous && confirmLeaveIfDirty(() => onOpenReview(libraryNav.previous!))}>
+              <kbd>[</kbd> Previous in list
+            </button>
+            <button className="btn sm" disabled={!libraryNav.next} aria-keyshortcuts="]"
+              onClick={() => libraryNav.next && confirmLeaveIfDirty(() => onOpenReview(libraryNav.next!))}>
+              Next in list <kbd>]</kbd>
+            </button>
+          </div>}
           {triage && onTriageSkip && triageRemaining > 1 && (
             <button className="btn sm" onClick={onTriageSkip} title="Skip to next waiting review (S)">
               <SkipForward size={13} /> Skip

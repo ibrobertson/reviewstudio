@@ -196,7 +196,7 @@ def community_mentions(request: Request) -> dict[str, list]:
 
 
 def _hub_mentions(conn: sqlite3.Connection, actor: Actor, post_id: str, title: str, text: str,
-                  previous: str = "") -> tuple[str, set[int]]:
+                  previous: str = "", comment_id: int | None = None) -> tuple[str, set[int]]:
     """Store all matches, notifying only newly mentioned members on edits."""
     if "@" not in text:
         return "[]", set()
@@ -208,6 +208,7 @@ def _hub_mentions(conn: sqlite3.Connection, actor: Actor, post_id: str, title: s
         conn, (people[name]["id"] for name in added), "mention",
         title=f"{author} mentioned you on “{title}”", body=notifications.preview(text),
         actor_user_id=actor.user_id, actor_name=author, target_type="community", target_id=post_id,
+        community_comment_id=comment_id,
     )
     return json.dumps(matched), sent
 
@@ -446,6 +447,30 @@ def _clean_link(url: str) -> str:
     return validate_http_url(url, max_len=1000, field="Link")
 
 
+def _fold(value: str | None) -> str:
+    return (value or "").strip().casefold()
+
+
+@router.get("/api/community/latest")
+def latest_posts(request: Request, game: str) -> dict[str, Any]:
+    """Dashboard preview in creation order, independent of feed pins."""
+    with get_conn() as conn:
+        require_member(resolve_actor(request, conn))
+        if not _fold(game):
+            return {"posts": []}
+        conn.create_function("fold", 1, _fold)
+        rows = conn.execute(
+            """SELECT p.id, p.title, p.created_at, u.display_name, u.username,
+                      (SELECT COUNT(*) FROM community_comments c WHERE c.post_id = p.id) AS comment_count
+               FROM community_posts p LEFT JOIN users u ON u.id = p.author_user_id
+               WHERE fold(p.game) = ? ORDER BY p.created_at DESC, p.rowid DESC LIMIT 3""",
+            (_fold(game),),
+        )
+        return {"posts": [{"id": r["id"], "title": r["title"], "created_at": r["created_at"],
+                           "author_name": r["display_name"] or r["username"] or "Member",
+                           "comment_count": r["comment_count"]} for r in rows]}
+
+
 @router.get("/api/community/posts")
 def list_posts(request: Request, kind: str = "", author: str = "", before: str = "", limit: int = 30,
                game: str = "", q: str = "", saved: bool = False) -> dict[str, Any]:
@@ -455,7 +480,7 @@ def list_posts(request: Request, kind: str = "", author: str = "", before: str =
         require_member(actor)
         where, params = [], []
         # A Hub game is a public post label. Never enumerate private projects here.
-        conn.create_function("fold", 1, lambda value: (value or "").strip().casefold())
+        conn.create_function("fold", 1, _fold)
         if game.strip():
             where.append("fold(p.game)=?")
             params.append(game.strip().casefold())
@@ -837,11 +862,13 @@ def add_comment(post_id: str, body: CommentIn, request: Request) -> dict[str, An
         actor = resolve_actor(request, conn)
         require_member(actor)
         post = _get_post(conn, post_id)
-        matched, sent = _hub_mentions(conn, actor, post_id, post["title"], text)
-        conn.execute(
-            "INSERT INTO community_comments (post_id, author_user_id, body, created_at, mentions_json) VALUES (?, ?, ?, ?, ?)",
-            (post_id, actor.user_id, text, utc_now(), matched),
-        )
+        comment_id = conn.execute(
+            "INSERT INTO community_comments (post_id, author_user_id, body, created_at) VALUES (?, ?, ?, ?)",
+            (post_id, actor.user_id, text, utc_now()),
+        ).lastrowid
+        matched, sent = _hub_mentions(conn, actor, post_id, post["title"], text, comment_id=comment_id)
+        if matched != "[]":
+            conn.execute("UPDATE community_comments SET mentions_json=? WHERE id=?", (matched, comment_id))
         out = _post_out(conn, post, actor, with_comments=True)
     notifications.push(sent)
     _broadcast({"type": "community_updated", "post_id": post_id})
@@ -867,7 +894,7 @@ def edit_comment(comment_id: int, body: CommentEdit, request: Request) -> dict[s
         post = _get_post(conn, post_id)
         if text == comment["body"]:
             return {"post": _post_out(conn, post, actor, with_comments=True)}
-        matched, sent = _hub_mentions(conn, actor, post_id, post["title"], text, comment["body"])
+        matched, sent = _hub_mentions(conn, actor, post_id, post["title"], text, comment["body"], comment_id)
         conn.execute("UPDATE community_comments SET body=?, mentions_json=?, edited_at=? WHERE id=?",
                      (text, matched, utc_now(), comment_id))
         out = _post_out(conn, post, actor, with_comments=True)
