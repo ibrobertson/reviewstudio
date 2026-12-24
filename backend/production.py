@@ -2143,7 +2143,11 @@ class LeaseRef(BaseModel):
     fence: int
 
 
-def heartbeat_producer_session(body: LeaseRef, request: Request) -> dict:
+class Heartbeat(LeaseRef):
+    standby_client: str = Field("", max_length=80, description="Dedicated idle CLI only. Requires fresh contact and no active work.")
+
+
+def heartbeat_producer_session(body: Heartbeat, request: Request) -> dict:
     """Renew liveness only. The authorization window never moves."""
     with get_conn(immediate=True) as conn:
         actor = _write_context(conn, request, body.project)
@@ -2153,7 +2157,20 @@ def heartbeat_producer_session(body: LeaseRef, request: Request) -> dict:
             raise HTTPException(404, "Producer session not found")
         now = utc_now()
         live = _lease_live(lease, now) and lease["fence"] == body.fence
-        if live:
+        standby = bool(body.standby_client)
+        renew = live
+        if live and standby:
+            # Check under the same write lock as checkout and worker admission.
+            # An idle supervisor must never reconnect a missing producer.
+            if (lease["client"].lower() != body.standby_client.lower()
+                    or session_limits.contact_lost(lease, now)
+                    or session_limits.compute_paused(conn, body.project, actor.api_key_id)):
+                raise HTTPException(409, "Standby requires the same available client and fresh producer contact")
+            active = session_limits.active(conn, body.project, now)
+            renew = not (session_limits.occupied(conn, active) or conn.execute(
+                "SELECT 1 FROM claims WHERE production_lease_id=? AND state='active' LIMIT 1",
+                (lease["id"],)).fetchone())
+        if renew:
             conn.execute("UPDATE production_leases SET heartbeat_at=? WHERE id=?", (now, lease["id"]))
         remaining = max(0, int((parse_utc(lease["expires_at"]).timestamp() - time.time()))) if live else 0
         if lease["fence"] != body.fence:
@@ -2163,7 +2180,8 @@ def heartbeat_producer_session(body: LeaseRef, request: Request) -> dict:
         else:
             state = lease["state"]
         return {"lease_id": lease["id"], "cancel": not live, "state": state, "expires_at": lease["expires_at"],
-                "remaining_seconds": remaining, "authorization_extended": False}
+                "remaining_seconds": remaining, "authorization_extended": False,
+                **({"standby_renewed": renew} if standby else {})}
 
 
 class EndSession(LeaseRef):
@@ -2250,7 +2268,7 @@ _tool("request_production_session", SessionRequest, request_production_session,
 _tool("acquire_producer_session", Acquire, acquire_producer_session,
       "Consume a grant the director approved for this agent key and client. Returns a fenced lease. "
       "Fails if another session is active.")
-_tool("heartbeat_producer_session", LeaseRef, heartbeat_producer_session,
+_tool("heartbeat_producer_session", Heartbeat, heartbeat_producer_session,
       "Call every 30 seconds. Contact is overdue after 120 seconds. Stop on cancel. Never extends the authorization window.")
 _tool("record_worker_progress", Progress, record_worker_progress,
       "Before dispatch, record progress with claim_id and one of get_assignment's result_roles. Use the reserved branch and paths. "

@@ -34,7 +34,10 @@ def changes(brief, inbox):
         free = session["max_workers"] - session["occupied_workers"]
         if free > 0 and brief["available"]["total"]:
             keys.update(("slot", session["lease_id"], i) for i in range(free))
-            keys.update(("ready", row["wo"]) for row in brief["available"]["orders"])
+            # A whole job can start and finish inside emit(). The slot then
+            # looks unchanged, and the only queue change may be a removal.
+            ready = tuple(sorted(row["wo"] for row in brief["available"]["orders"]))
+            keys.add(("ready", session["lease_id"], brief["available"]["total"], ready))
     for row in (brief.get("idle_pool") or {}).get("items", []):
         keys.add(("pool", row["claim_id"], row["state"]))
     return keys
@@ -86,13 +89,17 @@ def resume_command(harness, target):
     }[harness]
 
 
+class SessionStopped(RuntimeError):
+    pass
+
+
 def guard(brief, opts):
     session = brief["session"]
     active = brief["startup"]["active_session"] or {}
     if (session["state"] != "mine" or session.get("lease_id") != opts.lease
-            or session.get("fence") != opts.fence or session.get("contact_lost")
+            or session.get("fence") != opts.fence or session.get("contact_lost") or session.get("compute_paused")
             or active.get("client", "").lower() != opts.harness.lower()):
-        raise RuntimeError("Producer changed, stopped or lost contact. Check workers before resuming.")
+        raise SessionStopped("Producer session ended, changed, paused or lost contact. Watch stopped.")
 
 
 def main():
@@ -103,7 +110,11 @@ def main():
     parser.add_argument("--resume", help="Explicit opt-in. Use only a dedicated, idle CLI conversation ID.")
     parser.add_argument("--lease", type=int)
     parser.add_argument("--fence", type=int)
+    parser.add_argument("--standby", action="store_true",
+                        help="Report readiness between turns of a dedicated CLI while there is no active work.")
     opts = parser.parse_args()
+    if opts.standby and (not opts.resume or opts.once):
+        parser.error("Standby requires a dedicated continuous --resume supervisor")
     os.environ["REVIEW_STUDIO_HARNESS"] = opts.harness
     os.environ["REVIEW_STUDIO_PROJECT"] = opts.project
     saved = producer_connection.profile(opts.project, opts.harness)
@@ -132,8 +143,15 @@ def main():
     def check(brief):
         guard(brief, opts)
 
+    def between_turns(brief):
+        check(brief)
+        if opts.standby and not brief["session"]["occupied_workers"]:
+            result = call("heartbeat_producer_session", lease_id=opts.lease, fence=opts.fence,
+                          standby_client=opts.harness)
+            if result["cancel"]:
+                raise SessionStopped("Producer authorization ended. Watch stopped.")
+
     def emit(_):
-        # A separate watch process must never heartbeat on behalf of a dead producer.
         current = call("get_producer_brief")
         check(current)
         if not changes(current, call("get_inbox", mine=True)):
@@ -143,12 +161,14 @@ def main():
         review_listener.run_agent(command, root, prompt, lambda: check(call("get_producer_brief")),
                                   session_deadline=time.monotonic()+remaining)
 
-    watch(call, emit, opts.once, check)
+    watch(call, emit, opts.once, between_turns)
 
 
 if __name__ == "__main__":
     try:
         main()
+    except SessionStopped as exc:
+        print(exc, file=sys.stderr)
     except HTTPError as exc:
         sys.exit(f"ReviewStudio HTTP {exc.code}. Watch stopped. Verify producer pairing and access.")
     except (ValueError, RuntimeError, URLError, OSError) as exc:

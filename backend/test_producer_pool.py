@@ -167,10 +167,26 @@ def run():
         notices = []
         producer_watch.watch(cli(a), lambda data: notices.append(data["session"]["state"]), once=True)
         assert notices == ["mine"]
+        ref = dict(lease_id=lease["lease_id"], fence=lease["fence"])
+        standby = dict(**ref, standby_client="Codex")
+        pulse = call(a, "heartbeat_producer_session", **standby)
+        assert pulse["standby_renewed"] and pulse["expires_at"] == lease["expires_at"]
+        call(a, "heartbeat_producer_session", "Standby", standby_client="Claude", **ref)
+        assert call(a, "heartbeat_producer_session", **{**standby, "fence": -1})["cancel"]
+        with db.get_conn(immediate=True) as c:
+            c.execute("INSERT INTO listeners(game,key_id,quota_until) VALUES (?,?,?)",
+                      (game, kid, int(time.time())+3600))
+        assert call(a, "get_producer_brief")["session"]["compute_paused"]
+        call(a, "heartbeat_producer_session", "Standby", **standby)
+        with db.get_conn(immediate=True) as c:
+            c.execute("UPDATE listeners SET quota_until=0 WHERE key_id=?", (kid,))
         c6 = claim(a,6,branch="session-test",paths=["safe.gd"])
+        assert not call(a, "heartbeat_producer_session", **standby)["standby_renewed"]
         with db.get_conn(immediate=True) as c:
             c.execute("UPDATE production_leases SET heartbeat_at=? WHERE id=?",
                       (db.utc_offset(minutes=-3),lease["lease_id"]))
+        call(a, "heartbeat_producer_session", "Standby", **standby)
+        print("PASS standby requires idle, fresh, available and matching authorization")
         held = next(i for i in pool() if i["wo"]=="WO-006")
         assert held["alert"]=="Producer disconnected" and held["state"]=="held"
         assert a.post(f"/api/claims/{c6['id']}/heartbeat",json={}).status_code == 409

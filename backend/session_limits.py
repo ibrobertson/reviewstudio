@@ -15,6 +15,11 @@ def contact_lost(lease, now=None):
     return not last or (parse_utc(now or utc_now()) - last).total_seconds() >= HEARTBEAT_GRACE
 
 
+def compute_paused(conn, game, key):
+    return bool(conn.execute("SELECT 1 FROM listeners WHERE game=? AND key_id=? AND quota_until>?",
+                             (game, key, parse_utc(utc_now()).timestamp())).fetchone())
+
+
 def worker_current(lease_id, session):
     return lease_id is None or bool(session and session["id"] == lease_id and not session["contact_lost"])
 

@@ -331,6 +331,7 @@ def get_producer_brief(args, req):
                         **({"lease_id": session["id"], "fence": session["fence"], "scope": session["scope"],
                             "max_workers": session["max_workers"], "occupied_workers": session["occupied_workers"],
                             "contact_lost": session["contact_lost"],
+                            "compute_paused": session_limits.compute_paused(conn, args.project, actor.api_key_id),
                             "expires_at": session["expires_at"]} if own else {})},
             "pending_feedback": feedback, "checkouts": mine, "available": page("orders", available, args),
             "handoff": producer_brief.handoff(conn, snapshot, mine, feedback, available),

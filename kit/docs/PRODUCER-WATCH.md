@@ -22,7 +22,20 @@ For the dedicated CLI pilot, set REVIEW_STUDIO_REPO to an isolated authorized ga
     python3 kit/tools/producer_watch.py --project example --harness Codex \
       --resume DEDICATED_CONVERSATION_ID --lease 12 --fence 3
 
-This explicit mode starts a CLI turn and can consume compute. Use only one supervisor. It pins the game, producer profile, client, lease and fence. It stops on authorization failure or lost contact. The producer remains responsible for its normal heartbeat. The monitor never extends a grant or renews a checkout. A closed or stale session needs recovery. Agy, Claude and OpenCode command adapters require separate validation before use with real projects. Do not run an automatic review delivery process alongside a producer handling the same checkout.
+Dedicated resume starts a CLI turn and can consume compute. Use only one supervisor. It pins the game, producer profile, client, lease and fence. A session change, reported compute pause, lost contact or authorization failure stops automatic delivery. The supervisor rechecks pending work after each turn, including when an entire job finished between observations. Repeated unchanged work produces no additional turn.
+
+For a dedicated CLI that exits between turns, append `--standby` to the command above. This lets the supervisor report that it is ready to accept work while it waits. Only a matching, fresh, authorized session with no active checkout, running or checkpointed worker, or executable delivery can receive this heartbeat. A submitted review can wait for an answer. The producer must send its normal heartbeat every 30 seconds during work. Standby never renews an order, revives a disconnected session or extends the grant. A notification-only monitor sends no heartbeat. Do not run a second automatic review delivery process for the same checkout.
+
+Codex and Claude completed scripted rehearsals with local model simulators. Agy and OpenCode need further validation before automatic delivery. The pilot has not been validated with a live production model.
+
+## Repeating the isolated rehearsal
+
+Run from the repository root with backend test dependencies, Git and the selected CLI installed. Each run creates a temporary game, Git remote, paired profile, CLI home, session and local model endpoint. The driver scripts the edits and review submissions through real Git and MCP calls. Passing this test establishes that the listener can resume a CLI and deliver events. It does not measure autonomous creative work.
+
+    REHEARSAL_QUIET_SECONDS=135 python3 -B backend/test_producer_rehearsal.py
+    REHEARSAL_HARNESS=Claude python3 -B backend/test_producer_rehearsal.py
+
+Expect three distinct reviews on one slot before any director response, no repeated turns during the quiet period, one turn after feedback and a clean stop when authorization ends.
 
 ## Reading the recovery panel
 

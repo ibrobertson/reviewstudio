@@ -35,11 +35,31 @@ class TestWatch(unittest.TestCase):
         self.assertEqual(seen, [2,4])
         self.assertNotIn("untrusted", watch.HINT)
 
+    def test_fast_turn_refills_and_long_quiet_period(self):
+        seen = []
+        def call(tool, **args):
+            if tool == "get_producer_brief":
+                data = brief(call.tick, 0)
+                orders = [{"wo": f"WO-{i:03}"} for i in range(min(call.tick, 3)+1, 4)]
+                data["available"] = dict(total=len(orders), orders=orders)
+                return data
+            if tool == "get_inbox":
+                return {"feedback": [{"id": 8}]} if call.tick >= 720 else {}
+            self.assertEqual(tool, "wait_for_producer_change")
+            call.tick += 1
+            if call.tick > 721:
+                raise InterruptedError
+            return {"changed": call.tick <= 3 or call.tick == 720}
+        call.tick = 0
+        with self.assertRaises(InterruptedError):
+            watch.watch(call, lambda data: seen.append(data["wake_revision"]))
+        self.assertEqual(seen, [0, 1, 2, 720])
+
     def test_stale_and_wrong_harness(self):
         options = SimpleNamespace(lease=5, fence=2, harness="Codex")
         b = brief()
         watch.guard(b, options)
-        for changes in (dict(lease_id=6), dict(fence=3), dict(contact_lost=True), dict(state="paused")):
+        for changes in (dict(lease_id=6), dict(fence=3), dict(contact_lost=True), dict(compute_paused=True), dict(state="paused")):
             with self.assertRaises(RuntimeError):
                 watch.guard(dict(b, session={**b["session"], **changes}), options)
         options.harness = "Agy"
