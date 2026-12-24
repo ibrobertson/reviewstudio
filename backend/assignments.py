@@ -9,6 +9,7 @@ import db
 import document_library
 import producer_brief
 import production
+import session_limits
 import workflow
 from auth import can_contribute, permission_for_dept, permission_for_review
 from deps import ticket_team_allowed
@@ -172,6 +173,11 @@ def build(conn, actor, project, claim_id, include_text, *, snapshot=None, plan=N
     docs = _documents(conn, project, plan.documents_for(wo, dept), include_text)
     changes = _edition_changes(conn, project, wo, claim_id, docs)
     holds = []
+    session = snapshot["authorization"]["session"]
+    if row["production_lease_id"] and not session_limits.worker_current(row["production_lease_id"], session):
+        holds.append("recheck_session")
+    elif session and session["holder_key_id"] == actor.api_key_id and session["scope"] and wo not in session["scope"]:
+        holds.append("outside_session_scope")
     if changes:
         holds.append("recheck_documents")
     if claim.get("error_code"):

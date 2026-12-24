@@ -23,7 +23,7 @@ New browser checkouts route to your selection. Open a review to override it once
 
 ## Connect the agent
 
-For a paired client run the kit adapter with `--harness Codex --require-profile` (substitute Claude or Agy as needed). This prevents fallback to shared credentials. See [Setup](SETUP.md) for pairing instructions.
+For a paired client run the kit adapter with `--harness Codex --require-profile` (substitute Claude, OpenCode or Agy as needed). This prevents fallback to shared credentials. See [Setup](SETUP.md) for pairing instructions.
 
 For a remote client use the hub's `/mcp` endpoint with its `X-API-Key` header. For local Git and media tools, start the bundled stdio server with Python 3.10 or newer. Set the following environment variables in that agent's configuration.
 
@@ -40,7 +40,7 @@ Run `python3 "$HOME/reviewstudio/kit/tools/reviewstudio_mcp.py"` as the stdio co
 
 Open **All Reviews → Agent setup → Review delivery** for your default key. Each game and key has its own mode. Switching defaults leaves previous listeners configured. Pause a previous listener by selecting that key again and choosing Manual. Without a listener you can always use the MCP queue directly.
 
-1. Download the current kit. Connect your producer and set `REVIEW_STUDIO_REPO` to the local game clone. For notify or custom clients set `REVIEW_STUDIO_HARNESS` to the paired harness. Codex, Claude and Agy listeners select their own profiles. Use a trusted machine and game, a separate key per listener, and a private environment. Keep secrets out of commands, prompts and the repository.
+1. Download the current kit. Connect your producer and set `REVIEW_STUDIO_REPO` to the local game clone. For notify or custom clients set `REVIEW_STUDIO_HARNESS` to the paired harness. Codex, Claude, OpenCode and Agy listeners select their own profiles. Use a trusted machine and game, a separate key per listener, and a private environment. Keep secrets out of commands, prompts and the repository.
 2. Choose a listener client and **Copy listener prompt**. Start with terminal notifications. The key ID is the public number next to the key. Replace the example game and ID with yours.
 
    ```sh
@@ -54,6 +54,7 @@ Open **All Reviews → Agent setup → Review delivery** for your default key. E
    python3 ~/reviewstudio/kit/tools/review_listener.py --project river --key-id 2 --client codex --repo "$REVIEW_STUDIO_REPO"
    python3 ~/reviewstudio/kit/tools/review_listener.py --project river --key-id 2 --client claude --repo "$REVIEW_STUDIO_REPO"
    python3 ~/reviewstudio/kit/tools/review_listener.py --project river --key-id 2 --client agy --repo "$REVIEW_STUDIO_REPO"
+   python3 ~/reviewstudio/kit/tools/review_listener.py --project river --key-id 2 --client opencode --repo "$REVIEW_STUDIO_REPO"
    python3 ~/reviewstudio/kit/tools/review_listener.py --project river --key-id 2 --client custom --repo "$REVIEW_STUDIO_REPO" -- /path/to/local-agent
    ```
 
@@ -132,6 +133,10 @@ Use `get_producer_brief` with `project` and optional numeric `expected_key_id` a
 - For authorized work call `claim_next_work` with `target_type="wo"`, the exact `wo`, project and reserved paths. Losing a race returns a null claim. Refresh the briefing and verify ownership, paths, scope and blockers before dispatch. Use `get_my_work` for full reservations. Availability alone never approves a production session.
 
 ## Production sessions
+
+During an authorized session, call `heartbeat_producer_session` every 30 seconds with the lease ID and fence. A heartbeat never extends the grant. After two minutes without contact, inspect the original runner, reconnect and check the heartbeat response before resuming. Stop on cancellation. Never infer that a silent worker has exited.
+
+Check `session.occupied_workers` and `session.max_workers` in the producer brief. Running and checkpointed workers retain their slots. A listener also reserves a slot when it receives executable work. Keep the same run ID and expected version for updates. Mark a worker interrupted only after confirming that it stopped. A stopped or expired session leaves its checkouts reserved. Obtain fresh authorization or a human handoff before resuming them.
 
 Each producer can handle their own checkouts while another producer coordinates the game. Check `get_producer_brief` and `get_inbox` before assigning a revision to your department. Feedback follows the checkout, then the posting key, then the browser poster’s default agent for this game. Human-only checkouts and browser posts without a default stay with the human. Supply the current `claim_id` on progress and stage updates. After reassignment, start a new run from the handoff. A lead or owner handles integration and completion.
 

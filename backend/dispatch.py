@@ -13,8 +13,9 @@ from pydantic import BaseModel, Field
 
 import claims
 import review_flow
+import session_limits
 from auth import active_agent_key, can_contribute, permission_for_review, require_browser_user, resolve_actor
-from db import env_str, get_conn
+from db import env_str, get_conn, parse_utc
 from work_queue import context
 
 router = APIRouter(prefix="/api/projects/{game}/dispatch")
@@ -62,7 +63,7 @@ class Setting(BaseModel):
 
 class Poll(BaseModel):
     quota_until: int = Field(default=0, ge=0)
-    client: Literal["notify", "codex", "claude", "agy", "custom"]
+    client: Literal["notify", "codex", "claude", "agy", "opencode", "custom"]
     key_id: int = Field(gt=0)
     kit_commit: str = Field(default="", max_length=64)
     features: list[str] = Field(default_factory=list, max_length=10)
@@ -260,6 +261,8 @@ def configure(game: str, key: int, body: Setting, request: Request):
         else:
             conn.execute("UPDATE listeners SET mode=? WHERE game=? AND key_id=?", (body.action,game,key))
             if body.action != "automatic":
+                conn.execute("""UPDATE deliveries SET state='queued', token=NULL, execution=0
+                    WHERE game=? AND key_id=? AND state='received' AND execution=1""", (game, key))
                 conn.execute("""UPDATE deliveries SET state='failed',
                     error_summary=CASE WHEN error_summary='' THEN 'Paused by switching delivery mode away from Automatic.' ELSE error_summary END,
                     token=NULL,updated=?
@@ -284,6 +287,28 @@ def executable(conn, actor, job, mode):
                 and c["state"] == "active" and rev["status"] in ("changes_requested","needs_review","answered"))
 
 
+def execution_window(conn, job, listener, *, starting):
+    """Keep an offer tied to the same checkout and producer authorization through every renewal."""
+    claim = conn.execute("SELECT * FROM claims WHERE id=?", (job["claim_id"],)).fetchone()
+    lease = session_limits.authorize(conn, job["game"], job["key_id"], claim["work_order"],
+                                     bound=claim["production_lease_id"])
+    if not starting and (not job["execution"] or job["production_lease_id"] != (lease["id"] if lease else None)):
+        raise HTTPException(409, "Delivery authorization changed")
+    if lease and session_limits.contact_lost(lease):
+        raise HTTPException(409, "Producer heartbeat overdue")
+    if not starting:
+        return lease
+    if conn.execute("""SELECT 1 FROM production_worker_runs WHERE claim_id=?
+            AND state IN ('running','checkpointed')""", (claim["id"],)).fetchone():
+        raise HTTPException(409, "Checkout already has an unfinished worker")
+    if lease:
+        if (lease["client"] != listener["client"] or lease["runner_key_id"] not in (None, job["key_id"])
+                or "session_deadline" not in _features(listener)):
+            raise HTTPException(409, "Session requires the selected runner and a deadline-aware listener")
+        session_limits.check_worker(conn, lease, claim["id"], None)
+    return lease
+
+
 @router.post("/{key}/poll")
 def poll(game: str, key: int, body: Poll, request: Request):
     with get_conn(immediate=True) as conn:
@@ -304,11 +329,11 @@ def poll(game: str, key: int, body: Poll, request: Request):
             discover(conn, actor, game, key, now)
         # Keep automatic work queued. Connection tests and notifications still work.
         delivery_mode = "manual" if mode == "automatic" and until > now else mode
-        job = conn.execute("""SELECT * FROM deliveries WHERE game=? AND key_id=? AND state='queued'
+        jobs = conn.execute("""SELECT * FROM deliveries WHERE game=? AND key_id=? AND state='queued'
             AND (claim_id IS NULL OR ?!='manual')
             AND NOT EXISTS (SELECT 1 FROM deliveries WHERE game=? AND key_id=? AND state IN ('received','working'))
             AND NOT EXISTS (SELECT 1 FROM deliveries old WHERE old.claim_id=deliveries.claim_id AND old.state='stopping')
-            ORDER BY claim_id IS NOT NULL,id LIMIT 1""", (game,key,delivery_mode,game,key)).fetchone()
+            ORDER BY claim_id IS NOT NULL,id""", (game,key,delivery_mode,game,key))
         hub_commit = server_kit_commit()
         result = {
             "mode": mode,
@@ -316,20 +341,30 @@ def poll(game: str, key: int, body: Poll, request: Request):
             "server_kit_commit": hub_commit[:12] if hub_commit != "unknown" else "",
             "update_available": bool(clean_commit and not kit_commits_match(clean_commit, hub_commit)),
         }
-        if not job:
-            update = offer_kit_update(conn, listener, game, key, hub_commit, clean_commit, now)
-            if update:
-                result["kit_update"] = update
-                return result
-        if job:
+        for job in jobs:
             execute = executable(conn, actor, job, mode)
+            lease = None
             if execute and body.client == "notify":
                 return result
+            if execute:
+                try:
+                    lease = execution_window(conn, job, listener, starting=True)
+                except HTTPException as exc:
+                    if exc.status_code not in (403, 409):
+                        raise
+                    continue  # Leave blocked work queued without starving later eligible rounds.
             token = secrets.token_hex(24)
-            conn.execute("UPDATE deliveries SET state='received',token=?,updated=?,attempts=attempts+1 WHERE id=?",
-                         (token,now,job["id"]))
+            conn.execute("""UPDATE deliveries SET state='received',token=?,updated=?,attempts=attempts+1,
+                execution=?,production_lease_id=? WHERE id=?""",
+                (token,now,execute,lease["id"] if lease else None,job["id"]))
             result["job"] = {**{k:job[k] for k in ("id","claim_id","review_id","feedback_id")},
                              "token":token,"execute":execute}
+            if lease:
+                result["job"]["session_seconds"] = max(0, int(parse_utc(lease["expires_at"]).timestamp() - time.time()))
+            return result
+        update = offer_kit_update(conn, listener, game, key, hub_commit, clean_commit, now)
+        if update:
+            result["kit_update"] = update
         return result
 
 
@@ -347,8 +382,10 @@ def receipt(game: str, key: int, delivery: int, body: Receipt, request: Request)
             return {"state": body.state}
         if not job or job["state"] not in ("received","working"):
             raise HTTPException(409, "Delivery expired or reassigned")
-        if body.state == "working" and not executable(conn, actor, job, listener["mode"]):
-            raise HTTPException(409, "Execution no longer authorized")
+        if body.state == "working":
+            if not executable(conn, actor, job, listener["mode"]):
+                raise HTTPException(409, "Execution no longer authorized")
+            execution_window(conn, job, listener, starting=False)
         if body.state == "submitted":
             row = conn.execute("SELECT * FROM claims WHERE id=?", (job["claim_id"],)).fetchone()
             if job["state"] != "working" or not row or not row["submitted_review"] or row["submitted_review"] == job["review_id"]:

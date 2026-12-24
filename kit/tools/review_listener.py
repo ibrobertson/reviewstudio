@@ -105,25 +105,29 @@ def _read_tail(fileobj, max_bytes: int = 16384, max_lines: int = 35) -> str:
         return ""
 
 
-def run_agent(command, cwd, prompt, renew):
+def run_agent(command, cwd, prompt, renew, *, session_deadline=None):
     # Agent input is data on stdin. Never interpret server strings as commands.
     env = {k: v for k, v in os.environ.items() if k not in ("REVIEW_STUDIO_API_KEY", "REVIEW_HUB_API_KEY")}
     with tempfile.TemporaryFile() as source, tempfile.TemporaryFile() as log:
         source.write(prompt.encode())
         source.seek(0)
+        deadline = time.monotonic() + 3600
+        if session_deadline is not None:
+            deadline = min(deadline, session_deadline)
+        if time.monotonic() >= deadline:
+            raise AgentRunError("Session expired before launch")
         proc = subprocess.Popen(command, cwd=cwd, stdin=source, stdout=log, stderr=subprocess.STDOUT,
                                 env=env, start_new_session=True)
         try:
-            deadline = time.monotonic() + 3600
             while True:
                 try:
-                    rc = proc.wait(timeout=5)
+                    rc = proc.wait(timeout=max(0, min(5, deadline - time.monotonic())))
                     if rc:
                         raise AgentRunError(f"Agent exited unsuccessfully (code {rc})", _read_tail(log))
                     return
                 except subprocess.TimeoutExpired:
-                    if time.monotonic() > deadline:
-                        raise AgentRunError("Agent exceeded one hour", _read_tail(log))
+                    if time.monotonic() >= deadline:
+                        raise AgentRunError("Session or one-hour agent deadline reached", _read_tail(log))
                     renew()
         finally:
             if proc.poll() is None:
@@ -141,7 +145,7 @@ def run_agent(command, cwd, prompt, renew):
                     proc.wait()
 
 
-def execute(args, job, receipt):
+def execute(args, job, receipt, *, deadline=None):
     call = git.client()
     cid = job["claim_id"]
     def renew():
@@ -170,12 +174,13 @@ def execute(args, job, receipt):
                 "claude": ["claude", "-p", "--permission-mode", "acceptEdits", "--tools", "Read,Edit,Write,Glob,Grep"],
                 "agy": ["agy", "--mode", "accept-edits", "--disable-slash-commands",
                         "--input-format", "stream-json", "--output-format", "stream-json", "--print", ""],
+                "opencode": ["opencode", "run", "--standalone", "--archived"],
                 "custom": args.command}
     if args.client == "agy":
         # One structured turn on stdin. The empty print argument keeps review data out of argv.
         prompt = json.dumps({"event": "user", "message": {"role": "user", "content": prompt}}) + "\n"
     renew()
-    run_agent(commands[args.client], cwd, prompt, renew)
+    run_agent(commands[args.client], cwd, prompt, renew, session_deadline=deadline)
     renew()
     if git.git(cwd, "rev-parse", "HEAD") != before or git.git(cwd, "branch", "--show-current") != info["branch"]:
         raise ValueError("Agent changed Git history")
@@ -187,6 +192,7 @@ def execute(args, job, receipt):
         raise ValueError("Missing edits or unreserved changes")
     if git.git(cwd, "diff", "--name-only") or git.git(cwd, "ls-files", "--others", "--exclude-standard"):
         raise ValueError("Changes outside the reservation. Inspect the worktree")
+    renew()
     git.git(cwd, "commit", "-m", f"Address ReviewStudio checkout {cid}")
     renew()
     git.submit(call, cwd, args.project, cid, review["title"][:200],
@@ -255,13 +261,15 @@ def tick(args):
     global _WARNED_UPDATE
     studio_url, listener_key = listener_config(args)
     base = studio_url.rstrip("/") + "/api/projects/" + quote(args.project, safe="") + f"/dispatch/{args.key_id}"
-    def post(path, **payload):
+    def post(path, *, timeout=15, **payload):
         req = Request(base+path, json.dumps(payload).encode(),
                       {"X-API-Key": listener_key, "Content-Type":"application/json"})
-        with urlopen(req, timeout=15) as response:
+        with urlopen(req, timeout=timeout) as response:
             return json.load(response)
     commit = local_kit_commit()
-    result = post("/poll", client=args.client, key_id=args.key_id, kit_commit=commit, features=kit_features(),
+    # Start the clock before the request. Network delay must never extend a grant.
+    started = time.monotonic()
+    result = post("/poll", client=args.client, key_id=args.key_id, kit_commit=commit, features=kit_features()+["session_deadline"],
                   quota_until=agy_quota_until() if args.client == "agy" else 0)
     if result.get("kit_update") and not result.get("job"):
         if update_kit_now(post, studio_url, result["kit_update"].get("commit", "")) and not args.once:
@@ -275,18 +283,24 @@ def tick(args):
     job = result["job"]
     if not job:
         return
+    deadline = started + int(job["session_seconds"]) if "session_seconds" in job else None
     def receipt(state, error_summary="", error_detail=""):
+        timeout = 15
+        if state == "working" and deadline is not None:
+            timeout = min(timeout, deadline - time.monotonic())
+            if timeout <= 0:
+                raise AgentRunError("Session expired")
         payload = {"state": state, "token": job["token"]}
         if state == "failed":
             payload["error_summary"] = scrub(error_summary, listener_key)[:300]
             payload["error_detail"] = scrub(error_detail, listener_key)[:8000]
-        post("/receipt/"+str(job["id"]), **payload)
+        post("/receipt/"+str(job["id"]), timeout=timeout, **payload)
     print("ReviewStudio delivery", job["id"], job["review_id"] or "connection test", flush=True)
-    if not job["execute"]:
+    if args.client == "notify" or result.get("mode") != "automatic" or not job["execute"]:
         receipt("notified")
         return
     try:
-        execute(args, job, receipt)
+        execute(args, job, receipt, deadline=deadline)
     except Exception as exc:
         summary = f"{type(exc).__name__}: {exc}"
         detail = getattr(exc, "detail", "") or str(exc)
@@ -302,7 +316,7 @@ def main():
     parser.add_argument("--project", required=True)
     parser.add_argument("--key-id", type=int, required=True)
     parser.add_argument("--once", action="store_true")
-    parser.add_argument("--client", choices=["notify","codex","claude","agy","custom"], default="notify")
+    parser.add_argument("--client", choices=["notify","codex","claude","agy","opencode","custom"], default="notify")
     parser.add_argument("--repo", type=Path)
     parser.add_argument("--base", default="main")
     parser.add_argument("--remote", default=os.environ.get("REVIEW_STUDIO_REMOTE", ""),
@@ -321,7 +335,7 @@ def main():
             parser.error(str(exc))
     if args.client == "custom" and not args.command:
         parser.error("Supply a local executable after --")
-    if args.client in ("codex", "claude", "agy"):
+    if args.client in ("codex", "claude", "agy", "opencode"):
         os.environ["REVIEW_STUDIO_HARNESS"] = args.client.capitalize()
     try:
         listener_config(args)

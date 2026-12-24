@@ -2,6 +2,18 @@
 
 Design proposal · ReviewStudio · Mend River pilot
 
+## Session limits and recovery in 1.44
+
+A producer with a named scope can act only on those orders during its session. This applies to direct and queue checkouts, existing claims, progress, department results, publication and integration. An independent producer can keep working on another checkout outside that scope. Empty scope keeps the existing unrestricted selection and ordinary ownership checks.
+
+The server binds the holder’s matching checkouts to the lease. Ending, revoking or expiring the lease preserves the reservations and checkpoint history. The owner can grant a new session to that key or explicitly transfer the work after confirming worker shutdown. Only a successful new acquisition rebinds those checkouts automatically. A retry retains its original receipt.
+
+Running and checkpointed workers and executable listener reservations share the approved capacity. Production shows the count and warns after two minutes without a producer heartbeat. Unconfirmed work stays reserved. A fresh heartbeat restores contact within the original authorization window. Inspect the original process and worktree before resuming. Revoking the producer key also revokes its grants and leases.
+
+Managed automatic deliveries require the selected client and key and an updated listener that advertises `session_deadline`. A blocked job remains queued. A notification cannot become executable by changing delivery mode. The listener measures the remaining grant time from the start of the poll using a monotonic clock. It checks permission before launching, while working, before committing and before submitting. A stop takes effect on the next renewal. ReviewStudio cannot terminate a separately launched client. Roles outside a session keep their existing manual and reply-driven workflows.
+
+Run `backend/test_session_limits.py`, `backend/test_dispatch.py` and `kit/tools/test_listener_limits.py` alongside the producer workflow suite. They use temporary data and local processes without model accounts.
+
 ## Implemented startup checks in 1.42
 
 Follow [mandatory producer startup](../kit/TEAM.md#mandatory-producer-startup) before requesting a session. The [startup diagram](architecture/README.md#startup) traces the checks. A setup fetch replaces the per-game, per-key startup record. The context expires after 24 hours or a profile change. A new setup invalidates earlier receipts for that key. Unregistered computers stay unknown.
@@ -141,7 +153,7 @@ Decisions made while building:
 - **The published board omits done orders** and most header fields, so the server could not explain closed work. The versioned export fills that gap.
 - **"Matching branch tips" cannot be rebuilt exactly.** The export reads today's remote refs, so a branch merged since the snapshot shows as merged. The two-day age findings are also measured from today.
 - **Name clash:** the existing `sessions` table holds browser logins, so all new tables use the `production_` prefix.
-- **Phase 3 still needs:** worker limits, scope checks at claim and dispatch, offline expiry in local supervisors, and the Notify-only guarantee for legacy deliveries.
+- **Phase 3 update (1.44):** See Session limits and recovery above for worker limits, scope checks, listener expiry and notification handling.
 
 ## Department results in 1.32
 

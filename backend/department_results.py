@@ -198,6 +198,7 @@ def _draft(report, package, gaps):
 def _save(conn, actor, args, package, attached, folder):
     result = args.result
     gaps = _validate(result, package, attached)
+    production._order_writer(conn, args.project, result.wo, actor, None, None)
     if (args.worker_run_id is None) != (args.worker_run_version is None):
         raise HTTPException(422, "Provide both worker_run_id and worker_run_version")
     if args.worker_run_id is not None:

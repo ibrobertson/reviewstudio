@@ -13,7 +13,7 @@ idempotency key, and changes to an order take its expected version.
 Nothing here starts AI work. A grant is only issued by the game's owner from a
 signed-in browser. An answer authorizes the work it asks for. Anything
 else needs a session: a model, an API key, a login or a timer can ask for one,
-never authorize it. Dispatch enforcement is phase 3.
+never authorize it. Session limits also apply to automatic deliveries.
 """
 from __future__ import annotations
 
@@ -30,6 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 import claims
 import review_flow
+import session_limits
 import workflow
 from auth import (Actor, build_user_actor, can_contribute, can_decide, has_project_team_access, permission_for_project,
                   permission_for_review, require_authenticated, resolve_actor, team_project_slugs)
@@ -572,15 +573,10 @@ def _order_writer(conn, game, wo, actor, lease_id, fence, *, integration=False):
     if lease_id is None:
         if fence is not None:
             raise HTTPException(409, "A producer fence needs its lease")
-        if held and not integration:
-            return None, claim
-        active = conn.execute("SELECT * FROM production_leases WHERE project_slug=? AND state='active'",
-                              (game,)).fetchone()
-        if not _lease_live(active, now):
-            return None, claim
-        if active["holder_user_id"] != actor.user_id or active["holder_key_id"] != actor.api_key_id:
+        lease = session_limits.authorize(conn, game, actor.api_key_id, wo,
+            bound=claim["production_lease_id"] if held else None)
+        if not lease and (not held or integration) and session_limits.active(conn, game):
             raise HTTPException(409, "Another producer session holds this game. Check out independent work first.")
-        lease = active
     else:
         lease = conn.execute("SELECT * FROM production_leases WHERE project_slug=? AND id=?", (game, lease_id)).fetchone()
         if not lease:
@@ -591,10 +587,7 @@ def _order_writer(conn, game, wo, actor, lease_id, fence, *, integration=False):
             raise HTTPException(409, "This producer session has ended or expired. Ask the director for a new session.")
         if fence is not None and fence != lease["fence"]:
             raise HTTPException(409, "Stale producer fence")
-    grant = conn.execute("SELECT scope_json FROM production_grants WHERE id=?", (lease["grant_id"],)).fetchone()
-    scope = _loads(grant["scope_json"], [])
-    if scope and wo not in scope:
-        raise HTTPException(403, "Work order outside this session's approved scope")
+        lease = session_limits.authorize(conn, game, actor.api_key_id, wo, bound=lease_id)
     return lease, claim
 
 
@@ -741,6 +734,8 @@ def _build_snapshot(conn, game, actor, include_done, now):
     owner = status_owner(conn, game)
     native = {r["wo"]: r["brief_revision"] for r in conn.execute(
         "SELECT wo,brief_revision FROM native_order_heads WHERE project_slug=?", (game,))}
+    session = _session_view(conn, game, now_iso)
+    active_session = session["active"]
     guidance = FeedbackPlan(conn, game, now_iso)
     integrated, live_round = guidance.integrated, guidance.current
     integration, queued_reviews = guidance.integration, guidance.queued
@@ -792,7 +787,7 @@ def _build_snapshot(conn, game, actor, include_done, now):
     automatic_keys = {x["key_id"] for x in listeners if x["online"] and x["mode"] == "automatic"
                       and x["client"] not in ("", "notify") and x["quota_until"] <= now}
     deliveries = [dict(r) for r in conn.execute(
-        """SELECT id,key_id,claim_id,review_id,feedback_id,state,updated,attempts,error_summary FROM deliveries
+        """SELECT id,key_id,claim_id,review_id,feedback_id,state,updated,attempts,error_summary,production_lease_id FROM deliveries
            WHERE game=? AND state IN ('queued','received','working','stopping','failed')""", (game,))]
     runs = {}
     for r in conn.execute("SELECT * FROM production_worker_runs WHERE project_slug=? ORDER BY id", (game,)):
@@ -883,12 +878,14 @@ def _build_snapshot(conn, game, actor, include_done, now):
         working = [d for d in wo_deliveries if d["state"] in ("received", "working")]
         if working:
             fresh = any(d["state"] == "working" and d["key_id"] in automatic_keys
-                        and now - d["updated"] < LISTENER_LEASE for d in working)
+                        and now - d["updated"] < LISTENER_LEASE
+                        and session_limits.worker_current(d["production_lease_id"], active_session) for d in working)
             worker_state = "live" if fresh else "unknown"
             worker_note = "listener confirmed work" if fresh else "delivery recorded without a current worker heartbeat"
         elif active_run:
             age = _age_seconds(run["last_progress_at"], now)
-            worker_state = "live" if age is not None and age < WORKER_STALE else "stale"
+            current = session_limits.worker_current(run["lease_id"], active_session)
+            worker_state = "live" if current and age is not None and age < WORKER_STALE else "stale"
             worker_note = f"{run['client'] or 'worker'} run #{run['id']} last progress {run['last_progress_at']}"
         elif wo_claims:
             worker_state = "unknown"
@@ -1069,7 +1066,6 @@ def _build_snapshot(conn, game, actor, include_done, now):
     for item in unlinked_pending:
         item.update(guidance.describe(review_rows[item["review_id"]], item["decision"]))
 
-    session = _session_view(conn, game, now_iso)
     busy = {d["key_id"] for d in deliveries if d["state"] in ("received", "working")}
     runners = [{"key_id": x["key_id"], "name": x["key_name"] or "", "client": x["client"], "mode": x["mode"],
                 "online": x["online"], "busy": x["key_id"] in busy,
@@ -1140,16 +1136,16 @@ def _handoff(op, run, checkpoint, live, feedback) -> dict:
 
 
 def _session_view(conn: sqlite3.Connection, game: str, now_iso: str) -> dict:
-    lease = conn.execute("SELECT * FROM production_leases WHERE project_slug=? AND state='active'", (game,)).fetchone()
+    lease = session_limits.active(conn, game, now_iso)
     active = None
     if _lease_live(lease, now_iso):
         active = {k: lease[k] for k in ("id", "fence", "client", "holder_user_id", "holder_key_id", "acquired_at",
                                         "heartbeat_at", "expires_at", "grant_id")}
         active["expired"] = lease["expires_at"] <= now_iso
-        grant = conn.execute("SELECT scope_json,max_workers FROM production_grants WHERE id=?",
-                             (lease["grant_id"],)).fetchone()
-        active["scope"] = _loads(grant["scope_json"], []) if grant else []
-        active["max_workers"] = grant["max_workers"] if grant else 0
+        active["scope"] = json.loads(lease["scope_json"])
+        active["max_workers"] = lease["max_workers"]
+        active["occupied_workers"] = session_limits.occupied(conn, lease)
+        active["contact_lost"] = session_limits.contact_lost(lease, now_iso)
     pending = [{**{k: r[k] for k in ("id", "client", "holder_key_id", "runner_key_id", "max_workers",
                                      "duration_minutes", "reason", "requested_by_name", "created_at")},
                 "scope": _loads(r["scope_json"], [])}
@@ -1799,6 +1795,8 @@ def progress(conn: sqlite3.Connection, actor: Actor, body: Progress) -> dict:
     paths = claims.normalize_paths(body.paths, validate=bool(body.paths))
     now = utc_now()
     lease_id = lease["id"] if lease else None
+    if body.state in ("running", "checkpointed"):
+        session_limits.check_worker(conn, lease, claim_id, body.worker_run_id)
     if body.worker_run_id is None:
         body = _worker_update(conn, body, claim, wo, paths, None)
         cur = conn.execute("""INSERT INTO production_worker_runs(project_slug,wo,lease_id,claim_id,assignment_version,role,client,agent_name,
@@ -1816,6 +1814,10 @@ def progress(conn: sqlite3.Connection, actor: Actor, body: Progress) -> dict:
                            (body.worker_run_id, game, wo)).fetchone()
         if not run:
             raise HTTPException(404, "Worker run not found")
+        if run["lease_id"] and not lease:
+            raise HTTPException(409, "This worker needs a new authorized session to resume.")
+        if run["lease_id"] and run["lease_id"] != lease_id and (body.lease_id is None or body.fence is None):
+            raise HTTPException(409, "Pass the new lease and fence to resume an earlier session's worker.")
         if not _run_matches_claim(run, claim):
             raise HTTPException(409, "Checkout or holder changed. Start a new worker run from the handoff.")
         if body.expected_version is None or body.expected_version != run["version"]:
@@ -2057,11 +2059,12 @@ def acquire(conn: sqlite3.Connection, actor: Actor, body: Acquire) -> dict:
         raise HTTPException(409, "Another producer session is active")
     conn.execute("UPDATE production_grants SET state='consumed',consumed_at=? WHERE id=?", (now, grant["id"]))
     lid = int(cur.lastrowid)
+    session_limits.bind_claims(conn, game, actor.api_key_id, lid, grant["scope_json"])
     record_event(conn, game, "session_started", f"lease:{lid}",
                  {"lease_id": lid, "grant_id": grant["id"], "fence": fence, "client": body.client}, actor, lid)
     return {"lease_id": lid, "fence": fence, "expires_at": grant["expires_at"], "max_workers": grant["max_workers"],
             "scope": _loads(grant["scope_json"], []), "client": body.client,
-            "note": "Phase 2 records the session. It does not launch or supervise workers."}
+            "note": "The session enforces scope and worker capacity. Acquisition does not start a worker."}
 
 
 def acquire_producer_session(body: Acquire, request: Request) -> dict:
@@ -2190,7 +2193,7 @@ _tool("acquire_producer_session", Acquire, acquire_producer_session,
       "Consume a grant the director approved for this agent key and client. Returns a fenced lease. "
       "Fails if another session is active.")
 _tool("heartbeat_producer_session", LeaseRef, heartbeat_producer_session,
-      "Renew session liveness and learn whether to stop. Never extends the authorization window.")
+      "Call every 30 seconds. Contact is overdue after 120 seconds. Stop on cancel. Never extends the authorization window.")
 _tool("record_worker_progress", Progress, record_worker_progress,
       "Before dispatch, record progress with claim_id and one of get_assignment's result_roles. Use the reserved branch and paths. "
       "Update a run with worker_run_id and expected_version. Omitted checks, evidence and note are retained. "

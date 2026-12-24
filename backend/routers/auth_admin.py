@@ -786,6 +786,13 @@ def admin_revoke_api_key(key_id: int, request: Request) -> dict[str, Any]:
             raise HTTPException(403, "You can only revoke your own API keys")
         if conn.execute("UPDATE api_keys SET revoked = 1 WHERE id = ? AND revoked=0", (key_id,)).rowcount:
             activity_log.record(conn, actor, row["project_slug"], "access", "Revoked agent key", f"Key #{key_id}")
+        now = utc_now()
+        conn.execute("""UPDATE production_grants SET state='revoked',revoked_at=?,revoked_by_user_id=?
+            WHERE (holder_key_id=? OR runner_key_id=?) AND state IN ('approved','consumed')""",
+            (now, actor.user_id, key_id, key_id))
+        conn.execute("""UPDATE production_leases SET state='revoked',ended_at=?,end_reason='agent key revoked'
+            WHERE state='active' AND grant_id IN (SELECT id FROM production_grants
+            WHERE holder_key_id=? OR runner_key_id=?)""", (now, key_id, key_id))
         conn.execute("DELETE FROM default_agents WHERE key_id=?", (key_id,))
         return {"revoked": key_id}
 

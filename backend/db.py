@@ -600,6 +600,9 @@ def init_db() -> None:
         # Production sessions (docs/production-sessions.md): orders, events, grants, leases, runs.
         import production
         production.init_schema(conn)
+        for table in ("claims", "deliveries", "merge_locks"):
+            _ensure_column(conn, table, "production_lease_id", "INTEGER")
+        _ensure_column(conn, "deliveries", "execution", "INTEGER NOT NULL DEFAULT 0")
         # A checkout can return to the same holder within one timestamp tick.
         for table in ("claims", "production_worker_runs"):
             _ensure_column(conn, table, "assignment_version", "INTEGER NOT NULL DEFAULT 0")

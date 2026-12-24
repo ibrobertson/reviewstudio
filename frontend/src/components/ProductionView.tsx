@@ -545,7 +545,7 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
             setControls(!controls)
           }}>
             {session ? <Play size={15} /> : <CirclePause size={15} />} Producer session ·{' '}
-            {session ? 'Active' : 'Paused'}
+            {session ? (session.contact_lost ? 'Heartbeat overdue' : 'Active') : 'Paused'}
             {!!auth.pending_requests.length && ' · ' + auth.pending_requests.length + ' requests'}
             <ChevronDown size={15} />
           </button>
@@ -578,7 +578,7 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
       )}
       {controls && (
         <>
-          <section className="panel" style={{ marginBottom: 16 }}>
+          <section className="panel" style={{ marginBottom: 16, padding: 14 }}>
             <div className="team-line">
               <strong>
                 Imported order status kept by{' '}
@@ -619,7 +619,7 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
                 ))}
             </div>
           </section>
-          <section className="panel" style={{ marginBottom: 16 }}>
+          <section className="panel" style={{ marginBottom: 16, padding: 14 }}>
             <div className="team-line">
               {session ? <Play size={16} /> : <CirclePause size={16} />}
               <strong>{session ? `Authorized session · ${session.client}` : 'Paused'}</strong>
@@ -630,9 +630,10 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
             {session && (
               <div className="team-line">
                 <span>
-                  Key {session.holder_key_id} · fence {session.fence} · up to {session.max_workers} worker(s)
+                  Key {session.holder_key_id} · fence {session.fence} · {session.occupied_workers} of {session.max_workers} worker slots in use
                 </span>
                 <span>Last contact {when(session.heartbeat_at)}</span>
+                {session.contact_lost && <strong role="alert" style={{ color: 'var(--amber)' }}>Heartbeat overdue. Check the runner before restarting work.</strong>}
                 {session.scope.length > 0 && <span>Scope: {session.scope.join(', ')}</span>}
                 {isDirector && (
                   <button
