@@ -510,6 +510,8 @@ def _request_hash(op: str, body: BaseModel, *, legacy=False) -> str:
     if op == "request_production_session":
         data.pop("startup_token", None)  # A refreshed startup does not change the requested work.
     prefix = ""
+    if op == "record_worker_progress" and not data.get("department_request_id"):
+        data.pop("department_request_id", None)
     if not legacy and op == "record_worker_progress" and body.worker_run_id:
         # Sending an empty list clears it. Omitting that field retains the saved checkpoint.
         changes = sorted(body.model_fields_set & {"gate", "note", "evidence", "incomplete_checks", "client"})
@@ -723,6 +725,7 @@ def _build_snapshot(conn, game, actor, include_done, now):
     """Assemble the production picture using SELECT only."""
     now = time.time() if now is None else now
     now_iso = _stamp(now)
+    import department_exchange
     project = conn.execute("SELECT * FROM projects WHERE slug=?", (game,)).fetchone()
     if not project:
         raise HTTPException(404, "Game not found")
@@ -1098,6 +1101,7 @@ def _build_snapshot(conn, game, actor, include_done, now):
         "conflicts": [{k: c[k] for k in ("id", "wo", "kind", "detail", "created_at")} for c in conflicts],
         "can_author_orders": bool(actor and can_decide(permission_for_project(actor, game))),
         "departments": departments,
+        "department_requests": department_exchange.queue(conn, game, actor) if actor else [],
         "sources": {"board_updated_at": project["board_updated_at"], "imported_orders": len(imported)-len(native),
                     "native_orders": len(native),
                     "import_commit": max(((r["source_at"], r["source_commit"]) for r in imported.values() if r["wo"] not in native),
@@ -1713,6 +1717,7 @@ class Progress(BaseModel):
     project: str = Field(min_length=1)
     wo: str = Field(min_length=1, max_length=40)
     worker_run_id: int | None = Field(None, description="Omit to start a new run")
+    department_request_id: int | None = Field(None, gt=0, description="Supply the open department request ID when starting a visiting specialist")
     expected_version: int | None = Field(None, description="Required when updating an existing run")
     role: str = Field("", max_length=60)
     client: ProductionClient = "custom"
@@ -1758,7 +1763,13 @@ def _worker_update(conn, body, claim, wo, paths, run):
     role = body.role or (run and run["role"]) or producer_brief.route(registry, dept, order["owner"])["role"] or ""
     active = body.state in ("running", "checkpointed")
     if (not run or active) and role and role not in producer_brief.result_roles(registry, dept):
-        raise HTTPException(422, "Choose a registered result role from get_assignment")
+        import department_exchange
+        if role not in department_exchange.invited(conn, body.project, wo, dept, registry):
+            raise HTTPException(422, "Choose a registered result role from get_assignment")
+        if not run and not body.department_request_id:
+            raise HTTPException(422, "Include department_request_id to reserve a visiting specialist")
+        if paths or (not run and body.state != "running"):
+            raise HTTPException(422, "Visiting specialists start a tracked read-only run with no edit paths")
     if not run or active or body.branch:
         branch = body.branch or (run and run["branch"]) or claim["branch"]
         if branch != claim["branch"]:
@@ -1797,6 +1808,7 @@ def progress(conn: sqlite3.Connection, actor: Actor, body: Progress) -> dict:
     lease_id = lease["id"] if lease else None
     if body.state in ("running", "checkpointed"):
         session_limits.check_worker(conn, lease, claim_id, body.worker_run_id)
+    import department_exchange
     if body.worker_run_id is None:
         body = _worker_update(conn, body, claim, wo, paths, None)
         cur = conn.execute("""INSERT INTO production_worker_runs(project_slug,wo,lease_id,claim_id,assignment_version,role,client,agent_name,
@@ -1809,6 +1821,7 @@ def progress(conn: sqlite3.Connection, actor: Actor, body: Progress) -> dict:
              json.dumps(body.evidence), body.interruption, body.native_resume_id, now, actor.user_id,
              actor.api_key_id, now, now))
         run_id, version = int(cur.lastrowid), 1
+        department_exchange.bind_worker(conn, body, claim, run_id)
     else:
         run = conn.execute("SELECT * FROM production_worker_runs WHERE id=? AND project_slug=? AND wo=?",
                            (body.worker_run_id, game, wo)).fetchone()
@@ -1825,6 +1838,11 @@ def progress(conn: sqlite3.Connection, actor: Actor, body: Progress) -> dict:
                                       "expected": body.expected_version, "current": run["version"]})
         if run["state"] in ("done", "abandoned"):
             raise HTTPException(409, "This worker run is closed. Start a new run.")
+        linked_request = department_exchange.worker_link(conn, run["id"], active=body.state not in ("abandoned","interrupted"))
+        if body.department_request_id and body.department_request_id != linked_request:
+            raise HTTPException(409, "This worker belongs to a different request")
+        if linked_request and paths:
+            raise HTTPException(422, "Visiting specialists cannot edit files")
         body = _worker_update(conn, body, claim, wo, paths, run)
         run_id, version = run["id"], run["version"] + 1
         conn.execute("""UPDATE production_worker_runs SET lease_id=COALESCE(?,lease_id),claim_id=COALESCE(?,claim_id),
@@ -1850,6 +1868,8 @@ def progress(conn: sqlite3.Connection, actor: Actor, body: Progress) -> dict:
         order = conn.execute("SELECT dept FROM production_orders WHERE project_slug=? AND wo=?", (game, wo)).fetchone()
         dept = (order and order["dept"]) or claim["dept"]
         dispatch = {"claim_id": claim_id, "editions": producer_brief.editions(conn, game, wo, dept)}
+        if body.department_request_id:
+            dispatch["department_request_id"] = body.department_request_id
     seq = record_event(conn, game, "worker_progress", wo,
                        {"worker_run_id": run_id, "version": version, "state": body.state, "checkpoint": cur.lastrowid,
                         "client": body.client, "branch": run["branch"], "revision": run["revision"], **dispatch},

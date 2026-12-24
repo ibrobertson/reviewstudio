@@ -87,6 +87,7 @@ type Session = {
   max_workers: number
 }
 export type Snapshot = {
+  department_requests?: import('./DepartmentRequests').DepartmentRequest[]
   can_author_orders: boolean
   departments: { id: string; name: string }[]
   status_owner?: 'git' | 'reviewstudio'

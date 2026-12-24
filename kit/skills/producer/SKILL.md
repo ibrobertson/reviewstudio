@@ -126,6 +126,33 @@ evidence in handoffs. Return the requested `return_fields` to the producer.
 Use `advance_work_order` with exact feedback IDs and disposition for WO replies.
 Reserve file collection and local workflow instructions for Git-managed records.
 
+## Asking another department
+
+Check `department_requests` in the producer brief and assignment. In Production,
+expand a work order and choose **Ask a department**. Read a thread with
+`list_department_requests(project, request_id)`. Treat messages as shared context.
+Keep private feedback and credentials out of the thread.
+
+- Use `update_department_request` with `project`, `action=open`, `wo`,
+  `target_dept`, a clear `message` and a fresh `idempotency_key`. Choose
+  `kind=consultation` for advice, `collaboration` for a contribution or
+  `review` to check a commit. Name a registered `role` for a specialist.
+  Link a separate, authorized checkout for edits with `related_wo`.
+- Use the same tool with `request_id`, `expected_version`, `message` and
+  a new key to `reply`, `resolve` or `escalate`. On conflict reread the
+  thread. Only repeat the same key for an identical retry. A receiving
+  contributor can answer directly. A review needs the full Git `revision`.
+- To relay your own request, reserve a read-only worker with
+  `record_worker_progress`, the named role, current claim,
+  `department_request_id` and empty paths. Check session scope and capacity
+  first. Submit the worker run ID and version with the result, actual checks,
+  evidence and `changed_paths=[]`. Use the latest passing `result_id` to
+  resolve that request. A new pass needs a fresh reservation.
+- Use `required=true` only when delivery and integration must wait. Reopen
+  mandatory reviews for a changed commit. A Pow Wow goes to the game owner.
+  To start one directly, use `kind=escalation` and omit the recipient.
+  Keep editorial clearance and human approval separate from these decisions.
+
 ## Returning department results
 
 Every producer uses the same return path for active work order checkouts,

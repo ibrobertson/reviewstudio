@@ -2,6 +2,7 @@ import { recipientLabel } from './feedback'
 import { OrderLink } from './OrderLink'
 import type { Shortcut } from './Overview'
 import { WorkOrderCard } from './WorkOrderCard'
+import { DepartmentRequests } from './DepartmentRequests'
 import { DepartmentResults } from './DepartmentResults'
 import { RelatedDocuments } from './DocumentLibrary'
 import { useEffect, useMemo, useState } from 'react'
@@ -86,6 +87,8 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
   const { plan, orders, byId, dept, children, parents, roots, edges, family } = index
   const history = useMemo(() => historyByOrder(library, project), [library, project])
   const data = plan.production
+  const [desk, setDesk] = useState<Order | 'all' | null>(null)
+  const requests = data?.department_requests || []
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [brief, showBrief] = useState<string | null>(null)
@@ -233,6 +236,8 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
         {parent ? 'Shared with' : 'Blocks'} <OrderRefs text={shared.join(', ')} />
       </span>
     )
+    const discussions = requests.filter(r => r.wo === id)
+    const held = discussions.some(r => r.required || r.state === 'escalated')
     const reviews = o.review.live
     const rounds = history.get(id) || []
     const related = full ? index.features.filter(t => index.links(t).some(l => l.wo === id)) : []
@@ -246,6 +251,9 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
         stamp={<span className="round">{reviews[0]?.round_label || o.owner || dept(o)}</span>}
         meta={<>
           {note}
+          {!!discussions.length && <span className={'dr-signal'+(held ? ' hold' : '')}>
+            {discussions.length} department request{discussions.length === 1 ? '' : 's'}{held && ' · Delivery on hold'}
+          </span>}
           {primary && o.stage !== 'done' && <span className="next"><OrderRefs text={primary} /></span>}
           {o.since && <time>{when(o.since)}</time>}
         </>}>
@@ -271,6 +279,12 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
                     {r.round_label || rounds.find(round => round.id === r.id)?.title || 'Open review'} · {formatStatusLabel(r.status)}
                   </button>
                 ))}
+                {['reviewstudio','import'].includes(o.source) && (
+                  <button className="button" onClick={() => setDesk(o)}><MessagesSquare size={14}/>
+                    {discussions.length ? 'Department requests ('+discussions.length+')' :
+                      o.stage === 'done' ? 'Department history' : 'Ask a department'}
+                  </button>
+                )}
                 {o.source === 'reviewstudio' && (
                   <button className="button" onClick={() => showBrief(id)}>
                     Open brief
@@ -478,6 +492,9 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
           <h1>Production</h1>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {!single && <button className="btn" onClick={() => setDesk('all')}>
+            <MessagesSquare size={14}/> Department requests{requests.length ? ' ('+requests.length+')' : ''}
+          </button>}
           {!single && briefs.length > 0 && (
             <select
               aria-label="Open work order brief"
@@ -518,6 +535,8 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
         </p>
       )}
       {notice && <p role="status">{notice}</p>}
+      {desk && <DepartmentRequests project={project} order={desk === 'all' ? undefined : desk}
+        close={() => setDesk(null)} reload={reload}/>}
       {data && brief !== null && (
         <WorkOrderBrief
           project={project}

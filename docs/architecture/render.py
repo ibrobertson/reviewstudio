@@ -106,6 +106,11 @@ overview = """flowchart TD
   Scope --> Review["Reviews and feedback"]
   Plan --> Ops
   Ops --> Evidence["Results and editorial check"]
+  Ops --> Ask["Department requests"]
+  Ask -.->|Specialist input| Evidence
+  Ask -.->|Pow Wow| Director["Director decision"]
+  Director -.-> Ask
+  Ask -.->|Required responses| Lock
   Evidence --> Review
   Review -->|Changes or discussion| Ops
   Review -->|Approved commit| Lock["Merge queue and lock"]

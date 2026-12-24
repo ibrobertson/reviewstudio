@@ -217,6 +217,17 @@ def build(conn, actor, project, claim_id, include_text, *, snapshot=None, plan=N
     template = _return_template(package, row["assigned_at"])
     package["result_template"] = template
     package["assignment_revision"] = template["assignment_revision"] if template else None
+    # Discussions are outside the implementation fingerprint. Adding a specialist
+    # must not invalidate prior results, or discount their evidence on resolution.
+    import department_exchange
+    package["department_requests"] = department_exchange.queue(conn, project, actor, wo=wo) if order else []
+    invited = department_exchange.invited(conn, project, wo, dept, registry) if order else []
+    package["specialist_roles"] = sorted(set(invited) - set(package["result_roles"]))
+    package["result_roles"] = sorted(set(package["result_roles"]) | set(invited))
+    if package["department_requests"]:
+        package["instructions"] += (" Read list_department_requests before responding. For a visiting specialist, "
+            "start record_worker_progress with department_request_id, the requested role and no edit paths. "
+            "Submit the tracked result and resolve using update_department_request.")
     package["latest_result"] = None
     if order:
         latest = conn.execute("""SELECT id AS result_id,dept,created_at,status,role,

@@ -51,6 +51,8 @@ def streams():
     review_project = "(SELECT project_slug FROM reviews WHERE id=@.review_id)"
     review_wo = "(SELECT work_order FROM reviews WHERE id=@.review_id)"
     return (
+        Stream("department_requests", "@.id", "@.state", ("open", "escalated", "resolved", "cancelled"),
+               "@.wo", "@.version"),
         Stream("production_orders", "@.wo", "@.stage", ("", *STAGES), "@.wo", "@.version",
                more=("review_id", "import_version", "ops_version")),
         Stream("claims", "@.id", "@.state", ("active", "in_review", "released", "completed", "expired"),

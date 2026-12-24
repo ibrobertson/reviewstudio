@@ -33,6 +33,7 @@ import diagnostics
 from db import env_str, get_conn, init_db, utc_now
 import events
 import work_queue
+import department_exchange
 import dispatch
 import production
 import planning
@@ -51,7 +52,7 @@ from routers import auth_admin, projects, reviews, tickets_inbox
 from schemas import InboxAckIn, TicketCreate
 from security import safe_resolve_under
 
-VERSION = env_str("REVIEW_STUDIO_VERSION", "1.44.0")
+VERSION = env_str("REVIEW_STUDIO_VERSION", "1.45.0")
 STATIC_DIR = Path(env_str("REVIEW_STUDIO_STATIC", str(Path(__file__).resolve().parent.parent / "frontend" / "dist")))
 # The public starter kit (kit/ in the repo), served as /kit.tar.gz.
 KIT_DIR = Path(env_str("REVIEW_STUDIO_KIT", str(Path(__file__).resolve().parent.parent / "kit")))
@@ -318,6 +319,7 @@ def _parse_bool_arg(val: Any, default: bool) -> bool:
 
 mcp_http.register_handlers({
     **work_queue.HANDLERS,
+    **department_exchange.HANDLERS,
     **production.HANDLERS,
     **planning.HANDLERS,
     **document_library.HANDLERS,
@@ -368,6 +370,7 @@ app.include_router(github_main.router)
 app.include_router(game_setup.router)
 app.include_router(dispatch.router)
 app.include_router(production.router)
+app.include_router(department_exchange.router)
 app.include_router(planning.router)
 app.include_router(document_library.router)
 app.include_router(native_orders.router)

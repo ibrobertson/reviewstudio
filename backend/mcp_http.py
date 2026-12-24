@@ -16,6 +16,7 @@ from auth import require_authenticated, resolve_actor
 from db import env_str, get_conn
 import diagnostics
 import production
+import department_exchange
 import planning
 import document_library
 import work_queue
@@ -34,6 +35,7 @@ def register_handlers(handlers: dict[str, Callable[[dict[str, Any], Request], An
 TOOLS: list[dict[str, Any]] = [
     *work_queue.TOOLS,
     *production.TOOLS,
+    *department_exchange.TOOLS,
     *planning.TOOLS,
     *document_library.TOOLS,
     {
@@ -266,7 +268,7 @@ async def mcp_endpoint(request: Request) -> Response:
             {
                 "protocolVersion": MCP_PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "review-studio", "version": env_str("REVIEW_STUDIO_VERSION", "1.44.0")},
+                "serverInfo": {"name": "review-studio", "version": env_str("REVIEW_STUDIO_VERSION", "1.45.0")},
             },
         )
     if method == "ping":

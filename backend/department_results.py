@@ -98,22 +98,25 @@ def _check_media(kind, upload):
         upload.file.seek(0)
 
 
-def _validate(report, package, attached):
-    claim = package["checkout"]
+def _validate_assignment(report, package):
     if not package["order"] or report.wo != package["order"]["wo"]:
         raise HTTPException(409, "A matching work order checkout is required")
     if report.assignment_revision != package["assignment_revision"]:
         raise HTTPException(409, "Assignment changed. Refresh get_assignment and reconcile the return.")
     if report.role not in package["result_roles"]:
         raise HTTPException(422, "Use a registered department role from get_assignment")
-    if report.editor_decision == "READY" and package["checkout"]["state"] == "active":
+
+
+def _validate(report, package, attached, *, specialist=False):
+    claim = package["checkout"]
+    if report.editor_decision == "READY" and claim["state"] == "active":
         gate = package["workflow"]["review"]
         if gate["state"] != "unmanaged" and (not gate.get("reviewed_result_ids") or
                 sorted(report.reviewed_result_ids) != gate["reviewed_result_ids"]):
             raise HTTPException(409, "Department results changed. Refresh the editor template and recheck evidence.")
     if (report.editor_decision or report.reviewed_result_ids) and report.role != "review-editor":
         raise HTTPException(422, "Only review-editor may record editorial clearance")
-    if report.changed_paths and report.role in ("code-reviewer", "review-editor"):
+    if report.changed_paths and (specialist or report.role in ("code-reviewer", "review-editor")):
         raise HTTPException(422, "Read-only reviewers cannot claim changes")
     for path in report.changed_paths:
         if (claims.normalize_paths([path], validate=True) != [path] or any(ord(c) < 32 for c in path)
@@ -151,6 +154,9 @@ def _validate(report, package, attached):
     if set(attached) - filenames:
         raise HTTPException(422, "Every uploaded file needs a matching evidence entry")
     expected = {c["criterion_id"]: c["name"] for c in package["result_template"]["checks_and_results"]}
+    if specialist and not any(c.criterion_id for c in report.checks_and_results):
+        # Visiting specialists assess the requested question, not unrelated gameplay criteria.
+        expected.clear()
     if report.role == "review-editor":
         # The editor verifies the presentation, not the feature's implementation.
         if not any(c.criterion_id for c in report.checks_and_results):
@@ -196,8 +202,10 @@ def _draft(report, package, gaps):
 
 
 def _save(conn, actor, args, package, attached, folder):
+    import department_exchange
     result = args.result
-    gaps = _validate(result, package, attached)
+    _validate_assignment(result, package)
+    request_id = None
     production._order_writer(conn, args.project, result.wo, actor, None, None)
     if (args.worker_run_id is None) != (args.worker_run_version is None):
         raise HTTPException(422, "Provide both worker_run_id and worker_run_version")
@@ -207,6 +215,11 @@ def _save(conn, actor, args, package, attached, folder):
         if not run or not production._run_matches_claim(run, package["checkout"]) or (
                 run["role"] and run["role"] != result.role):
             raise HTTPException(409, "Worker run does not match this checkout and role")
+        request_id = department_exchange.worker_link(conn, run["id"])
+    if result.role in package["specialist_roles"] and not request_id:
+        raise HTTPException(422, "Include the specialist worker run and version")
+    gaps = _validate(result, package, attached, specialist=bool(request_id))
+    if args.worker_run_id is not None:
         # A worker returning is distinct from the producer advancing or accepting the WO.
         production.progress(conn, actor, production.Progress(
             project=args.project, wo=result.wo, claim_id=args.claim_id, worker_run_id=args.worker_run_id,
@@ -219,6 +232,8 @@ def _save(conn, actor, args, package, attached, folder):
         storage.enforce_project_quota(conn, args.project, sum(f.size for f in attached.values()))
         folder.mkdir(parents=True)
     record = result.model_dump()
+    if request_id:
+        record["department_request_id"] = request_id
     for e in record["evidence"]:
         up = attached.get(e["filename"])
         if up:

@@ -61,6 +61,7 @@ def run():
             subprocess.run(["node", "scripts/test_review_buttons.cjs"], check=True, env=env, timeout=90)
             subprocess.run(["node", "scripts/test_review_activity.cjs"], check=True, env=env, timeout=90)
             subprocess.run(["node", "scripts/test_collaboration.cjs"], check=True, env=env, timeout=90)
+            subprocess.run(["node", "scripts/test_department_exchange.cjs"], check=True, env=env, timeout=90)
         finally:
             server.should_exit = True
             thread.join(3)

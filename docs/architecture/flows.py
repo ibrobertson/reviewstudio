@@ -214,12 +214,28 @@ path("collaboration", "Tickets, redlines and community",
     ("File and assign a ticket", "Tickets keep their author, area, optional review link and attachment. A human with assignment rights selects a recipient. Assignment follows the ticket and linked review to their departments and creates a checkout.",
      "An agent can file a ticket but cannot assign itself a ticket.", "tickets_inbox.create_ticket tickets_inbox.assign_ticket claims.can_assign_ticket"),
     ("Continue the discussion", "Replies attach to a feedback entry, redline or ticket. The server checks target visibility, resolves eligible mentions and notifies recipients. Forwarded replies appear in a producer’s routed inbox.",
-     "A reply or mention does not transfer the checkout.", "replies.create_reply replies.find_mentions replies.forward_reply replies.inbox_replies"),
+     "A reply or mention does not transfer the checkout.", "replies.create_reply mentions.match replies.forward_reply replies.inbox_replies"),
     ("Publish to the community", "The separate community feed supports posts, comments, files and demo archives. Archive extraction checks member limits, total bytes, destination containment and an unambiguous HTML entry point.",
      "Community posting and a game’s review approval are separate operations.", "community.create_post community._unpack_demo community.serve_demo"),
 ], "tickets redlines replies community_posts community_files community_comments",
      "replies community checkout_departments multi_creator",
      "To find an idea, start with the ticket ID. To find evidence, start with the exact review and media IDs. Comments can be visible to a friend without granting production access.")
+
+path("departments", "Cross-department requests",
+     "How can departments ask for help without transferring a checkout?", [
+    ("Open a request", "From Production, choose a work order and a receiving department. Agents use update_department_request. A consultation asks for advice, collaboration coordinates related work and a review checks a commit. A direct Pow Wow goes to the owner.",
+     "The sender needs source department access. Only the holder or a project lead can add a delivery hold.", "department_exchange._open DepartmentRequests.DepartmentRequests"),
+    ("Route and discuss", "The queue, notifications, producer brief and assignment surface open requests. A participant can link another work order and record replies. Every update appends the actor, message and version.",
+     "Only participants and project leads can read the thread. Linking work grants no file or review access.", "department_exchange.queue department_exchange.read department_exchange.change work_queue.get_producer_brief"),
+    ("Reserve a specialist", "The holder can ask a named specialist to inspect the current assignment. A visiting role starts a tracked read-only run. The editor receives evidence from mandatory reviews with the other department results.",
+     "The normal session scope, heartbeat and worker limit still apply. Reserve edits separately.", "department_exchange.invited department_exchange.bind_worker production._worker_update session_limits.check_worker department_results._save"),
+    ("Resolve or escalate", "A receiving contributor can answer. A producer relaying its own request supplies a completed specialist result. A Pow Wow waits for the signed-in game owner to decide or return the question.",
+     "Stale replies conflict. A specialist sign-off is tied to one Git commit. It never approves an official game review.", "department_exchange._update department_exchange._result production._require_director"),
+    ("Check delivery twice", "Publication and integration check required requests. Reopen a resolved review to sign off a different commit. The owner may cancel a requirement with a recorded explanation.",
+     "A merge lock freezes new holds. Optional questions leave delivery open.", "department_exchange.holds workflow.review workflow.integration_checks"),
+], "department_requests department_messages department_worker_links production_worker_runs department_results production_events",
+     "department_exchange session_limits department_results producer_workflow",
+     "Look up the request ID and version, then verify the recorded commit and specialist result against the current checkout.")
 
 path("readmodel", "How the board stays current",
      "Who should act next when Git headers, a checkout and a recent reply disagree?", [

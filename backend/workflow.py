@@ -77,20 +77,32 @@ def review(conn, package):
         reasons.append("Finish the active worker runs.")
     if order["stage"] in ("blocked", "done"):
         reasons.append("The work order is " + order["stage"] + ".")
-    rows = conn.execute("""SELECT id,role,record_json FROM department_results
-        WHERE project_slug=? AND wo=? AND claim_id=? AND assignment_revision=?
-        AND producer_user_id=? AND producer_key_id=? ORDER BY id DESC""",
+    # Advice stays in the discussion history. Only mandatory reviews join the
+    # delivery evidence, and a new pass retires results from the earlier pass.
+    rows = conn.execute("""SELECT d.id,d.role,d.record_json,l.request_id FROM department_results d
+        LEFT JOIN department_worker_links l ON l.worker_run_id=d.worker_run_id
+        LEFT JOIN department_requests r ON r.id=l.request_id
+        WHERE d.project_slug=? AND d.wo=? AND d.claim_id=? AND d.assignment_revision=?
+        AND d.producer_user_id=? AND d.producer_key_id=?
+        AND (l.request_id IS NULL OR (r.kind='review' AND r.required=1 AND r.state!='cancelled'
+            AND NOT EXISTS (SELECT 1 FROM department_messages m WHERE m.request_id=r.id
+                AND m.version>l.request_version AND m.action IN ('reopen','return'))))
+        ORDER BY d.id DESC""",
         (game, order["wo"], claim["id"], package["assignment_revision"],
          claim["claimed_by_user_id"], claim["claimed_by_key_id"]))
     latest = {}
     for row in rows:
-        if row["role"] not in latest:
-            latest[row["role"]] = dict(json.loads(row["record_json"]), id=row["id"])
+        # Two questions to the same specialist have independent evidence and corrections.
+        slot = row["role"] if not row["request_id"] else f"{row['role']} (request #{row['request_id']})"
+        if slot not in latest:
+            latest[slot] = dict(json.loads(row["record_json"]), id=row["id"])
     roles = [package["role"]] if package["role"] else package["department_roles"]
     eligible = [r for role, r in latest.items() if role in roles and role != "code-reviewer"]
     primary = next((r for r in eligible if r["changed_paths"]), eligible[0] if eligible else None)
     editor = latest.get("review-editor")
     commit = primary["revision"].lower() if primary else ""
+    import department_exchange
+    reasons.extend(department_exchange.holds(conn, game, order["wo"], commit))
     if not primary:
         reasons.append("Submit the department result for the current assignment.")
     elif not commit or not primary["changed_paths"]:
@@ -105,7 +117,8 @@ def review(conn, package):
             reasons.append(f"{role} · check the current commit.")
     reviewed_ids = sorted(r["id"] for role, r in latest.items() if role != "review-editor")
     before_editor = max(reviewed_ids, default=0)
-    needs_editor = not editor or editor["id"] < before_editor or editor.get("editor_decision") != "READY"
+    needs_editor = (not editor or editor["id"] < before_editor or editor.get("editor_decision") != "READY"
+                    or not set(reviewed_ids).issubset(editor.get("reviewed_result_ids", [])))
     if needs_editor:
         reasons.append("Get review-editor clearance for the latest results.")
     state = "ready" if not reasons else "needs_editor" if needs_editor and len(reasons) == 1 else "blocked"
@@ -149,6 +162,7 @@ def pin(conn, game, review_id, binding, claim):
 def integration_checks(conn, game, current=None):
     """One eligibility calculation shared by the dashboard, begin_merge and post-GitHub verification."""
     import document_library
+    import department_exchange
     current = review_flow.current_rounds(conn, game) if current is None else current
     plan = None
     result = {}
@@ -178,6 +192,7 @@ def integration_checks(conn, game, current=None):
         if row["current_brief"] is not None and row["current_brief"] != row["brief_revision"]:
             reasons.append("The brief has changed.")
         wo = row["work_order"]
+        reasons.extend(department_exchange.holds(conn, game, wo, row["commit_sha"]))
         if not reasons or row["pinned_claim"]:
             if plan is None:
                 plan = producer_brief.DispatchPlan(conn, game)

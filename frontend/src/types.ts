@@ -671,7 +671,7 @@ export type NotificationView = 'all' | 'unread' | 'mentions'
 
 export interface NotificationItem {
   id: number
-  kind: 'mention' | 'reply' | 'new_review' | 'new_round' | 'friend_activity' | 'sent_to_agent' | 'review_request'
+  kind: 'mention' | 'reply' | 'new_review' | 'new_round' | 'friend_activity' | 'sent_to_agent' | 'review_request' | 'department_request'
   title: string
   body: string
   actor_name: string

@@ -93,6 +93,7 @@ import { AdminView } from './components/AdminView'
 import { PasswordModal } from './components/PasswordModal'
 import { DevicesModal } from './components/DevicesModal'
 import { ReplyThread } from './components/ReplyThread'
+import { DepartmentRequests } from './components/DepartmentRequests'
 import { NotificationBell } from './components/NotificationBell'
 import { KitUpdateBadge } from './components/KitUpdateBadge'
 import { CatchupStrip } from './components/CatchupStrip'
@@ -528,6 +529,7 @@ export default function App() {
   const [passwordLater, setPasswordLater] = useState(false)
   const [devicesOpen, setDevicesOpen] = useState(false)
   const [notifRefreshKey, setNotifRefreshKey] = useState(0)
+  const [discussion, setDiscussion] = useState<{project: string; requestId: number}>()
   const [communityRefreshKey, setCommunityRefreshKey] = useState(0)
   const [communityPostId, setPostId] = useState(initialRoute.communityPostId ?? null)
   const [commentId, setCommentId] = useState(initialRoute.commentId ?? null)
@@ -1467,6 +1469,10 @@ export default function App() {
               <NotificationBell
                 refreshKey={notifRefreshKey}
                 onOpen={(n) => {
+                  if (n.target_type === 'department_request') {
+                    setDiscussion({project: n.project_slug, requestId: Number(n.target_id)})
+                    return
+                  }
                   if (n.target_type === 'community') {
                     navigateView('community')
                     setCommunityPostId(n.target_id, n.community_comment_id)
@@ -1482,6 +1488,8 @@ export default function App() {
                 }}
               />
             )}
+            {discussion && auth.user && <DepartmentRequests {...discussion} close={() => setDiscussion(undefined)}
+              reload={() => setBoardRefreshKey(n => n+1)}/>}
             {isActiveProjectOwner && (
               <button
                 className="search-trigger"

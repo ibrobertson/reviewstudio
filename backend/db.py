@@ -600,6 +600,8 @@ def init_db() -> None:
         # Production sessions (docs/production-sessions.md): orders, events, grants, leases, runs.
         import production
         production.init_schema(conn)
+        import department_exchange
+        department_exchange.init_schema(conn)
         for table in ("claims", "deliveries", "merge_locks"):
             _ensure_column(conn, table, "production_lease_id", "INTEGER")
         _ensure_column(conn, "deliveries", "execution", "INTEGER NOT NULL DEFAULT 0")

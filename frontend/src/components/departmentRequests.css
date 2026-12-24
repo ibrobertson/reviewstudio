@@ -1,0 +1,71 @@
+.dr-dialog {
+  padding: 0;
+  width: min(620px, calc(100vw - 24px));
+  max-width: none;
+  max-height: min(850px, 91dvh);
+  border: 1px solid #41464c;
+  border-radius: 15px;
+  color: var(--text);
+  background: var(--panel);
+  box-shadow: 0 20px 80px #0009;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow: hidden;
+}
+.dr-dialog[open] { display: flex; flex-direction: column }
+.dr-dialog::backdrop { background: #090b0fb8 }
+.dr-dialog header, .dr-tools, .dr-route, .dr-dialog .dr-check, .dr-dialog code {
+  display: flex; gap: 9px; align-items: center;
+}
+.dr-dialog header { padding: 16px 20px; border-bottom: 1px solid var(--line); gap: 12px }
+.dr-dialog header > div { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.dr-dialog header > svg, .dr-dialog a { color: #ff9468 }
+.dr-dialog h2 { margin: 0; font-size: 19px; letter-spacing: -.4px; line-height: 1.3 }
+.dr-dialog header .btn { padding: 7px }
+.dr-body { display: flex; flex-direction: column; gap: 15px; padding: 20px; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere }
+.dr-body > * { flex: none }
+.dr-tools, .dr-route { flex-wrap: wrap }
+.dr-tools > button { margin-left: auto }
+.dr-dialog small, .dr-route, .dr-dialog form p, .dr-empty { color: #abb3bd; font-size: 13px }
+.dr-route { gap: 5px; margin-top: 4px }
+.dr-dialog form, .dr-dialog label, .dr-empty { display: grid; gap: 7px }
+.dr-dialog form { gap: 14px }
+.dr-dialog label { font-weight: 500; font-size: 13px }
+.dr-dialog textarea, .dr-dialog select, .dr-dialog input:not([type="checkbox"]) {
+  font: inherit; font-size: 14px; color: inherit; background: var(--bg); border: 1px solid #43474d;
+  padding: 9px 10px; border-radius: 8px; min-width: 0; max-width: 100%; resize: vertical;
+}
+.dr-dialog :focus-visible { outline: 2px solid #ff9468; outline-offset: 2px }
+.dr-dialog .dr-check input { margin: 0; accent-color: var(--orange); width: 16px; height: 16px }
+.dr-dialog p { margin: 0; white-space: pre-wrap }
+.dr-dialog form .btn { justify-self: end }
+.dr-pair { display: grid; gap: 12px; grid-template-columns: repeat(2,minmax(0,1fr)) }
+.dr-empty { justify-items: center; text-align: center; padding: 28px 14px; background: var(--bg); border-radius: 10px }
+.dr-empty strong { font-size: 16px; color: var(--text) }
+.dr-empty svg { color: var(--green) }
+.dr-badge { border-radius: 5px; padding: 2px 7px; background: #ffffff10; font-size: 12px; font-weight: 550 }
+.dr-badge.open { color: #a7d5ff; background: #4286cf21 }
+.dr-badge.escalated { color: #ffbf7b; background: #ed82231c }
+.dr-badge.resolved { color: #7ee4b8; background: #35ba7a1a }
+.dr-list, .dr-dialog ol { display: grid; gap: 9px }
+.dr-list button, .dr-dialog li {
+  padding: 14px; border-radius: 10px; color: inherit; font: inherit; background: var(--bg);
+  text-align: left; border: 1px solid var(--line); overflow-wrap: anywhere;
+}
+.dr-list button { display: flex; align-items: center; justify-content: space-between; cursor: pointer; gap: 8px }
+.dr-list button:hover { background: var(--hover); border-color: #555b62 }
+.dr-list button svg { flex-shrink: 0 }
+.dr-subject { display: block; margin-top: 7px }
+.dr-dialog ol { list-style: none; margin: 16px 0 0; padding: 0 }
+.dr-dialog li { display: grid; gap: 5px }
+.dr-dialog code { font-size: 12px; min-width: 0; word-break: break-all }
+.dr-dialog [role="alert"] { padding: 10px 12px; border: 1px solid #b55b50; color: #ffbbae; border-radius: 8px }
+.planning .dr-signal { font-size: 12px; color: #a7d5ff }
+.planning .dr-signal.hold { color: #ffbf7b }
+@media (max-width: 520px) {
+  .dr-dialog header { gap: 6px; padding: 12px }
+  .dr-dialog h2 { font-size: 17px }
+  .dr-body { padding: 14px }
+  .dr-pair { grid-template-columns: 1fr }
+  .dr-dialog form .btn { width: 100%; justify-content: center }
+}

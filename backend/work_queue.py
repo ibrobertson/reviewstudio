@@ -271,7 +271,7 @@ def _scan_issues(req, actor, snapshot, startup, scan, profile):
 
 @tool(BriefQuery)
 def get_producer_brief(args, req):
-    """After get_game_setup, reconcile project checkouts, answers, interrupted work, merges and sessions.
+    """After get_game_setup, reconcile project checkouts, answers, department requests, interrupted work, merges and sessions.
     Verify agent.key_id. Pass startup.revision to get_inbox as startup_revision. No checkout or dispatch authorization."""
     actor = _producer(args, req)
     with production.read_only_conn() as conn:
@@ -287,6 +287,7 @@ def get_producer_brief(args, req):
         startup = producer_startup.reconcile(conn, args.project, actor, snapshot, plan, scan=scan)
         profile = db.producer_profile(conn, args.project, actor.api_key_id)
         _scan_issues(req, actor, snapshot, startup, scan, profile)
+        import department_exchange
         mine, feedback = producer_brief.personal(conn, actor, snapshot, live, plan, registry)
         personal_states = {c["claim_id"]: c for c in startup["checkouts"] if c["mine"]}
         for item in mine:
@@ -320,6 +321,7 @@ def get_producer_brief(args, req):
             "project": args.project, "agent": {"key_id": actor.api_key_id, "name": actor.api_key_name,
                 "profile": profile},
             "setup_tool": "get_game_setup", "startup": startup,
+            "department_requests": department_exchange.queue(conn, args.project, actor),
             "generated_at": snapshot["generated_at"], "cursor": snapshot["cursor"],
             "priority": plan.priority, "status_owner": snapshot["status_owner"],
             "session": {"state": "mine" if own else "another_producer" if session else "paused",

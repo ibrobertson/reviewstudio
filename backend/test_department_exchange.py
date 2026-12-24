@@ -1,0 +1,244 @@
+"""Two departments, a scoped contributor and a producer, using disposable HTTP and MCP clients."""
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+from test_multi_creator import make_client
+from test_team_collaboration import login, mcp_call, PW
+
+
+def run():
+    with TemporaryDirectory() as td:
+        owner = make_client(Path(td))
+        owner.post("/api/auth/setup", json=dict(username="director", password=PW)).raise_for_status()
+        game = "canyon"
+        owner.post("/api/projects", json=dict(slug=game, name="Canyon")).raise_for_status()
+        owner.post("/api/projects", json=dict(slug="other", name="Other")).raise_for_status()
+        base = "/api/projects/canyon/production"
+        url = base + "/requests-to-departments"
+        key = owner.post("/api/admin/api-keys", json=dict(name="Producer", project_slug=game)).json()["key"]
+        agent = TestClient(owner.app, headers={"X-API-Key": key})
+
+        def member(name, dept):
+            uid = owner.post("/api/admin/users", json=dict(username=name, display_name=name, password=PW)).json()["user"]["id"]
+            owner.post(f"/api/admin/users/{uid}/grants", json=dict(scope_type="dept", project_slug=game,
+                        scope_value=dept, permission="contributor")).raise_for_status()
+            return login(owner.app, name)
+
+        art = member("artist", "art")
+        sound = member("sound", "audio")
+
+        def call(name, error=None, caller=agent, **args):
+            resp = mcp_call(caller, "tools/call", dict(name=name, arguments=dict(project=game, **args))).json()
+            assert "result" in resp, resp
+            result = resp["result"]
+            if error:
+                assert result["isError"] and f"HTTP {error}" in result["content"][0]["text"], result
+                return
+            assert not result["isError"], result
+            return result["structuredContent"]
+
+        def post(client, action, status=200, **kw):
+            data = dict(project=game, action=action, message="Check the riverbank", idempotency_key=uuid4().hex)
+            data.update(kw)
+            r = client.post(url, json=data)
+            assert r.status_code == status, (r.status_code, r.text)
+            return r.json()
+
+        def item(kind, ident, **extra):
+            return dict(idempotency_key=uuid4().hex, expected_version=0, kind=kind, item_id=ident, title=ident,
+                        outcome_md="Reach the river", criteria=["Observe the current"], state="confirmed", **extra)
+
+        call("update_roadmap", changes=[item("milestone", "M1"), item("feature", "F-001", milestone_id="M1")])
+
+        def order(title, dept):
+            return call("create_work_order", title=title, dept=dept, brief_md="Test the route",
+                        milestone_id="M1", feature_id="F-001", idempotency_key=uuid4().hex)["wo"]
+
+        wo = order("Walk to the riverbank", "engineering")
+        follow = order("Record the water", "audio")
+        ask = dict(wo=wo, kind="consultation", target_dept="art")
+        post(art, "open", 403, **ask)
+        post(owner, "open", 422, **ask, role="designer")
+        post(owner, "open", 422, **dict(ask, target_dept="engineering"))
+        post(owner, "open", 422, **dict(ask, target_dept="unknown"))
+        post(owner, "open", 404, **ask, related_wo="WO-999")
+        assert TestClient(owner.app).get(url).status_code in (401, 403)
+        assert agent.get(url.replace("canyon", "other")).status_code == 403
+        assert owner.get(url, params={"request_id": 0}).status_code == 422
+        assert not owner.get(url).json()["requests"]
+        question = post(owner, "open", **ask, idempotency_key="first-question")
+        assert post(owner, "open", **ask, idempotency_key="first-question")["replayed"]
+        post(owner, "open", 409, **ask, idempotency_key="first-question", message="Something else")
+        qid = question["request_id"]
+        assert not sound.get(url).json()["requests"]
+        assert sound.get(url, params=dict(request_id=qid)).status_code == 404
+        assert not owner.get(url.replace("canyon", "other")).json()["requests"]
+        assert art.get(url).json()["requests"][0]["id"] == qid
+        assert any(n["target_type"] == "department_request" for n in art.get("/api/notifications").json()["notifications"])
+        post(sound, "reply", 404, request_id=qid, expected_version=1)
+        post(owner, "resolve", 403, request_id=qid, expected_version=1)
+
+        def reply(i):
+            return art.post(url, json=dict(action="reply", project=game, message=f"Reply {i}",
+                            request_id=qid, expected_version=1, idempotency_key=uuid4().hex)).status_code
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            assert sorted(pool.map(reply, [1, 2])) == [200, 409]
+        post(art, "resolve", request_id=qid, expected_version=2, message="Keep the shoreline clear.")
+        history = call("list_department_requests", request_id=qid)["requests"][0]
+        assert [m["action"] for m in history["messages"]] == ["open", "reply", "resolve"]
+        collab = post(owner, "open", wo=wo, kind="collaboration", target_dept="audio", related_wo=follow)
+        assert sound.get(url, params=dict(request_id=collab["request_id"])).json()["requests"][0]["messages"][0]["related_wo"] == follow
+        print("PASS private routing, history, linked orders, retries and concurrent replies")
+
+        call("get_game_setup")
+        startup = call("get_producer_brief")["startup"]
+        token = call("get_inbox", mine=True, startup_revision=startup["revision"])["startup_token"]
+        req = call("request_production_session", client="codex", scope=[wo], max_workers=1, startup_token=token,
+                   idempotency_key="request-producer")
+        granted = owner.post(base + f"/requests/{req['request_id']}/decide", json=dict(approve=True)).json()
+        call("acquire_producer_session", client="codex", grant_id=granted["grant_id"], idempotency_key="grant-producer")
+        post(agent, "open", 403, **dict(ask, wo=follow))
+        cid = call("claim_next_work", target_type="wo", wo=wo, paths=["src/walk"], branch="walk")["claim"]["id"]
+
+        def package():
+            return call("get_assignment", claim_id=cid)
+
+        def start(role, code=None, **extra):
+            return call("record_worker_progress", code, wo=wo, claim_id=cid, role=role,
+                        next_step="Check movement", idempotency_key=uuid4().hex, **extra)
+
+        def report(role, worker, template, paths, code=None, **fields):
+            result = dict(template, role=role, status="done", revision="a"*40, summary="Check complete",
+                          next_step="Review", changed_paths=paths,
+                          checks_and_results=[dict(c, outcome="pass", evidence_ids=["test"]) for c in
+                                              template.get("checks_and_results") or [dict(name="Verify")]],
+                          evidence=[dict(id="test", kind="text", description="Checked on the bank")])
+            result.update(fields)
+            ids = dict(worker_run_id=worker["worker_run_id"], worker_run_version=worker["version"]) if worker else {}
+            return call("submit_department_result", code, result=result, claim_id=cid,
+                        idempotency_key=uuid4().hex, **ids)
+
+        start("art-director", 422)
+        first = package()
+        t = first["result_template"]
+        report(t["role"], start(t["role"]), t, ["src/walk/step.gd"])
+        review = call("update_department_request", action="open", wo=wo, target_dept="art", role="art-director",
+                      message="Check the composition", kind="review", required=True, idempotency_key="request-art")
+        rid = review["request_id"]
+        assert any(x["id"] == rid for x in call("get_producer_brief")["department_requests"])
+        assigned = package()
+        assert assigned["assignment_revision"] == first["assignment_revision"]
+        assert assigned["specialist_roles"] == ["art-director"]
+        assert len(assigned["department_requests"]) == 2
+        assert assigned["checkout"]["paths"] == ["src/walk"]
+        start("art-director", 422, paths=["src/walk"])
+        start("art-director", 422)
+        start("art-director", 409, department_request_id=qid)
+        specialist = start("art-director", department_request_id=rid)
+        start("code-reviewer", 409)
+        report("art-director", specialist, t, ["src/walk/step.gd"], 422)
+        report("art-director", None, t, [], 422)
+        result = report("art-director", specialist, dict(t, checks_and_results=[]), [])
+        assert not result["gaps"]
+        editor = package()["editor_template"]
+        assert result["result_id"] in editor["reviewed_result_ids"]
+        report("review-editor", start("review-editor"), editor, [], editor_decision="READY")
+        delivery = dict(claim_id=cid, title="Walk to the riverbank", note="Try the route", commit_sha="a"*40)
+        call("submit_for_review", 409, **delivery)
+        response = dict(request_id=rid, expected_version=1, revision="a"*40)
+        post(agent, "resolve", 403, **response)
+        post(agent, "resolve", 409, **dict(response, revision="b"*40), result_id=result["result_id"])
+        post(agent, "resolve", **response, result_id=result["result_id"])
+        assert package()["workflow"]["review"]["state"] == "ready"
+        start("art-director", 422)
+        advice = post(agent, "open", **ask, role="art-director")["request_id"]
+        post(agent, "resolve", 409, request_id=advice, expected_version=1, result_id=result["result_id"])
+        def advise(**extra):
+            return report("art-director", start("art-director", department_request_id=advice),
+                          dict(t, checks_and_results=[]), [], revision="", **extra)
+        old = advise()
+        newer = advise(remaining_risks=["Lighting could change later"])
+        post(agent, "resolve", 409, request_id=advice, expected_version=1, result_id=old["result_id"])
+        post(agent, "resolve", 409, request_id=advice, expected_version=1, result_id=newer["result_id"])
+        assert package()["workflow"]["review"]["state"] == "ready"
+        post(agent, "resolve", request_id=advice, expected_version=1, result_id=advise()["result_id"])
+        assert package()["workflow"]["review"]["state"] == "ready"
+        print("PASS optional advice cannot supersede a review or block delivery")
+
+        post(owner, "reopen", request_id=rid, expected_version=2)
+        post(agent, "resolve", 409, request_id=rid, expected_version=3, revision="a"*40, result_id=result["result_id"])
+        post(art, "resolve", request_id=rid, expected_version=3, revision="b"*40)
+        assert "current commit" in " ".join(package()["workflow"]["review"]["reasons"])
+        call("submit_for_review", 409, **delivery)
+        post(owner, "reopen", request_id=rid, expected_version=4)
+        post(art, "resolve", request_id=rid, expected_version=5, revision="a"*40)
+        print("PASS bounded specialist assignment, exact revision, evidence and publication hold")
+
+        published = call("submit_for_review", **delivery)
+        review_id = published["review"]["id"]
+        owner.post(f"/api/reviews/{review_id}/feedback", json={"decision":"approved"}).raise_for_status()
+        assert len(call("list_merge_queue")["queue"]) == 1
+        issue = post(owner, "open", **ask, required=True)["request_id"]
+        assert not call("list_merge_queue")["queue"]
+        post(art, "escalate", request_id=issue, expected_version=1)
+        post(agent, "decide", 403, request_id=issue, expected_version=2)
+        post(art, "resolve", 403, request_id=issue, expected_version=2)
+        post(owner, "decide", request_id=issue, expected_version=2, message="Keep the earlier composition.")
+        assert len(call("list_merge_queue")["queue"]) == 1
+        assert len(call("list_department_requests")["requests"]) == 1
+        assert package()["checkout"]["claimed_by_key_id"] == first["checkout"]["claimed_by_key_id"]
+        print("PASS owner-only escalation and merge holds preserve the original checkout and approval")
+
+        direct = post(owner, "open", wo=wo, kind="escalation", message="Choose a direction")["request_id"]
+        assert not call("list_merge_queue")["queue"]
+        post(agent, "cancel", 403, request_id=direct, expected_version=1)
+        post(owner, "decide", request_id=direct, expected_version=1)
+        extra = post(owner, "open", wo=wo, kind="review", target_dept="art", required=True)["request_id"]
+        post(art, "escalate", request_id=extra, expected_version=1)
+        post(owner, "decide", 403, request_id=extra, expected_version=2)
+        post(owner, "return", request_id=extra, expected_version=2)
+        post(art, "resolve", 422, request_id=extra, expected_version=3, revision="abc")
+        post(agent, "cancel", 403, request_id=extra, expected_version=3)
+        post(owner, "cancel", request_id=extra, expected_version=3, message="The earlier assessment covers this.")
+        assert len(call("list_merge_queue")["queue"]) == 1
+        assert [m["action"] for m in call("list_department_requests", request_id=extra)["requests"][0]["messages"]] == [
+            "open", "escalate", "return", "cancel"]
+        import db
+        with db.get_conn(immediate=True) as conn:
+            conn.execute("""INSERT INTO merge_locks(project_slug,claim_id,review_id,commit_sha,started_at,user_id,attempt)
+                VALUES(?,?,?,?,?,?,?)""", (game, cid, review_id, "a"*40, db.utc_now(), first["checkout"]["claimed_by_user_id"], "test"))
+        post(owner, "open", 409, **ask, required=True)
+        post(owner, "reopen", 409, request_id=extra, expected_version=4)
+        post(owner, "escalate", 409, request_id=collab["request_id"], expected_version=1)
+        print("PASS direct decisions, returned reviews, cancellation history and merge lock")
+
+        def producer(name):
+            k = owner.post("/api/admin/api-keys", json=dict(name=name, project_slug=game)).json()
+            return k["api_key"]["id"], TestClient(owner.app, headers={"X-API-Key": k["key"]})
+
+        _, former = producer("Audio")
+        next_id, successor = producer("Next shift")
+        claim = call("claim_next_work", caller=former, target_type="wo", wo=follow,
+                     paths=["src/water"], branch="water")["claim"]
+        open_id = post(former, "open", wo=follow, kind="consultation", target_dept="art",
+                       role="art-director", required=True)["request_id"]
+        owner.post(f"/api/claims/{claim['id']}/reassign",
+                   json=dict(user_id=claim["claimed_by_user_id"], key_id=next_id)).raise_for_status()
+        call("get_assignment", 403, caller=former, claim_id=claim["id"])
+        db.init_db()
+        after = call("get_assignment", caller=successor, claim_id=claim["id"])
+        assert [r["id"] for r in after["department_requests"]] == [open_id]
+        assert after["specialist_roles"] == ["art-director"]
+        assert after["checkout"]["paths"] == ["src/water"]
+        post(art, "resolve", request_id=open_id, expected_version=1)
+        assert not call("get_assignment", caller=successor, claim_id=claim["id"])["department_requests"]
+        with db.get_conn() as conn:
+            assert not conn.execute("PRAGMA foreign_key_check").fetchall()
+        print("PASS handoff preserves the discussion without sharing checkout access")
+
+
+if __name__ == "__main__":
+    run()
