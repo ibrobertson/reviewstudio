@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Bot, MessageCircle, Reply, Send, Trash2 } from 'lucide-react'
 import { api } from '../api'
+import { DiscussionActions } from './Discussion'
 import { useDraft } from '../useDraft'
 import { Timestamp } from './Timestamp'
 import type { ReplyItem, ReplyTargetType } from '../types'
@@ -157,6 +158,7 @@ export function ReplyThread({
             <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
               <MentionText text={r.body} mentions={r.mentions} />
             </div>
+            {currentUserId && <DiscussionActions kind="reply" item={r} canReact={canReply} />}
           </div>
         )
       })}

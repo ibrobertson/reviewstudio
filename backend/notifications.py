@@ -25,6 +25,7 @@ router = APIRouter()
 
 # key -> (label, description). Order is the order shown in settings.
 KINDS: dict[str, tuple[str, str]] = {
+    "review_request": ("Review requests", "Someone assigns a review to you."),
     "mention": ("Mentions", "Someone writes @your-name in a reply, Community Hub post or comment."),
     "reply": ("Replies", "Someone replies to your feedback, redline or idea, or in a conversation you're part of."),
     "new_review": ("New reviews", "A new review on a game shared with you, or from your agents on your own games."),

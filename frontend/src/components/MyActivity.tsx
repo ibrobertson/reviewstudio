@@ -18,6 +18,7 @@ export type ActivityEntry = {
   created_at: string
   project?: string
   ticket_id?: string
+  feedback_id?: string
   review_id?: string
   post_id?: string
   comment_id?: number

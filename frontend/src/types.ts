@@ -101,6 +101,7 @@ export type ReplyTargetType = 'feedback' | 'redline' | 'ticket'
 export type MentionUser = Pick<DirectoryUser, 'username' | 'display_name'>
 
 export interface ReplyItem {
+  reactions?: HubReaction[]
   id: number
   target_type: ReplyTargetType
   target_id: string
@@ -120,6 +121,7 @@ export interface ReplyItem {
 }
 
 export interface FeedbackEntry {
+  reactions?: HubReaction[]
   replies?: ReplyItem[]
   id: number
   review_id: string
@@ -145,6 +147,7 @@ export interface OrderLabel {
 }
 
 export interface ReviewSummary extends OrderLabel {
+  waiting_on?: string | null
   bookmarked?: boolean
   can_contribute?: boolean
   commit_sha?: string
@@ -668,7 +671,7 @@ export type NotificationView = 'all' | 'unread' | 'mentions'
 
 export interface NotificationItem {
   id: number
-  kind: 'mention' | 'reply' | 'new_review' | 'new_round' | 'friend_activity' | 'sent_to_agent'
+  kind: 'mention' | 'reply' | 'new_review' | 'new_round' | 'friend_activity' | 'sent_to_agent' | 'review_request'
   title: string
   body: string
   actor_name: string

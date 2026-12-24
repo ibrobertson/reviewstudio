@@ -1,6 +1,9 @@
 """Decisions, tickets CRUD & attachments, and agent inbox/ack routes."""
 from __future__ import annotations
 
+import activity_log
+import collaboration
+
 import json
 import sqlite3
 from datetime import datetime
@@ -154,6 +157,7 @@ def list_tickets(request: Request, project: str = Query("all"), status: str = Qu
                 or (actor.user_id is not None and dict(r).get("author_user_id") == actor.user_id and (accessible is None or r["project_slug"] in accessible))
             ]
         tk_replies = replies.replies_for(conn, "ticket", [r["id"] for r in rows])
+        collaboration.annotate_discussion(conn, actor, [], tk_replies)
         out = []
         for r in rows:
             out.append({
@@ -440,6 +444,11 @@ def update_ticket(ticket_id: str, body: TicketUpdate, request: Request) -> dict[
             updates.pop("status", None)
             updates.pop("filed_as", None)
         if updates:
+            if any(k in updates and updates[k] != row[k] for k in ("type", "title")):
+                removed = conn.execute("DELETE FROM idea_publications WHERE ticket_id=?", (ticket_id,))
+                if removed.rowcount:
+                    activity_log.record(conn, actor, row["project_slug"], "sharing", "Withdrew edited idea", ticket_id)
+                conn.execute("DELETE FROM idea_votes WHERE ticket_id=?", (ticket_id,))
             cols = ", ".join(f"{k} = ?" for k in updates)
             conn.execute(f"UPDATE tickets SET {cols} WHERE id = ?", (*updates.values(), ticket_id))
         updated = conn.execute("SELECT * FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
@@ -665,7 +674,7 @@ def build_inbox(conn, actor, project, include_collected, mine):
 
     tk_clause = "" if include_collected else "AND collected_at IS NULL AND status = 'inbox'"
     tk_rows = conn.execute(
-        f"""SELECT * FROM tickets
+        f"""SELECT *, (SELECT count(*) FROM idea_votes WHERE ticket_id=tickets.id) AS votes FROM tickets
             WHERE project_slug IN ({ph})
               AND (COALESCE(advisory, 0) = 0 OR forwarded_at IS NOT NULL)
               {tk_clause}
@@ -682,6 +691,9 @@ def build_inbox(conn, actor, project, include_collected, mine):
         item = serialize_ticket(t)
         item["active_claim"] = claims.serialize_claim(tk_claim) if tk_claim else None
         item["markdown"] = render_ticket_markdown(t)
+        if t["type"] == "idea":
+            item["votes"] = t["votes"]
+            item["markdown"] += f"\n\nIdea votes: {t['votes']}\n"
         item["suggested_filename"] = f"ticket_{t['id'].replace('T-', '')}_{slugify(t['title'])[:40]}.md"
         if _should_filter_mine(t["project_slug"]):
             if matches:

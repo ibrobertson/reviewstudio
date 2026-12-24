@@ -10,6 +10,8 @@ Replies never reach the agent inbox unless the game's owner forwards one.
 """
 from __future__ import annotations
 
+import activity_log
+
 import json
 import sqlite3
 from typing import Any, Callable
@@ -424,6 +426,8 @@ def forward_reply(reply_id: int, request: Request) -> dict[str, Any]:
             (utc_now(), reply_id),
         )
         row = conn.execute("SELECT * FROM replies WHERE id = ?", (reply_id,)).fetchone()
+        activity_log.record(conn, actor, row["project_slug"], "agents", "Sent reply to agents",
+                            f"{row['target_type']} {row['target_id']} · reply #{reply_id}")
         owner_uid = project_owner_id(conn, row["project_slug"])
         notified = notifications.notify(
             conn,

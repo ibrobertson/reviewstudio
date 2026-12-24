@@ -1,3 +1,4 @@
+import { ActivityLog } from './ActivityLog'
 import { Diagnostics } from './Diagnostics'
 import { setupCommand } from '../setupCommand'
 import { AgentDispatch } from './AgentDispatch'
@@ -151,6 +152,7 @@ function slugifyName(s: string): string {
 export function AdminView({ connectProducer, openKeys, initialProject, auth, projects, reviews, onFlash, onProjectsChanged }: AdminViewProps) {
   const isSiteAdmin = Boolean(auth.is_site_admin || auth.is_owner)
   const canCreate = Boolean(auth.can_create_projects || isSiteAdmin)
+  const hasHistory = isSiteAdmin || projects.some(p => p.my_permission === 'owner')
   const manageableProjects = useMemo(
     () => projects.filter((p) => isSiteAdmin || canManageProjectPerm(p.my_permission)),
     [projects, isSiteAdmin],
@@ -160,7 +162,7 @@ export function AdminView({ connectProducer, openKeys, initialProject, auth, pro
     [projects, isSiteAdmin],
   )
 
-  const [tab, setTab] = useState<'games' | 'keys' | 'shares' | 'users' | 'storage' | 'logs'>(
+  const [tab, setTab] = useState<'games' | 'keys' | 'shares' | 'users' | 'storage' | 'logs' | 'history'>(
     openKeys ? 'keys' : isSiteAdmin ? 'users' : manageableProjects.length > 0 || canCreate ? 'games' : 'keys',
   )
   const [users, setUsers] = useState<UserRecord[]>([])
@@ -297,7 +299,7 @@ export function AdminView({ connectProducer, openKeys, initialProject, auth, pro
     else if ((tab === 'users' || tab === 'storage' || tab === 'logs') && !isSiteAdmin) setTab('keys')
   }, [tab, manageableProjects.length, canCreate, isSiteAdmin])
 
-  const switchTab = (next: 'games' | 'keys' | 'shares' | 'users' | 'storage' | 'logs') => {
+  const switchTab = (next: 'games' | 'keys' | 'shares' | 'users' | 'storage' | 'logs' | 'history') => {
     if (next !== tab) setJustCreatedKey('')
     setTab(next)
   }
@@ -520,6 +522,8 @@ export function AdminView({ connectProducer, openKeys, initialProject, auth, pro
             <Link2 size={13} /> Share Links ({shares.length})
           </button>
         )}
+        {hasHistory && <button className={`btn sm ${tab === 'history' ? 'selected' : ''}`}
+          onClick={() => switchTab('history')}>Activity log</button>}
         {isSiteAdmin && (
           <>
             <button className={`btn sm ${tab === 'users' ? 'selected' : ''}`} onClick={() => switchTab('users')}>
@@ -541,6 +545,8 @@ export function AdminView({ connectProducer, openKeys, initialProject, auth, pro
 
       {initialLoading ? (
         <p className="muted">Loading settings…</p>
+      ) : tab === 'history' ? (
+        hasHistory && <ActivityLog projects={projects.filter(p => isSiteAdmin || p.my_permission === 'owner')} />
       ) : tab === 'games' ? (
         <>
           {canCreate && (

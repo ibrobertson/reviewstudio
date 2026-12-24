@@ -56,3 +56,39 @@
   .notes-controls input { width: 100%; }
   .personal-page .btn { min-height: 40px; }
 }
+
+.review-request, .vote-heading, .vote-tools, .vote-heading h2, .log-event {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.review-request { min-width: 0; max-width: 100%; margin: 8px 0; }
+.review-request select { max-width: min(100%, 250px); min-height: 32px; font-size: 12px; }
+.review-request .pill { overflow-wrap: anywhere; white-space: normal; }
+.discussion-actions .hub-actions { margin-top: 6px; flex-wrap: wrap; position: relative; }
+.discussion-actions .hub-emoji-picker { width: 230px; max-width: 100%; }
+.discussion-actions .btn.sm { padding: 4px 8px; }
+.linked-target { outline: 2px solid var(--orange) !important; outline-offset: -2px; scroll-margin: 90px 0; }
+.idea-votes { padding: 16px; margin-bottom: 20px; overflow-wrap: anywhere; }
+.vote-heading h2 { font-size: 16px; margin: 0 auto 0 0; }
+.vote-heading h2 svg, .log-event > svg { color: var(--orange); }
+.idea-votes p { font-size: 13px; margin: 6px 0 14px; }
+.vote-row, .log-event { border-top: 1px solid var(--line); padding: 14px 6px; }
+.vote-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; }
+.vote-title { min-width: 0; display: grid; gap: 4px; font-size: 14px; }
+.vote-title .muted { font-size: 12px; }
+.vote-button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: var(--hover); border: 1px solid var(--line); border-radius: 9px;
+  min-width: 46px; min-height: 50px; color: var(--text); font: inherit; font-weight: 600;
+}
+.vote-button[aria-pressed=true] { color: #ffb494; border-color: var(--orange); background: #3d2821; }
+.vote-button:hover { border-color: var(--orange); }
+.vote-tools .btn { min-height: 34px; }
+.log-event { padding: 14px 16px; gap: 14px; }
+.log-event:first-child { border: none; }
+@media(max-width: 720px) {
+  .vote-row { grid-template-columns: auto 1fr; }
+  .vote-tools { grid-column: 1 / -1; }
+  .idea-votes { padding: 12px; }
+  .log-event .activity-main { flex-basis: calc(100% - 36px); }
+  .log-event > :last-child { margin-left: 32px; }
+}

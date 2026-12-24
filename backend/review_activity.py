@@ -141,6 +141,8 @@ def my_activity(request: Request, response: Response, before: str = "",
                     entry["ticket_id"] = item
                 else:
                     entry["review_id"] = parent["review_id"]
+                    if target == "feedback":
+                        entry["feedback_id"] = item
             if len(items) == 30:
                 return {"items": items, "next": cursor}
             items.append(entry)

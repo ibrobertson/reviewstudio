@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
 import db
+import activity_log
 from review_activity import person
 from security import safe_resolve_under
 
@@ -89,6 +90,8 @@ def publish(slug: str, body: Publish, request: Request, response: Response):
         conn.execute("""INSERT INTO release_notes(token, project_slug, owner_id, game, entries_json, created_at, expires_at)
                         VALUES (?,?,?,?,?,?,?)""", (token, slug, game["owner_user_id"], game["name"],
                                                    json.dumps(entries), now, expires))
+        activity_log.record(conn, person(conn, request), slug, "sharing", "Created release notes link",
+                            f"{len(entries)} approved reviews")
         return {"token": token, "created_at": now, "expires_at": expires, "title": entries[0]["title"]}
 
 
@@ -96,7 +99,8 @@ def publish(slug: str, body: Publish, request: Request, response: Response):
 def revoke(slug: str, token: str, request: Request):
     with db.get_conn(immediate=True) as conn:
         _owner(conn, request, slug)
-        conn.execute("DELETE FROM release_notes WHERE token=? AND project_slug=?", (token, slug))
+        if conn.execute("DELETE FROM release_notes WHERE token=? AND project_slug=?", (token, slug)).rowcount:
+            activity_log.record(conn, person(conn, request), slug, "sharing", "Revoked release notes link", slug)
     return {"ok": True}
 
 

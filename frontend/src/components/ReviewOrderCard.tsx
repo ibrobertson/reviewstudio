@@ -33,6 +33,7 @@ export function ReviewOrderCard({ group, open, deptName, checkout, grouped, allG
           {r.round_label || 'Review'} · {deptName(r.dept)} · {new Date(r.created_at).toLocaleString()}
         </small>
         <strong>{r.title}</strong>
+        {r.waiting_on && <span className="pill amber">Waiting on @{r.waiting_on}</span>}
         {r.note && <span className="round-note">{r.note}</span>}
       </span>
       <span className={'pill ' + statusPillClass(r.status)}>{formatStatusLabel(r.status)}</span>
@@ -54,6 +55,7 @@ export function ReviewOrderCard({ group, open, deptName, checkout, grouped, allG
       status={<span className={'pill ' + statusPillClass(lead.status)}>{formatStatusLabel(lead.status)}</span>}
       meta={<>
         {allGames && <b>{lead.project_slug}</b>}
+        {lead.waiting_on && <span className="pill amber">Waiting on @{lead.waiting_on}</span>}
         {!lead.card && (fields || deptName(lead.dept))}
         <span>{[grouped && count, lead.round_label, verdict].filter(Boolean).join(' · ')}</span>
         <span className="co-time">{date}</span>

@@ -1,6 +1,6 @@
 # ReviewStudio: suggestions and roadmap
 
-Status: **proposals, nothing here is agreed or started** (written 2026-12-12, against v1.4.0). Each item says what it is, why it's worth doing, and a rough size: **S** = an hour or two, **M** = a day, **L** = several days. Items with their own written plan link to it.
+This roadmap began on 2026-12-12 with v1.4.0. The table tracks implementation through v1.43.9. Each item says what it is, why it's worth doing, and a rough size: **S** = an hour or two, **M** = a day, **L** = several days. Items with their own written plan link to it.
 
 Ground rules every item keeps to: self-hosted, no subscriptions, no outside services unless the item says so and it's optional, SQLite and one container.
 
@@ -20,12 +20,13 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 | Done (v1.14.0) | [8. ReviewStudio MCP server for agents](#8-reviewstudio-mcp-server-for-agents) | Agents | M |
 | Later | [9. Asset history timeline](#9-asset-history-timeline) | Reviewing | M |
 | Next | [10. Tests in CI and published images](#10-tests-in-ci-and-published-images) | Operations | S |
-| Next | [11. Activity log](#11-activity-log) | Security | S |
+| Partial (v1.43.9) | [11. Activity log](#11-activity-log) | Security | S |
 | Done (v1.9.0) | [21. Faster loading for friends abroad](#21-faster-loading-for-friends-abroad) | Operations | S |
 | Done (v1.43.8) | [22. Error reports from browsers](#22-error-reports-from-browsers) | Operations | S |
 | Done (v1.43.5) | [23. Name suggestions for @mentions](#23-name-suggestions-for-mentions) | Friends | S |
 | Done (v1.43.6) | Community Hub game feeds, search, pins, private bookmarks and browser drafts | Friends | S |
 | Done (v1.43.7) | Game activity preview, comment links and highlights, recently viewed reviews and saved filters | Friends | S |
+| Done (v1.43.9) | Direct links to reviews, feedback entries and ideas | Reviewing | S |
 | Done (v1.43.8) | Personal activity history across accessible games | Friends | S |
 | Next | [24. Download or delete your own data](#24-download-or-delete-your-own-data) | Security | M |
 | Later | [25. Search for everyone](#25-search-for-everyone) | Reviewing | M |
@@ -38,9 +39,9 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 | Done (v1.21.0) | [36. Animated 3D models and a slow turntable](#36-animated-3d-models-and-a-slow-turntable) | Reviewing | S |
 | Done (v1.19.0) | [31. Worktree and merged-branch cleanup](#31-worktree-and-merged-branch-cleanup) | Teams & Agents | S |
 | Later | [32. Automatic media and screenshot attachment from listeners](#32-automatic-media-and-screenshot-attachment-from-listeners) | Teams & Agents | M |
-| Next | [33. Reviewer assignment and co-owner approval rules](#33-reviewer-assignment-and-co-owner-approval-rules) | Teams & Agents | S |
+| Partial (v1.43.9) | [33. Reviewer assignment and co-owner approval rules](#33-reviewer-assignment-and-co-owner-approval-rules) | Teams & Agents | S |
 | Done (v1.22.0) | [34. "Since your last visit" async catch-up strip](#34-since-your-last-visit-async-catch-up-strip) | Friends | S |
-| Later | [12. Feedback reactions and idea voting](#12-friend-voting-and-reactions) (Hub and review reactions complete) | Friends | M |
+| Done (v1.43.9) | [12. Feedback reactions and idea voting](#12-friend-voting-and-reactions) | Friends | M |
 | Later | [13. Blind A/B comparisons](#13-blind-ab-comparisons) | Reviewing | M |
 | Later | [14. Review checklists from the art bible](#14-review-checklists-from-the-art-bible) | Reviewing | M |
 | Later | [15. Storage housekeeping](#15-storage-housekeeping) | Operations | M |
@@ -66,7 +67,7 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 **Done in v1.8.0**, without the rough location: the address is stored but not shown, since a raw IP means little and a location lookup would need a downloaded database. **Now · S.** A "Signed-in devices" list in the account menu (browser, rough location from IP, last active) with **Sign out** per device and **Sign out everywhere**; the `sessions` table already has what's needed. For agent API keys: show last used (already stored), add optional expiry, and warn about keys unused for 60 days. **Why:** with the site on the internet, a lost laptop or leaked key should be one click to cut off.
 
 ### 11. Activity log
-**Next · S.** An append-only log of security-relevant events: logins and failures, password changes, grants and share links created or removed, forwards to agents, API keys created or deleted, project deletions. Visible to the site admin, and to game owners for their own games. **Why:** answers "who gave Carol access?" and "when did this get sent to the agent?" without guessing.
+**Partial in v1.43.9.** Admin & Sharing includes a game and event filter for grants, sharing, review decisions and agent handoffs. Game owners can see events for games they own. Site admins can see all events. Sign-in success, failure and password change history remain open.
 
 ### 20. Stricter browser security headers
 **Later · S.** The app sets `nosniff`, `X-Frame-Options` and `Referrer-Policy`. Add a Content-Security-Policy (same-origin scripts, `blob:`/`data:` images for redlines, the 3D viewer's needs), and `Strict-Transport-Security` when served over HTTPS. **Why:** limits the damage if a malicious upload or markdown ever slips script into the page.
@@ -81,12 +82,12 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 
 ### 12. Friend voting and reactions
 
-**Review reactions in 1.43.8** extend the Hub choices to individual review rounds. Reactions on feedback, voting on ideas and forwarding vote counts remain open.
+**Done in v1.43.9.** Feedback entries and replies use the same reactions as reviews. The idea voting list sorts by votes or date. Only authors can open their titles to game-wide voting. Forwarded idea tickets include the total in the agent inbox. Votes never change ticket priority or approval rights.
 **Community Hub reactions shipped separately in 1.43.5.** Each member can leave one reaction per post or comment, change it, or tap the same reaction to remove it. Other members see totals. This does not affect review decisions, approval or work order priority.
 
 **Game feeds and shortcuts in 1.43.6.** Game feeds use existing Hub post labels and keep the same audience. Search by title, game or author, jump to the newest comment and bookmark posts or reviews privately. Site admins can pin posts. This browser saves comment and reply drafts per account. The bell stays clear of the sidebar and lets you mark one alert unread. Tap a relative time to see the exact time or copy a work order summary from its card.
 
-**Later · M.** Thumbs-up or emoji reactions on reviews, feedback and ideas; ideas sorted by votes in the triage queue, with the vote count passed to the agent when forwarded. **Why:** a cheap way for several friends to agree without each writing the same comment.
+
 
 ### 16. Push notifications off-site
 **Later · M.** Browser push so a phone buzzes for a mention or a new review. **Note:** Web Push goes through the browser maker's push service (Google's for Chrome, Apple's for Safari), so it is an outside service even though it's free and needs no account. Keep it opt-in per user; item 5 covers everything in-app without it. iPhones only allow web push for a site added to the home screen as an app, which item 7 no longer includes, so on iPhones this would need that part back.
@@ -192,7 +193,7 @@ Hub mentions open the post from the notification bell. Editing a post or comment
 **Moved to Later (2026-12-20):** the director judged it a large change that could break existing flows. **Was Next · M.** Support a convention output folder (such as `.reviewstudio-out/` inside the worktree) or an optional post-edit capture hook so `review_listener.py` can attach fresh renders, screenshots, audio files, or clips when submitting a follow-up review round instead of text-only rounds. **Why:** visual and audio fixes often need fresh renders to judge, so reviewers shouldn't have to ask for screenshots manually after an automated run.
 
 ### 33. Reviewer assignment and co-owner approval rules
-**Next, approved by the director 2026-12-20, not started.** Decisions needed before building: who can set "Waiting on" (owner/leads only, or anyone on the team); whether self-approval of your own agent's work is blocked or only warned; which departments, if any, need two co-owner approvals. **Original plan:** **S.** Add a lightweight **"Waiting on @user"** reviewer assignment pill on reviews, plus optional per-game approval rules (such as preventing self-approval of your own agent's submission, or requiring two co-owner approvals on chosen departments). **Why:** makes it obvious whose court each review is in across timezones and keeps co-owners aligned on big changes.
+**Partial in v1.43.9.** Leads and owners can request one eligible reviewer per round. The person gets a notification with a direct link. Review cards show who is expected to respond. Approval rules remain open, including whether to block self-approval and which departments should require two co-owner approvals.
 
 ### 34. "Since your last visit" async catch-up strip
 **Done in v1.22.0.** **S.** A strip at the top of a game's home page (Needs You, or All Reviews for people outside the team) lists what changed since your last visit: new reviews waiting, feedback from other people, jobs handed to you, finished checkouts, new tickets and failed agent runs. A 30-minute gap starts a new visit; ✕ hides it until something new happens. Agents and guest links get nothing. Merged work shows as finished checkouts (there is no separate merge record). **Original plan:** **S.** Show a compact summary banner at the top of a game for changes since your last visit: new reviews waiting, commits merged to `main`, handoffs assigned to you, and failed listener runs (optionally paired with off-site webhook digests under item 16). **Why:** makes cross-timezone collaboration effortless when teammates and agents ship work overnight.

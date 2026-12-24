@@ -1,6 +1,9 @@
 """Reviews CRUD, feedback, redlines, and media/redline serving routes."""
 from __future__ import annotations
 
+import activity_log
+import collaboration
+
 import asyncio
 import json
 import re
@@ -131,11 +134,13 @@ def list_reviews(
                 or needle in f"{r['title']} {r['id']} {r['work_order']} {r['dept']} {r['agent']} {r['note']} {r['thread_key']}".lower()
             ]
         items = serialize_review_summaries(conn, rows)
+        requested = collaboration.requested_reviewers(conn, actor, rows)
         saved = set()
         if actor.kind in ("friend", "owner"):
             saved = {r[0] for r in conn.execute("SELECT review_id FROM review_bookmarks WHERE user_id=?", (actor.user_id,))}
         for item, row in zip(items, rows):
             item["bookmarked"] = row["id"] in saved
+            item["waiting_on"] = requested.get(row["id"])
             item.update(labels.get((row["project_slug"], claims.normalize_wo(row["work_order"])), {}))
             item["can_contribute"] = actor.kind != "share" and can_contribute(permission_for_review(actor, row))
         return {"reviews": items, "total": len(items)}
@@ -587,6 +592,8 @@ def get_review(review_id: str, request: Request) -> dict[str, Any]:
         fb_replies = replies.replies_for(conn, "feedback", [f["id"] for f in feedback_rows])
         rl_replies = replies.replies_for(conn, "redline", [r["id"] for r in redline_rows])
         tk_replies = replies.replies_for(conn, "ticket", [t["id"] for t in ticket_rows])
+        feedback = [{**serialize_feedback(f), "replies": fb_replies.get(str(f["id"]), [])} for f in feedback_rows]
+        collaboration.annotate_discussion(conn, actor, feedback, fb_replies, rl_replies, tk_replies)
         can_reply = can_comment(perm)
         d_row = dict(row)
         act_claim_row = claims.active_claim_for_review(conn, row)
@@ -649,9 +656,7 @@ def get_review(review_id: str, request: Request) -> dict[str, Any]:
             },
             "media": [m for m in media_list if not m["is_attachment"]],
             "attachments": [m for m in media_list if m["is_attachment"]],
-            "feedback_history": [
-                {**serialize_feedback(f), "replies": fb_replies.get(str(f["id"]), [])} for f in feedback_rows
-            ],
+            "feedback_history": feedback,
             "redlines": [
                 {**serialize_redline(rl), "replies": rl_replies.get(str(rl["id"]), [])} for rl in redline_rows
             ],
@@ -701,6 +706,9 @@ def update_review(review_id: str, body: ReviewUpdate, request: Request) -> dict[
         if updates:
             updates["updated_at"] = utc_now()
             if updates.get("status") in ("approved", "answered", "changes_requested", "pow_wow") and updates["status"] != row["status"]:
+                conn.execute("DELETE FROM review_requests WHERE review_id=?", (review_id,))
+                activity_log.record(conn, actor, row["project_slug"], "reviews",
+                                    activity_log.review_action(updates["status"]), review_id)
                 updates.update(answered_by_name=answer_author(actor), answered_by_user_id=actor.user_id,
                                answered_by_key_id=actor.api_key_id, answered_at=updates["updated_at"])
             cols = ", ".join(f"{k} = ?" for k in updates)
@@ -774,7 +782,13 @@ def submit_feedback(review_id: str, body: FeedbackIn, request: Request) -> dict[
             if perm in ("trusted", "contributor"):
                 # Trusted commenters and team contributors go straight to agents without an extra forward click
                 conn.execute("UPDATE feedback_entries SET forwarded_at = ? WHERE id = ?", (now, fb_id))
+                activity_log.record(conn, actor, row["project_slug"], "agents", "Automatically sent feedback to agents", f"{review_id} · #{fb_id}")
             fb_row = conn.execute("SELECT * FROM feedback_entries WHERE id = ?", (fb_id,)).fetchone()
+            if actor.kind in ("owner", "friend"):
+                finished = conn.execute("DELETE FROM review_requests WHERE review_id=? AND user_id=?",
+                                        (review_id, actor.user_id))
+                if finished.rowcount:
+                    activity_log.record(conn, actor, row["project_slug"], "reviews", "Responded to request", review_id)
             new_status = row["status"]
             act_claim = claims.active_claim_for_review(conn, row)
             notify_uids = [owner_uid]
@@ -817,6 +831,9 @@ def submit_feedback(review_id: str, body: FeedbackIn, request: Request) -> dict[
             fb_id = cur.lastrowid
 
             new_status = decision
+            conn.execute("DELETE FROM review_requests WHERE review_id=?", (review_id,))
+            activity_log.record(conn, actor, row["project_slug"], "reviews",
+                                activity_log.review_action(decision), review_id)
 
             conn.execute(
                 """UPDATE reviews SET status=?, updated_at=?, answered_by_name=?, answered_by_user_id=?,
@@ -888,6 +905,8 @@ def forward_feedback_to_agent(review_id: str, feedback_id: int, request: Request
             (now, feedback_id),
         )
         updated = conn.execute("SELECT * FROM feedback_entries WHERE id = ?", (feedback_id,)).fetchone()
+        activity_log.record(conn, actor, rev["project_slug"], "agents", "Sent feedback to agents",
+                            f"{review_id} · #{feedback_id}")
         owner_uid = project_owner_id(conn, rev["project_slug"])
         notified = notifications.notify(
             conn,
@@ -972,6 +991,7 @@ def create_redline(review_id: str, body: RedlineIn, request: Request) -> dict[st
         rl_id = cur.lastrowid
         if is_advisory and perm in ("trusted", "contributor"):
             conn.execute("UPDATE redlines SET forwarded_at = ? WHERE id = ?", (now, rl_id))
+            activity_log.record(conn, actor, row["project_slug"], "agents", "Automatically sent redline to agents", f"{review_id} · #{rl_id}")
 
         rendered_rel = ""
         base_frame_rel = ""
@@ -1065,6 +1085,8 @@ def forward_redline_to_agent(review_id: str, redline_id: int, request: Request) 
             (now, redline_id),
         )
         updated = conn.execute("SELECT * FROM redlines WHERE id = ?", (redline_id,)).fetchone()
+        activity_log.record(conn, actor, rev["project_slug"], "agents", "Sent redline to agents",
+                            f"{review_id} · #{redline_id}")
         owner_uid = project_owner_id(conn, rev["project_slug"])
         notified = notifications.notify(
             conn,

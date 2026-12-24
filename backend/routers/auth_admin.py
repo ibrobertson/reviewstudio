@@ -1,6 +1,9 @@
 """Auth, sessions, user directory, grants, share links, API keys, and backups routes."""
 from __future__ import annotations
 
+import activity_log
+import collaboration
+
 import asyncio
 import os
 import secrets
@@ -415,6 +418,9 @@ def admin_create_user(body: CreateUserIn, request: Request) -> dict[str, Any]:
                    VALUES (?, ?, ?, ?, ?, ?)""",
                 (uid, g.scope_type, g.project_slug.strip(), g.scope_value.strip(), g.permission, now),
             )
+            project = g.scope_value.strip() if g.scope_type == "project" else g.project_slug.strip()
+            activity_log.record(conn, actor, project, "access", f"Granted {g.permission} to @{username}",
+                                f"{g.scope_type} · {g.scope_value.strip()}")
         user_row = conn.execute(
             "SELECT id, username, display_name, role, can_create_projects, active, created_at FROM users WHERE id = ?",
             (uid,),
@@ -439,10 +445,17 @@ def admin_update_user(user_id: int, body: UpdateUserIn, request: Request) -> dic
             conn.execute("UPDATE users SET display_name = ? WHERE id = ?", (body.display_name.strip() or row["username"], user_id))
         if body.active is not None:
             conn.execute("UPDATE users SET active = ? WHERE id = ?", (1 if body.active else 0, user_id))
+            if bool(row["active"]) != body.active:
+                activity_log.record(conn, actor, "", "access", "Enabled user" if body.active else "Disabled user",
+                                    "@" + row["username"])
             if not body.active:
+                conn.execute("DELETE FROM review_requests WHERE user_id=?", (user_id,))
                 conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
                 evict_user_subscribers(user_id)
         if body.can_create_projects is not None and row["role"] != "owner":
+            if bool(row["can_create_projects"]) != body.can_create_projects:
+                action = "Granted game creation" if body.can_create_projects else "Revoked game creation"
+                activity_log.record(conn, actor, "", "access", action, "@" + row["username"])
             conn.execute(
                 "UPDATE users SET can_create_projects = ? WHERE id = ?",
                 (1 if body.can_create_projects else 0, user_id),
@@ -480,6 +493,7 @@ def admin_delete_user(user_id: int, request: Request) -> dict[str, Any]:
         # Revoke/delete user's API keys and sessions BEFORE deleting user so orphaned keys can never escalate
         conn.execute("DELETE FROM api_keys WHERE created_by = ?", (user_id,))
         conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+        activity_log.record(conn, actor, "", "access", "Deleted account", "@" + row["username"])
         conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
     evict_user_subscribers(user_id)
     return {"deleted": user_id}
@@ -576,6 +590,9 @@ def admin_add_grant(user_id: int, body: GrantIn, request: Request) -> dict[str, 
                WHERE g.user_id = ? AND g.scope_type = ? AND g.project_slug = ? AND g.scope_value = ?""",
             (user_id, body.scope_type, proj, val),
         ).fetchone()
+        collaboration.remove_ineligible_requests(conn, user_id, proj)
+        activity_log.record(conn, actor, proj, "access", f"Set @{target_user['username']} to {body.permission}",
+                            f"{body.scope_type} · {val}")
         return {"grant": dict(grant)}
 
 
@@ -590,6 +607,10 @@ def admin_delete_grant(grant_id: int, request: Request) -> dict[str, Any]:
         proj = row["project_slug"] or (row["scope_value"] if row["scope_type"] == "project" else "")
         require_project_or_site_admin(actor, proj)
         conn.execute("DELETE FROM user_grants WHERE id = ?", (grant_id,))
+        collaboration.remove_ineligible_requests(conn, row["user_id"], proj)
+        username = conn.execute("SELECT username FROM users WHERE id=?", (row["user_id"],)).fetchone()[0]
+        activity_log.record(conn, actor, proj, "access", f"Revoked {row['permission']} for @{username}",
+                            f"{row['scope_type']} · {row['scope_value']}")
     evict_user_subscribers(row["user_id"])
     return {"deleted": grant_id}
 
@@ -657,6 +678,8 @@ def admin_create_share(body: CreateShareIn, request: Request) -> dict[str, Any]:
             (token, body.label.strip(), body.scope_type, proj, val, body.permission, expires_at, actor.user_id, utc_now()),
         )
         row = conn.execute("SELECT * FROM share_links WHERE id = ?", (cur.lastrowid,)).fetchone()
+        activity_log.record(conn, actor, proj, "sharing", f"Created {body.permission} link #{row['id']}",
+                            f"{body.scope_type} · {val}")
         return {"share": serialize_share(row)}
 
 
@@ -671,7 +694,9 @@ def admin_revoke_share(share_id: int, request: Request) -> dict[str, Any]:
         proj = row["project_slug"] or (row["scope_value"] if row["scope_type"] == "project" else "")
         if not actor.is_site_admin and row["created_by"] != actor.user_id and not can_manage_project_slug(actor, proj):
             raise HTTPException(403, "You can only revoke share links for games you own or co-own")
-        conn.execute("UPDATE share_links SET revoked = 1 WHERE id = ?", (share_id,))
+        if conn.execute("UPDATE share_links SET revoked = 1 WHERE id = ? AND revoked=0", (share_id,)).rowcount:
+            activity_log.record(conn, actor, proj, "sharing", f"Revoked link #{share_id}",
+                                f"{row['scope_type']} · {row['scope_value']}")
     evict_share_subscribers(share_id)
     return {"revoked": share_id}
 
@@ -745,6 +770,7 @@ def admin_create_api_key(body: CreateApiKeyIn, request: Request) -> dict[str, An
         raw, row = create_api_key(
             conn, body.name, created_by=actor.user_id, project_slug=scoped, expires_in_days=body.expires_in_days
         )
+        activity_log.record(conn, actor, scoped, "access", "Created agent key", f"Key #{row['id']}")
         return {"key": raw, "api_key": serialize_api_key(row)}
 
 
@@ -758,7 +784,8 @@ def admin_revoke_api_key(key_id: int, request: Request) -> dict[str, Any]:
             raise HTTPException(404, "API key not found")
         if not actor.is_site_admin and row["created_by"] != actor.user_id:
             raise HTTPException(403, "You can only revoke your own API keys")
-        conn.execute("UPDATE api_keys SET revoked = 1 WHERE id = ?", (key_id,))
+        if conn.execute("UPDATE api_keys SET revoked = 1 WHERE id = ? AND revoked=0", (key_id,)).rowcount:
+            activity_log.record(conn, actor, row["project_slug"], "access", "Revoked agent key", f"Key #{key_id}")
         conn.execute("DELETE FROM default_agents WHERE key_id=?", (key_id,))
         return {"revoked": key_id}
 

@@ -1,6 +1,8 @@
 """Projects CRUD, project overview, and studio board routes."""
 from __future__ import annotations
 
+import activity_log
+
 import json
 import shutil
 import production
@@ -197,6 +199,9 @@ def patch_project(slug: str, body: ProjectPatchIn, request: Request) -> dict[str
                 raise HTTPException(403, "Only the server admin can transfer game ownership.")
             if not conn.execute("SELECT 1 FROM users WHERE id = ?", (body.owner_user_id,)).fetchone():
                 raise HTTPException(404, "Target owner user not found")
+            if body.owner_user_id != row["owner_user_id"]:
+                activity_log.record(conn, actor, slug, "access", "Transferred game ownership",
+                                    f"User #{row['owner_user_id']} to #{body.owner_user_id}")
             conn.execute("UPDATE projects SET owner_user_id = ? WHERE slug = ?", (body.owner_user_id, slug))
         updated = conn.execute("SELECT * FROM projects WHERE slug = ?", (slug,)).fetchone()
         return {
@@ -228,6 +233,7 @@ def delete_project(slug: str, request: Request) -> dict[str, Any]:
         )
         conn.execute("DELETE FROM replies WHERE project_slug = ?", (slug,))
         conn.execute("DELETE FROM notifications WHERE project_slug = ?", (slug,))
+        activity_log.record(conn, actor, slug, "access", "Deleted game", slug)
         conn.execute("DELETE FROM projects WHERE slug = ?", (slug,))
     # Delete disk files only AFTER SQLite transaction commits
     for base in (db.UPLOADS_DIR, db.REDLINES_DIR, db.TICKETS_DIR):

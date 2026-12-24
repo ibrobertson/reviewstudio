@@ -4,13 +4,14 @@ import type { HubReaction } from '../types'
 
 const emojis = { '👍': 'Like', '❤️': 'Love', '😂': 'Laugh', '🎉': 'Celebrate', '😮': 'Wow' }
 
-export function ReactionBar({ reactions, onReact, onReply, username, busy, children, label }: {
+export function ReactionBar({ reactions, onReact, onReply, username, busy, children, label, accessibleLabel }: {
   reactions: HubReaction[]
   onReact: (emoji: string | null) => void
   onReply?: (name: string) => void
   username?: string
   busy: boolean
   label?: string
+  accessibleLabel?: string
   children?: React.ReactNode
 }) {
   const [picking, setPicking] = useState(false)
@@ -36,7 +37,7 @@ export function ReactionBar({ reactions, onReact, onReply, username, busy, child
             trigger.current?.focus()
           }
         }}>
-        <button className="btn ghost sm" ref={trigger} title="React" aria-label="React" aria-expanded={picking}
+        <button className="btn ghost sm" ref={trigger} title={accessibleLabel || "React"} aria-label={accessibleLabel || "React"} aria-expanded={picking}
           disabled={busy} onClick={() => setPicking(!picking)}><SmilePlus size={16} />{label}</button>
         {picking && <div className="hub-emoji-picker" role="group" aria-label="Choose a reaction">
           {Object.entries(emojis).map(([emoji, label]) => (

@@ -1,4 +1,5 @@
 import { OrderLink, OrderNavigation } from './components/OrderLink'
+import { IdeaVotes } from './components/IdeaVotes'
 import { MyActivity } from './components/MyActivity'
 import { ReleaseNotes } from './components/ReleaseNotes'
 import './components/social.css'
@@ -108,6 +109,8 @@ interface RouteState {
   shortcut?: Shortcut
   wo?: string
   selectedReviewId: string | null
+  feedback?: string
+  idea?: string
   deptFilter: string
 }
 
@@ -131,6 +134,8 @@ function readRouteFromUrl(): RouteState {
     hubGame: view === 'community' ? qs.get('game') || '' : '',
     view, shortcut, wo,
     selectedReviewId: qs.get('review'),
+    feedback: qs.get('review') && /^\d+$/.test(qs.get('feedback') || '') ? qs.get('feedback')! : '',
+    idea: view === 'tickets' ? qs.get('idea') || '' : '',
     deptFilter: qs.get('dept') || '',
   }
 }
@@ -148,12 +153,14 @@ function buildUrlFromRoute(r: RouteState): string {
   if (r.projectSlug) qs.set('project', r.projectSlug)
   if (r.selectedReviewId) {
     qs.set('review', r.selectedReviewId)
+    if (r.feedback) qs.set('feedback', r.feedback)
     if (r.view === 'reviews') {
       qs.set('view', 'reviews')
       if (r.deptFilter) qs.set('dept', r.deptFilter)
     }
   } else {
     if (r.view !== 'overview') qs.set('view', r.view)
+    if (r.view === 'tickets' && r.idea) qs.set('idea', r.idea)
     if (r.wo && r.view === 'production') qs.set('wo', r.wo)
     if (r.shortcut && (r.view === 'production' || r.view === 'team')) qs.set('section', r.shortcut)
     if (r.view === 'reviews' && r.deptFilter) qs.set('dept', r.deptFilter)
@@ -481,6 +488,8 @@ export default function App() {
   const setFocus = (next?: Focus, project = projectSlug) => setOrderScope(next && { project, focus: next })
   const focusedOrder = focus?.tree ? undefined : focus?.wo
   const [selectedReviewId, setSelectedReviewId] = useState<string | null>(initialRoute.selectedReviewId)
+  const [feedback, setFeedback] = useState(initialRoute.feedback)
+  const [idea, setIdea] = useState(initialRoute.idea)
   const [routeDept, setRouteDept] = useState(initialRoute.deptFilter || '')
   const [triage, setTriage] = useState(false)
   const [triageSkipped, setTriageSkipped] = useState<string[]>([])
@@ -663,7 +672,7 @@ export default function App() {
   // Real browser history (pushState + popstate so Back/Forward work naturally!)
   useEffect(() => {
     if (!isSignedIn) return
-    const nextUrl = buildUrlFromRoute({ projectSlug, view, shortcut, wo: focusedOrder, selectedReviewId, deptFilter, communityPostId, commentId, hubGame })
+    const nextUrl = buildUrlFromRoute({ projectSlug, view, shortcut, wo: focusedOrder, selectedReviewId, deptFilter, communityPostId, commentId, hubGame, feedback, idea })
     const curUrl = window.location.pathname + window.location.search
     if (!hasMountedRef.current) {
       hasMountedRef.current = true
@@ -677,7 +686,7 @@ export default function App() {
     if (nextUrl !== curUrl) {
       window.history.pushState(null, '', nextUrl)
     }
-  }, [isSignedIn, projectSlug, selectedReviewId, view, shortcut, focusedOrder, deptFilter, communityPostId, commentId, hubGame])
+  }, [isSignedIn, projectSlug, selectedReviewId, view, shortcut, focusedOrder, deptFilter, communityPostId, commentId, hubGame, feedback, idea])
 
   useEffect(() => {
     const onPop = () => {
@@ -690,6 +699,8 @@ export default function App() {
       setShortcut(r.shortcut)
       setFocus(r.wo ? { wo: r.wo } : undefined, r.projectSlug)
       setSelectedReviewId(r.selectedReviewId)
+      setFeedback(r.feedback)
+      setIdea(r.idea)
       setRouteDept(r.deptFilter)
       setTriage(false)
       // Ensure the flag cannot get stuck true if popped state matched current React state
@@ -907,7 +918,8 @@ export default function App() {
     document.title = `${prefix}${projectName} · ReviewStudio`
   }, [needsCount, projectName])
 
-  const openReview = (id: string, fromTriage = false) => {
+  const openReview = (id: string, fromTriage = false, focusFeedback = '') => {
+    setFeedback(focusFeedback)
     setSelectedReviewId(id)
     setTriage(fromTriage)
     if (fromTriage) setTriageSkipped([])
@@ -1067,10 +1079,14 @@ export default function App() {
 
   const filteredTickets = useMemo(() => {
     const q = ticketSearch.trim().toLowerCase()
+    // Tickets created in the same second share a prefix. Prefer the exact ID
+    // when following a Details link or returning from personal activity.
+    const exact = q && tickets.find(t => t.id.toLowerCase() === q)
     return tickets.filter((t) => {
       if (ticketStatusFilter !== 'all' && t.status !== ticketStatusFilter) return false
       if (ticketPriorityFilter !== 'all' && t.priority !== ticketPriorityFilter) return false
       if (ticketAreaFilter && t.area !== ticketAreaFilter) return false
+      if (exact) return t.id === exact.id
       if (q && !`${t.id} ${t.title} ${t.details} ${t.area} ${t.type} ${t.filed_as} ${t.review_id} ${t.author_name || ''}`.toLowerCase().includes(q)) {
         return false
       }
@@ -1094,6 +1110,8 @@ export default function App() {
     setShortcut(section)
     window.scrollTo(0, 0)
     setStartWithKeys(openKeys)
+    setIdea(undefined)
+    setFeedback(undefined)
     setView(nextView)
     setSelectedReviewId(null)
     setTriage(false)
@@ -1208,6 +1226,7 @@ export default function App() {
               onChange={(e) => {
                 setFocus(undefined)
                 setProjectSlug(e.target.value)
+                setIdea(undefined)
                 setSelectedReviewId(null)
                 setRouteDept('')
                 setMobileMenuOpen(false)
@@ -1455,7 +1474,7 @@ export default function App() {
                   }
                   if (n.project_slug && projectSlug !== 'all' && projectSlug !== n.project_slug) setProjectSlug(n.project_slug)
                   if (n.review_id) {
-                    openReview(n.review_id)
+                    openReview(n.review_id, false, n.target_type === 'feedback' ? n.target_id : '')
                   } else {
                     setSelectedReviewId(null)
                     setView('tickets')
@@ -1502,6 +1521,7 @@ export default function App() {
           <ReviewDetail
             key={selectedReviewId}
             reviewId={selectedReviewId}
+            focusFeedback={feedback}
             libraryNav={libraryNav}
             projectName={projectName}
             deptName={deptName}
@@ -1537,7 +1557,7 @@ export default function App() {
                 return
               }
               if (item.project) setProjectSlug(item.project)
-              if (item.review_id) openReview(item.review_id)
+              if (item.review_id) openReview(item.review_id, false, item.feedback_id)
               if (item.ticket_id) {
                 setTicketSearch(item.ticket_id)
                 setTicketAreaFilter('')
@@ -2112,6 +2132,7 @@ export default function App() {
                             <td>
                               <strong>{lead.work_order_title || lead.title}</strong>
                               {lead.round_label && <div className="muted">{lead.round_label}</div>}
+                          {lead.waiting_on && <span className="pill amber">Waiting on @{lead.waiting_on}</span>}
                           {lead.answered_by_name && <div className="muted">Answered by {lead.answered_by_name}</div>}
                               {rounds.length > 1 && (
                                 <span className="pill blue" style={{ marginLeft: 7 }}>{rounds.length} rounds</span>
@@ -2160,6 +2181,7 @@ export default function App() {
                           </div>
                           <h3>{lead.work_order_title || lead.title}</h3>
                           {lead.round_label && <div className="muted">{lead.round_label}</div>}
+                          {lead.waiting_on && <span className="pill amber">Waiting on @{lead.waiting_on}</span>}
                           {lead.answered_by_name && <div className="muted">Answered by {lead.answered_by_name}</div>}
                           {lead.note && <div className="gallery-note">{lead.note}</div>}
                           <div className="row-meta">
@@ -2234,7 +2256,7 @@ export default function App() {
                 <div className="page-title">
                   <div>
                     <div className="eyebrow">{projectName} / {isActiveProjectOwner ? 'TRIAGE & TICKETS' : 'MY IDEAS'}</div>
-                    <h1>{isActiveProjectOwner ? 'Tickets & Friend Ideas' : 'My Submitted Ideas'}</h1>
+                    <h1>{isActiveProjectOwner ? 'Tickets & Friend Ideas' : 'Ideas & submissions'}</h1>
                     <p className="subtitle">
                       {isActiveProjectOwner
                         ? 'Review each report and assign it to a person or their producer. Tickets stay here until you choose a recipient.'
@@ -2248,6 +2270,14 @@ export default function App() {
                   )}
                 </div>
 
+                {auth.user?.id && <IdeaVotes key={projectSlug} project={projectSlug} refreshKey={boardRefreshKey} target={idea}
+                  tickets={tickets} showTicket={id => {
+                    setTicketAreaFilter('')
+                    setTicketPriorityFilter('all')
+                    setTicketStatusFilter('all')
+                    setTicketSearch(id)
+                    requestAnimationFrame(() => document.getElementById('ticket-' + id)?.scrollIntoView({block:'center'}))
+                  }}/>}
                 {tickets.length > 0 && (
                   <div className="filters">
                     <input
@@ -2296,7 +2326,7 @@ export default function App() {
                     <div style={{ padding: 40, textAlign: 'center' }}>
                       <ClipboardList size={24} className="muted" style={{ marginBottom: 8 }} />
                       <div style={{ fontWeight: 600 }}>
-                        {tickets.length === 0 ? (isActiveProjectOwner ? 'No tickets yet' : 'No ideas submitted yet') : 'No tickets match your filters'}
+                        {tickets.length === 0 ? (isActiveProjectOwner ? 'No tickets yet' : 'You haven’t submitted any ideas yet') : 'No tickets match your filters'}
                       </div>
                       <p className="subtitle" style={{ marginTop: 4 }}>
                         {isActiveProjectOwner
@@ -2326,7 +2356,7 @@ export default function App() {
                             isActiveProjectOwner ||
                             (Boolean(t.advisory) && !t.forwarded_at && !t.collected_at && t.author_user_id === auth.user?.id)
                           return (
-                            <tr key={t.id}>
+                            <tr key={t.id} id={'ticket-' + t.id}>
                               <td className="mono">{t.id}</td>
                               <td>
                                 <strong>{t.title}</strong>

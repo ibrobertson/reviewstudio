@@ -34,8 +34,10 @@ def supersede_previous(conn, game, wo, thread, now):
         WHERE project_slug=? AND thread_key=? AND status IN ('needs_review','changes_requested')""",
         (game, thread)).fetchall()
     key = claims.normalize_wo(wo), thread
+    superseded = [row["id"] for row in rows if scope(row) == key]
     conn.executemany("UPDATE reviews SET status='superseded',updated_at=? WHERE project_slug=? AND id=?",
-                     [(now, game, row["id"]) for row in rows if scope(row) == key])
+                     [(now, game, rid) for rid in superseded])
+    conn.executemany("DELETE FROM review_requests WHERE review_id=?", [(rid,) for rid in superseded])
 
 
 def next_action(review, decision, *, current, replaced, route, checked_out, entry, verified, blocked, queued):

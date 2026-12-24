@@ -112,6 +112,46 @@ CREATE TABLE IF NOT EXISTS review_reactions (
     emoji TEXT NOT NULL,
     PRIMARY KEY (review_id, user_id)
 );
+CREATE TABLE IF NOT EXISTS feedback_reactions (
+    item_id INTEGER NOT NULL REFERENCES feedback_entries(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    emoji TEXT NOT NULL,
+    PRIMARY KEY(item_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS reply_reactions (
+    item_id INTEGER NOT NULL REFERENCES replies(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    emoji TEXT NOT NULL,
+    PRIMARY KEY(item_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS review_requests (
+    review_id TEXT PRIMARY KEY REFERENCES reviews(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    requested_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    requested_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS idea_publications (
+    ticket_id TEXT PRIMARY KEY REFERENCES tickets(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS idea_votes (
+    ticket_id TEXT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY(ticket_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS activity_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    project_slug TEXT NOT NULL,
+    owner_id INTEGER,
+    actor TEXT NOT NULL,
+    category TEXT NOT NULL,
+    action TEXT NOT NULL,
+    subject TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS activity_by_project ON activity_log(project_slug,id);
+CREATE INDEX IF NOT EXISTS activity_by_owner ON activity_log(owner_id,id);
 CREATE TABLE IF NOT EXISTS release_notes (
     token TEXT PRIMARY KEY,
     project_slug TEXT NOT NULL REFERENCES projects(slug) ON DELETE CASCADE,

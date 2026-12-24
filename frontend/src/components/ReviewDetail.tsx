@@ -4,6 +4,7 @@ import { TicketAssignment } from './TicketAssignment'
 import { OrderLink } from './OrderLink'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { recordReview } from './reviewPreferences'
+import { DiscussionActions, ReviewerRequest, directUrl, useJump } from './Discussion'
 import { ReviewSocial } from './ReviewSocial'
 import {
   AlertTriangle,
@@ -72,6 +73,7 @@ import { communitySeedFor, shareablesFor } from '../communityShare'
 
 interface ReviewDetailProps {
   reviewId: string
+  focusFeedback?: string
   projectName: string
   deptName: (id: string) => string
   auth: AuthState | null
@@ -171,6 +173,7 @@ function ShareChip({
 
 export function ReviewDetail({
   reviewId,
+  focusFeedback,
   projectName,
   deptName,
   auth,
@@ -187,6 +190,7 @@ export function ReviewDetail({
   onShareToCommunity,
 }: ReviewDetailProps) {
   const [data, setData] = useState<ReviewDetailPayload | null>(null)
+  useJump(focusFeedback ? 'feedback-' + focusFeedback : '', !!data)
   useEffect(() => {
     if (data?.review.id === reviewId) recordReview(auth?.user?.id, reviewId)
   }, [auth?.user?.id, reviewId, data?.review.id])
@@ -709,7 +713,8 @@ export function ReviewDetail({
   }
 
   const copyReviewLink = async () => {
-    const ok = await copyTextToClipboard(window.location.href)
+    if (!data) return
+    const ok = await copyTextToClipboard(directUrl({project:data.review.project_slug,review:reviewId}))
     flashCopied(ok ? 'Link copied' : 'Copy failed')
   }
 
@@ -862,6 +867,10 @@ export function ReviewDetail({
       load(true)
     },
   }
+  const feedbackActions = (item: ReviewDetailPayload['feedback_history'][number]) => auth?.user?.id && (
+    <DiscussionActions kind="feedback" item={item} canReact={canReply}
+      link={directUrl({ project: review.project_slug, review: review.id, feedback: String(item.id) })} />
+  )
   const officialFeedback = feedback_history.filter((f) => !f.advisory)
   const advisoryFeedback = feedback_history.filter((f) => f.advisory)
   // Sound reviews: the sound is what gets judged, so players come first. A picture named after a
@@ -1249,7 +1258,13 @@ export function ReviewDetail({
       </div>
 
       {auth?.user?.id && (auth.kind === 'owner' || auth.kind === 'friend') &&
-        <ReviewSocial key={review.id} reviewId={review.id} />}
+        <>
+          <ReviewerRequest reviewId={review.id} onChanged={onMutated}
+            revision={`${refreshKey}-${review.status}-${feedback_history[0]?.id || 0}`} />
+          <ReviewSocial key={review.id} reviewId={review.id} />
+        </>}
+      {focusFeedback && !feedback_history.some(f => String(f.id) === focusFeedback) &&
+        <p role="status" className="muted">This feedback is unavailable.</p>}
 
       {data.round_live === false && !data.replacement?.target && (
         <div className="panel detail-related" style={{ padding: 12 }}>
@@ -2192,8 +2207,8 @@ export function ReviewDetail({
             )}
 
             {/* Latest official summary banner (Owner) */}
-            {isOwner && latestFb && !editing && (
-              <div className="history-card" style={{ borderColor: '#2f5543', background: '#19231f', marginTop: 14 }}>
+            {latestFb && ((isOwner && !editing) || String(latestFb.id) === focusFeedback) && (
+              <div id={'feedback-' + latestFb.id} tabIndex={-1} className="history-card" style={{ borderColor: '#2f5543', background: '#19231f', marginTop: 14 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                   <span className={`pill ${statusPillClass(latestFb.decision)}`}>
                     <Check size={11} /> {formatStatusLabel(latestFb.decision)}
@@ -2219,9 +2234,12 @@ export function ReviewDetail({
                     <div style={{ whiteSpace: 'pre-wrap' }}>{latestFb.general_comment}</div>
                   </div>
                 )}
-                <button className="btn sm" style={{ marginTop: 10 }} onClick={() => setEditing(true)}>
+                {isOwner && !editing && <button className="btn sm" style={{ marginTop: 10 }} onClick={() => setEditing(true)}>
                   Edit Answers
-                </button>
+                </button>}
+                {feedbackActions(latestFb)}
+                <ReplyThread targetType="feedback" targetId={latestFb.id} replies={latestFb.replies ?? []}
+                  canReply={canReply} {...replyProps} />
               </div>
             )}
 
@@ -2232,7 +2250,7 @@ export function ReviewDetail({
                   <Users size={12} color="var(--amber)" /> Friend &amp; Guest Feedback ({advisoryFeedback.length})
                 </div>
                 {advisoryFeedback.map((fb) => (
-                  <div className="history-card" key={fb.id} style={{ borderColor: '#554629', background: '#211d16' }}>
+                  <div id={'feedback-' + fb.id} tabIndex={-1} className="history-card" key={fb.id} style={{ borderColor: '#554629', background: '#211d16' }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                       <span className="pill amber">
                         {fb.author_role === 'guest' ? 'Guest' : fb.author_role === 'agent' ? 'Agent' : 'Friend'} · {fb.author_name || 'Guest'}
@@ -2279,6 +2297,7 @@ export function ReviewDetail({
                         <Send size={11} /> Send to Agent
                       </button>
                     )}
+                    {feedbackActions(fb)}
                     <ReplyThread
                       targetType="feedback"
                       targetId={fb.id}
@@ -2438,13 +2457,13 @@ export function ReviewDetail({
             )}
 
             {/* Prior official feedback log (Owner only, if more than 1 entry) */}
-            {isOwner && officialFeedback.length > 1 && (
+            {(isOwner || officialFeedback.slice(1).some(f => String(f.id) === focusFeedback)) && officialFeedback.length > 1 && (
               <details style={{ marginTop: 14 }}>
                 <summary className="muted" style={{ cursor: 'pointer', fontSize: 11.5 }}>
                   Previous submissions ({officialFeedback.length - 1})
                 </summary>
                 {officialFeedback.slice(1).map((fb) => (
-                  <div className="history-card" key={fb.id}>
+                  <div id={'feedback-' + fb.id} tabIndex={-1} className="history-card" key={fb.id}>
                     <div className="row-meta">
                       <span className="pill">{formatStatusLabel(fb.decision)}</span>
                       <span>{fb.author_name || "Unknown responder"}</span>
@@ -2458,6 +2477,9 @@ export function ReviewDetail({
                       </span>
                     </div>
                     {fb.general_comment && <p style={{ marginTop: 5 }}>{fb.general_comment}</p>}
+                    {feedbackActions(fb)}
+                    <ReplyThread targetType="feedback" targetId={fb.id} replies={fb.replies ?? []}
+                      canReply={canReply} {...replyProps} />
                   </div>
                 ))}
               </details>

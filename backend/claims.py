@@ -1,6 +1,8 @@
 """Team work checkouts (renewable leases), exclusive path reservations, and sequential WO minting (v1.15.0)."""
 from __future__ import annotations
 
+import activity_log
+
 import json
 import re
 import sqlite3
@@ -777,6 +779,9 @@ def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn, *,
         )
 
     row = conn.execute("SELECT * FROM claims WHERE id = ?", (cur.lastrowid,)).fetchone()
+    activity_log.record(conn, ticket_assigner or actor, proj, "agents",
+                        "Assigned ticket" if ticket_assigner else "Opened checkout",
+                        f"{tid} · checkout #{row['id']} · @{actor.username}")
     return serialize_claim(row)
 
 
@@ -969,6 +974,8 @@ def reassign_claim(claim_id: int, body: ClaimReassignIn, request: Request) -> di
             profile = producer_profile(conn, proj, body.key_id)
             if profile:
                 agent_name = profile["label"]
+        activity_log.record(conn, actor, proj, "agents", "Transferred checkout",
+                            f"#{claim_id} · {row['target_id']} to @{target_user['username']}")
         prev_uid = row["claimed_by_user_id"]
         # Preserve the previous worker's token solely for shutdown acknowledgement.
         # The invalidation trigger cancels the remaining unstarted deliveries.
