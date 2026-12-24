@@ -438,9 +438,12 @@ class CommentEdit(CommentIn):
     original_body: str
 
 
+ReactionEmoji = Literal["👍", "❤️", "😂", "🎉", "😮"]
+
+
 class ReactionIn(BaseModel):
     comment_id: int | None = None
-    emoji: Literal["👍", "❤️", "😂", "🎉", "😮"] | None
+    emoji: ReactionEmoji | None
 
 
 def _clean_link(url: str) -> str:

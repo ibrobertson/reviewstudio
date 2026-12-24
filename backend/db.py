@@ -99,6 +99,30 @@ CREATE TABLE IF NOT EXISTS reviews (
 CREATE INDEX IF NOT EXISTS idx_reviews_project ON reviews(project_slug, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_reviews_thread ON reviews(project_slug, thread_key);
 
+CREATE TABLE IF NOT EXISTS review_views (
+    review_id TEXT NOT NULL REFERENCES reviews(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    first_seen TEXT NOT NULL,
+    PRIMARY KEY (review_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_review_views_user ON review_views(user_id);
+CREATE TABLE IF NOT EXISTS review_reactions (
+    review_id TEXT NOT NULL REFERENCES reviews(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    emoji TEXT NOT NULL,
+    PRIMARY KEY (review_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS release_notes (
+    token TEXT PRIMARY KEY,
+    project_slug TEXT NOT NULL REFERENCES projects(slug) ON DELETE CASCADE,
+    owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    game TEXT NOT NULL,
+    entries_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_release_notes_project ON release_notes(project_slug);
+
 CREATE TABLE IF NOT EXISTS media_items (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     review_id TEXT NOT NULL REFERENCES reviews(id) ON DELETE CASCADE,
@@ -451,6 +475,7 @@ def init_db() -> None:
         _ensure_column(conn, "reviews", "branch", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "reviews", "pr_url", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "notifications", "community_comment_id", "INTEGER")
+        _ensure_column(conn, "users", "show_review_views", "INTEGER NOT NULL DEFAULT 0")
         _ensure_column(conn, "projects", "next_wo_number", "INTEGER NOT NULL DEFAULT 1")
         _ensure_column(conn, "claims", "claimed_by_key_id", "INTEGER")
         # Multi-creator & quota columns (v1.3.0)

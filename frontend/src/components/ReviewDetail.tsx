@@ -4,6 +4,7 @@ import { TicketAssignment } from './TicketAssignment'
 import { OrderLink } from './OrderLink'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { recordReview } from './reviewPreferences'
+import { ReviewSocial } from './ReviewSocial'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -1246,6 +1247,9 @@ export function ReviewDetail({
           </button>
         </div>
       </div>
+
+      {auth?.user?.id && (auth.kind === 'owner' || auth.kind === 'friend') &&
+        <ReviewSocial key={review.id} reviewId={review.id} />}
 
       {data.round_live === false && !data.replacement?.target && (
         <div className="panel detail-related" style={{ padding: 12 }}>

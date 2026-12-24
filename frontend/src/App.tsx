@@ -1,4 +1,7 @@
 import { OrderLink, OrderNavigation } from './components/OrderLink'
+import { MyActivity } from './components/MyActivity'
+import { ReleaseNotes } from './components/ReleaseNotes'
+import './components/social.css'
 import type { Focus } from './components/planning'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -93,7 +96,7 @@ import { NotificationBell } from './components/NotificationBell'
 import { KitUpdateBadge } from './components/KitUpdateBadge'
 import { CatchupStrip } from './components/CatchupStrip'
 
-type ViewId = 'overview' | 'activity' | 'needs' | 'reviews' | 'board' | 'documents' | 'team' | 'production' | 'setup' | 'tickets' | 'admin' | 'community'
+type ViewId = 'overview' | 'activity' | 'needs' | 'reviews' | 'board' | 'documents' | 'team' | 'production' | 'setup' | 'tickets' | 'admin' | 'community' | 'mine' | 'releases'
 type SortId = LibraryPreferences['sortBy']
 
 interface RouteState {
@@ -112,6 +115,7 @@ function readRouteFromUrl(): RouteState {
   const qs = new URLSearchParams(window.location.search)
   const v = qs.get('view')
   const view: ViewId =
+    v === 'mine' || v === 'releases' ||
     v === 'reviews' || v === 'board' || v === 'documents' || v === 'team' || v === 'production' || v === 'setup' || v === 'tickets' || v === 'needs' || v === 'admin' || v === 'community' || v === 'activity' ? v : 'overview'
   const wo = view === 'production' && qs.get('project') && qs.get('project') !== 'all'
     ? orderId({ work_order: qs.get('wo') || '' }) : ''
@@ -649,10 +653,12 @@ export default function App() {
       setView('reviews')
     }
     if (!canViewSetup && view === 'setup') setView('reviews')
+    if (view === 'releases' && !gameOwner) setView('reviews')
+    if (view === 'mine' && !auth?.user?.id) setView('reviews')
     if (!canManageAccess && view === 'admin') {
       setView('reviews')
     }
-  }, [isSignedIn, projectSlug, projectsLoaded, isActiveProjectTeam, canManageAccess, canViewSetup, view, orderScope, flash])
+  }, [isSignedIn, projectSlug, projectsLoaded, isActiveProjectTeam, canManageAccess, canViewSetup, view, orderScope, flash, gameOwner, auth?.user?.id])
 
   // Real browser history (pushState + popstate so Back/Forward work naturally!)
   useEffect(() => {
@@ -1299,6 +1305,16 @@ export default function App() {
               <span>Community Hub</span>
             </button>
           )}
+          {auth.user?.id && (auth.kind === 'owner' || auth.kind === 'friend') && (
+            <button className={`nav-item ${view === 'mine' && !selectedReviewId ? 'active' : ''}`} onClick={() => navigateView('mine')}>
+              <Clock3 /> My activity
+            </button>
+          )}
+          {gameOwner && (
+            <button className={`nav-item ${view === 'releases' && !selectedReviewId ? 'active' : ''}`} onClick={() => navigateView('releases')}>
+              <ClipboardList /> Release notes
+            </button>
+          )}
           {canViewSetup && (
             <button className={`nav-item ${view === 'setup' && !selectedReviewId ? 'active' : ''}`} onClick={() => navigateView('setup')}>
               <Settings /> Game Setup
@@ -1392,6 +1408,8 @@ export default function App() {
               {selectedReviewId
                 ? selectedSummary?.work_order_title || selectedSummary?.title || selectedReviewId
                 : view === 'overview' ? 'Overview'
+                : view === 'mine' ? 'My activity'
+                : view === 'releases' ? 'Release notes'
                 : view === 'activity' ? 'Producer activity'
                 : view === 'needs'
                   ? 'Needs You'
@@ -1510,6 +1528,24 @@ export default function App() {
           />
         ) : (
           <div className="content">
+            {view === 'releases' && gameOwner && <ReleaseNotes key={projectSlug} project={projectSlug} />}
+            {view === 'mine' && auth.user?.id && <MyActivity key={auth.user.id} open={item => {
+              if (item.post_id) {
+                navigateView('community')
+                setHubGame('')
+                setCommunityPostId(item.post_id, item.comment_id)
+                return
+              }
+              if (item.project) setProjectSlug(item.project)
+              if (item.review_id) openReview(item.review_id)
+              if (item.ticket_id) {
+                setTicketSearch(item.ticket_id)
+                setTicketAreaFilter('')
+                setTicketPriorityFilter('all')
+                setTicketStatusFilter('all')
+                navigateView('tickets')
+              }
+            }} />}
             {view === 'community' && (
               <CommunityView
                 auth={auth}

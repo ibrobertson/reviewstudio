@@ -2,6 +2,10 @@
 
 A signed-in site administrator can open **Admin & Sharing → Logs**. Choose a game to narrow the log, or leave **All games and server** selected for sign-in failures and requests without a known game. The log starts with the newest entries. **Older** and **Newer** page through a fixed point in the history. **Latest** fetches a fresh page.
 
+## Group browser reports
+
+Open **Admin & Sharing → Logs → Browser errors** as the site administrator. Each group shares a game, version, report code, error type and source position. **View latest report** follows the newest request ID into the diagnostic log. **Mark resolved** clears the open occurrences through that report. An error that arrives while you are investigating stays open. The original rows remain available until normal log rotation.
+
 ## Follow one request
 
 1. Copy the request ID from a failed operation, the MCP error response or the HTTP `X-Request-ID` header. For an entry already visible in Logs, click the ID to copy it.

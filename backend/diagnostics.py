@@ -225,7 +225,8 @@ class TraceRequests:
             state_tracking.request_state.reset(token)
             result = getattr(state, "failure_status", status or 499)
             if result >= 400 or (scope["path"].startswith(("/api/", "/mcp")) and
-                                 scope["path"] not in ("/api/health", "/api/admin/logs", "/api/admin/state-history")):
+                                 scope["path"] not in ("/api/health", "/api/admin/logs", "/api/admin/state-history",
+                                                       "/api/admin/browser-issues")):
                 await asyncio.to_thread(record_request, request, result, round((time.monotonic() - start) * 1000))
 
 
@@ -251,14 +252,51 @@ def browser_error(body: BrowserError, request: Request):
     return {"request_id": request.state.trace_id}
 
 
-@router.get("/api/admin/logs")
-def logs(request: Request, response: Response, project: str = "", level: str = "", source: str = "",
-         q: str = "", before: int = 0, limit: int = 60):
+def _require_admin(request):
     with db.get_conn() as conn:
         actor = resolve_actor(request, conn)
         require_site_admin(actor)
         if actor.kind != "owner":
             raise HTTPException(403, "Sign in as site administrator")
+
+
+@router.get("/api/admin/browser-issues")
+def browser_issues(request: Request, response: Response, project: str = "", before: int = 0):
+    _require_admin(request)
+    response.headers["Cache-Control"] = "no-store"
+    # Group by the safe fields reported by the UI. Never collect exception messages.
+    with closing(connect()) as conn:
+        rows = conn.execute("""WITH groups AS (
+            SELECT max(id) AS id, count(*) AS total, count(*) FILTER (WHERE resolved_at IS NULL) AS pending,
+                   min(created_at) AS first_at FROM logs
+            WHERE source='browser' AND (?='' OR project=?)
+            GROUP BY project,version,code,location HAVING ?=0 OR max(id)<?
+            ORDER BY max(id) DESC LIMIT 51)
+            SELECT g.*, l.created_at, l.trace_id, l.version, l.project, l.code, l.location, l.resolved_at
+            FROM groups g JOIN logs l ON g.id=l.id ORDER BY g.id DESC""",
+            (project, project, before, before)).fetchall()
+    return {"items": [dict(r) for r in rows[:50]], "next": rows[49]["id"] if len(rows)>50 else None}
+
+
+@router.post("/api/admin/browser-issues/{issue_id}/resolve")
+def resolve_browser_issue(issue_id: int, request: Request):
+    _require_admin(request)
+    with closing(connect()) as conn, conn:
+        # Only resolve through the occurrence the admin actually saw.
+        row = conn.execute("""SELECT project,version,code,location FROM logs
+                              WHERE id=? AND source='browser'""", (issue_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, "Browser report no longer available")
+        changed = conn.execute("""UPDATE logs SET resolved_at=? WHERE source='browser' AND id<=?
+            AND resolved_at IS NULL AND project=? AND version=? AND code=? AND location IS ?""",
+            (db.utc_now(), issue_id, *row)).rowcount
+        return {"resolved": changed}
+
+
+@router.get("/api/admin/logs")
+def logs(request: Request, response: Response, project: str = "", level: str = "", source: str = "",
+         q: str = "", before: int = 0, limit: int = 60):
+    _require_admin(request)
     response.headers["Cache-Control"] = "no-store"
     clauses, args = ["1=1"], []
     for key, value in (("project", project), ("level", level), ("source", source)):

@@ -351,7 +351,7 @@ export const api = {
   markNotificationsRead: (payload: { ids?: number[]; all?: boolean; unread?: boolean }) =>
     req<{ ok: boolean; unread: number }>('/api/notifications/read', { method: 'POST', body: JSON.stringify(payload) }),
   getNotificationPrefs: () => req<NotificationPrefs>('/api/notifications/prefs'),
-  saveNotificationPrefs: (change: { enabled?: boolean; kinds?: Record<string, boolean> }) =>
+  saveNotificationPrefs: (change: { enabled?: boolean; show_review_views?: boolean; kinds?: Record<string, boolean> }) =>
     req<NotificationPrefs>('/api/notifications/prefs', { method: 'PUT', body: JSON.stringify(change) }),
   mentionUsers: (audience: 'community' | ReplyTargetType, id: string, signal: AbortSignal) => {
     const url = audience === 'community' ? '/api/community/mentions'

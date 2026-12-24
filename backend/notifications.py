@@ -230,8 +230,9 @@ def mark_read(body: ReadIn, request: Request) -> dict[str, Any]:
     return {"ok": True, "unread": unread}
 
 
-def _prefs_out(prefs: dict[str, Any]) -> dict[str, Any]:
+def _prefs_out(conn, user_id, prefs: dict[str, Any]) -> dict[str, Any]:
     return {
+        "show_review_views": bool(conn.execute("SELECT show_review_views FROM users WHERE id=?", (user_id,)).fetchone()[0]),
         "enabled": prefs["enabled"],
         "kinds": [
             {"key": k, "label": label, "description": desc, "on": prefs["kinds"][k]} for k, (label, desc) in KINDS.items()
@@ -243,11 +244,12 @@ def _prefs_out(prefs: dict[str, Any]) -> dict[str, Any]:
 def read_prefs(request: Request) -> dict[str, Any]:
     with get_conn() as conn:
         actor = _person(request, conn)
-        return _prefs_out(get_prefs(conn, actor.user_id))
+        return _prefs_out(conn, actor.user_id, get_prefs(conn, actor.user_id))
 
 
 class PrefsIn(BaseModel):
     enabled: bool | None = None
+    show_review_views: bool | None = None
     kinds: dict[str, bool] = Field(default_factory=dict)
 
 
@@ -256,9 +258,13 @@ def save_prefs(body: PrefsIn, request: Request) -> dict[str, Any]:
     unknown = [k for k in body.kinds if k not in KINDS]
     if unknown:
         raise HTTPException(400, f"Unknown notification kinds: {', '.join(unknown)}")
-    with get_conn() as conn:
+    with get_conn(immediate=True) as conn:
         actor = _person(request, conn)
         prefs = get_prefs(conn, actor.user_id)
+        if body.show_review_views is not None:
+            conn.execute("UPDATE users SET show_review_views=? WHERE id=?", (body.show_review_views, actor.user_id))
+            if not body.show_review_views:
+                conn.execute("DELETE FROM review_views WHERE user_id=?", (actor.user_id,))
         if body.enabled is not None:
             prefs["enabled"] = body.enabled
         prefs["kinds"].update(body.kinds)
@@ -267,4 +273,4 @@ def save_prefs(body: PrefsIn, request: Request) -> dict[str, Any]:
                ON CONFLICT(user_id) DO UPDATE SET prefs_json = excluded.prefs_json, updated_at = excluded.updated_at""",
             (actor.user_id, json.dumps(prefs), utc_now()),
         )
-        return _prefs_out(prefs)
+        return _prefs_out(conn, actor.user_id, prefs)

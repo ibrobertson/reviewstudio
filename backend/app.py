@@ -25,6 +25,8 @@ from auth import resolve_actor
 from backup import backup_dir, nightly_loop
 import claims
 import community
+import review_activity
+import release_notes
 import diagnostics
 from db import env_str, get_conn, init_db, utc_now
 import events
@@ -47,7 +49,7 @@ from routers import auth_admin, projects, reviews, tickets_inbox
 from schemas import InboxAckIn, TicketCreate
 from security import safe_resolve_under
 
-VERSION = env_str("REVIEW_STUDIO_VERSION", "1.43.7")
+VERSION = env_str("REVIEW_STUDIO_VERSION", "1.43.8")
 STATIC_DIR = Path(env_str("REVIEW_STUDIO_STATIC", str(Path(__file__).resolve().parent.parent / "frontend" / "dist")))
 # The public starter kit (kit/ in the repo), served as /kit.tar.gz.
 KIT_DIR = Path(env_str("REVIEW_STUDIO_KIT", str(Path(__file__).resolve().parent.parent / "kit")))
@@ -350,6 +352,8 @@ app.include_router(reviews.router)
 app.include_router(tickets_inbox.router)
 app.include_router(events.router)
 app.include_router(community.router)
+app.include_router(review_activity.router)
+app.include_router(release_notes.router)
 app.include_router(replies.router)
 app.include_router(catchup.router)
 app.include_router(notifications.router)

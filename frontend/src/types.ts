@@ -683,6 +683,7 @@ export interface NotificationItem {
 
 export interface NotificationPrefs {
   enabled: boolean
+  show_review_views: boolean
   kinds: { key: string; label: string; description: string; on: boolean }[]
 }
 

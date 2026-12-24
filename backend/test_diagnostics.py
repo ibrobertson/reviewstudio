@@ -61,6 +61,23 @@ def run():
         assert owner.post("/api/diagnostics/browser", json=dict(ui, message=secret)).status_code == 422
         report = owner.post("/api/diagnostics/browser", json=ui).raise_for_status()
         assert logs(source="browser", project="lake")[0]["trace_id"] == report.json()["request_id"]
+        groups = "/api/admin/browser-issues"
+        assert friend.get(groups).status_code == agent.get(groups).status_code == 403
+        owner.post("/api/diagnostics/browser", json=ui).raise_for_status()
+        group, = owner.get(groups).raise_for_status().json()["items"]
+        assert group["pending"] == group["total"] == 2
+        resolve = groups + f"/{group['id']}/resolve"
+        assert friend.post(resolve).status_code == agent.post(resolve).status_code == 403
+        owner.post("/api/diagnostics/browser", json=dict(ui, project="river")).raise_for_status()
+        owner.post("/api/diagnostics/browser", json=ui).raise_for_status()
+        assert owner.post(resolve).json()["resolved"] == 2
+        assert owner.post(resolve).json()["resolved"] == 0
+        group, = owner.get(groups, params={"project":"lake"}).json()["items"]
+        assert group["total"] == 3 and group["pending"] == 1
+        assert owner.post(groups + f"/{group['id']}/resolve").json()["resolved"] == 1
+        assert owner.get(groups, params={"project":"lake"}).json()["items"][0]["pending"] == 0
+        assert owner.get(groups, params={"project":"river"}).json()["items"][0]["pending"] == 1
+        assert owner.post(groups + f"/{event['id']}/resolve").status_code == 404
 
         # Missing review, refresh, recovery and recurrence. Never infer a director queue entry.
         claim = agent.post("/api/claims", json=dict(project_slug="river", target_type="wo",

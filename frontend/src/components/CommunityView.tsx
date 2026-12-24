@@ -1,3 +1,4 @@
+import { ReactionBar } from './ReactionBar'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   Box,
@@ -19,9 +20,7 @@ import {
   Pencil,
   Play,
   Plus,
-  Reply,
   Send,
-  SmilePlus,
   Trash2,
   Upload,
   Users,
@@ -30,7 +29,7 @@ import {
 import { api, formatBytes } from '../api'
 import { useDraft } from '../useDraft'
 import { Timestamp } from './Timestamp'
-import type { AuthState, CommunityFeed, CommunityPost, CommunitySeed, HubReaction, ShareableMedia } from '../types'
+import type { AuthState, CommunityFeed, CommunityPost, CommunitySeed, ShareableMedia } from '../types'
 import { copyTextToClipboard, errorMessage, safeHttpUrl } from '../utils'
 import { MarkdownView } from './MarkdownView'
 import { MentionField, MentionText, type ReplyEditor } from './Mentions'
@@ -418,55 +417,6 @@ function DemoPlayer({ url, filename }: { url: string; filename: string }) {
   )
 }
 
-const emojis = { '👍': 'Like', '❤️': 'Love', '😂': 'Laugh', '🎉': 'Celebrate', '😮': 'Wow' }
-
-function PostActions({ reactions, onReact, onReply, username, busy, children }: {
-  reactions: HubReaction[]
-  onReact: (emoji: string | null) => void
-  onReply: (name: string) => void
-  username: string
-  busy: boolean
-  children?: React.ReactNode
-}) {
-  const [picking, setPicking] = useState(false)
-  const trigger = useRef<HTMLButtonElement>(null)
-  const mine = reactions.find(r => r.mine)?.emoji
-  const react = (emoji: string) => {
-    setPicking(false)
-    onReact(emoji === mine ? null : emoji)
-  }
-  return (
-    <div className="hub-actions">
-      {reactions.map(r => (
-        <button key={r.emoji} className="hub-chip" disabled={busy} aria-pressed={r.mine}
-          title={r.mine ? 'Remove reaction' : 'React'} onClick={() => react(r.emoji)}>
-          {r.emoji} <span>{r.count}</span>
-        </button>
-      ))}
-      <div onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setPicking(false) }}
-        onKeyDown={e => {
-          if (picking && e.key === 'Escape') {
-            e.stopPropagation()
-            setPicking(false)
-            trigger.current?.focus()
-          }
-        }}>
-        <button className="btn ghost sm" ref={trigger} title="React" aria-label="React" aria-expanded={picking}
-          disabled={busy} onClick={() => setPicking(!picking)}><SmilePlus size={16} /></button>
-        {picking && <div className="hub-emoji-picker" role="group" aria-label="Choose a reaction">
-          {Object.entries(emojis).map(([emoji, label]) => (
-            <button key={emoji} title={label} aria-label={label} aria-pressed={mine === emoji}
-              onClick={() => react(emoji)}>{emoji}</button>
-          ))}
-        </div>}
-      </div>
-      {username && <button className="btn ghost sm" disabled={busy} aria-label={`Reply to @${username}`}
-        onClick={() => onReply(username)}><Reply size={14} /> Reply</button>}
-      {children}
-    </div>
-  )
-}
-
 type BookmarkChange = (id: string, saved: boolean) => void
 
 function SavePost({post, onChange, onError}: {
@@ -821,13 +771,13 @@ function PostViewer({
                 )}
               </div>
 
-              <PostActions reactions={post.reactions} onReact={emoji => react(emoji)}
+              <ReactionBar reactions={post.reactions} onReact={emoji => react(emoji)}
                 username={auth.user?.id === post.author_user_id ? '' : post.author_username}
                 busy={busy} onReply={replyTo}>
                 <button className="btn ghost sm hub-copy" onClick={copyLink} title="Copy link to this post">
                   <Link2 size={14} /> {copied ? 'Copied' : 'Copy link'}
                 </button>
-              </PostActions>
+              </ReactionBar>
 
               <div className="community-comments">
                 <div className="eyebrow">Comments ({post.comments?.length || 0})</div>
@@ -877,7 +827,7 @@ function PostViewer({
                     ) : (
                       <>
                         <div className="community-body"><MentionText text={c.body} mentions={c.mentions} /></div>
-                        <PostActions reactions={c.reactions} onReact={emoji => react(emoji, c.id)}
+                        <ReactionBar reactions={c.reactions} onReact={emoji => react(emoji, c.id)}
                           busy={busy} username={c.can_edit ? '' : c.author_username} onReply={replyTo} />
                       </>
                     )}

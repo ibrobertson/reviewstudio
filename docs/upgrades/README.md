@@ -22,13 +22,14 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 | Next | [10. Tests in CI and published images](#10-tests-in-ci-and-published-images) | Operations | S |
 | Next | [11. Activity log](#11-activity-log) | Security | S |
 | Done (v1.9.0) | [21. Faster loading for friends abroad](#21-faster-loading-for-friends-abroad) | Operations | S |
-| Next | [22. Error reports from browsers](#22-error-reports-from-browsers) | Operations | S |
+| Done (v1.43.8) | [22. Error reports from browsers](#22-error-reports-from-browsers) | Operations | S |
 | Done (v1.43.5) | [23. Name suggestions for @mentions](#23-name-suggestions-for-mentions) | Friends | S |
 | Done (v1.43.6) | Community Hub game feeds, search, pins, private bookmarks and browser drafts | Friends | S |
 | Done (v1.43.7) | Game activity preview, comment links and highlights, recently viewed reviews and saved filters | Friends | S |
+| Done (v1.43.8) | Personal activity history across accessible games | Friends | S |
 | Next | [24. Download or delete your own data](#24-download-or-delete-your-own-data) | Security | M |
 | Later | [25. Search for everyone](#25-search-for-everyone) | Reviewing | M |
-| Later | [26. "Seen by" on reviews](#26-seen-by-on-reviews) | Friends | S |
+| Done (v1.43.8) | [26. "Seen by" on reviews](#26-seen-by-on-reviews) | Friends | S |
 | Done (v1.14.0–v1.18.6) | [27. Team collaboration & agent checkouts](team-collaboration.md) | Teams & Agents | L |
 | Done (v1.19.0) | [29. Listener failure logs and status details in the UI](#29-listener-failure-logs-and-status-details-in-the-ui) | Teams & Agents | S |
 | Done (v1.19.0) | [30. Listener version check and one-command kit updater](#30-listener-version-check-and-one-command-kit-updater) | Teams & Agents | S |
@@ -39,14 +40,14 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 | Later | [32. Automatic media and screenshot attachment from listeners](#32-automatic-media-and-screenshot-attachment-from-listeners) | Teams & Agents | M |
 | Next | [33. Reviewer assignment and co-owner approval rules](#33-reviewer-assignment-and-co-owner-approval-rules) | Teams & Agents | S |
 | Done (v1.22.0) | [34. "Since your last visit" async catch-up strip](#34-since-your-last-visit-async-catch-up-strip) | Friends | S |
-| Later | [12. Friend voting and reactions](#12-friend-voting-and-reactions) | Friends | M |
+| Later | [12. Feedback reactions and idea voting](#12-friend-voting-and-reactions) (Hub and review reactions complete) | Friends | M |
 | Later | [13. Blind A/B comparisons](#13-blind-ab-comparisons) | Reviewing | M |
 | Later | [14. Review checklists from the art bible](#14-review-checklists-from-the-art-bible) | Reviewing | M |
 | Later | [15. Storage housekeeping](#15-storage-housekeeping) | Operations | M |
 | Later | [16. Push notifications off-site](#16-push-notifications-off-site) | Friends | M |
 | Later | [17. Agent presence and work status](#17-agent-presence-and-work-status) | Agents | M |
 | Later | [18. Studio stats](#18-studio-stats) | Production | M |
-| Later | [19. Release notes from approved reviews](#19-release-notes-from-approved-reviews) | Production | S |
+| Done (v1.43.8) | [19. Release notes from approved reviews](#19-release-notes-from-approved-reviews) | Production | S |
 | Later | [20. Stricter browser security headers](#20-stricter-browser-security-headers) | Security | S |
 
 "Now" items are cheap and either protect data or remove a daily annoyance. "Next" items are the biggest gains for a game studio with friends reviewing. "Later" items are nice-to-haves to revisit once friends are using the site regularly.
@@ -79,6 +80,8 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 **Done in v1.11.0**, with per-person on/off settings for each kind. **Now · M.** A bell with unread counts, fed by the existing SSE events: new reviews on games shared with you, replies and mentions, your idea was sent to the agent, a review you commented on got a new round. Per-user settings for what to show. **Why:** friends currently have to check each game to see what's new.
 
 ### 12. Friend voting and reactions
+
+**Review reactions in 1.43.8** extend the Hub choices to individual review rounds. Reactions on feedback, voting on ideas and forwarding vote counts remain open.
 **Community Hub reactions shipped separately in 1.43.5.** Each member can leave one reaction per post or comment, change it, or tap the same reaction to remove it. Other members see totals. This does not affect review decisions, approval or work order priority.
 
 **Game feeds and shortcuts in 1.43.6.** Game feeds use existing Hub post labels and keep the same audience. Search by title, game or author, jump to the newest comment and bookmark posts or reviews privately. Site admins can pin posts. This browser saves comment and reply drafts per account. The bell stays clear of the sidebar and lets you mark one alert unread. Tap a relative time to see the exact time or copy a work order summary from its card.
@@ -121,6 +124,8 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 **Later · M.** Per game: time from review posted to answered, rounds per asset before approval, open Pow Wows, ideas forwarded vs. dropped, storage over time. **Why:** shows where the studio is waiting on the human, which is usually the bottleneck.
 
 ### 19. Release notes from approved reviews
+
+**Done in 1.43.8.** The owner selects approved reviews by date, then copies the titles and dates or creates a revocable 30-day viewer link. Thumbnails are optional. The original proposal follows.
 **Later · S.** Generate a "what's new" page for a game from reviews approved between two dates or milestones, with thumbnails, to share with friends via a viewer link. **Why:** keeps friends interested between playtests at almost no cost.
 
 ## Operations
@@ -137,6 +142,8 @@ Ground rules every item keeps to: self-hosted, no subscriptions, no outside serv
 ## Added 2026-12-12
 
 ### 22. Error reports from browsers
+
+**Done in 1.43.8.** Browser reports already reached the local diagnostic log. The new tab groups them and lets an administrator mark occurrences resolved. The implementation retains the diagnostic log’s 14-day and 50,000-row limits and excludes free-form messages, page content and stacks. The original proposal follows.
 **Next · S.** When the page breaks in someone's browser (a script error, a failed load, a crash in a view), send a short report to the hub: the error message and stack, the page, the browser and screen size, the version, and who was signed in. Stored on the server, never sent anywhere else, grouped by message with a count, shown to the site admin on the admin page with **Mark fixed**. Rate-limited per browser, kept 30 days, no screenshots or page contents. **Why:** problems on friends' phones and browsers abroad are otherwise invisible; this pairs with the mobile work in item 7.
 
 ### 23. Name suggestions for @mentions
@@ -158,6 +165,8 @@ Hub mentions open the post from the notification bell. Editing a post or comment
 **Later · M.** The ⌘K search is for game owners only. Open it to everyone signed in, searching only what they can see: review titles and notes, feedback, redlines' comments, replies, ideas and Community Hub posts, with results grouped by kind and linked to the item. SQLite full-text search (FTS5), no outside service. **Why:** friends on several games can't find "that comment about the bank" today.
 
 ### 26. "Seen by" on reviews
+
+**Done in 1.43.8.** Sharing first opens is opt-in for signed-in people. The owner can see participants who retain access. Disabling the setting deletes recorded views. The original proposal follows.
 **Later · S.** Record when each signed-in person first opens a review (not guests on share links, not agents) and show the game's owner a "Seen by" row with names and times. Each person can turn off being shown in their notification settings. **Why:** tells you who has looked and who to nudge, without asking in chat.
 
 ## Added 2026-12-15

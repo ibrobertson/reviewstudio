@@ -77,7 +77,7 @@ export function NotificationBell({ refreshKey, onOpen }: Props) {
     }
   }
 
-  const savePrefs = async (change: { enabled?: boolean; kinds?: Record<string, boolean> }) => {
+  const savePrefs = async (change: { enabled?: boolean; show_review_views?: boolean; kinds?: Record<string, boolean> }) => {
     if (savingPrefs) return
     setSavingPrefs(true)
     setErr('')
@@ -170,6 +170,14 @@ export function NotificationBell({ refreshKey, onOpen }: Props) {
                       <span>
                         <strong>Notifications on</strong>
                         <span className="muted">Turn off to stop all new notifications. Your choices below are kept.</span>
+                      </span>
+                    </label>
+                    <label className="notif-toggle master">
+                      <input type="checkbox" checked={prefs.show_review_views} disabled={savingPrefs}
+                        onChange={e => savePrefs({ show_review_views: e.target.checked })} />
+                      <span>
+                        <strong>Show when I open reviews</strong>
+                        <span className="muted">Share your name and first open time with the game owner. Turning this off removes your past views.</span>
                       </span>
                     </label>
                     {prefs.kinds.map((k) => (
