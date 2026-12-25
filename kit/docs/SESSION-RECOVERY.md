@@ -49,3 +49,24 @@ For a foreground test, use the same Python command with only `--start` and a fre
 ## Release and rollback
 
 Start with one isolated game. Run `backend/test_session_recovery.py`, `backend/test_producer_recovery.py` and `kit/tools/test_producer_session.py` with the backend test dependencies. The replay uses a scripted Codex executable, real MCP requests and disposable Git worktrees. For a live pilot, release the matching server and kit together, then use one bounded session on the paired machine. Verify one approval, one worker slot, no duplicate reviews and an unchanged deadline. If the pilot fails, disable the service, preserve the journal and reservations, and confirm all processes have stopped before switching back. Leave server-side generation checks in place until managed sessions have ended.
+
+## Keep working across the backlog
+
+Use a named plan for specific assignments. For a producer that should keep picking up new work, explicitly include a `backlog` section. This requests **whole-game scope**. Studio shows the scope, worker count and deadline before the director approves. Existing named sessions retain their original limits.
+
+```json
+{
+  "project": "bend",
+  "key_id": 7,
+  "minutes": 90,
+  "reason": "Handle feedback and continue with newly ready work",
+  "backlog": {"repo": "/home/producer/game", "base": "main", "remote": "origin"},
+  "limits": "Do not merge, push or deploy. Preserve failed checks and work in progress."
+}
+```
+
+Use a trusted local clone with an up-to-date integration branch. No fetch or push is performed by the scheduler. Each new order gets a separate local branch and worktree beside the private session directory. The source checkout is used for preflight and Git worktree creation. Add an `orders` map as above for existing checkouts on this computer. An old reservation or another machine's worktree cannot be silently taken over.
+
+When the worker returns, the supervisor reads the paired inbox and the ranked `get_producer_brief.needs` list. It handles live feedback first, then questions with fresh editor clearance, then assigned and eligible new orders. Required holds and uncertain workers stay out of automatic pickup. Only a fresh Studio checkout for the exact selected order allows work to begin. All producer turns use the same approved window. When no eligible work remains, `wait_for_producer_change` listens from the last observed revision. A change prompts a fresh check. Waiting does not call the model.
+
+For the isolated backlog test, run `python3 backend/test_producer_recovery.py --backlog` from the repository root with the backend test dependencies. The test holds one order, finishes the next and adds another while the producer is waiting.

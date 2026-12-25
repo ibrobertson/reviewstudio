@@ -76,7 +76,7 @@ class Recovery(unittest.TestCase):
         r.save(failure="hold")
         r.reconcile()
         r.call = Mock(return_value={"feedback":[]})
-        r.orders["WO-376"] = {}
+        r.orders["WO-376"] = r.plan["orders"]["WO-376"] = {}
         self.assertEqual(r.answers(), ("WO-376", []))
         self.assertIn("WO-401",r.state["held"])
         self.assertFalse(r.state.get("closed"))
@@ -99,6 +99,30 @@ class Recovery(unittest.TestCase):
         with patch.object(r, "local",return_value=(r.local("WO-401")[0],"a"*40)):
             with self.assertRaisesRegex(Hold,"changed"):
                 r.reconcile()
+
+    def test_scope_and_work_needing_attention(self):
+        r = self.runner
+        r.call = Mock(return_value={"feedback":[]})
+        brief = dict(needs=[dict(wo="WO-777",kind="ready"),dict(wo="WO-401",kind="creative_question",
+                  editor_result_id=36)],startup=dict(handoff_flags=[]))
+        r.save(held={"WO-401":[]})
+        self.assertEqual(r.answers(brief), ("WO-401",[]))
+        r.save(editor_attempted={"WO-401":36})
+        self.assertEqual(r.answers(brief), (None,[]))
+        r.save(held={})
+        brief["startup"]["handoff_flags"] = [dict(wo="WO-401",code="WORKER_UNCONFIRMED")]
+        self.assertEqual(r.answers(brief), (None,[]))
+        with self.assertRaises(Hold):
+            r.provision("WO-777")
+
+    def test_unrecorded_turn_holds_one_order(self):
+        r = self.runner
+        r.call = Mock(return_value={"requests":[]})
+        r.save(failure="complete")
+        r.reconcile()
+        self.assertIn("WO-401", r.state["held"])
+        self.assertIn("No recorded result", r.state["hold_notes"]["WO-401"])
+        self.assertIsNone(r.state["task"])
 
     def test_persistent_denial_and_expiry(self):
         r = self.runner

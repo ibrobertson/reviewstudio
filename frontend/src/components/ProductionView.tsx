@@ -55,7 +55,7 @@ const replyText = (r: Reply) =>
   [...(r.answers || []).map((a) => a.answer).filter(Boolean), r.comment].filter(Boolean).join(' · ') || r.decision
 
 const phases = {
-  starting: 'Starting', working: 'Working', waiting: 'Waiting for feedback',
+  starting: 'Starting', working: 'Working', waiting: 'Waiting for feedback', idle: 'No eligible work',
   recovering: 'Recovering', blocked: 'Needs attention', quota: 'Compute paused', disconnected: 'Contact lost',
 }
 
@@ -91,7 +91,7 @@ function RecoveryPanel({ session }: { session: Session }) {
       <div className="team-line">
         <strong>{session.client} · {status.computer}</strong>
         <span className="pill">{remaining ? phases[status.phase] : 'Approval expired'}</span>
-        <span className="muted">{remaining} min left · {session.scope.join(', ') || 'Approved game scope'}</span>
+        <span className="muted">{remaining} min left · {session.scope.join(', ') || 'Whole game'}</span>
       </div>
       {remaining > 0 && <p role={held ? 'alert' : 'status'}>{status.reason}</p>}
       {remaining > 0 && typeof delay === 'number' && (
@@ -202,6 +202,10 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
     setSaved(undefined)
     clearFocus()
   }
+  const requestId = data?.authorization.pending_requests[0]?.id
+  useEffect(() => {
+    if (requestId && isDirector && !focus) setControls(true)
+  }, [requestId, project, isDirector, focus])
   async function run(fn: () => Promise<unknown>) {
     setBusy(true)
     setError('')
@@ -635,6 +639,9 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
         <section className="producer-recovery" aria-label="Last producer handoff">
           <strong>{auth.last_handoff.client} · {auth.last_handoff.recovery.computer} · Session ended</strong>
           <p>{auth.last_handoff.reason} · {when(auth.last_handoff.ended_at)}</p>
+          {auth.last_handoff.recovery.phase === 'blocked' && (
+            <p>Last hold · {auth.last_handoff.recovery.reason}</p>
+          )}
           {auth.last_handoff.recovery.last_result && <p>Last result · {auth.last_handoff.recovery.last_result}</p>}
           <SavedWork status={auth.last_handoff.recovery} expanded />
         </section>
@@ -790,7 +797,7 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
                 <span>
                   {r.max_workers} worker(s) · {r.duration_minutes} min
                 </span>
-                <span>{r.scope.length ? r.scope.join(', ') : 'scope: your choice'}</span>
+                <span>{r.scope.length ? r.scope.join(', ') : 'Whole game · includes newly ready orders'}</span>
                 {r.reason && <span className="muted">{r.reason}</span>}
                 <span className="muted">
                   from {r.requested_by_name} · {when(r.created_at)}
@@ -800,16 +807,9 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
                     <button
                       disabled={busy}
                       className="btn primary sm"
-                      onClick={() => {
-                        if (
-                          confirm(
-                            `Allow ${r.client} to start one session for ${r.duration_minutes} minutes with up to ${r.max_workers} worker(s)?`,
-                          )
-                        )
-                          decide(r, true)
-                      }}
+                      onClick={() => decide(r, true)}
                     >
-                      Approve
+                      {r.scope.length ? 'Approve selected orders' : 'Approve whole game'} · {r.duration_minutes} min
                     </button>
                     <button disabled={busy} className="btn sm" onClick={() => decide(r, false)}>
                       Decline

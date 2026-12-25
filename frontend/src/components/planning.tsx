@@ -74,7 +74,7 @@ export type Request = {
 export type Session = {
   recovery?: {
     computer: string
-    phase: 'starting' | 'working' | 'waiting' | 'recovering' | 'blocked' | 'quota' | 'disconnected'
+    phase: 'starting' | 'working' | 'waiting' | 'recovering' | 'blocked' | 'quota' | 'disconnected' | 'idle'
     reason: string
     attempt: number
     retry_at: string | null

@@ -9,9 +9,9 @@ from test_multi_creator import make_client
 from test_team_collaboration import login, mcp_call, PW
 
 
-def run():
+def run(study=False, clips=None):
     with TemporaryDirectory() as td:
-        owner = make_client(Path(td))
+        owner = make_client(Path(td), quota_mb=300, max_file_mb=90)
         owner.post("/api/auth/setup", json=dict(username="director", password=PW)).raise_for_status()
         game = "canyon"
         owner.post("/api/projects", json=dict(slug=game, name="Canyon")).raise_for_status()
@@ -101,7 +101,7 @@ def run():
         granted = owner.post(base + f"/requests/{req['request_id']}/decide", json=dict(approve=True)).json()
         call("acquire_producer_session", client="codex", grant_id=granted["grant_id"], idempotency_key="grant-producer")
         post(agent, "open", 403, **dict(ask, wo=follow))
-        cid = call("claim_next_work", target_type="wo", wo=wo, paths=["src/walk"], branch="walk")["claim"]["id"]
+        cid = call("claim_next_work", target_type="wo", wo=wo, paths=["src/walk"], branch="" if study else "walk")["claim"]["id"]
 
         def package():
             return call("get_assignment", claim_id=cid)
@@ -124,7 +124,29 @@ def run():
         start("art-director", 422)
         first = package()
         t = first["result_template"]
-        report(t["role"], start(t["role"]), t, ["src/walk/step.gd"])
+        if study:
+            import io
+            import json
+            from PIL import Image
+            image = io.BytesIO()
+            Image.new("RGB", (32, 24)).save(image, format="PNG")
+            kind, ext, mime = ("video", ".mp4", "video/mp4") if clips else ("screenshot", ".png", "image/png")
+            primary = dict(t, revision="a"*40, status="partial", summary="Two presentation frames",
+                           next_step="Outstanding playthrough", changed_paths=[], remaining_risks=["Playthrough pending"],
+                           evidence=[dict(id=k, kind=kind, filename=k+ext, description=k)
+                                     for k in ("current", "patch")])
+            meta = dict(project=game, claim_id=cid, result=primary, idempotency_key=uuid4().hex)
+            res = agent.post(base+"/results", data=dict(metadata=json.dumps(meta)),
+                             files=[("files", (k+ext, (clips/(k+ext)).read_bytes() if clips else image.getvalue(), mime))
+                                    for k in ("current", "patch")])
+            assert res.status_code == 200, res.text
+            media = res.json()["result_id"]
+            call("advance_work_order", wo=wo, claim_id=cid, expected_version=first["order"]["version"],
+                 to_stage="blocked", next_step="Playthrough still required", idempotency_key=uuid4().hex)
+            first = package()
+            t = first["result_template"]
+        else:
+            report(t["role"], start(t["role"]), t, ["src/walk/step.gd"])
         review = call("update_department_request", action="open", wo=wo, target_dept="art", role="art-director",
                       message="Check the composition", kind="review", required=True, idempotency_key="request-art")
         rid = review["request_id"]
@@ -145,13 +167,40 @@ def run():
         assert not result["gaps"]
         editor = package()["editor_template"]
         assert result["result_id"] in editor["reviewed_result_ids"]
-        report("review-editor", start("review-editor"), editor, [], editor_decision="READY")
+        clearance = report("review-editor", start("review-editor"), editor, [], editor_decision="READY",
+                           remaining_risks=["Implementation playthrough pending"] if study else [])
+        if study:
+            args = dict(claim_id=cid, editor_result_id=clearance["result_id"], media_result_id=media,
+                        question="Which reads better?", options=["Current","Trial"], note="Choose a direction",
+                        captions={"current":"Current","patch":"Trial"}, idempotency_key=uuid4().hex)
+            call("ask_creative_question", 409, **args)  # Department request still open.
         delivery = dict(claim_id=cid, title="Walk to the riverbank", note="Try the route", commit_sha="a"*40)
         call("submit_for_review", 409, **delivery)
         response = dict(request_id=rid, expected_version=1, revision="a"*40)
         post(agent, "resolve", 403, **response)
         post(agent, "resolve", 409, **dict(response, revision="b"*40), result_id=result["result_id"])
         post(agent, "resolve", **response, result_id=result["result_id"])
+        if study:
+            checks = package()["workflow"]
+            assert checks["review"]["state"] == "blocked"
+            assert checks["creative_question"]["state"] == "ready", checks
+            needs = call("get_producer_brief")["needs"]
+            assert any(i["kind"] == "creative_question" and i["wo"] == wo for i in needs)
+            assert all(i["wo"] == wo for i in needs)
+            call("ask_creative_question", 409, **dict(args,editor_result_id=1))
+            call("ask_creative_question", 422, **dict(args,captions={"other":"Missing"}))
+            saved = call("ask_creative_question", **args)
+            assert call("ask_creative_question", **args)["replayed"]
+            call("ask_creative_question", 409, **dict(args,idempotency_key=uuid4().hex))
+            review_id = saved["review"]["id"]
+            view = owner.get(f"/api/reviews/{review_id}").raise_for_status().json()
+            assert not saved["review"].get("commit_sha") and len(view["media"]) == 2, view.keys()
+            owner.post(f"/api/reviews/{review_id}/feedback", json={"decision":"approved",
+                       "general_comment":"Keep the smaller cue"}).raise_for_status()
+            assert not call("list_merge_queue")["queue"]
+            assert any(i["kind"] == "feedback" and i["wo"] == wo for i in call("get_producer_brief")["needs"])
+            print("PASS blocked implementation, cleared visual study, saved evidence, retry, feedback and no merge")
+            return
         assert package()["workflow"]["review"]["state"] == "ready"
         start("art-director", 422)
         advice = post(agent, "open", **ask, role="art-director")["request_id"]
@@ -242,3 +291,4 @@ def run():
 
 if __name__ == "__main__":
     run()
+    run(study=True)

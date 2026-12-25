@@ -37,6 +37,21 @@ def worker():
     wo = data["wo"]
     with (root/"turns").open("a") as f:
         print(wo, data["feedback_ids"], file=f)
+    if (root/"backlog").exists():
+        assert Path.cwd().name.endswith(wo.lower()) and wo in data["assignment"]
+        if not (root/"held").exists():
+            (root/"held").write_text(wo)
+            out.write_text("PILOT_HOLD")
+            return
+        result = call("claim_next_work", target_type="wo", wo=wo, paths=[wo+".py"], branch=Path.cwd().name)
+        cid = result["claim"]["id"]
+        saved = call("record_worker_progress", wo=wo, client="codex", claim_id=cid,
+                     next_step="Observe", idempotency_key="start-"+wo)
+        call("record_worker_progress", wo=wo, client="codex", claim_id=cid, state="done",
+             expected_version=1, worker_run_id=saved["worker_run_id"], next_step="Review",
+             idempotency_key="return-"+wo)
+        out.write_text("TURN_COMPLETE")
+        return
     if not (root/"failed").exists():
         (root/"failed").touch()
         print("MCP tool call cancelled: interactive approval is unavailable in exec mode")
@@ -68,7 +83,7 @@ def worker():
     out.write_text("TURN_COMPLETE")
 
 
-def run(root, owner, address):
+def run(root, owner, address, backlog=False):
     owner.post("/api/auth/setup", json=dict(username="studio", password=PW)).raise_for_status()
     owner.post("/api/projects", json=dict(slug="bend", name="Bend")).raise_for_status()
     base = "/api/projects/bend"
@@ -80,7 +95,7 @@ def run(root, owner, address):
     host = socket.gethostname().lower()
     token = owner.post(base+"/game-setup/pairings", json=dict(harness="Codex", computer=host)).raise_for_status().json()["token"]
     env = dict(HOME=str(root), PATH=str(root)+":"+os.environ["PATH"], PYTHONPATH=str(TOOLS)+":"+str(Path(__file__).resolve().parent), PYTHONDONTWRITEBYTECODE="1")
-    subprocess.run([sys.executable, str(TOOLS/"producer_connection.py"), address, "bend", "Codex", host, token],
+    subprocess.run([sys.executable, str(TOOLS/"producer_connection.py"), "--", address, "bend", "Codex", host, token],
                    env=env, check=True)
     profile = json.loads((root/f".config/reviewstudio/producers/bend.{host}.Codex.json").read_text())
     kid = profile["key_id"]
@@ -89,7 +104,10 @@ def run(root, owner, address):
     git.git(root, "init", "--bare", "-b", "main", str(bare))
     repo = init_clone(bare, root/"game", "Test")
     git.git(repo, "commit", "--allow-empty", "-m", "base")
-    for order in orders:
+    if backlog:
+        (root/"backlog").touch()
+        plan["backlog"] = dict(repo=str(repo), base="HEAD", remote="")
+    for order in ([] if backlog else orders):
         wo = order["id"]
         git.git(repo, "worktree", "add", "-b", wo.lower(), str(root/wo))
         plan["orders"][wo] = dict(worktree=str(root/wo), task=order["title"])
@@ -121,13 +139,38 @@ s.main()
             print(path.name, path.read_text()[-700:])
         raise AssertionError((proc.poll(),snap["authorization"]))
 
-    proc = subprocess.Popen([sys.executable,str(root/"crash.py"),*args,"--start"], env=env)
+    program = TOOLS/"producer_session.py" if backlog else root/"crash.py"
+    proc = subprocess.Popen([sys.executable,str(program),*args,"--start"], env=env)
     try:
         auth = wait(lambda s: s["authorization"]["pending_requests"])["authorization"]
         assert len(auth["pending_requests"]) == 1
         rid = auth["pending_requests"][0]["id"]
         approval = owner.post(production+f"/requests/{rid}/decide",
                               json=dict(approve=True, max_workers=1)).raise_for_status().json()
+        if backlog:
+            def state():
+                return json.loads((root/"state/session.json").read_text())
+            def resting(s):
+                lease = s["authorization"]["session"]
+                return lease and lease["recovery"]["phase"] == "blocked"
+            s = wait(lambda s: resting(s) and len(state()["done"])==1, 45)
+            first = s["authorization"]["session"]
+            assert first["scope"] == [] and len(state()["held"]) == 1
+            assert len((root/"turns").read_text().splitlines()) == 2
+            time.sleep(2)
+            started = time.monotonic()
+            orders.append(dict(id="WO-444", title="New route", dept="engineering", status="ready", file="route.md"))
+            owner.post(production+"/orders/import", json=dict(format="reviewstudio.work-orders", version=1,
+                       idempotency_key="add-while-idle", orders=orders)).raise_for_status()
+            s = wait(lambda s: resting(s) and "WO-444" in state()["done"])
+            elapsed = time.monotonic()-started
+            assert len((root/"turns").read_text().splitlines()) == 3
+            assert s["authorization"]["session"]["id"] == first["id"] and not s["authorization"]["pending_requests"]
+            assert len({v["worktree"] for v in state()["added"].values()}) == 3
+            print(f"PASS backlog skipped hold, filled next slot, woke for newly ready WO-444 and finished in {elapsed:.1f}s")
+            owner.post(production+f"/grants/{approval['grant_id']}/revoke").raise_for_status()
+            assert proc.wait(timeout=28) != 0
+            return
         s = wait(lambda s: (s["authorization"]["session"] or {}).get("recovery",{}).get("retry_at"))
         first = s["authorization"]["session"]
         assert len(list((root/"state").glob("run-*.log"))) == 4
@@ -168,4 +211,4 @@ elif __name__ == "__main__":
         port = sock.getsockname()[1]
     address = f"http://127.0.0.1:{port}"
     with TemporaryDirectory() as td, server(Path(td), port), httpx.Client(base_url=address, trust_env=False) as owner:
-        run(Path(td),owner,address)
+        run(Path(td),owner,address,backlog="--backlog" in sys.argv)

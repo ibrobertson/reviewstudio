@@ -811,3 +811,7 @@ fixes) when something general was learned. Commit and push both repos
 Refresh the MCP assignment and record progress or interruption, evidence and
 next step in ReviewStudio before handoff. The following file steps apply
 only to Git-managed records. Update the orders and their backlog before summarizing. Run `board.py --write` and `send_review.py --game "<Game>" --board` even if there are unresolved findings. If the game's orders are imported into ReviewStudio production (the Production page lists them with a Git source), also run `board.py --export-orders orders.json` and `send_review.py --game "<Game>" --import-orders orders.json` on the integration line, and reconcile any conflict it reports. Resolve `board.py --handoff` findings before calling the handoff clean. Keep operational detail in the repository and ReviewStudio. No routine producer recap in chat.
+
+## Continuing approved work
+
+After a worker returns, refresh the personal inbox and `get_producer_brief.needs`. Handle current feedback, then editor-cleared questions, then the highest ranked eligible independent work that fits the authorized scope and capacity. When no work fits, the paired supervisor waits on `wait_for_producer_change`. A signal grants no authority. Never create a second listener. Check `workflow.creative_question` on the assignment before changing a blocked stage. Use [the saved evidence procedure](../../TEAM.md#ask-a-creative-question-from-saved-evidence) for a cleared creative choice. Keep technical failures recorded and continue with independent work.

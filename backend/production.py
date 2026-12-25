@@ -1637,7 +1637,11 @@ def advance(conn: sqlite3.Connection, actor: Actor, body: Advance) -> dict:
     if body.to_stage in ("running", "ready_to_integrate", "done"):
         claims.require_clear_dependencies(conn, game, wo)
     if body.to_stage not in allowed:
-        raise HTTPException(409, f"{wo} cannot move from {current or 'its Git status'} to {body.to_stage}")
+        steps = ", ".join(sorted(allowed)) or "no direct moves"
+        raise HTTPException(409, f"{wo} cannot move from {current or 'its Git status'} to {body.to_stage}. "
+                            f"Allowed transitions subject to checks: {steps}. "
+                            "For a cleared visual question, check get_assignment.workflow.creative_question first. "
+                            "It needs no stage change.")
 
     review = None
     rid = norm_review(body.review_id)
@@ -1956,7 +1960,7 @@ class SessionRequest(BaseModel):
     client: ProductionClient
     startup_token: str = Field("", max_length=64, description="Required for new requests. From get_inbox with the producer brief's startup.revision.")
     scope: list[str] = Field(default_factory=list, max_length=100,
-                             description="Work-order ids, or empty for the director to choose")
+                             description="Exact work-order IDs. An empty list requests game-wide authorization.")
     max_workers: int = Field(1, ge=1, le=16)
     duration_minutes: int = Field(60, ge=5, le=24 * 60)
     runner_key_id: int | None = None
@@ -2209,7 +2213,7 @@ class RecoveryLocation(BaseModel):
 
 
 class ProducerStatus(LeaseRef):
-    phase: Literal["starting", "working", "waiting", "recovering", "blocked", "quota"]
+    phase: Literal["starting", "working", "waiting", "recovering", "blocked", "quota", "idle"]
     reason: str = Field("", max_length=300)
     attempt: int = Field(0, ge=0)
     retry_at: str | None = Field(None, pattern=r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")

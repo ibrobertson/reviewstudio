@@ -122,8 +122,40 @@ def review(conn, package):
     if needs_editor:
         reasons.append("Get review-editor clearance for the latest results.")
     state = "ready" if not reasons else "needs_editor" if needs_editor and len(reasons) == 1 else "blocked"
-    return {"state": state, "reasons": reasons, "revision": commit,
+    # A director question has a different purpose from the Git delivery checked above.
+    question = creative_question(conn, package, latest, needs_editor)
+    return {"state": state, "reasons": reasons, "revision": commit, "creative_question": question,
             "reviewed_result_ids": reviewed_ids, "result_ids": sorted(r["id"] for r in latest.values())}
+
+
+def creative_question(conn, package, latest, needs_editor):
+    """Allow a scoped study with current clearance while implementation remains blocked."""
+    import department_exchange
+    game, order, claim = package["project"], package["order"], package["checkout"]
+    editor = latest.get("review-editor")
+    if needs_editor or not editor:
+        return {"state": "needs_editor", "next_step": "Obtain independent clearance for the question."}
+    revision = editor["revision"].lower()
+    reasons = department_exchange.holds(conn, game, order["wo"], revision)
+    if not revision or not editor["reviewed_result_ids"]:
+        reasons.append("Verify the study revision and its supporting results.")
+    if claim["state"] != "active" or order["stage"] == "done" or package["edit_holds"]:
+        reasons.append("Recheck assignment holds before publishing a question.")
+    if any(f["round_live"] for f in package["pending_feedback"]) or any(
+            r["status"] == "needs_review" for r in package["reviews"]):
+        reasons.append("Handle the existing round first.")
+    if handoff(conn, claim["id"])["state"] != "ready":
+        reasons.append("Finish the worker or integration first.")
+    for role, result in latest.items():
+        if result["revision"].lower() != revision or result["status"] != "done" or result["gaps"]:
+            reasons.append(f"Recheck {role} against the study revision.")
+        if result.get("department_request_id") and result["remaining_risks"]:
+            reasons.append(f"Resolve the specialist concerns for {role}.")
+    if reasons:
+        return {"state": "blocked", "reasons": reasons, "next_step": reasons[0]}
+    return {"state": "ready", "editor_result_id": editor["id"], "revision": revision,
+            "limitations": editor["remaining_risks"],
+            "next_step": "Use ask_creative_question with the cleared study media. Keep the current WO stage and delivery checks."}
 
 
 def before_publish(conn, actor, game, wo, thread, title, dept, branch, commit):
@@ -226,7 +258,9 @@ def status(conn, package):
     locked = conn.execute("SELECT claim_id FROM merge_locks WHERE project_slug=?", (package["project"],)).fetchone()
     connected = bool(conn.execute("SELECT 1 FROM game_github WHERE project_slug=? AND repository!=''",
                                   (package["project"],)).fetchone())
-    return {"review": review(conn, package), "integration": {
+    delivery = review(conn, package)
+    question = delivery.pop("creative_question", None)
+    return {"review": delivery, "creative_question": question, "integration": {
         "state": "blocked" if reasons else "merging" if locked and locked[0] == claim_id else "queued",
         "reasons": reasons, "position": position, "next_in_queue": position == 1 and not locked,
         "github_connected": connected, "can_begin": position == 1 and connected and not locked,

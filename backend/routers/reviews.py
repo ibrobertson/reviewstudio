@@ -229,7 +229,7 @@ async def create_review(
 
 async def publish_review(
     request: Request, metadata: str, files: list[UploadFile], attachments: list[UploadFile],
-    *, expected_claim: int | None = None,
+    *, expected_claim: int | None = None, study=None,
 ) -> dict[str, Any]:
     try:
         meta = json.loads(metadata)
@@ -440,6 +440,10 @@ async def publish_review(
                     if title != native["title"] or dept != native["dept"]:
                         raise HTTPException(409, "Use the work order title and department. Describe changes in the review note.")
                     commit_wo = commit_thread = native["wo"]
+                if study is not None:
+                    import department_results
+                    # Recheck the assignment, required requests and editor after media processing.
+                    department_results.cleared_study(conn, actor, study)
                 binding = workflow.before_publish(conn, actor, proj_slug, commit_wo, commit_thread,
                                                   title, dept, branch_name, commit_sha)
                 if supersede_previous and commit_thread:
@@ -499,6 +503,10 @@ async def publish_review(
                 summ = serialize_review_summary(conn, row)
                 if native:
                     summ["brief_revision"] = native["brief_revision"]
+                if study is not None:
+                    import production
+                    production.remember(conn, proj_slug, actor, "ask_creative_question", study, {
+                        "review": summ, "url": f"/?project={proj_slug}&review={review_id}", "claim": u_claim})
                 notifs = _notify_new_review(conn, actor, row, project_label)
                 return summ, u_claim, notifs
 

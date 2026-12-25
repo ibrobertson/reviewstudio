@@ -270,10 +270,37 @@ def _scan_issues(req, actor, snapshot, startup, scan, profile):
     req.state.checkout_scan = [(c["claim_id"], c["wo"], c["error_code"]) for c in startup["checkouts"]]
 
 
+def producer_needs(startup, mine, feedback, available, session, own, departments, pool):
+    """Prioritized, revision-specific hints only. Claiming and publication recheck live state."""
+    scope = set(session["scope"]) if own else set()
+    unsafe = {f["wo"] for f in startup["handoff_flags"]
+              if f["kind"] == "stuck" or f["code"] in ("DEPENDENCY_RECHECK", "WORKER_UNCONFIRMED")}
+    protected = unsafe | {r["wo"] for r in departments if r["required"] or r["state"] == "escalated"}
+    protected.update(item["wo"] for item in (pool or {}).get("items", []))
+    # Only a clean, unclaimed order is eligible for a newly provisioned worktree.
+    protected.update(f["wo"] for f in startup["handoff_flags"])
+    needs = []
+    for item in feedback:
+        wo = item["wo"]
+        if wo and wo not in unsafe and (not scope or wo in scope) and item["round_live"] and item["next_action"] != "history":
+            needs.append(dict(kind="feedback", wo=wo, feedback_id=item["feedback_id"]))
+    for item in mine:
+        question = (item.get("workflow") or {}).get("creative_question")
+        wo = item["wo"]
+        if question and question["state"] == "ready" and wo not in unsafe and (not scope or wo in scope):
+            needs.append(dict(kind="creative_question", wo=wo, claim_id=item["claim_id"],
+                              editor_result_id=question["editor_result_id"]))
+    for item in available:
+        wo = item["wo"]
+        if wo not in protected and (not scope or wo in scope):
+            needs.append(dict(kind="ready", wo=wo, version=item["version"]))
+    return needs
+
+
 @tool(BriefQuery)
 def get_producer_brief(args, req):
     """After get_game_setup, reconcile project checkouts, answers, department requests, interrupted work, merges and sessions.
-    Verify agent.key_id. Pass startup.revision to get_inbox as startup_revision. No checkout or dispatch authorization."""
+    Use needs for ranked feedback, cleared questions and dispatchable orders. Verify agent.key_id. Pass startup.revision to get_inbox as startup_revision. No checkout or dispatch authorization."""
     actor = _producer(args, req)
     with production.read_only_conn() as conn:
         conn.execute("BEGIN")
@@ -318,13 +345,16 @@ def get_producer_brief(args, req):
                                live=live, plan=plan, as_of=snapshot["generated_at"]):
             wo = item["work_order"]
             available.append(producer_brief.describe(plan, registry, live[wo]))
+        departments = department_exchange.queue(conn, args.project, actor)
+        needs = producer_needs(startup, mine, feedback, available, session, own, departments, snapshot["idle_pool"])
         return {
+            "needs": needs,
             "project": args.project, "agent": {"key_id": actor.api_key_id, "name": actor.api_key_name,
                 "profile": profile},
             "setup_tool": "get_game_setup", "startup": startup,
             "wake_revision": producer_pool.revision(conn, args.project),
             "idle_pool": snapshot["idle_pool"] if can_decide(permission_for_project(actor, args.project)) else None,
-            "department_requests": department_exchange.queue(conn, args.project, actor),
+            "department_requests": departments,
             "generated_at": snapshot["generated_at"], "cursor": snapshot["cursor"],
             "priority": plan.priority, "status_owner": snapshot["status_owner"],
             "session": {"state": "mine" if own else "another_producer" if session else "paused",

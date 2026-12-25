@@ -374,3 +374,85 @@ def download(game: str, wo: str, result_id: int, evidence_id: str, request: Requ
                         return FileResponse(path, filename=item["filename"], media_type="application/octet-stream",
                                             headers={**storage.FILE_SECURITY_HEADERS, "Cache-Control": "private, no-store"})
     raise HTTPException(404, "Evidence not found")
+
+
+class CreativeQuestion(Strict):
+    project: str = Field(min_length=1)
+    claim_id: int = Field(gt=0)
+    editor_result_id: int = Field(gt=0)
+    media_result_id: int = Field(gt=0)
+    captions: dict[Identifier, Label] = Field(min_length=1, max_length=12,
+        description="Evidence IDs from the media result mapped to director-facing captions, in display order.")
+    question: Label
+    options: list[Label] = Field(default_factory=list, max_length=12)
+    note: Label
+    idempotency_key: str = Field(min_length=8, max_length=100)
+
+
+def cleared_study(conn, actor, args):
+    package = assignments.build(conn, actor, args.project, args.claim_id, False)
+    gate = package["workflow"]["creative_question"] or {}
+    if gate.get("state") != "ready" or gate["editor_result_id"] != args.editor_result_id:
+        raise HTTPException(409, {"error": "creative_question_not_ready", "current": gate})
+    return package, gate
+
+
+@tool(CreativeQuestion)
+async def ask_creative_question(args, req):
+    """Publish a cleared creative question directly from saved visual evidence. Use workflow.creative_question
+    and get_department_results. No stage change, Git delivery, new upload or approval of implementation."""
+    import asyncio
+    from contextlib import ExitStack
+    from routers import reviews
+
+    def prepare():
+        with db.get_conn(immediate=True) as conn:
+            actor = production._write_context(conn, req, args.project)
+            if actor.kind != "agent" or not actor.api_key_id:
+                raise HTTPException(403, "Use the holding producer key")
+            prior = production.replay(conn, args.project, actor, "ask_creative_question", args)
+            if prior:
+                return prior, None
+            package, gate = cleared_study(conn, actor, args)
+            order = package["order"]
+            row = conn.execute("""SELECT dept,record_json FROM department_results WHERE id=? AND project_slug=?
+                AND wo=? AND claim_id=? AND producer_user_id=? AND producer_key_id=? AND id<?""",
+                (args.media_result_id, args.project, order["wo"], args.claim_id, actor.user_id,
+                 actor.api_key_id, args.editor_result_id)).fetchone()
+            if not row:
+                raise HTTPException(409, "Use evidence from this checkout reviewed before editorial clearance")
+            _authorize(conn, actor, args.project, order["wo"], row["dept"])
+            record = json.loads(row["record_json"])
+            if record["revision"].lower() != gate["revision"]:
+                raise HTTPException(409, "Use the cleared study revision")
+            evidence = {e["id"]: e for e in record["evidence"] if e.get("sha256")
+                        and e["kind"] in ("video", "screenshot")}
+            if not args.captions.keys() <= evidence.keys():
+                raise HTTPException(422, "Choose existing video or screenshot evidence IDs")
+            folder = db.UPLOADS_DIR / args.project / ".department-results" / record["storage_key"]
+            media = [(folder / eid, evidence[eid]) for eid in args.captions]
+            metadata = dict(project=args.project, title=order["title"], dept=package["dept"], work_order=order["wo"],
+                            round_label=f"Creative question · {len(package['reviews'])+1}",
+                            note="Creative direction only. Implementation checks remain separate.\n\n" + args.note,
+                            questions=[dict(q=args.question, options=args.options)],
+                            captions={e["filename"]: args.captions[e["id"]] for _, e in media})
+            return json.dumps(metadata), media
+
+    def open_files(stack, media):
+        uploads = []
+        for path, item in media:
+            if not path.is_file():
+                raise HTTPException(409, "Saved evidence is missing")
+            f = stack.enter_context(path.open("rb"))
+            if hashlib.file_digest(f, "sha256").hexdigest() != item["sha256"]:
+                raise HTTPException(409, "Saved evidence changed. Recheck the study.")
+            f.seek(0)
+            uploads.append(UploadFile(f, filename=item["filename"], size=item["size"]))
+        return uploads
+
+    metadata, media = await asyncio.to_thread(prepare)
+    if media is None:
+        return metadata
+    with ExitStack() as stack:
+        files = await asyncio.to_thread(open_files, stack, media)
+        return await reviews.publish_review(req, metadata, files, [], expected_claim=args.claim_id, study=args)

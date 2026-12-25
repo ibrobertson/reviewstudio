@@ -241,6 +241,9 @@ def build(conn, actor, project, claim_id, include_text, *, snapshot=None, plan=N
     if order:
         package["instructions"] += " Check workflow.review before commit delivery. Use editor_template for independent clearance."
     gate = package["workflow"]["review"]
+    question = package["workflow"]["creative_question"]
+    if question and question["state"] == "ready":
+        package["instructions"] += " " + question["next_step"]
     if template and gate.get("reviewed_result_ids"):
         package["editor_template"] = dict(template, role="review-editor", revision=gate["revision"],
             checks_and_results=[], reviewed_result_ids=gate["reviewed_result_ids"], editor_decision=None)

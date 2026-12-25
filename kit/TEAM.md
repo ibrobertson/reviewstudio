@@ -313,3 +313,9 @@ available during development. Those rounds cannot authorize integration.
    cannot report back, verify it stopped before confirming in Checkouts.
    A confirmation records the interruption and does not terminate a process.
    The new holder resumes through a fresh assignment and the recorded history.
+
+### Ask a creative question from saved evidence
+
+Check `get_assignment.workflow.creative_question` before changing a blocked order's stage. When it is ready, use `ask_creative_question` with the claim, current editor result ID, the cleared media result ID from `get_department_results`, captions keyed by evidence ID, the question, options, a short note and a stable idempotency key. Include only the specific clips or images cleared by the editor. Explain limitations that matter to the choice. Studio supplies the title, department and round, verifies stored media and rechecks clearance when saving. A retry returns the existing round.
+
+A creative preference leaves the implementation checks outstanding. Do not change the order stage to ask the question. An approval and any accompanying notes remain linked to the round. A separate checked delivery is required for integration.

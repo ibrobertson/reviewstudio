@@ -16,6 +16,13 @@ def brief(n=1, occupied=1):
 
 
 class TestWatch(unittest.TestCase):
+    def test_use_filtered_needs_over_raw_availability(self):
+        b = brief(occupied=0)
+        b["needs"] = []
+        self.assertFalse(watch.changes(b, {}))
+        b["needs"] = [dict(kind="creative_question", wo="WO-401", editor_result_id=36)]
+        self.assertIn(("question", "WO-401", 36), watch.changes(b, {}))
+
     def test_quiet_wait_feedback_and_refill(self):
         seen = []
         state = [0]

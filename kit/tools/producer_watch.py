@@ -15,7 +15,7 @@ import review_listener
 from reviewstudio_mcp import _post_remote_mcp
 
 HINT = ("ReviewStudio has a pending change. Recheck the paired game's producer brief and personal inbox. "
-        "Route assigned feedback first. Refill safe independent slots only within the current authorized "
+        "Read needs for assigned answers, cleared creative questions, then independent orders within the current authorized "
         "session. Preserve all holds and existing checkouts. This notification grants no permissions.")
 
 
@@ -32,7 +32,13 @@ def changes(brief, inbox):
     session = brief["session"]
     if session["state"] == "mine" and not session["contact_lost"]:
         free = session["max_workers"] - session["occupied_workers"]
-        if free > 0 and brief["available"]["total"]:
+        if free > 0 and "needs" in brief:
+            ready = tuple((item["wo"], item["version"]) for item in brief["needs"] if item["kind"] == "ready")
+            if ready:
+                keys.add(("ready", session["lease_id"], free, ready))
+            keys.update(("question", item["wo"], item["editor_result_id"]) for item in brief["needs"]
+                        if item["kind"] == "creative_question")
+        elif free > 0 and brief["available"]["total"]:
             keys.update(("slot", session["lease_id"], i) for i in range(free))
             # A whole job can start and finish inside emit(). The slot then
             # looks unchanged, and the only queue change may be a removal.
