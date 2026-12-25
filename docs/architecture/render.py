@@ -121,7 +121,7 @@ if "--verify-producer" in sys.argv:
         (kit / "test_producer_session.py", []),
         (backend / "test_session_recovery.py", []),
         *((backend / "test_producer_recovery.py", opts)
-          for opts in (["--flow"], ["--dirty"], ["--quota"], ["--backlog"], [])),
+          for opts in (["--timeout"], ["--flow"], ["--dirty"], ["--quota"], ["--backlog"], [])),
     ]:
         print("Checking", test.name, *args, flush=True)
         subprocess.run([sys.executable, "-B", str(test), *args], cwd=ROOT, check=True)

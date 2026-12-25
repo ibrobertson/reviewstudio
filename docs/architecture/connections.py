@@ -507,12 +507,22 @@ trace("answer","Branch","reviews.submit_feedback","Official decision and notes",
       ("reviews.submit_feedback","body.general_comment.strip(), decision, submitted"),("reviews.submit_feedback","new_status = decision"))
 trace("answer","Branch","reviews.submit_feedback","Advisory response","A commenter without decision permission goes down the advisory path",
       ("reviews.submit_feedback","is_advisory = not can_decide(perm)"),("reviews.submit_feedback",'decision = "advisory"'))
-trace("continuity","Stop","producer_session.launch","Hard turn timeout","At the turn limit, raise Hold and terminate the child group. This bypasses ordinary reconciliation",
-      ("producer_session.launch","150 if check else 3600"),("producer_session.launch","Producer turn timed out"),
-      ("producer_session.require","raise Hold(reason)"),("producer_session.launch","os.killpg(proc.pid, signal.SIGTERM)"),
-      ("producer_session.launch","os.killpg(proc.pid, signal.SIGKILL)"),("producer_session.turn","outcome = self.launch("),
-      ("producer_session.turn","self.reconcile()"),("test_producer_session.test_turn_timeout_stops_before_reconciliation","self.assertRaisesRegex(Hold"),
-      ("test_producer_session.test_turn_timeout_stops_before_reconciliation","r.reconcile.assert_not_called()"))
+trace("continuity","Branch","producer_session.launch","Hard turn timeout","Journal timeout before signalling the group. Confirm shutdown before returning to the turn",
+      ("producer_session","TURN_TIMEOUT_SECONDS = 3600"),("producer_session.launch","150 if check else TURN_TIMEOUT_SECONDS"),
+      ("producer_session.launch","if time.monotonic() >= limit:"),("producer_session.launch",'self.save(failure="timeout")'),
+      ("producer_session.launch","os.killpg(proc.pid, signal.SIGTERM)"),("producer_session.launch","os.killpg(proc.pid, signal.SIGKILL)"),
+      ("producer_session.launch","if not live_group(proc.pid)"),("producer_session.launch","self.stopped()"),
+      ("producer_session.launch",'return "timeout"'),
+      ("producer_session.turn","outcome = self.launch("),("producer_session.turn","self.reconcile()"))
 trace("continuity","Branch","producer_session.launch","Worker outcome","A normal exit can report completion, an access issue, a requested hold or failure. Apply the checks in code order",
       ("producer_session.launch",'response.endswith("TURN_COMPLETE")'),("producer_session.launch",'return "interactive"'),
       ("producer_session.launch",'return "repair"'),("producer_session.launch",'return "hold"'),("producer_session.launch",'return "failed"'))
+
+trace("continuity","Branch","producer_session.reconcile","Timeout outcome","After ownership checks, isolate unless a new publication is saved on a clean worktree",
+      ("producer_session.reconcile","self.observe(wo)"),("producer_session.reconcile",'self.state.get("failure") == "timeout"'),
+      ("producer_session.reconcile",'self.isolate(wo, after, "Turn timed out.'),("producer_session.reconcile",'if published:'),
+      ("producer_session.run",'if repair and self.state.get("failure") != "timeout"'),
+      ("test_producer_recovery.run",'assert state()["isolated"][wo]["failure"] == "timeout"'))
+trace("continuity","Stop","producer_session.launch","Unsafe timeout","A startup timeout, access error or unconfirmed shutdown still stops dispatch",
+      ("producer_session.launch","Unattended startup check timed out"),("producer_session.launch","timed out with an access error"),
+      ("producer_session.launch","self.stopped()"),("producer_session.stopped","Verify previous process group stopped"))

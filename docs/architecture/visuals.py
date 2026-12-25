@@ -200,8 +200,8 @@ def journeys():
 def stops():
     """Link symptoms to the specific predicate that permits or prevents another attempt."""
     cases = [
-        ("Turn times out", "Supervisor stops", "A normal turn has at most one hour and ends earlier near expiry. A hard timeout raises Hold before reconciliation. The supplied service leaves exit 78 stopped.",
-         "Hard turn timeout", "Service exit", "Restart on failure"),
+        ("Turn times out", "Check and continue", "After at most one hour, stop the child and check the session and checkout. Recognize a clean publication or isolate this order. Continue only with time and capacity left. Uncertain shutdown still stops the supervisor.",
+         "Hard turn timeout", "Timeout outcome", "Unsafe timeout"),
         ("No eligible work", "Wait", "The supervisor waits up to 18 seconds, then checks again while the window allows.",
          "Idle polling", "Hold without a waiting worker"),
         ("Busy worker", "Wait or stop", "The outer loop waits. Occupancy discovered during ownership checks stops reconciliation.",
