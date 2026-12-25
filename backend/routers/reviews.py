@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import activity_log
 import collaboration
+import producer_recovery
 
 import asyncio
 import json
@@ -494,6 +495,7 @@ async def publish_review(
                                     VALUES (?,?,?,?,?)""", (review_id, proj_slug, commit_wo, native["document_id"],
                                                            native["brief_revision"]))
                 workflow.pin(conn, proj_slug, review_id, binding, u_claim)
+                producer_recovery.record_publication(conn, request, proj_slug, commit_wo, review_id)
                 summ = serialize_review_summary(conn, row)
                 if native:
                     summ["brief_revision"] = native["brief_revision"]

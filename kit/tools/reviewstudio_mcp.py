@@ -76,20 +76,22 @@ def _headers(api_key: str, extra: dict[str, str] | None = None) -> dict[str, str
     h = {"Accept": "application/json"}
     if api_key:
         h["X-API-Key"] = api_key
+    if generation := os.getenv("REVIEW_STUDIO_SESSION"):
+        h["X-ReviewStudio-Session"] = generation
     if extra:
         h.update(extra)
     return h
 
 
-def _post_remote_mcp(hub: str, api_key: str, method: str, params: dict[str, Any] | None = None, req_id: Any = 1) -> dict[str, Any]:
+def _post_remote_mcp(hub: str, api_key: str, method: str, params: dict[str, Any] | None = None, req_id: Any = 1, *, headers=None, timeout=60) -> dict[str, Any]:
     body = json.dumps({"jsonrpc": "2.0", "id": req_id, "method": method, "params": params or {}}).encode("utf-8")
     req = urllib.request.Request(
         f"{hub}/mcp",
         data=body,
-        headers=_headers(api_key, {"Content-Type": "application/json"}),
+        headers=_headers(api_key, {"Content-Type": "application/json", **(headers or {})}),
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=60) as resp:
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 

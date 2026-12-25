@@ -9,6 +9,7 @@ Use MCP for migrated backlogs, orders and reports. All file-based board,
 report, backlog and handoff steps below apply only to Git-managed records.
 
 See [producer notifications and shared recovery](docs/PRODUCER-WATCH.md) for the opt-in pilot.
+See [recovering an approved Codex session](docs/SESSION-RECOVERY.md) for the single-worker supervisor.
 
 ## How reviews flow between teammates
 

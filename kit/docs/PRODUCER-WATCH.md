@@ -1,5 +1,7 @@
 # Producer notifications and shared recovery
 
+For one paired Codex worker with restart protection, see [session recovery](SESSION-RECOVERY.md). Use a single supervisor per pairing.
+
 This pilot runs in an isolated ReviewStudio installation. The director enables **Return unused work to the shared pool** in Production session controls once per game. New agent work-order checkouts are enrolled. Existing checkouts, review rounds and merge reservations keep their existing rules.
 
 For a dedicated listener handling selected Git review threads outside a production session, see [Automatic revision of Git work orders](REVIEW-REVISIONS.md).

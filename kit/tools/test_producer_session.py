@@ -1,0 +1,116 @@
+"""Local recovery boundaries. All worktrees, processes and state are disposable."""
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import time
+import unittest
+from unittest.mock import Mock, patch
+
+from producer_session import Hold, Supervisor, stamp
+
+
+class Recovery(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.state = self.root/"state"
+        self.state.mkdir(mode=0o700)
+        self.repo = self.root/"study"
+        self.repo.mkdir()
+        def git(*args):
+            subprocess.run(["git", *args], cwd=self.repo, check=True, capture_output=True)
+        git("init", "-b", "study")
+        git("-c", "user.name=Producer", "-c", "user.email=test@example.invalid",
+            "commit", "--allow-empty", "-m", "Start")
+        self.plan = dict(project="bend",orders={"WO-401":dict(worktree=str(self.repo), remote="")})
+        self.profile = dict(key_id=7, computer="host", url="http://localhost", key="fixture")
+        self.runner = Supervisor(self.plan,self.state,self.profile,start=True)
+        r = self.runner
+        r.save(lease=dict(lease_id=4,fence=4,expires_at=stamp(time.time()+400)), grant=1, request=8)
+        r.snapshot = Mock(return_value=dict(authorization=dict(session=dict(id=4,fence=4,holder_key_id=7,
+                    recovery=dict(publications={}), client="codex",max_workers=1,scope=r.scope,grant_id=1,
+                    occupied_workers=0, expires_at=r.state["lease"]["expires_at"])),
+                    orders=[dict(wo="WO-401",version=1,claims=[],result_count=0,handoff=dict(checkpoint_id=1),
+                                 review=dict(rounds=0,live=[]))]))
+        r.report = Mock()
+        r.save(task=dict(wo="WO-401",feedback=[],before=r.observe("WO-401")))
+
+    def test_mid_edit_crash_preserves_local_work(self):
+        child = subprocess.Popen([sys.executable, "-c", "import pathlib,time; pathlib.Path('local').write_text('keep'); time.sleep(5)"],
+                                 cwd=self.repo, start_new_session=True)
+        try:
+            self.runner.save(pid=child.pid)
+            for _ in range(100):
+                if (self.repo/"local").exists():
+                    break
+                time.sleep(.02)
+            with self.assertRaisesRegex(Hold, "process group"):
+                self.runner.reconcile()
+        finally:
+            child.terminate()
+            child.wait()
+        with self.assertRaisesRegex(Hold, "Inspect the checkout"):
+            self.runner.reconcile()
+        self.assertEqual((self.repo/"local").read_text(), "keep")
+        self.assertTrue(self.runner.state["locations"]["WO-401"]["dirty"])
+        self.assertEqual(self.runner.state["attempt"],0)
+
+    def test_retries_are_bounded_and_durable(self):
+        r = self.runner
+        for delay in (5,15,60):
+            r.save(retry=None)
+            r.reconcile()
+            saved = Supervisor(self.plan,self.state,self.profile)
+            self.assertAlmostEqual(saved.state["retry"]-time.time(), delay, delta=1)
+        r.save(retry=None)
+        with self.assertRaisesRegex(Hold,"three retries"):
+            r.reconcile()
+        with self.assertRaises(Hold):
+            Supervisor(self.plan,self.state,dict(self.profile,key_id=8))
+
+    def test_studio_hold_does_not_close_session(self):
+        r = self.runner
+        r.call = Mock(return_value={"requests":[dict(id=1,required=True)]})
+        r.save(failure="hold")
+        r.reconcile()
+        r.call = Mock(return_value={"feedback":[]})
+        r.orders["WO-376"] = {}
+        self.assertEqual(r.answers(), ("WO-376", []))
+        self.assertIn("WO-401",r.state["held"])
+        self.assertFalse(r.state.get("closed"))
+        self.assertIsNone(r.state.get("retry"))
+
+    def test_only_resolved_department_requirement_wakes_a_held_order(self):
+        r = self.runner
+        r.save(held={"WO-401":[1]})
+        for state in ("open","cancelled","escalated","resolved"):
+            r.call = Mock(return_value={"requests":[dict(id=1,required=True,state=state)]})
+            r.check_departments()
+            self.assertEqual("WO-401" in r.state["held"], state != "resolved")
+
+    def test_missing_shutdown_or_new_remote_never_retries(self):
+        r = self.runner
+        r.save(pid=-1)
+        with self.assertRaisesRegex(Hold, "process group"):
+            r.reconcile()
+        r.save(pid=None)
+        with patch.object(r, "local",return_value=(r.local("WO-401")[0],"a"*40)):
+            with self.assertRaisesRegex(Hold,"changed"):
+                r.reconcile()
+
+    def test_persistent_denial_and_expiry(self):
+        r = self.runner
+        r.save(failure="repair")
+        with self.assertRaisesRegex(Hold,"repair"):
+            r.reconcile()
+        r.save(failure=None)
+        r.state["lease"]["expires_at"]=stamp(time.time()+10)
+        r.snapshot.return_value["authorization"]["session"]["expires_at"]=r.state["lease"]["expires_at"]
+        with self.assertRaisesRegex(Hold,"Insufficient"):
+            r.reconcile()
+
+
+if __name__ == "__main__":
+    unittest.main()

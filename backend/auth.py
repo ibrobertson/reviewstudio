@@ -305,6 +305,9 @@ def resolve_actor(request: Request, conn: sqlite3.Connection) -> Actor:
     request.state.user_id = actor.user_id
     request.state.username = actor.username
     request.state.key_id = actor.api_key_id
+    if actor.api_key_id:
+        import producer_recovery
+        producer_recovery.check_write(conn, request, actor)
     return actor
 
 

@@ -1859,3 +1859,35 @@
   .planning.roadmap .coverage:has(details:not([open])) { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
   .planning.roadmap .coverage:has(details:not([open])) summary { border: 0; white-space: nowrap; }
 }
+
+.production-view .producer-recovery {
+  margin: 12px 0;
+  padding: 12px 16px;
+  border-left: 3px solid var(--accent, #54978c);
+  border-radius: 6px;
+  background: var(--panel);
+  display: grid;
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+.production-view .producer-recovery[data-held="true"] {
+  border-color: var(--amber, #dfb563);
+}
+.production-view .producer-recovery details > div {
+  margin-top: 8px;
+}
+.production-view .producer-recovery p,
+.production-view .producer-recovery .team-line {
+  margin: 0;
+}
+.production-view .producer-recovery summary {
+  cursor: pointer;
+  color: var(--muted, #bfc6cd);
+}
+.production-view .producer-recovery[data-held="true"] .pill {
+  color: var(--amber, #dfb563);
+}
+.production-view .producer-recovery code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

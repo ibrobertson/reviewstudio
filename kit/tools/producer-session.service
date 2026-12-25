@@ -1,0 +1,18 @@
+[Unit]
+Description=ReviewStudio paired producer recovery
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+UMask=0077
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/python3 -B %h/reviewstudio/kit/tools/producer_session.py %h/.config/reviewstudio/managed.json %h/.local/state/reviewstudio/managed
+Restart=on-failure
+RestartSec=15
+RestartPreventExitStatus=78
+KillMode=control-group
+TimeoutStopSec=15
+
+[Install]
+WantedBy=default.target

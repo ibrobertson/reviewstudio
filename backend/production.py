@@ -30,6 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 import claims
 import producer_pool
+import producer_recovery
 import review_flow
 import session_limits
 import workflow
@@ -349,7 +350,7 @@ CREATE TABLE IF NOT EXISTS backlog_orders (
 
 
 def init_schema(conn: sqlite3.Connection) -> None:
-    conn.executescript(SCHEMA)
+    conn.executescript(SCHEMA + producer_recovery.SCHEMA)
 
 
 # ---------------------------------------------------------------------------
@@ -507,6 +508,8 @@ def _scope(actor: Actor) -> str:
 
 def _request_hash(op: str, body: BaseModel, *, legacy=False) -> str:
     data = body.model_dump(exclude={"idempotency_key"})
+    if op == "acquire_producer_session" and not data.get("recovery_computer"):
+        data.pop("recovery_computer", None)
     # Omitted optional fields must preserve receipts issued to older producers.
     if op == "request_production_session":
         data.pop("startup_token", None)  # A refreshed startup does not change the requested work.
@@ -741,6 +744,14 @@ def _build_snapshot(conn, game, actor, include_done, now):
         "SELECT wo,brief_revision FROM native_order_heads WHERE project_slug=?", (game,))}
     session = _session_view(conn, game, now_iso)
     active_session = session["active"]
+    if actor and can_decide(permission_for_project(actor, game)):
+        last = session["last_handoff"]
+        if last:
+            saved = producer_recovery.view(conn, {"id": last["lease_id"], "contact_lost": False})
+            if saved:
+                last["recovery"] = saved
+    elif active_session:
+        active_session.pop("recovery", None)
     guidance = FeedbackPlan(conn, game, now_iso)
     integrated, live_round = guidance.integrated, guidance.current
     integration, queued_reviews = guidance.integration, guidance.queued
@@ -1154,6 +1165,7 @@ def _session_view(conn: sqlite3.Connection, game: str, now_iso: str) -> dict:
         active["max_workers"] = lease["max_workers"]
         active["occupied_workers"] = session_limits.occupied(conn, lease)
         active["contact_lost"] = session_limits.contact_lost(lease, now_iso)
+        active["recovery"] = producer_recovery.view(conn, active)
     pending = [{**{k: r[k] for k in ("id", "client", "holder_key_id", "runner_key_id", "max_workers",
                                      "duration_minutes", "reason", "requested_by_name", "created_at")},
                 "scope": _loads(r["scope_json"], [])}
@@ -1163,8 +1175,10 @@ def _session_view(conn: sqlite3.Connection, game: str, now_iso: str) -> dict:
                                     "expires_at", "request_id")}, "scope": _loads(r["scope_json"], [])}
               for r in conn.execute("""SELECT * FROM production_grants WHERE project_slug=? AND state='approved'
                                        AND expires_at>? ORDER BY id""", (game, now_iso))]
-    last = conn.execute("""SELECT id,client,ended_at,end_reason,handoff_json FROM production_leases
-                           WHERE project_slug=? AND state!='active' ORDER BY id DESC LIMIT 1""", (game,)).fetchone()
+    last = conn.execute("""SELECT id,client,COALESCE(ended_at,expires_at) AS ended_at,
+                           CASE WHEN state='active' THEN 'Authorization expired' ELSE end_reason END AS end_reason,
+                           handoff_json FROM production_leases
+                           WHERE project_slug=? AND (state!='active' OR expires_at<=?) ORDER BY id DESC LIMIT 1""", (game, now_iso)).fetchone()
     last_handoff = ({"lease_id": last["id"], "client": last["client"], "ended_at": last["ended_at"],
                      "reason": last["end_reason"], **_loads(last["handoff_json"], {})} if last else None)
     return {"active": active, "pending": pending, "grants": grants, "last_handoff": last_handoff}
@@ -2081,6 +2095,7 @@ class Acquire(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     project: str = Field(min_length=1)
     grant_id: int
+    recovery_computer: str = Field("", max_length=120)
     client: ProductionClient
     idempotency_key: str = Field(min_length=8, max_length=100)
 
@@ -2132,8 +2147,12 @@ def acquire_producer_session(body: Acquire, request: Request) -> dict:
             raise HTTPException(403, "A producer session is held by an agent key")
         done = replay(conn, body.project, actor, "acquire_producer_session", body)
         if done:
+            if body.recovery_computer:
+                producer_recovery.verify(conn, request, actor, body.project, done["lease_id"], done["fence"])
             return done
-        return remember(conn, body.project, actor, "acquire_producer_session", body, acquire(conn, actor, body))
+        result = acquire(conn, actor, body)
+        producer_recovery.register(conn, request, actor, body, result)
+        return remember(conn, body.project, actor, "acquire_producer_session", body, result)
 
 
 class LeaseRef(BaseModel):
@@ -2141,6 +2160,84 @@ class LeaseRef(BaseModel):
     project: str = Field(min_length=1)
     lease_id: int
     fence: int
+
+
+class Reconnect(LeaseRef):
+    client: ProductionClient
+    computer: str = Field(min_length=1, max_length=120)
+    previous_stopped: Literal[True]
+    idempotency_key: str = Field(min_length=8, max_length=100)
+
+
+def reconnect_producer_session(body: Reconnect, request: Request) -> dict:
+    """Rotate only the writer generation. Never reopen a closed grant or extend its time."""
+    import producer_startup
+    with get_conn(immediate=True) as conn:
+        actor = _write_context(conn, request, body.project, "lead")
+        done = replay(conn, body.project, actor, "reconnect_producer_session", body)
+        lease, row = producer_recovery.verify(conn, request, actor, body.project, body.lease_id,
+                                               done["fence"] if done else body.fence)
+        if done:
+            return done
+        if (lease["client"] != body.client or lease["runner_key_id"] not in (None, actor.api_key_id)
+                or row["computer"].lower() != body.computer.lower()):
+            raise HTTPException(403, "Reconnect on the original runner")
+        if session_limits.occupied(conn, lease) or session_limits.compute_paused(conn, body.project, actor.api_key_id):
+            raise HTTPException(409, "Verify the worker, delivery or compute pause before reconnecting")
+        producer_startup.recheck_scope(conn, body.project, lease["scope_json"], actor.user_id, actor.api_key_id)
+        now = utc_now()
+        seq = conn.execute("""UPDATE production_leases SET fence=fence+1,heartbeat_at=?
+            WHERE id=? AND fence=? AND state='active' AND expires_at>?""",
+            (now, body.lease_id, body.fence, now)).rowcount
+        if seq != 1:
+            raise HTTPException(409, "Session changed during reconnect")
+        conn.execute("""UPDATE producer_recovery SET phase='recovering',reason='Checking the saved worktree',
+            retry_at=NULL,updated_at=? WHERE lease_id=?""", (now, body.lease_id))
+        result = dict(lease_id=body.lease_id, fence=body.fence+1, expires_at=lease["expires_at"],
+                      client=lease["client"], scope=json.loads(lease["scope_json"]),
+                      max_workers=lease["max_workers"], recovery_computer=row["computer"])
+        record_event(conn, body.project, "producer_reconnected", f"lease:{body.lease_id}",
+                     {"fence": result["fence"]}, actor, body.lease_id)
+        return remember(conn, body.project, actor, "reconnect_producer_session", body, result)
+
+
+class RecoveryLocation(BaseModel):
+    worktree: str = Field(min_length=1, max_length=500)
+    branch: str = Field(max_length=255)
+    revision: str = Field(pattern="^[a-f0-9]{40,64}$")
+    dirty: bool
+
+
+class ProducerStatus(LeaseRef):
+    phase: Literal["starting", "working", "waiting", "recovering", "blocked", "quota"]
+    reason: str = Field("", max_length=300)
+    attempt: int = Field(0, ge=0)
+    retry_at: str | None = Field(None, pattern=r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+    last_result: str = Field("", max_length=300)
+    locations: dict[str, RecoveryLocation] = Field(default_factory=dict, max_length=100)
+
+
+def report_producer_status(body: ProducerStatus, request: Request) -> dict:
+    """Set the current supervisor status. Does not renew a lease or advance a work order."""
+    with get_conn(immediate=True) as conn:
+        actor = _write_context(conn, request, body.project, "lead")
+        lease, row = producer_recovery.verify(conn, request, actor, body.project, body.lease_id, body.fence)
+        scope = json.loads(lease["scope_json"])
+        if any(not claims.WO_NUM_RE.fullmatch(wo) or (scope and wo not in scope) for wo in body.locations):
+            raise HTTPException(409, "Location outside approved session")
+        if body.retry_at and (not parse_utc(body.retry_at) or parse_utc(body.retry_at) > parse_utc(lease["expires_at"])):
+            raise HTTPException(422, "Retry must fit the existing approval")
+        now = utc_now()
+        locations = json.loads(row["locations_json"])
+        locations.update(body.model_dump()["locations"])
+        conn.execute("""UPDATE producer_recovery SET phase=?,reason=?,attempt=?,retry_at=?,updated_at=?,
+            last_result=?,last_result_at=?,locations_json=? WHERE lease_id=?""",
+            (body.phase,body.reason,body.attempt,body.retry_at,now,body.last_result or row["last_result"],
+             now if body.last_result else row["last_result_at"],json.dumps(locations),body.lease_id))
+        if row["phase"] != body.phase or row["attempt"] != body.attempt:
+            record_event(conn, body.project, "producer_status", f"lease:{body.lease_id}",
+                         {"phase": body.phase, "attempt": body.attempt, "retry_at": body.retry_at}, actor, body.lease_id)
+        return {"phase": body.phase, "expires_at": lease["expires_at"]}
 
 
 class Heartbeat(LeaseRef):
@@ -2268,6 +2365,10 @@ _tool("request_production_session", SessionRequest, request_production_session,
 _tool("acquire_producer_session", Acquire, acquire_producer_session,
       "Consume a grant the director approved for this agent key and client. Returns a fenced lease. "
       "Fails if another session is active.")
+_tool("reconnect_producer_session", Reconnect, reconnect_producer_session,
+      "Original supervisor only. Rotate the generation of an existing live session after verifying shutdown.")
+_tool("report_producer_status", ProducerStatus, report_producer_status,
+      "Original supervisor only. Record recovery, retry and worktree details without renewing authorization.")
 _tool("heartbeat_producer_session", Heartbeat, heartbeat_producer_session,
       "Call every 30 seconds. Contact is overdue after 120 seconds. Stop on cancel. Never extends the authorization window.")
 _tool("record_worker_progress", Progress, record_worker_progress,

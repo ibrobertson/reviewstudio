@@ -1,0 +1,171 @@
+"""Real processes and MCP, scripted Codex turns. No production services or API credits."""
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import time
+
+import httpx
+from test_multi_machine import server, TOOLS, git, init_clone
+from test_team_collaboration import PW
+
+
+def worker():
+    import producer_connection
+    from reviewstudio_mcp import _post_remote_mcp
+    p = producer_connection.profile("bend", "Codex")
+    def call(name, **kw):
+        result = _post_remote_mcp(p["url"], p["key"], "tools/call",
+                                  dict(name=name, arguments=dict(project="bend", **kw)))["result"]
+        assert not result["isError"], result["content"][0]["text"]
+        print(f"mcp: reviewstudio/{name} (completed)")
+        return result["structuredContent"]
+
+    data = json.loads(sys.stdin.read().splitlines()[-1])
+    out = Path(sys.argv[sys.argv.index("-o")+1])
+    root = Path.home()
+    if "wo" not in data:
+        call("get_game_setup", expected_key_id=p["key_id"])
+        brief = call("get_producer_brief", expected_key_id=p["key_id"])
+        call("get_inbox", mine=True, startup_revision=brief["startup"]["revision"])
+        out.write_text("PREFLIGHT_PASS")
+        return
+    assert os.environ["REVIEW_STUDIO_SESSION"] == f"{data['lease_id']}:{data['fence']}"
+    wo = data["wo"]
+    with (root/"turns").open("a") as f:
+        print(wo, data["feedback_ids"], file=f)
+    if not (root/"failed").exists():
+        (root/"failed").touch()
+        print("MCP tool call cancelled: interactive approval is unavailable in exec mode")
+        out.write_text("PILOT_HOLD")
+        return  # #8, no checkout or worker ever started
+    if wo == "WO-376":
+        cid = call("claim_work", project_slug="bend", target_type="wo", target_id=wo, paths=["valley.py"])["claim"]["id"]
+        saved = call("record_worker_progress", wo=wo, client="codex", claim_id=cid,
+                     next_step="Recheck crossing", idempotency_key="check-start")
+        call("record_worker_progress", wo=wo, client="codex", claim_id=cid, state="interrupted",
+             expected_version=1, worker_run_id=saved["worker_run_id"], next_step="Retain failed suite",
+             interruption="Crossing still fails", idempotency_key="check-return")
+    else:
+        if data["feedback_ids"]:
+            cid = int((root/"cid").read_text())
+        else:
+            cid = call("claim_work", project_slug="bend", target_type="wo", target_id=wo, paths=["insects.py"])["claim"]["id"]
+            (root/"cid").write_text(str(cid))
+        saved = call("record_worker_progress", wo=wo, client="codex", claim_id=cid, next_step="Compare",
+                     idempotency_key="compare-start-"+str(data["feedback_ids"]))
+        call("record_worker_progress", wo=wo, client="codex", claim_id=cid, expected_version=1,
+             worker_run_id=saved["worker_run_id"], state="done", next_step="Review",
+             idempotency_key="compare-finish-"+str(data["feedback_ids"]))
+        result = call("submit_for_review", claim_id=cid, title="Insects", note="Compare positions",
+                      round_label="Updated" if data["feedback_ids"] else "Initial")
+        if data["feedback_ids"]:
+            call("ack_inbox", feedback_ids=data["feedback_ids"])
+        (root/"latest").write_text(result["review"]["id"])
+    out.write_text("TURN_COMPLETE")
+
+
+def run(root, owner, address):
+    owner.post("/api/auth/setup", json=dict(username="studio", password=PW)).raise_for_status()
+    owner.post("/api/projects", json=dict(slug="bend", name="Bend")).raise_for_status()
+    base = "/api/projects/bend"
+    production = base+"/production"
+    orders = [dict(id="WO-401", title="Insects", dept="engineering", status="ready", file="insects.md"),
+              dict(id="WO-376", title="Valley", dept="engineering", status="ready", file="valley.md")]
+    owner.post(production+"/orders/import", json=dict(format="reviewstudio.work-orders", version=1,
+               idempotency_key="replay-08", orders=orders)).raise_for_status()
+    host = socket.gethostname().lower()
+    token = owner.post(base+"/game-setup/pairings", json=dict(harness="Codex", computer=host)).raise_for_status().json()["token"]
+    env = dict(HOME=str(root), PATH=str(root)+":"+os.environ["PATH"], PYTHONPATH=str(TOOLS)+":"+str(Path(__file__).resolve().parent), PYTHONDONTWRITEBYTECODE="1")
+    subprocess.run([sys.executable, str(TOOLS/"producer_connection.py"), address, "bend", "Codex", host, token],
+                   env=env, check=True)
+    profile = json.loads((root/f".config/reviewstudio/producers/bend.{host}.Codex.json").read_text())
+    kid = profile["key_id"]
+    plan = dict(project="bend", key_id=kid, minutes=90, reason="Request 8 rehearsal", orders={})
+    bare = root/"origin.git"
+    git.git(root, "init", "--bare", "-b", "main", str(bare))
+    repo = init_clone(bare, root/"game", "Test")
+    git.git(repo, "commit", "--allow-empty", "-m", "base")
+    for order in orders:
+        wo = order["id"]
+        git.git(repo, "worktree", "add", "-b", wo.lower(), str(root/wo))
+        plan["orders"][wo] = dict(worktree=str(root/wo), task=order["title"])
+    (root/"plan.json").write_text(json.dumps(plan))
+    (root/"codex").write_text(f"#!{sys.executable}\nimport runpy\nrunpy.run_path({__file__!r}, run_name='fake_codex')\n")
+    (root/"codex").chmod(0o700)
+    # Crash the supervisor after Studio saved a review, before it handles the local return.
+    (root/"crash.py").write_text("""import os, producer_session as s
+original = s.Supervisor.reconcile
+def crash(self):
+    if self.state.get('failure') == 'complete':
+        os._exit(44)
+    original(self)
+s.Supervisor.reconcile = crash
+s.main()
+""")
+    args = [str(root/"plan.json"), str(root/"state")]
+
+    def wait(test, timeout=35):
+        until = time.monotonic()+timeout
+        while time.monotonic() < until:
+            snap = owner.get(production).raise_for_status().json()
+            if test(snap):
+                return snap
+            if proc.poll() is not None:
+                break
+            time.sleep(.2)
+        for path in sorted((root/"state").glob("*.log")):
+            print(path.name, path.read_text()[-700:])
+        raise AssertionError((proc.poll(),snap["authorization"]))
+
+    proc = subprocess.Popen([sys.executable,str(root/"crash.py"),*args,"--start"], env=env)
+    try:
+        auth = wait(lambda s: s["authorization"]["pending_requests"])["authorization"]
+        assert len(auth["pending_requests"]) == 1
+        rid = auth["pending_requests"][0]["id"]
+        approval = owner.post(production+f"/requests/{rid}/decide",
+                              json=dict(approve=True, max_workers=1)).raise_for_status().json()
+        s = wait(lambda s: (s["authorization"]["session"] or {}).get("recovery",{}).get("retry_at"))
+        first = s["authorization"]["session"]
+        assert len(list((root/"state").glob("run-*.log"))) == 4
+        assert first["recovery"]["attempt"] == 1 and first["recovery"]["retry_at"]
+        print("PASS failed launch, automatic retry, one owner approval", flush=True)
+        assert proc.wait(timeout=30) == 44
+        first_review = (root/"latest").read_text()
+        proc = subprocess.Popen([sys.executable,str(TOOLS/"producer_session.py"),*args], env=env)
+        def returned(s):
+            r = (s["authorization"]["session"] or {}).get("recovery",{})
+            return r.get("phase") == "waiting" and "WO-376" in r.get("last_result","")
+        s = wait(returned)
+        second = s["authorization"]["session"]
+        assert first["id"] == second["id"] and second["fence"] == first["fence"]+1
+        assert second["expires_at"] == first["expires_at"] and not s["authorization"]["pending_requests"]
+        assert (root/"turns").read_text().splitlines() == ["WO-401 []","WO-401 []","WO-376 []"]
+        print("PASS supervisor exit after publication, no duplicate and second order checked", flush=True)
+        owner.post(f"/api/reviews/{first_review}/feedback", json=dict(decision="changes_requested",
+                   general_comment="Move up")).raise_for_status()
+        s = wait(lambda s: (s["authorization"]["session"] or {}).get("recovery",{}).get("publications",{}).get(
+            "WO-401",first_review) != first_review and s["authorization"]["session"]["recovery"]["phase"]=="waiting")
+        assert next(o for o in s["orders"] if o["wo"]=="WO-401")["review"]["rounds"] == 2
+        assert len((root/"turns").read_text().splitlines()) == 4
+        owner.post(production+f"/grants/{approval['grant_id']}/revoke").raise_for_status()
+        assert proc.wait(timeout=28) != 0
+        print("PASS feedback woke one revision. Director Stop prevented any further launch")
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            proc.wait(timeout=15)
+
+
+if __name__ == "fake_codex":
+    worker()
+elif __name__ == "__main__":
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1",0))
+        port = sock.getsockname()[1]
+    address = f"http://127.0.0.1:{port}"
+    with TemporaryDirectory() as td, server(Path(td), port), httpx.Client(base_url=address, trust_env=False) as owner:
+        run(Path(td),owner,address)

@@ -1,0 +1,51 @@
+# Recovering one approved Codex session
+
+This opt-in pilot runs on Linux with one paired Codex key, one supervisor and one worker slot. Only a session acquired through this supervisor can reconnect. The approval covers the original producer, game, orders, capacity and deadline. Resuming cannot extend it. The service never requests a replacement grant.
+
+## Before the first run
+
+Use a matching Studio backend, frontend and kit. Pair the project-scoped producer with the computer in Game Setup. Configure the Codex server named `reviewstudio` to run this kit's stdio MCP adapter. Verify that Codex, Git and the configured remote work under the service account. The CLI must support unattended automatic tool review and native workers. Stop any other watch on this pairing. Leave existing production sessions alone.
+
+Create one dedicated, clean Git worktree per order, outside the supervisor state directory. Use the assigned branch or checked revision. Set `remote` to the configured Git remote, normally `origin`. An empty remote is for a local-only fixture. A detached checkout has no remote branch to check.
+
+Save a private plan at `~/.config/reviewstudio/managed.json`. Replace the example values with the paired game, key ID, orders and absolute paths. The numeric key ID identifies the pairing. Never put the API key in this file.
+
+```json
+{
+  "project": "bend",
+  "key_id": 7,
+  "minutes": 90,
+  "reason": "Compare the two markers and investigate the crossing",
+  "orders": {
+    "WO-401": {"worktree": "/home/producer/study-401", "task": "Submit a checked comparison after department clearance"},
+    "WO-376": {"worktree": "/home/producer/study-376", "task": "Record the crossing diagnostic and retain any failed checks"}
+  }
+}
+```
+
+## Run one session
+
+The commands below assume an installation at `~/reviewstudio`. Adjust the service paths and PATH for the machine. Preparation creates a private journal. Starting the service runs read-only checks through Codex in each worktree before sending one approval request to Studio.
+
+```sh
+python3 ~/reviewstudio/kit/tools/producer_session.py ~/.config/reviewstudio/managed.json ~/.local/state/reviewstudio/managed --start --prepare
+install -Dm644 ~/reviewstudio/kit/tools/producer-session.service ~/.config/systemd/user/producer-session.service
+systemctl --user daemon-reload
+systemctl --user enable --now producer-session.service
+journalctl --user -u producer-session.service -f
+```
+
+For a foreground test, use the same Python command with only `--start` and a fresh directory. Restart with the same arguments and omit `--start`. The service itself always requires an existing journal. Keep that directory private. It holds reconnect credentials, process details and run logs. Preserve it for the full session. Never copy it to another producer or edit it to force a retry.
+
+## What to expect
+
+- Studio shows the step, time left, latest result and retry time under Production. Open **Saved work** for the computer, path, branch and revision. The last session's locations stay visible after exit. Always check the current files against the last reported revision.
+- A failed launch can retry after 5, 15 and 60 seconds inside the original deadline. An interactive-tool failure triggers a fresh unattended check. Persistent access errors stop launches. Connection failures allow the service to restart. Silent workers stay reserved until their exit is confirmed.
+- The supervisor watches for feedback while idle. A recorded department hold leaves independent orders eligible when capacity is free. Explicit resolution of all tracked required requests wakes the held order for fresh checks. Publication still requires all normal checks.
+- A saved publication is recognized after a lost reply. Unconfirmed work, changed checkouts, unrecognized changes or local edits require inspection. Preserve both copies and use normal handoff procedures. Never discard changes to make a retry pass.
+- For a repaired startup issue, stop the service, verify the old worker exited and run the Python command with just `--repair` in place of `--start --prepare`. This runs in the foreground. It checks the original session and does not override Studio holds. Exit 78 means inspection is needed. Exit 75 indicates a transient connection issue.
+- Use Studio Stop to withdraw authorization. Stopping the local service alone leaves the window recoverable. Expired, revoked and completed sessions stay closed. For a later, separately authorized run use a fresh state directory and update the service path.
+
+## Release and rollback
+
+Start with one isolated game. Run `backend/test_session_recovery.py`, `backend/test_producer_recovery.py` and `kit/tools/test_producer_session.py` with the backend test dependencies. The replay uses a scripted Codex executable, real MCP requests and disposable Git worktrees. For a live pilot, release the matching server and kit together, then use one bounded session on the paired machine. Verify one approval, one worker slot, no duplicate reviews and an unchanged deadline. If the pilot fails, disable the service, preserve the journal and reservations, and confirm all processes have stopped before switching back. Leave server-side generation checks in place until managed sessions have ended.

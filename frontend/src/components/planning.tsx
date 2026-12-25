@@ -71,7 +71,18 @@ export type Request = {
   created_at: string
   scope: string[]
 }
-type Session = {
+export type Session = {
+  recovery?: {
+    computer: string
+    phase: 'starting' | 'working' | 'waiting' | 'recovering' | 'blocked' | 'quota' | 'disconnected'
+    reason: string
+    attempt: number
+    retry_at: string | null
+    last_result: string
+    last_result_at: string | null
+    updated_at: string
+    locations: Record<string, { worktree: string; revision: string; branch: string; dirty: boolean }>
+  } | null
   occupied_workers: number
   contact_lost: boolean
   id: number
@@ -127,7 +138,7 @@ export type Snapshot = {
       expires_at: string
       scope: string[]
     }[]
-    last_handoff: { client: string; ended_at: string; reason: string; summary?: string; next_steps?: string[] } | null
+    last_handoff: { recovery?: Session['recovery']; client: string; ended_at: string; reason: string; summary?: string; next_steps?: string[] } | null
     answer_runners: Snapshot['capacity']['runners']
   }
   capacity: {

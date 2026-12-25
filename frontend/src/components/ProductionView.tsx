@@ -45,6 +45,7 @@ import {
   type Index,
   type Order,
   type Request,
+  type Session,
   type Target,
 } from './planning'
 
@@ -52,6 +53,55 @@ type Reply = Order['pending_replies'][number]
 const recipient = (r: Reply) => recipientLabel(r, r.assigned_agent)
 const replyText = (r: Reply) =>
   [...(r.answers || []).map((a) => a.answer).filter(Boolean), r.comment].filter(Boolean).join(' · ') || r.decision
+
+const phases = {
+  starting: 'Starting', working: 'Working', waiting: 'Waiting for feedback',
+  recovering: 'Recovering', blocked: 'Needs attention', quota: 'Compute paused', disconnected: 'Contact lost',
+}
+
+function SavedWork({ status, expanded }: { status: NonNullable<Session['recovery']>; expanded: boolean }) {
+  const locations = Object.entries(status.locations)
+  if (!locations.length) return null
+  return (
+    <details open={expanded}>
+      <summary>Saved work · {when(status.updated_at)}</summary>
+      {locations.map(([wo, loc]) => (
+        <div key={wo}>
+          <OrderLink wo={wo} /> · {loc.branch || 'Detached'} · <code>{loc.revision.slice(0, 10)}</code>
+          {loc.dirty && <strong> · Local edits</strong>}
+          <div><code>{loc.worktree}</code></div>
+        </div>
+      ))}
+    </details>
+  )
+}
+
+function RecoveryPanel({ session }: { session: Session }) {
+  const [now, setTime] = useState(Date.now)
+  useEffect(() => {
+    const timer = window.setInterval(() => setTime(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  const status = session.recovery!
+  const remaining = Math.max(0, Math.ceil((Date.parse(session.expires_at) - now) / 60000))
+  const delay = status.retry_at && Math.ceil((Date.parse(status.retry_at) - now) / 1000)
+  const held = status.phase === 'blocked' || status.phase === 'disconnected'
+  return (
+    <section className="producer-recovery" data-held={held} aria-label="Producer status">
+      <div className="team-line">
+        <strong>{session.client} · {status.computer}</strong>
+        <span className="pill">{remaining ? phases[status.phase] : 'Approval expired'}</span>
+        <span className="muted">{remaining} min left · {session.scope.join(', ') || 'Approved game scope'}</span>
+      </div>
+      {remaining > 0 && <p role={held ? 'alert' : 'status'}>{status.reason}</p>}
+      {remaining > 0 && typeof delay === 'number' && (
+        <p>{delay > 0 ? `Retry in ${delay}s` : 'Checking retry status'} · Attempt {status.attempt}</p>
+      )}
+      {status.last_result && <p>Last result · {status.last_result} · {when(status.last_result_at)}</p>}
+      <SavedWork status={status} expanded={held} />
+    </section>
+  )
+}
 
 type Props = {
   reviews: ReviewSummary[]
@@ -565,7 +615,7 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
             setControls(!controls)
           }}>
             {session ? <Play size={15} /> : <CirclePause size={15} />} Producer session ·{' '}
-            {session ? (session.contact_lost ? 'Heartbeat overdue' : 'Active') : 'Paused'}
+            {session?.recovery ? phases[session.recovery.phase] : session ? (session.contact_lost ? 'Heartbeat overdue' : 'Active') : 'Paused'}
             {!!auth.pending_requests.length && ' · ' + auth.pending_requests.length + ' requests'}
             <ChevronDown size={15} />
           </button>
@@ -580,6 +630,15 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
           )}
         </div>}
       </div>
+      {!single && session?.recovery && <RecoveryPanel session={session} />}
+      {!single && !session && auth.last_handoff?.recovery && (
+        <section className="producer-recovery" aria-label="Last producer handoff">
+          <strong>{auth.last_handoff.client} · {auth.last_handoff.recovery.computer} · Session ended</strong>
+          <p>{auth.last_handoff.reason} · {when(auth.last_handoff.ended_at)}</p>
+          {auth.last_handoff.recovery.last_result && <p>Last result · {auth.last_handoff.recovery.last_result}</p>}
+          <SavedWork status={auth.last_handoff.recovery} expanded />
+        </section>
+      )}
       {pool && pool.items.some(item => !single || item.wo === focus?.wo) && (
         <section className="panel" style={{ padding: 14, marginBottom: 16 }}>
           <h2>Work to resume</h2>
@@ -688,7 +747,7 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
                   Key {session.holder_key_id} · fence {session.fence} · {session.occupied_workers} of {session.max_workers} worker slots in use
                 </span>
                 <span>Last contact {when(session.heartbeat_at)}</span>
-                {session.contact_lost && <strong role="alert" style={{ color: 'var(--amber)' }}>Heartbeat overdue. Check the runner before restarting work.</strong>}
+                {session.contact_lost && !session.recovery && <strong role="alert" style={{ color: 'var(--amber)' }}>Heartbeat overdue. Check the runner before restarting work.</strong>}
                 {session.scope.length > 0 && <span>Scope: {session.scope.join(', ')}</span>}
                 {isDirector && (
                   <button
