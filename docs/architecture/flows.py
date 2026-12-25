@@ -294,3 +294,23 @@ path("example", "A two-producer replay",
      "The fixture establishes queue eligibility and routing. A separate Git fixture verifies integration.", "production.request_session production.replay diagnostics.logs"),
 ], "production_startups claims reviews feedback_entries production_session_requests logs", "producer_startup team_delivery",
      "Read test_producer_startup from its token and ask helpers through the final count. The example uses generated test records. No production key or real game state appears in the guide.")
+
+
+# One approval covers repeated decisions. Check the next action as well as the saved result.
+path("continuity", "What happens after each turn",
+     "Can the producer start another independent order, should it wait, or must it stop?", [
+    ("Check the existing session", "The Codex supervisor verifies the paired runner, game, grant, scope, worker limit and deadline. A reconnect uses the saved journal and a new fence on that same lease.",
+     "Stop on revocation, expiry, replacement or uncertain shutdown. A reconnect retains the original deadline.", "producer_session.current producer_session.connect producer_session.stopped production.reconnect_producer_session"),
+    ("Check capacity and compute", "A busy worker keeps its slot. A confirmed compute limit pauses dispatch. Only a stopped writer with a verified clean checkpoint can return eligible work to the pool.",
+     "Wait for capacity or reset. Preserve local edits and recheck the original deadline before dispatch.", "producer_session.run producer_session.beat producer_session.pause_task producer_pool.save"),
+    ("Choose eligible work", "Read current personal feedback, cleared questions and the authorized queue. Exclude unsafe work and isolated orders. A ready count alone cannot authorize a checkout.",
+     "If no work qualifies, wait for a change or a timeout before refreshing the brief. A hold on one order leaves independent work eligible.", "producer_session.answers work_queue.producer_needs work_queue.wait_for_producer_change"),
+    ("Run one turn", "Use a dedicated worktree. Journal the task before launch. Preserve a changed worktree before a launch or retry. The supervisor keeps checking the lease while the child runs.",
+     "Never repeat an uncertain write. Retry an unchanged failed launch within limits. A hard turn timeout raises Hold before reconciliation and leaves the task in the journal.", "producer_session.turn producer_session.dispatch producer_session.launch"),
+    ("Verify the outcome", "Check that the child exited and the worker slot is free. Compare the checkout owner, files, checkpoint and publication with the saved starting point.",
+     "An unknown writer or conflicting owner stops dispatch. A new publication survives a lost reply.", "producer_session.observe producer_session.reconcile producer_session.finish_turn"),
+    ("Preserve and continue", "Keep local edits, the saved branch and the interrupted task together. Keep a changed order out of automatic retries, including feedback and newly cleared questions. A clean department hold can wake when its requirements resolve.",
+     "After success or a local hold, recheck time, lease and queue under the same approval. Leave held feedback unacknowledged.", "producer_session.isolate producer_session.check_departments producer_session.report"),
+], "production_grants production_leases producer_recovery production_worker_runs production_checkpoints checkout_locations",
+     "producer_recovery session_recovery",
+     "Run python3 docs/architecture/render.py --verify-producer with the backend test environment. The replay holds one dirty checkout, publishes a different order, handles feedback once, picks up new work and respects Stop. It uses scripted turns, real MCP calls and temporary Git worktrees. Live harness behavior still needs observation.")

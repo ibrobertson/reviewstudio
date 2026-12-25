@@ -1,5 +1,6 @@
 """Local recovery boundaries. All worktrees, processes and state are disposable."""
 from pathlib import Path
+import signal
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -176,6 +177,28 @@ class Recovery(unittest.TestCase):
         self.assertIn("WO-401", r.state["held"])
         self.assertIn("No recorded result", r.state["hold_notes"]["WO-401"])
         self.assertIsNone(r.state["task"])
+
+    def test_turn_timeout_stops_before_reconciliation(self):
+        # A hard timeout bypasses the normal return path, including per-order isolation.
+        r = self.runner
+        r.deadline = 5000
+        r.orders["WO-401"]["task"] = "Inspect the fixture"
+        r.beat = Mock()
+        r.observe = Mock(return_value=r.state["task"]["before"])
+        r.reconcile = Mock()
+        child = Mock(pid=1234)
+        child.poll.return_value = None
+        child.wait.side_effect = [subprocess.TimeoutExpired("codex", 8), 0]
+        with (patch("producer_session.subprocess.Popen", return_value=child),
+              patch("producer_session.os.killpg") as terminate,
+              patch("producer_session.time.monotonic", side_effect=[0, 0, 0, 3601])):
+            with self.assertRaisesRegex(Hold, "Producer turn timed out"):
+                r.turn("WO-401", [])
+        terminate.assert_called_once_with(child.pid, signal.SIGTERM)
+        r.reconcile.assert_not_called()
+        self.assertEqual(r.state["task"]["wo"], "WO-401")
+        self.assertFalse(r.state["held"])
+        self.assertFalse(r.state.get("retry"))
 
     def test_persistent_denial_and_expiry(self):
         r = self.runner

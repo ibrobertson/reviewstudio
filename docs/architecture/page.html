@@ -71,6 +71,100 @@ li span{font:12px/1.4 var(--mono);color:var(--muted);overflow-wrap:anywhere}
 @media(max-width:940px){.layout{display:block}nav{display:none;height:auto;position:static}.open nav{display:block}#toggle{display:block;font-size:13px}header{margin-bottom:26px}header span{display:none}}
 @media(max-width:670px){.flow,.legend{display:none}.row{flex-wrap:wrap;gap:6px}.row>a{min-width:112px;font-size:14px}.row small{font-size:11px}.jump{grid-template-columns:1fr}.bridge{font-size:11px;line-height:1.4}.lead{margin-bottom:24px}main{padding:0 16px 28px}li{display:block}li span{display:block;margin-bottom:6px}.map{padding:10px}article{border-left:2px solid #bed5ca;padding:19px 0 18px 16px}h4{font-size:17px}}
 @media print{nav,header,.next,#lookup,.jump{display:none!important}.layout{display:block}main{padding:0}section[hidden]{display:block!important}section{break-before:page;margin-bottom:15px}article,.flow{break-inside:avoid}body{background:white;font-size:11pt}.flow{display:block;width:94%}.legend{display:grid}.src{font-size:9pt}h2{font-size:27pt}}
+/* The fork rail connects only verified outgoing calls from its named origin. */
+.pathbar,.graphhead,.proofhead{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.pathbar a{background:#e0ede6;padding:7px 12px;border-radius:7px;font-weight:600;font-size:14px}
+.branches,.channels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:20px 0}
+.channels{grid-template-columns:repeat(3,minmax(0,1fr))}
+.channels a,.fork{background:white;border:1px solid var(--edge);border-radius:13px;padding:15px}
+.channels a{font-size:14px;color:var(--ink)}
+.channels b,.channels small{display:block}
+.channels b{font-size:17px}
+.channels small{font:13px var(--mono);color:var(--teal);margin:5px 0 10px}
+.origin{background:#164d47;color:white;display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;padding:12px 15px;border-radius:8px;gap:5px}
+.origin code{font-size:12px;color:#c5e2db}
+.exits{padding-left:30px}
+.outcome{display:grid;position:relative;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:10px 10px 10px 15px}
+.outcome:before,.outcome:after{content:"";position:absolute;pointer-events:none}
+.outcome:before{left:-14px;height:100%;top:0;border-left:1px solid #73a59e}
+.outcome:last-child:before{height:21px}
+.outcome:after{top:20px;left:-14px;width:24px;border-top:1px solid #73a59e}
+.outcome span{font-size:15px;line-height:21px;font-weight:700}
+.outcome span:before{content:"";position:absolute;left:4px;top:17px;width:6px;height:6px;border-top:1.5px solid var(--teal);border-right:1.5px solid var(--teal);transform:rotate(45deg)}
+.outcome small{grid-column:1/-1;color:var(--muted);font-size:13px}
+.outcome em{grid-column:2;grid-row:1;font:12px var(--mono);align-self:center}
+.outcome.wait{color:#925016}
+.outcome:hover,.channels a:hover,#edge-hits a:hover{background:#edf5ee;text-decoration:none}
+.fork:first-child{grid-row:span 2}
+.fork:last-child{grid-column:1/-1}
+.graphhead,.proofhead{justify-content:space-between;color:var(--muted);font-size:13px}
+.graphhead{margin:20px 0 10px}
+.graphhead button{padding:5px 10px}
+.relations{margin:15px 0 28px}
+.edge{--wire:#0d7167;--wash:#e7f2ed;border:1px solid var(--edge);background:white;border-radius:9px;margin:7px 0;overflow-wrap:anywhere}
+.edge.data{--wire:#305b83;--wash:#e8f1fa}
+.edge.alert{--wire:#914b12;--wash:#fdf0df}
+.edge.action{--wire:#734687;--wash:#f3ebf7}
+.edge[open],.edge:hover{border-color:var(--wire)}
+.edge:target{box-shadow:0 0 0 3px #f0bb78}
+.edge summary{display:grid;grid-template-columns:minmax(0,1fr) 112px minmax(0,1fr) 16px;align-items:center;gap:6px 13px;cursor:pointer;padding:14px 17px}
+.edge summary::-webkit-details-marker{display:none}
+.edge summary:after{content:"+";color:var(--wire);font-size:20px;grid-area:1/4}
+.edge[open] summary:after{content:"−"}
+.endpoint{font:600 14px/1.35 var(--mono)}
+.edge-arrow{position:relative;text-align:center;color:var(--wire);font:12px var(--mono)}
+.edge-arrow:before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px solid}
+.edge-arrow:after{content:"";position:absolute;top:calc(50% - 3px);right:0;width:6px;height:6px;border-top:1px solid;border-right:1px solid;transform:rotate(45deg)}
+.edge-arrow span{display:inline-block;padding:3px 6px;border-radius:5px;background:var(--wash);position:relative}
+.why{grid-column:1/-1;font-size:14px;color:var(--muted)}
+.evidence{padding:12px 17px;background:var(--wash);border-radius:0 0 9px 9px}
+.citation{margin:10px 0 5px;font:12px/1.55 var(--mono)}
+.citation a{display:block;color:var(--wire);font-weight:700}
+.citation code{white-space:pre-wrap;overflow-wrap:anywhere}
+#edge-hits a{display:block;border-bottom:1px solid var(--edge);padding:12px 4px;overflow-wrap:anywhere;color:var(--muted);font-size:14px}
+#edge-hits b{display:block;font:600 14px/1.45 var(--mono);color:var(--teal)}
+@media(max-width:1120px){.branches,.channels{grid-template-columns:1fr}.fork:first-child{grid-row:auto}}
+@media(max-width:690px){
+  .edge summary{grid-template-columns:1fr 18px;padding:12px}
+  .endpoint,.edge-arrow{grid-column:1;font-size:13px}
+  .edge summary:after{grid-area:1/2}
+  .edge-arrow{text-align:left}
+  .edge-arrow:before{content:"↓";position:static;border:0;padding-right:7px}
+  .edge-arrow:after{display:none}
+  .fork{padding:9px}
+  .exits{padding-left:24px}
+  h1,h2{font-size:36px}
+}
+@media print{#edges,.graphhead button{display:none}.edge,.fork{break-inside:avoid}}
+.scenarios{display:flex;flex-wrap:wrap;gap:6px}
+.scenarios button{padding:7px 13px;font-size:14px;font-weight:600}
+.scenarios button[aria-pressed=true]{color:#fff;background:var(--teal);border-color:var(--teal)}
+.panel p{color:var(--muted);font-size:14px;max-width:100%;margin:12px 0}
+.swim{background:white;border:1px solid var(--edge);border-radius:12px;overflow:hidden}
+.rail{display:grid;grid-template-columns:34% repeat(5,1fr);align-items:stretch;font-size:14px;color:var(--ink)}
+.rail b{font-weight:550;padding:9px 5px 9px 14px;line-height:1.32}
+.rail small{display:none}
+.rail.head{color:white;background:#164d47}
+.rail.head span{font-size:13px;text-align:center;margin:auto;font-weight:650}
+a.rail{border-top:1px solid #edf0ed}
+a.rail:nth-child(odd){background:#f6f9f7}
+a.rail:hover,a.rail:focus-visible{background:#e0efe9;outline-offset:-3px}
+.tracks{grid-column:2/-1;position:relative;background:linear-gradient(90deg, transparent calc(50% - .5px), #c2d8cf calc(50% - .5px),#c2d8cf calc(50% + .5px),transparent calc(50% + .5px)) 0 0/20% 100%}
+.tracks i{position:absolute;top:50%;height:2px;background:currentColor;color:#087069}
+.tracks i.back{transform:rotate(180deg);color:#965019}
+.tracks i:before,.tracks i:after{content:"";position:absolute}
+.tracks i:before{height:8px;width:8px;border-radius:50%;top:-3px;left:-4px;background:currentColor}
+.tracks i:after{top:-4px;right:-1px;border:5px solid transparent;border-right:0;border-left:9px solid currentColor}
+@media(max-width:760px){
+.rail{grid-template-columns:1fr}.rail.head,.tracks{display:none}
+.rail small{display:block;color:var(--teal);margin-top:4px}
+}
+@media print{.panel[hidden]{display:block!important}.scenarios{display:none}.swim{break-inside:avoid}}
+.stops>div{display:grid;grid-template-columns:23% 1fr;gap:14px;padding:14px 0;border-top:1px solid var(--edge);font-size:15px}
+.stops small{display:block;color:#865120}
+.checks{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.checks a{padding:3px 7px;background:#e0ede6;border-radius:4px;font-size:13px}
+@media(max-width:690px){.stops>div{grid-template-columns:1fr;gap:4px}.stops small{display:inline;margin-left:12px}}
 </style>
 </head>
 <body>
@@ -78,38 +172,56 @@ li span{font:12px/1.4 var(--mono);color:var(--muted);overflow-wrap:anywhere}
 <nav id="nav" aria-label="Code atlas">
 <a href="#map" class="brand"><svg viewBox="0 0 30 32" aria-hidden="true"><path d="M3 24 15 4l12 20z" fill="none" stroke="#91dfc9" stroke-width="3"/><circle cx="15" cy="24" r="5" fill="#ffc078"/></svg>ReviewStudio</a>
 <a href="#map"><b>00</b>System map</a>
-<a href="#lookup"><b>⌕</b>Source index</a>
+<a href="#stops"><b>Ⅱ</b>Where progress can stop</a>
+<a href="#lookup"><b>⌕</b>Source index</a><a href="#edges"><b>⇄</b>Find a connection</a>
 <h3>Trace a workflow</h3>
 {{NAV}}
 </nav>
 <main>
 <header><button id="toggle" aria-controls="nav" aria-expanded="false">Contents</button><a href="#map">System map</a><span>Offline guide · ReviewStudio</span><a href="#lookup">Find code ↗</a></header>
 <section id="map">
-<div class="eyebrow">Engineering reference</div>
+<div class="eyebrow">System map &nbsp; / &nbsp; 20 paths &nbsp; / &nbsp; {{EDGE_COUNT}} connections</div>
 <h1>Inside ReviewStudio</h1>
-<p class="lead">{{INTRO}}</p>
-<div class="map" aria-label="System overview. Select a step to open its implementation.">
-<div class="row"><a href="#request">Browser<small>React · HTTP</small></a><a href="#startup">Producer<small>MCP · stdio</small></a><a href="#listener">Local listener<small>Poll · receipt</small></a></div>
-<div class="bridge"><svg width="12" viewBox="0 0 12 43"><path d="M6 0v40m-5-6 5 6 5-6" stroke="currentColor" fill="none"/></svg>Requests enter FastAPI</div>
-<div class="row dark"><a href="#identity">Identity and permissions<small>Actor · game · grants · selected key</small></a></div>
-<div class="bridge"><svg width="12" viewBox="0 0 12 43"><path d="M6 0v40m-5-6 5 6 5-6" stroke="currentColor" fill="none"/></svg>Each operation checks its own scope</div>
-<div class="row"><a href="#planning">Plan<small>Criteria · dependencies</small></a><a href="#permission">Authorize<small>Owner · session</small></a><a href="#checkout">Reserve<small>Claim · branch · paths</small></a></div>
-<div class="bridge"><svg width="12" viewBox="0 0 12 43"><path d="M6 0v40m-5-6 5 6 5-6" stroke="currentColor" fill="none"/></svg>Department returns evidence</div>
-<div class="row"><a href="#assignment">Assignment<small>Runs · checks · results</small></a><a href="#delivery">Publish<small>Editor · review round</small></a></div>
-<div class="bridge"><svg width="12" viewBox="0 0 12 43"><path d="M6 0v40m-5-6 5 6 5-6" stroke="currentColor" fill="none"/></svg>The director responds</div>
-<div class="row warm"><a href="#answer">Changes or Pow Wow ↺<small>Route back to the producer</small></a><a href="#integration">Approved commit ↓<small>Lock · integrate · verify main</small></a></div>
-<div class="bridge"><svg width="12" viewBox="0 0 12 43"><path d="M6 0v40m-5-6 5 6 5-6" stroke="currentColor" fill="none"/></svg>Records feed separate views</div>
-<div class="row dark"><a href="#readmodel">Production<small>Next actor</small></a><a href="#status">Checkouts<small>Holder and status</small></a><a href="#diagnostics">Diagnostics<small>Request IDs</small></a></div>
+<p class="lead">What makes a producer pick up the next order? Trace each decision from the live session to the saved work and back to the queue.</p>
+<h3>What crosses between components</h3>
+<p>Choose a scenario, then select an arrow to inspect its code. Each row shows a possible operation. The vertical guides mark components. A row never guarantees the next one.</p>
+{{JOURNEYS}}
+<h3>Trace a decision in detail</h3>
+<div class="pathbar">
+<a href="#permission">Approval</a><a href="#startup">Queue</a><a href="#continuity">Holds &amp; retries</a>
+<a href="#delivery">Publication</a><a href="#answer">Feedback</a><a href="#integration">Merge</a></div>
+<h3 id="stops">Where progress can stop</h3>
+<p>These checks apply to the paired Codex supervisor and the supplied service configuration. Follow a link to see the decision in code.</p>
+{{STOPS}}
+<h3>The paired Codex producer</h3>
+<p>Each group shows selected calls made by one function. The branches can run under different conditions. Select a destination to see the exact call and source.</p>
+{{OVERVIEW}}
+<aside><b>What happens after a local hold?</b> After a normal return from dispatch, the loop checks the time and session again. Held orders can stay open while independent work runs. <a href="#continuity">Trace the stop and wait conditions →</a></aside>
+<h3>Three separate notification paths</h3>
+<div class="channels">
+<a href="#readmodel"><b>Browser</b><small>Server-sent events</small>The notification signal prompts a fresh read for the signed-in user.</a>
+<a href="#startup"><b>Producer</b><small>Game revision</small>A changed revision or timeout lets the supervisor check the brief again.</a>
+<a href="#listener"><b>Review listener</b><small>Delivery polling</small>Assigned feedback can become a delivery under its own execution rules.</a>
 </div>
-<h3>Start with a symptom</h3>
+<h3>Where to investigate</h3>
 <div class="jump">
-<a href="#example">Two keys see different queues</a><a href="#status">A checkout says Stuck</a>
-<a href="#delivery">A delivery is blocked</a><a href="#answer">An answer went missing</a>
-<a href="#integration">An approved WO is still open</a><a href="#diagnostics">A request failed</a>
-</div>
-<aside>WO means work order. MCP is the protocol producers use to call tools. Each chapter follows a code path using the local source tree. Open a green operation to inspect its code references. Local source links expect the guide inside the repository.</aside>
+<a href="#continuity">Ready work, no new turn</a><a href="#status">A checkout says Stuck</a>
+<a href="#departments">A specialist is blocking work</a><a href="#answer">An answer went missing</a>
+<a href="#integration">An approved order is still open</a><a href="#diagnostics">A request failed</a>
+<a href="#statehistory">Two cards disagree</a><a href="#example">Two keys see different queues</a></div>
+<h3>How to read the evidence</h3>
+<p>{{INTRO}}</p>
+<p>Each excerpt comes from the inspected source. File links use the local repository. The <a href="#lookup">source index</a> supports searches by function, table and endpoint. The HTML and Markdown share the same connection records.</p>
+<p><b>Mend River deployment observed on 25 December 2026</b> · The server process ran 1.48.2 with 1.48.3 browser files. The Mend River service launched the paired Codex supervisor from commit 7c5e72f. The watcher and listener diagrams cover optional tools. Their presence in the repository does not establish that either is running for a given project.</p>
+<h3>Producer calls and branches</h3>
+{{GRAPH}}
 </section>
 {{BODY}}
+<section id="edges">
+<div class="eyebrow">Cross-reference</div><h2>Find a connection</h2>
+<p>Search {{EDGE_COUNT}} connections by source, destination, behavior, file name or code excerpt. Select a result to open the supporting code.</p>
+<input type="search" id="edge-query" aria-label="Find a connection" placeholder="Try producer_signals, isolate, feedback or Stop">
+<div id="edge-count" role="status"></div><div id="edge-hits"></div></section>
 <section id="lookup">
 <div class="eyebrow">Repository reference</div><h2>Source index</h2>
 <p>Search {{COUNT}} functions, classes, components and SQL objects. The route list shows literal decorators, including paths relative to router prefixes. Runtime registrations also appear in app.py and production.py.</p>
@@ -138,8 +250,10 @@ function show(){
   }
   menu(false);
   document.title=selected.querySelector("h1,h2").textContent+" · ReviewStudio";
-  if(target?.tagName==="ARTICLE") target.scrollIntoView();
+  if(target?.matches("details.edge")) target.open=true;
+  if(target?.matches("article,details.edge,#stops")) target.scrollIntoView({block:"center"});
   else window.scrollTo(0,0);
+  if(selected.id==="edges") document.querySelector("#edge-query").focus();
   if(selected.id==="lookup") document.querySelector("#find").focus();
 }
 toggle.addEventListener("click",()=>{menu(true);window.scrollTo(0,0);nav.querySelector("[aria-current]")?.focus()});
@@ -154,6 +268,43 @@ function search(){
   }
   document.querySelector("#summary").textContent=count+" matching entries";
 }
+const edgeQuery=document.querySelector("#edge-query");
+const edgeIndex=[...document.querySelectorAll("details.edge")].map(row=>({
+  row, text:row.textContent.toLowerCase(), section:row.closest("section").querySelector("h1,h2").textContent
+}));
+function searchEdges(){
+  const terms=edgeQuery.value.toLowerCase().trim().split(/\s+/);
+  let count=0;
+  const hits=document.createDocumentFragment();
+  for(const {row,text,section} of edgeIndex){
+    if(!terms.every(word=>text.includes(word))) continue;
+    const a=document.createElement("a");
+    a.href="#"+row.id;
+    const [start,end]=row.querySelectorAll(".endpoint");
+    const b=document.createElement("b");
+    b.textContent=start.textContent+" → "+end.textContent;
+    a.append(b,document.createTextNode(section+" · "+row.querySelector(".why").textContent));
+    hits.append(a);
+    count++;
+  }
+  document.querySelector("#edge-hits").replaceChildren(hits);
+  document.querySelector("#edge-count").textContent=count+" matching connections";
+}
+document.querySelectorAll(".expand-proof").forEach(btn=>btn.addEventListener("click",()=>{
+  const rows=[...btn.closest(".relations").querySelectorAll("details")];
+  const open=rows.some(r=>!r.open);
+  rows.forEach(r=>r.open=open);
+  btn.textContent=open?"Close all evidence":"Show all evidence";
+}));
+const scenarios=[...document.querySelectorAll(".scenarios button")];
+for(const button of scenarios) button.addEventListener("click",()=>{
+  for(const option of scenarios){
+    option.setAttribute("aria-pressed",String(button===option));
+    document.getElementById(option.getAttribute("aria-controls")).hidden=option!==button;
+  }
+});
+edgeQuery.addEventListener("input",searchEdges);
+searchEdges();
 field.addEventListener("input",search);search();show();
 window.addEventListener("load",()=>requestAnimationFrame(show),{once:true});
 </script>

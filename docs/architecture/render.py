@@ -4,7 +4,8 @@ from html import escape
 from pathlib import Path
 import re
 import sys
-import textwrap
+import subprocess
+from visuals import stops, journeys, graph, markdown, overview, manifest, rows, by_chapter
 from flows import paths
 
 HERE = Path(__file__).resolve().parent
@@ -14,8 +15,8 @@ backend = ROOT / "backend"
 front = ROOT / "frontend/src"
 kit = ROOT / "kit/tools"
 for source in sorted([*backend.rglob("*.py"), *backend.rglob("*.sql"), *front.rglob("*.ts*"),
-                      *(kit / (m + ".py") for m in ["producer_connection", "reviewstudio_mcp",
-                                                    "review_listener", "team_git", "update_kit"])]):
+                      *(kit / (m + ".py") for m in ["producer_connection", "producer_watch", "reviewstudio_mcp",
+                                                    "review_listener", "team_git", "update_kit", "producer_session"])]):
     if source.name.startswith("test_"):
         continue
     module = source.stem
@@ -58,84 +59,24 @@ def link(name, md=False):
 def group(items, md=False):
     return (" " if md else "").join(link(n, md) for n in items)
 
-def mermaid(p):
-    lines = ["flowchart TD"]
-    for i, (what, _, branch, refs) in enumerate(p["steps"], 1):
-        extra = refs.split()[0]
-        if i > 1:
-            lines.append(f"  S{i-1} --> S{i}")
-        lines.append(f'  S{i}["{what}<br/>{extra}"]')
-        note = "<br/>".join(textwrap.wrap(branch, 42))
-        lines.append(f'  S{i} -.-> C{i}["{note}"]')
-    return "\n".join(lines)
-
-
-def diagram(p):
-    """One compact SVG per chapter with accessible text and jump links."""
-    key = p["key"]
-    n = len(p["steps"])
-    out = [f'<svg class="flow" viewBox="0 0 900 {118*n+12}" role="group" aria-label="{escape(p["title"])} flow">']
-    for i, (what, _, check, refs) in enumerate(p["steps"]):
-        y = 6 + 118*i
-        lines = textwrap.wrap(check, 45)
-        assert len(lines) <= 4, check
-        out.append(f'<g transform="translate(0 {y})">')
-        if i+1 < n:
-            out.append('<path d="M30 92v24m-5-6 5 6 5-6" stroke="#0a746d" stroke-width="2" fill="none"/>')
-        out.append(f'''<a href="#{key}-{i+1}"><rect x="1" width="396" height="94" rx="10" class="node"/>
-            <circle cx="30" cy="46" r="17" fill="#165d58"/>
-            <text x="30" y="51" text-anchor="middle" fill="#ffffff" font-size="14">{i+1}</text>
-            <text x="60" y="39" font-weight="700" font-size="19" fill="#143b38">{escape(what)}</text>
-            <text x="60" y="64" font-size="14" font-family="monospace" fill="#11635e">{refs.split()[0]}</text></a>
-            <path d="M398 47h47" stroke="#b07b48" stroke-dasharray="5 4" stroke-width="2"/>
-            <path d="M444 47l6-6 6 6-6 6z" fill="#b07b48"/>
-            <rect x="460" width="439" height="94" rx="10" fill="#fff4e5"/>''')
-        for j, line in enumerate(lines):
-            out.append(f'<text x="476" y="{52 + (j - (len(lines)-1)/2)*20}" font-size="16" fill="#6a4018">{escape(line)}</text>')
-        out.append("</g>")
-    return "".join(out) + "</svg>"
-
-
-overview = """flowchart TD
-  Browser["React browser"] --> API["FastAPI routes"]
-  Agent["Producer or listener"] --> MCP["MCP and HTTP tools"]
-  API --> Scope["Actor and permissions"]
-  MCP --> Scope
-  Scope --> Plan["Plan and approval records"]
-  Scope --> Ops["Checkout and worker state"]
-  Scope --> Review["Reviews and feedback"]
-  Plan --> Ops
-  Ops --> Evidence["Results and editorial check"]
-  Ops --> Ask["Department requests"]
-  Ask -.->|Specialist input| Evidence
-  Ask -.->|Pow Wow| Director["Director decision"]
-  Director -.-> Ask
-  Ask -.->|Required responses| Lock
-  Evidence --> Review
-  Review -->|Changes or discussion| Ops
-  Review -->|Approved commit| Lock["Merge queue and lock"]
-  Lock --> Git["Local Git integration"]
-  Git --> Verify["Check GitHub main ancestry"]
-  Verify -->|Verified| Done["Completed checkout"]
-  Verify -->|Unconfirmed| Lock
-  Done -.-> Owner["Owner reviews feature acceptance"]
-  API -.-> Log["Diagnostic log"]
-  MCP -.-> Log"""
-
-intro = "Follow a work order from a human decision through the database, local Git and verified delivery. Each path links the implementation, the checks that can change the outcome and the tests that exercise it."
+assert set(by_chapter) == {"map", *(p["key"] for p in paths)}
+intro = ("Each arrow names a specific operation. A call may be conditional. A database read points from the record "
+         "to the reader. A prompt describes the requested action, which the harness can still decline. "
+         "Sibling branches can be alternatives. Select a connection for its source evidence.")
 md = ["# Inside ReviewStudio", intro,
-      "Open [index.html](index.html) locally for the searchable offline edition. A WO is a work order. MCP is the tool protocol used by producers. Solid arrows follow the main flow. Dotted arrows show checks, branches or boundaries.",
-      "## System map", "```mermaid\n" + overview + "\n```",
+      "Open [index.html](index.html) for the interactive edition or [connections.json](connections.json) for the source evidence. "
+      "The producer loop below belongs to the paired Codex supervisor. Browser updates, the optional watcher and the review listener run separately.",
+      "## System map", markdown("map"),
       "\n".join(f'{i}. [{p["title"]}](#{p["key"]})' for i, p in enumerate(paths, 1))]
 body, nav = [], []
 for i, p in enumerate(paths, 1):
     key, title, question = p["key"], p["title"], p["question"]
     tests = ["test_" + n for n in p["tests"]]
     nav.append(f'<a href="#{key}"><b>{i:02}</b>{title}</a>')
-    md.extend([f'<a id="{key}"></a>\n\n## {i:02} · {title}', question, "```mermaid\n"+mermaid(p)+"\n```"])
+    md.extend([f'<a id="{key}"></a>\n\n## {i:02} · {title}', question, markdown(key)])
     body.append(f'''<section id="{key}"><div class="eyebrow">Path {i:02} / {len(paths)}</div>
         <h2>{title}</h2><p class="lead">{question}</p>
-        <div class="legend"><span>Operation</span><span>Verification &amp; branches</span></div>{diagram(p)}
+        {graph(key)}
         <aside>{escape(p["trace"])}</aside><h3>Inside the code</h3>''')
     for j, (what, desc, note, refs) in enumerate(p["steps"], 1):
         md.append(f'**{j}. {what}**<br>\n{desc} {note}<br>\n{group(refs.split(), True)}')
@@ -148,14 +89,14 @@ for i, p in enumerate(paths, 1):
     body.append('</section>')
 
 md.extend(["## Maintaining this guide",
-           "Edit [flows.py](flows.py) and [page.html](page.html), then run `python3 docs/architecture/render.py` from the repository root. The generator checks referenced symbols, SQL objects and test files. Use `--check` to detect stale generated pages. The cited tests run separately. The diagrams describe code paths using source files and test fixtures."])
+           "Edit [connections.py](connections.py), [flows.py](flows.py), [visuals.py](visuals.py) and [page.html](page.html), then run `python3 docs/architecture/render.py` from the repository root. The generator checks direct call sites, SQL operations, tool registrations and source anchors. Use `--check` to detect stale outputs. Use `--verify-producer` to also check live route and tool registration in a temporary app and run the disposable producer tests with the backend dependencies. Other cited tests run separately. Static checks alone cannot prove runtime reachability."])
 entries = []
 for name, (file, n) in sorted(symbols.items()):
     entries.append(f'<li>{link(name)} <span>{file}</span></li>')
 for name, (file, n) in sorted(tables.items()):
     entries.append(f'<li>{link(name)} <span>SQL · {file}</span></li>')
 page = (HERE / "page.html").read_text()
-for key, value in {"NAV": "".join(nav), "INTRO":intro, "BODY":"".join(body), "INDEX":"".join(entries),
+for key, value in {"STOPS":stops(),"JOURNEYS":journeys(),"GRAPH":graph("map"),"OVERVIEW":overview(),"EDGE_COUNT":str(len(rows)), "NAV": "".join(nav), "INTRO":intro, "BODY":"".join(body), "INDEX":"".join(entries),
                    "COUNT": str(len(entries)), "ROUTES":"".join(
                        f"<li>{link(name)} <span>{verb} {escape(route)}</span></li>" for verb,route,name in sorted(routes))}.items():
     page = page.replace("{{"+key+"}}", value)
@@ -163,12 +104,24 @@ assert len(set(p["key"] for p in paths)) == len(paths)
 assert "{{" not in page, "Unresolved page template field"
 for target in re.findall(r'href="#([^"]+)"', page):
     assert f'id="{target}"' in page, f"Missing link target {target}"
-for name, content in [("README.md", "\n\n".join(md)+"\n"), ("index.html", page)]:
+for name, content in [("README.md", "\n\n".join(md)+"\n"), ("index.html", page), ("connections.json", manifest)]:
     assert content.strip() and not re.search(r"[ \t]+$", content, re.M)
     file = HERE / name
-    if "--check" in sys.argv:
+    if "--check" in sys.argv or "--verify-producer" in sys.argv:
         if not file.is_file() or file.read_text() != content:
             raise SystemExit(f"Rebuild {name} with python3 docs/architecture/render.py")
     else:
         file.write_text(content)
-print(len(paths), "flows,", sum(len(p["steps"]) for p in paths), "steps,", len(symbols), "symbols,", len(tables), "SQL objects")
+print(len(rows), "connections,", len(paths), "flows,", sum(len(p["steps"]) for p in paths), "steps,", len(symbols), "symbols,", len(tables), "SQL objects")
+
+if "--verify-producer" in sys.argv:
+    # Check the continuation from each outcome with a disposable server and scripted turns.
+    for test, args in [
+        (HERE / "check_routes.py", []),
+        (kit / "test_producer_session.py", []),
+        (backend / "test_session_recovery.py", []),
+        *((backend / "test_producer_recovery.py", opts)
+          for opts in (["--flow"], ["--dirty"], ["--quota"], ["--backlog"], [])),
+    ]:
+        print("Checking", test.name, *args, flush=True)
+        subprocess.run([sys.executable, "-B", str(test), *args], cwd=ROOT, check=True)

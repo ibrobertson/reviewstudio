@@ -51,7 +51,8 @@ def worker():
     with (root/"turns").open("a") as f:
         print(wo, data["feedback_ids"], file=f)
     if (root/"backlog").exists():
-        assert Path.cwd().name.endswith(wo.lower()) and wo in data["assignment"]
+        assert Path.cwd().name.endswith(wo.lower())
+        assert wo in data["assignment"] or data["feedback_only"]
         if (root/"quota").exists() and not (root/"reset").exists():
             call("claim_next_work", target_type="wo", wo=wo, paths=[wo+".py"], branch=Path.cwd().name)
             git.git(Path.cwd(), "push", "origin", "HEAD")
@@ -64,13 +65,24 @@ def worker():
                 Path(wo+".py").write_text("# Preserved probe")
             out.write_text("PILOT_HOLD")
             return
-        result = call("claim_next_work", target_type="wo", wo=wo, paths=[wo+".py"], branch=Path.cwd().name)
-        cid = result["claim"]["id"]
+        replies = data["feedback_ids"]
+        if replies:
+            cid = int((root/"cid").read_text())
+        else:
+            result = call("claim_next_work", target_type="wo", wo=wo, paths=[wo+".py"], branch=Path.cwd().name)
+            cid = result["claim"]["id"]
+        turn = wo + str(replies)
         saved = call("record_worker_progress", wo=wo, client="codex", claim_id=cid,
-                     next_step="Observe", idempotency_key="start-"+wo)
+                     next_step="Observe", idempotency_key="start-"+turn)
         call("record_worker_progress", wo=wo, client="codex", claim_id=cid, state="done",
              expected_version=1, worker_run_id=saved["worker_run_id"], next_step="Review",
-             idempotency_key="return-"+wo)
+             idempotency_key="return-"+turn)
+        if (root/"flow").exists() and wo != "WO-444":
+            (root/"cid").write_text(str(cid))
+            call("submit_for_review", claim_id=cid, title="Check the study", note="Compare the two approaches",
+                 round_label="Updated" if replies else "Initial")
+            if replies:
+                call("ack_inbox", feedback_ids=replies)
         out.write_text("TURN_COMPLETE")
         return
     if not (root/"failed").exists():
@@ -128,7 +140,9 @@ def run(root, owner, address, backlog=False):
     if backlog:
         (root/"backlog").touch()
         plan["backlog"] = dict(repo=str(repo), base="HEAD", remote="")
-        if "--dirty" in sys.argv:
+        if "--flow" in sys.argv:
+            (root/"flow").touch()
+        if "--dirty" in sys.argv or "--flow" in sys.argv:
             (root/"dirty").touch()
             owner.put(base+"/production/idle-pool", json={"enabled":True}).raise_for_status()
         if "--quota" in sys.argv:
@@ -194,7 +208,7 @@ s.main()
                 owner.post(production+f"/grants/{approval['grant_id']}/revoke").raise_for_status()
                 assert proc.wait(timeout=28) != 0
                 return
-            if (root/"dirty").exists():
+            if "--dirty" in sys.argv:
                 # Simulate upgrading a stopped supervisor with a dirty turn in its journal.
                 assert proc.wait(timeout=30) == 44
                 old = state()["lease"]
@@ -211,12 +225,22 @@ s.main()
                 wo = (root/"held").read_text()
                 local = first["recovery"]["locations"][wo]
                 assert local["dirty"] and (Path(local["worktree"])/(wo+".py")).read_text() == "# Preserved probe"
-                assert first["id"] == old["lease_id"] and first["fence"] == old["fence"] + 1
-                assert first["expires_at"] == old["expires_at"] and not s["authorization"]["pending_requests"]
+                if "--dirty" in sys.argv:
+                    assert first["id"] == old["lease_id"] and first["fence"] == old["fence"] + 1
+                    assert first["expires_at"] == old["expires_at"] and not s["authorization"]["pending_requests"]
                 assert wo in state()["isolated"] and wo not in state()["done"]
                 assert next(o for o in s["orders"] if o["wo"] == wo)["claims"][0]["state"] == "active"
                 assert state()["isolated"][wo]["observed"]["local"] == local
                 print("PASS stopped dirty turn isolated, local probe and checkout preserved on original grant")
+            if (root/"flow").exists():
+                reviewed, = state()["done"]
+                initial = first["recovery"]["publications"][reviewed]
+                owner.post(f"/api/reviews/{initial}/feedback", json=dict(decision="changes_requested",
+                           general_comment="Move up")).raise_for_status()
+                s = wait(lambda snap: resting(snap) and bool(state()["seen"]))
+                assert len(state()["seen"]) == 1
+                assert next(o for o in s["orders"] if o["wo"] == reviewed)["review"]["rounds"] == 2
+                assert s["authorization"]["session"]["recovery"]["publications"][reviewed] != initial
             time.sleep(2)
             started = time.monotonic()
             orders.append(dict(id="WO-444", title="New route", dept="engineering", status="ready", file="route.md"))
@@ -224,7 +248,16 @@ s.main()
                        idempotency_key="add-while-idle", orders=orders)).raise_for_status()
             s = wait(lambda s: resting(s) and "WO-444" in state()["done"])
             elapsed = time.monotonic()-started
-            assert len((root/"turns").read_text().splitlines()) == 3
+            turns = (root/"turns").read_text().splitlines()
+            if (root/"flow").exists():
+                assert turns == [wo+" []", reviewed+" []", reviewed+" "+str(state()["seen"]), "WO-444 []"]
+                assert (Path(local["worktree"])/(wo+".py")).read_text() == "# Preserved probe"
+                current = s["authorization"]["session"]
+                assert current["grant_id"] == approval["grant_id"]
+                assert current["fence"] == first["fence"] and current["expires_at"] == first["expires_at"]
+                print("PASS one session, dirty hold, first review, feedback, one revision and fresh work")
+            else:
+                assert len(turns) == 3
             assert s["authorization"]["session"]["id"] == first["id"] and not s["authorization"]["pending_requests"]
             assert len({v["worktree"] for v in state()["added"].values()}) == 3
             print(f"PASS backlog skipped hold, filled next slot, woke for newly ready WO-444 and finished in {elapsed:.1f}s")
@@ -271,4 +304,4 @@ elif __name__ == "__main__":
         port = sock.getsockname()[1]
     address = f"http://127.0.0.1:{port}"
     with TemporaryDirectory() as td, server(Path(td), port), httpx.Client(base_url=address, trust_env=False) as owner:
-        run(Path(td),owner,address,backlog=bool({"--backlog", "--quota", "--dirty"} & set(sys.argv)))
+        run(Path(td),owner,address,backlog=bool({"--backlog", "--quota", "--dirty", "--flow"} & set(sys.argv)))

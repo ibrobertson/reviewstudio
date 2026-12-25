@@ -1,0 +1,6372 @@
+[
+  {
+    "id": "map-edge-1",
+    "chapter": "map",
+    "kind": "Call",
+    "source": "producer_session.run",
+    "target": "producer_session.connect",
+    "action": "Establish the window before the loop",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 616,
+        "excerpt": "self.connect()"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 229,
+        "excerpt": "def connect(self):"
+      }
+    ]
+  },
+  {
+    "id": "map-edge-2",
+    "chapter": "map",
+    "kind": "Call",
+    "source": "producer_session.run",
+    "target": "producer_session.beat",
+    "action": "Check cancellation and remaining time",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 637,
+        "excerpt": "self.beat()"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 295,
+        "excerpt": "def beat(self):"
+      }
+    ]
+  },
+  {
+    "id": "map-edge-3",
+    "chapter": "map",
+    "kind": "Call",
+    "source": "producer_session.run",
+    "target": "producer_session.answers",
+    "action": "Choose work when the slot is free",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 657,
+        "excerpt": "wo, ids = self.answers(brief)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 665,
+        "excerpt": "wo, ids = self.answers(brief)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 533,
+        "excerpt": "def answers(self, brief=None):"
+      }
+    ]
+  },
+  {
+    "id": "map-edge-4",
+    "chapter": "map",
+    "kind": "Call",
+    "source": "producer_session.run",
+    "target": "producer_session.dispatch",
+    "action": "Start the selected order or a revalidated retry",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 661,
+        "excerpt": "self.dispatch(brief, wo, ids)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 668,
+        "excerpt": "self.dispatch(brief, wo, ids)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 566,
+        "excerpt": "def dispatch(self, brief, wo, ids):"
+      }
+    ]
+  },
+  {
+    "id": "map-edge-5",
+    "chapter": "map",
+    "kind": "MCP",
+    "source": "producer_session.run",
+    "target": "work_queue.get_producer_brief",
+    "action": "Read the current revision and ranked hints",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 638,
+        "excerpt": "brief = self.call(\"get_producer_brief\")"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 183,
+        "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
+      },
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 89,
+        "excerpt": "f\"{hub}/mcp\","
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 216,
+        "excerpt": "@router.post(\"/mcp\")"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 324,
+        "excerpt": "mcp_http.register_handlers({"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 32,
+        "excerpt": "_handlers.update(handlers)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 284,
+        "excerpt": "fn = _handlers.get(name)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 293,
+        "excerpt": "res = await asyncio.to_thread(fn, args, request)"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 325,
+        "excerpt": "**work_queue.HANDLERS,"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 38,
+        "excerpt": "HANDLERS[fn.__name__] = lambda args, request: fn(model(**args), request)"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 311,
+        "excerpt": "@tool(BriefQuery)"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 312,
+        "excerpt": "def get_producer_brief(args, req):"
+      }
+    ]
+  },
+  {
+    "id": "map-edge-6",
+    "chapter": "map",
+    "kind": "MCP",
+    "source": "producer_session.run",
+    "target": "work_queue.wait_for_producer_change",
+    "action": "Wait on idle, busy, quota or retry paths",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 688,
+        "excerpt": "self.call(\"wait_for_producer_change\", after=brief[\"wake_revision\"], timeout_seconds=int(delay))"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 183,
+        "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
+      },
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 89,
+        "excerpt": "f\"{hub}/mcp\","
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 216,
+        "excerpt": "@router.post(\"/mcp\")"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 324,
+        "excerpt": "mcp_http.register_handlers({"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 32,
+        "excerpt": "_handlers.update(handlers)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 284,
+        "excerpt": "fn = _handlers.get(name)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 293,
+        "excerpt": "res = await asyncio.to_thread(fn, args, request)"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 325,
+        "excerpt": "**work_queue.HANDLERS,"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 38,
+        "excerpt": "HANDLERS[fn.__name__] = lambda args, request: fn(model(**args), request)"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 599,
+        "excerpt": "@tool(WaitForChange)"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 600,
+        "excerpt": "async def wait_for_producer_change(args, req):"
+      }
+    ]
+  },
+  {
+    "id": "map-edge-7",
+    "chapter": "map",
+    "kind": "Call",
+    "source": "producer_session.dispatch",
+    "target": "producer_session.restore",
+    "action": "Returned order • verify the branch and restore",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 572,
+        "excerpt": "self.restore(saved)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 126,
+        "excerpt": "def restore(self, item):"
+      }
+    ]
+  },
+  {
+    "id": "map-edge-8",
+    "chapter": "map",
+    "kind": "Call",
+    "source": "producer_session.dispatch",
+    "target": "producer_session.provision",
+    "action": "Fresh order • prepare a dedicated worktree",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 574,
+        "excerpt": "self.provision(wo)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 154,
+        "excerpt": "def provision(self, wo):"
+      }
+    ]
+  },
+  {
+    "id": "map-edge-9",
+    "chapter": "map",
+    "kind": "Call",
+    "source": "producer_session.dispatch",
+    "target": "producer_session.turn",
+    "action": "Existing or newly prepared worktree",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 584,
+        "excerpt": "self.turn(wo, ids, question)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 586,
+        "excerpt": "def turn(self, wo, ids, question=None):"
+      }
+    ]
+  },
+  {
+    "id": "map-edge-10",
+    "chapter": "map",
+    "kind": "Call",
+    "source": "producer_session.turn",
+    "target": "producer_session.launch",
+    "action": "Run Codex with a single order and scoped instructions",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 608,
+        "excerpt": "outcome = self.launch(wo, TASK+\"\\n\"+json.dumps(context))"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 301,
+        "excerpt": "def launch(self, wo, prompt, check=False):"
+      }
+    ]
+  },
+  {
+    "id": "map-edge-11",
+    "chapter": "map",
+    "kind": "Call",
+    "source": "producer_session.turn",
+    "target": "producer_session.pause_task",
+    "action": "Failed turn and confirmed quota reset time",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 611,
+        "excerpt": "self.pause_task(until)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 399,
+        "excerpt": "def pause_task(self, until):"
+      }
+    ]
+  },
+  {
+    "id": "map-edge-12",
+    "chapter": "map",
+    "kind": "Call",
+    "source": "producer_session.turn",
+    "target": "producer_session.reconcile",
+    "action": "Inspect a returned outcome outside the compute pause path",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 613,
+        "excerpt": "self.reconcile()"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 467,
+        "excerpt": "def reconcile(self):"
+      }
+    ]
+  },
+  {
+    "id": "map-edge-13",
+    "chapter": "map",
+    "kind": "Call",
+    "source": "producer_session.reconcile",
+    "target": "producer_session.observe",
+    "action": "Compare ownership, capacity, Git and Studio",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 474,
+        "excerpt": "before, after = task[\"before\"], self.observe(wo)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 377,
+        "excerpt": "def observe(self, wo):"
+      }
+    ]
+  },
+  {
+    "id": "map-edge-14",
+    "chapter": "map",
+    "kind": "Call",
+    "source": "producer_session.reconcile",
+    "target": "producer_session.isolate",
+    "action": "Local edits or changed interrupted turn",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 480,
+        "excerpt": "return self.isolate(wo, after, note)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 506,
+        "excerpt": "return self.isolate(wo, after, \"Interrupted turn changed the checkout. Inspect before retrying\")"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 441,
+        "excerpt": "def isolate(self, wo, observed, reason):"
+      }
+    ]
+  },
+  {
+    "id": "map-edge-15",
+    "chapter": "map",
+    "kind": "Call",
+    "source": "producer_session.reconcile",
+    "target": "producer_session.finish_turn",
+    "action": "Saved publication or completed turn with a result",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 482,
+        "excerpt": "self.finish_turn(f\"{wo} · Review saved · {after['publication']}\"[:300])"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 501,
+        "excerpt": "self.finish_turn(f\"{wo} · {result}\")"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 392,
+        "excerpt": "def finish_turn(self, result):"
+      }
+    ]
+  },
+  {
+    "id": "map-edge-16",
+    "chapter": "map",
+    "kind": "Control",
+    "source": "producer_session.run",
+    "target": "Next iteration",
+    "action": "After dispatch returns normally, repeat the checks",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 636,
+        "excerpt": "while self.deadline-time.monotonic() > 25:"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 666,
+        "excerpt": "if wo:"
+      }
+    ]
+  },
+  {
+    "id": "map-edge-17",
+    "chapter": "map",
+    "kind": "Stop",
+    "source": "producer_session.run",
+    "target": "End of window",
+    "action": "With no holds or pending task, ask Studio to end the session",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 691,
+        "excerpt": "if not self.state[\"held\"] and not self.state.get(\"task\"):"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 692,
+        "excerpt": "self.call(\"end_production_session\", **self.ref(), summary=self.state.get(\"last_result\", \"\"),"
+      }
+    ]
+  },
+  {
+    "id": "request-edge-1",
+    "chapter": "request",
+    "kind": "Call",
+    "source": "reviewstudio_mcp.main",
+    "target": "reviewstudio_mcp._post_remote_mcp",
+    "action": "Forward a remote tool",
+    "evidence": [
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 367,
+        "excerpt": "remote = _post_remote_mcp(hub, hub_key, \"tools/list\", {}, req_id=req_id)"
+      },
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 408,
+        "excerpt": "remote = _post_remote_mcp(hub, hub_key, \"tools/call\", params, req_id=req_id)"
+      },
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 86,
+        "excerpt": "def _post_remote_mcp(hub: str, api_key: str, method: str, params: dict[str, Any] | None = None, req_id: Any = 1, *, headers=None, timeout=60) -> dict[str, Any]:"
+      }
+    ]
+  },
+  {
+    "id": "request-edge-2",
+    "chapter": "request",
+    "kind": "Call",
+    "source": "reviewstudio_mcp.main",
+    "target": "reviewstudio_mcp.local_worktree",
+    "action": "Handle a local Git operation",
+    "evidence": [
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 392,
+        "excerpt": "res = local_worktree(name, args)"
+      },
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 164,
+        "excerpt": "def local_worktree(name, args):"
+      }
+    ]
+  },
+  {
+    "id": "request-edge-3",
+    "chapter": "request",
+    "kind": "Call",
+    "source": "reviewstudio_mcp.main",
+    "target": "reviewstudio_mcp._handle_local_create_review",
+    "action": "Read local media for create_review",
+    "evidence": [
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 390,
+        "excerpt": "res = _handle_local_create_review(hub, hub_key, args)"
+      },
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 226,
+        "excerpt": "def _handle_local_create_review(hub: str, api_key: str, args: dict[str, Any]) -> dict[str, Any]:"
+      }
+    ]
+  },
+  {
+    "id": "request-edge-4",
+    "chapter": "request",
+    "kind": "Call",
+    "source": "producer_session.call",
+    "target": "reviewstudio_mcp._post_remote_mcp",
+    "action": "Supervisor sends HTTP directly",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 183,
+        "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
+      },
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 86,
+        "excerpt": "def _post_remote_mcp(hub: str, api_key: str, method: str, params: dict[str, Any] | None = None, req_id: Any = 1, *, headers=None, timeout=60) -> dict[str, Any]:"
+      }
+    ]
+  },
+  {
+    "id": "request-edge-5",
+    "chapter": "request",
+    "kind": "HTTP",
+    "source": "reviewstudio_mcp._post_remote_mcp",
+    "target": "mcp_http.mcp_endpoint",
+    "action": "JSON-RPC over POST /mcp",
+    "evidence": [
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 89,
+        "excerpt": "f\"{hub}/mcp\","
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 216,
+        "excerpt": "@router.post(\"/mcp\")"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 371,
+        "excerpt": "app.include_router(mcp_http.router)"
+      }
+    ]
+  },
+  {
+    "id": "request-edge-6",
+    "chapter": "request",
+    "kind": "Call",
+    "source": "mcp_http.mcp_endpoint",
+    "target": "auth.resolve_actor",
+    "action": "Authenticate before dispatch",
+    "evidence": [
+      {
+        "file": "backend/mcp_http.py",
+        "line": 230,
+        "excerpt": "actor = resolve_actor(request, conn)"
+      },
+      {
+        "file": "backend/auth.py",
+        "line": 303,
+        "excerpt": "def resolve_actor(request: Request, conn: sqlite3.Connection) -> Actor:"
+      }
+    ]
+  },
+  {
+    "id": "request-edge-7",
+    "chapter": "request",
+    "kind": "Call",
+    "source": "mcp_http.mcp_endpoint",
+    "target": "mcp_http._rpc_ok",
+    "action": "Return structured data or a tool error",
+    "evidence": [
+      {
+        "file": "backend/mcp_http.py",
+        "line": 266,
+        "excerpt": "return _rpc_ok("
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 275,
+        "excerpt": "return _rpc_ok(req_id, {})"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 277,
+        "excerpt": "return _rpc_ok(req_id, {\"tools\": TOOLS})"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 296,
+        "excerpt": "return _rpc_ok("
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 310,
+        "excerpt": "return _rpc_ok("
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 194,
+        "excerpt": "def _rpc_ok(req_id: Any, result: Any) -> JSONResponse:"
+      }
+    ]
+  },
+  {
+    "id": "request-edge-8",
+    "chapter": "request",
+    "kind": "Binding",
+    "source": "app",
+    "target": "mcp_http.mcp_endpoint",
+    "action": "Register handlers, look up the requested name, invoke it and await async results",
+    "evidence": [
+      {
+        "file": "backend/app.py",
+        "line": 324,
+        "excerpt": "mcp_http.register_handlers({"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 32,
+        "excerpt": "_handlers.update(handlers)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 284,
+        "excerpt": "fn = _handlers.get(name)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 293,
+        "excerpt": "res = await asyncio.to_thread(fn, args, request)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 295,
+        "excerpt": "res = await res"
+      }
+    ]
+  },
+  {
+    "id": "identity-edge-1",
+    "chapter": "identity",
+    "kind": "Call",
+    "source": "auth_admin.auth_login",
+    "target": "security.check_login_rate_limit",
+    "action": "Check the login attempt",
+    "evidence": [
+      {
+        "file": "backend/routers/auth_admin.py",
+        "line": 139,
+        "excerpt": "check_login_rate_limit(client_ip, username)"
+      },
+      {
+        "file": "backend/security.py",
+        "line": 172,
+        "excerpt": "def check_login_rate_limit(client_ip: str, username: str = \"\") -> None:"
+      }
+    ]
+  },
+  {
+    "id": "identity-edge-2",
+    "chapter": "identity",
+    "kind": "Call",
+    "source": "auth_admin.auth_login",
+    "target": "auth.create_session",
+    "action": "Issue a browser session after successful authentication",
+    "evidence": [
+      {
+        "file": "backend/routers/auth_admin.py",
+        "line": 158,
+        "excerpt": "sess = create_session(conn, row[\"id\"], request)"
+      },
+      {
+        "file": "backend/auth.py",
+        "line": 157,
+        "excerpt": "def create_session(conn: sqlite3.Connection, user_id: int, request: Request | None = None) -> str:"
+      }
+    ]
+  },
+  {
+    "id": "identity-edge-3",
+    "chapter": "identity",
+    "kind": "Write",
+    "source": "game_setup.pair",
+    "target": "producer_pairings",
+    "action": "Issue a pairing record",
+    "evidence": [
+      {
+        "file": "backend/game_setup.py",
+        "line": 185,
+        "excerpt": "conn.execute(\"\"\"INSERT OR REPLACE INTO producer_pairings"
+      }
+    ]
+  },
+  {
+    "id": "identity-edge-4",
+    "chapter": "identity",
+    "kind": "Call",
+    "source": "game_setup.redeem",
+    "target": "auth.create_api_key",
+    "action": "New pairing only • issue the key",
+    "evidence": [
+      {
+        "file": "backend/game_setup.py",
+        "line": 218,
+        "excerpt": "raw, key = create_api_key(conn, f\"{body.harness} on {body.computer}\", user[\"id\"], project)"
+      },
+      {
+        "file": "backend/auth.py",
+        "line": 213,
+        "excerpt": "def create_api_key("
+      }
+    ]
+  },
+  {
+    "id": "identity-edge-5",
+    "chapter": "identity",
+    "kind": "Write",
+    "source": "game_setup.redeem",
+    "target": "api_keys",
+    "action": "Repair only • rotate credentials on the existing key",
+    "evidence": [
+      {
+        "file": "backend/game_setup.py",
+        "line": 213,
+        "excerpt": "conn.execute(\"UPDATE api_keys SET key_hash=?,key_prefix=?,last_used_at='' WHERE id=?\","
+      }
+    ]
+  },
+  {
+    "id": "identity-edge-6",
+    "chapter": "identity",
+    "kind": "Call",
+    "source": "auth.resolve_actor",
+    "target": "auth._resolve_actor",
+    "action": "Resolve the actor for this request",
+    "evidence": [
+      {
+        "file": "backend/auth.py",
+        "line": 304,
+        "excerpt": "actor = _resolve_actor(request, conn)"
+      },
+      {
+        "file": "backend/auth.py",
+        "line": 314,
+        "excerpt": "def _resolve_actor(request: Request, conn: sqlite3.Connection) -> Actor:"
+      }
+    ]
+  },
+  {
+    "id": "identity-edge-7",
+    "chapter": "identity",
+    "kind": "Call",
+    "source": "auth.resolve_actor",
+    "target": "producer_recovery.check_write",
+    "action": "Check relevant session-bound writes",
+    "evidence": [
+      {
+        "file": "backend/auth.py",
+        "line": 310,
+        "excerpt": "producer_recovery.check_write(conn, request, actor)"
+      },
+      {
+        "file": "backend/producer_recovery.py",
+        "line": 69,
+        "excerpt": "def check_write(conn, request, actor):"
+      }
+    ]
+  },
+  {
+    "id": "identity-edge-8",
+    "chapter": "identity",
+    "kind": "Call",
+    "source": "production.decide_request",
+    "target": "production._require_director",
+    "action": "Require signed-in game owner",
+    "evidence": [
+      {
+        "file": "backend/production.py",
+        "line": 2039,
+        "excerpt": "_require_director(conn, actor, game, \"approve production\")"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 476,
+        "excerpt": "def _require_director(conn: sqlite3.Connection, actor: Actor, game: str, action: str) -> None:"
+      }
+    ]
+  },
+  {
+    "id": "identity-edge-9",
+    "chapter": "identity",
+    "kind": "Stop",
+    "source": "auth._resolve_actor",
+    "target": "HTTP 401",
+    "action": "Reject a revoked or expired API key or disabled account",
+    "evidence": [
+      {
+        "file": "backend/auth.py",
+        "line": 329,
+        "excerpt": "raise HTTPException(401, \"Invalid or revoked API key\")"
+      },
+      {
+        "file": "backend/auth.py",
+        "line": 331,
+        "excerpt": "raise HTTPException(401, f\"This API key expired on {row['expires_at'][:10]}. Ask its owner for a new one.\")"
+      },
+      {
+        "file": "backend/auth.py",
+        "line": 335,
+        "excerpt": "if created_by is None:"
+      },
+      {
+        "file": "backend/auth.py",
+        "line": 338,
+        "excerpt": "if not creator or not creator[\"active\"]:"
+      }
+    ]
+  },
+  {
+    "id": "startup-edge-1",
+    "chapter": "startup",
+    "kind": "MCP",
+    "source": "producer_session.startup",
+    "target": "work_queue.get_game_setup",
+    "action": "Check project and paired key",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 194,
+        "excerpt": "setup = self.call(\"get_game_setup\")"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 183,
+        "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
+      },
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 89,
+        "excerpt": "f\"{hub}/mcp\","
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 216,
+        "excerpt": "@router.post(\"/mcp\")"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 324,
+        "excerpt": "mcp_http.register_handlers({"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 32,
+        "excerpt": "_handlers.update(handlers)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 284,
+        "excerpt": "fn = _handlers.get(name)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 293,
+        "excerpt": "res = await asyncio.to_thread(fn, args, request)"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 325,
+        "excerpt": "**work_queue.HANDLERS,"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 38,
+        "excerpt": "HANDLERS[fn.__name__] = lambda args, request: fn(model(**args), request)"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 246,
+        "excerpt": "@tool(SetupQuery)"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 247,
+        "excerpt": "def get_game_setup(args, req):"
+      }
+    ]
+  },
+  {
+    "id": "startup-edge-2",
+    "chapter": "startup",
+    "kind": "MCP",
+    "source": "producer_session.startup",
+    "target": "work_queue.get_producer_brief",
+    "action": "Read startup state and queue",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 199,
+        "excerpt": "brief = self.call(\"get_producer_brief\")"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 183,
+        "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
+      },
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 89,
+        "excerpt": "f\"{hub}/mcp\","
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 216,
+        "excerpt": "@router.post(\"/mcp\")"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 324,
+        "excerpt": "mcp_http.register_handlers({"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 32,
+        "excerpt": "_handlers.update(handlers)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 284,
+        "excerpt": "fn = _handlers.get(name)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 293,
+        "excerpt": "res = await asyncio.to_thread(fn, args, request)"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 325,
+        "excerpt": "**work_queue.HANDLERS,"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 38,
+        "excerpt": "HANDLERS[fn.__name__] = lambda args, request: fn(model(**args), request)"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 311,
+        "excerpt": "@tool(BriefQuery)"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 312,
+        "excerpt": "def get_producer_brief(args, req):"
+      }
+    ]
+  },
+  {
+    "id": "startup-edge-3",
+    "chapter": "startup",
+    "kind": "MCP",
+    "source": "producer_session.startup",
+    "target": "tickets_inbox.get_inbox",
+    "action": "Request personal inbox with the startup revision",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 203,
+        "excerpt": "inbox = self.call(\"get_inbox\", mine=True, startup_revision=brief[\"startup\"][\"revision\"])"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 183,
+        "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
+      },
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 89,
+        "excerpt": "f\"{hub}/mcp\","
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 216,
+        "excerpt": "@router.post(\"/mcp\")"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 324,
+        "excerpt": "mcp_http.register_handlers({"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 32,
+        "excerpt": "_handlers.update(handlers)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 284,
+        "excerpt": "fn = _handlers.get(name)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 293,
+        "excerpt": "res = await asyncio.to_thread(fn, args, request)"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 341,
+        "excerpt": "\"get_inbox\": lambda a, req: tickets_inbox.get_inbox("
+      },
+      {
+        "file": "backend/routers/tickets_inbox.py",
+        "line": 523,
+        "excerpt": "def get_inbox("
+      }
+    ]
+  },
+  {
+    "id": "startup-edge-4",
+    "chapter": "startup",
+    "kind": "Call",
+    "source": "work_queue.get_game_setup",
+    "target": "producer_startup.remember_setup",
+    "action": "Store the pairing context",
+    "evidence": [
+      {
+        "file": "backend/work_queue.py",
+        "line": 255,
+        "excerpt": "producer_startup.remember_setup(conn, args.project, actor.api_key_id, data[\"agent\"][\"profile\"])"
+      },
+      {
+        "file": "backend/producer_startup.py",
+        "line": 24,
+        "excerpt": "def remember_setup(conn, project, key_id, profile):"
+      }
+    ]
+  },
+  {
+    "id": "startup-edge-5",
+    "chapter": "startup",
+    "kind": "Call",
+    "source": "work_queue.get_game_setup",
+    "target": "producer_startup.reconcile",
+    "action": "Inspect outstanding handoffs",
+    "evidence": [
+      {
+        "file": "backend/work_queue.py",
+        "line": 257,
+        "excerpt": "startup = producer_startup.reconcile(conn, args.project, actor, snapshot,"
+      },
+      {
+        "file": "backend/producer_startup.py",
+        "line": 124,
+        "excerpt": "def reconcile(conn, game, actor, snapshot, plan, *, scan=None):"
+      }
+    ]
+  },
+  {
+    "id": "startup-edge-6",
+    "chapter": "startup",
+    "kind": "Call",
+    "source": "work_queue.get_producer_brief",
+    "target": "production.build_snapshot",
+    "action": "Read production state",
+    "evidence": [
+      {
+        "file": "backend/work_queue.py",
+        "line": 321,
+        "excerpt": "snapshot = production.build_snapshot(conn, args.project, include_done=True)"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 720,
+        "excerpt": "def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = None,"
+      }
+    ]
+  },
+  {
+    "id": "startup-edge-7",
+    "chapter": "startup",
+    "kind": "Call",
+    "source": "work_queue.get_producer_brief",
+    "target": "producer_startup.reconcile",
+    "action": "Recompute startup revision",
+    "evidence": [
+      {
+        "file": "backend/work_queue.py",
+        "line": 326,
+        "excerpt": "startup = producer_startup.reconcile(conn, args.project, actor, snapshot, plan, scan=scan)"
+      },
+      {
+        "file": "backend/producer_startup.py",
+        "line": 124,
+        "excerpt": "def reconcile(conn, game, actor, snapshot, plan, *, scan=None):"
+      }
+    ]
+  },
+  {
+    "id": "startup-edge-8",
+    "chapter": "startup",
+    "kind": "Call",
+    "source": "work_queue.get_producer_brief",
+    "target": "work_queue.producer_needs",
+    "action": "Rank filtered hints for this producer",
+    "evidence": [
+      {
+        "file": "backend/work_queue.py",
+        "line": 360,
+        "excerpt": "needs = producer_needs(startup, mine, feedback, available, session, own, departments, snapshot[\"idle_pool\"])"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 273,
+        "excerpt": "def producer_needs(startup, mine, feedback, available, session, own, departments, pool):"
+      }
+    ]
+  },
+  {
+    "id": "startup-edge-9",
+    "chapter": "startup",
+    "kind": "Call",
+    "source": "tickets_inbox.get_inbox",
+    "target": "producer_startup.inbox_token",
+    "action": "Issue a token on the startup path",
+    "evidence": [
+      {
+        "file": "backend/routers/tickets_inbox.py",
+        "line": 539,
+        "excerpt": "inbox[\"startup_token\"] = producer_startup.inbox_token(conn, actor, project, startup_revision, inbox)"
+      },
+      {
+        "file": "backend/producer_startup.py",
+        "line": 237,
+        "excerpt": "def inbox_token(conn, actor, game, revision, inbox):"
+      }
+    ]
+  },
+  {
+    "id": "startup-edge-10",
+    "chapter": "startup",
+    "kind": "Call",
+    "source": "production.request_session",
+    "target": "producer_startup.verify",
+    "action": "Validate a new request before insert",
+    "evidence": [
+      {
+        "file": "backend/production.py",
+        "line": 1986,
+        "excerpt": "producer_startup.verify(conn, actor, body, scope)"
+      },
+      {
+        "file": "backend/producer_startup.py",
+        "line": 247,
+        "excerpt": "def verify(conn, actor, body, scope):"
+      }
+    ]
+  },
+  {
+    "id": "startup-edge-11",
+    "chapter": "startup",
+    "kind": "Call",
+    "source": "work_queue.get_producer_brief",
+    "target": "work_queue.candidates",
+    "action": "Collect available orders",
+    "evidence": [
+      {
+        "file": "backend/work_queue.py",
+        "line": 355,
+        "excerpt": "for item in candidates(conn, actor, game, Filter(project=args.project, target_type=\"wo\"),"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 137,
+        "excerpt": "def candidates(conn, actor, game, args, *, live=None, plan=None, as_of=None):"
+      }
+    ]
+  },
+  {
+    "id": "startup-edge-12",
+    "chapter": "startup",
+    "kind": "Call",
+    "source": "work_queue.get_producer_brief",
+    "target": "producer_pool.revision",
+    "action": "Read the game revision in the same snapshot",
+    "evidence": [
+      {
+        "file": "backend/work_queue.py",
+        "line": 368,
+        "excerpt": "\"wake_revision\": producer_pool.revision(conn, args.project),"
+      },
+      {
+        "file": "backend/producer_pool.py",
+        "line": 69,
+        "excerpt": "def revision(conn, game):"
+      }
+    ]
+  },
+  {
+    "id": "startup-edge-13",
+    "chapter": "startup",
+    "kind": "Branch",
+    "source": "work_queue.producer_needs",
+    "target": "Ready or restore hints",
+    "action": "Exclude protected orders and enforce scope before offering new work",
+    "evidence": [
+      {
+        "file": "backend/work_queue.py",
+        "line": 280,
+        "excerpt": "protected.update(item[\"wo\"] for item in (pool or {}).get(\"items\", []) if item[\"state\"] != \"returned\")"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 302,
+        "excerpt": "if wo not in protected and (not scope or wo in scope):"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 304,
+        "excerpt": "needs.append(dict(kind=\"restore\", wo=wo, version=item[\"version\"],"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 307,
+        "excerpt": "needs.append(dict(kind=\"ready\", wo=wo, version=item[\"version\"]))"
+      }
+    ]
+  },
+  {
+    "id": "startup-edge-14",
+    "chapter": "startup",
+    "kind": "Branch",
+    "source": "producer_session.answers",
+    "target": "Feedback turn",
+    "action": "Select current routed replies only for known worktrees and remove seen or held IDs",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 543,
+        "excerpt": "rows = [f for f in inbox[\"feedback\"] if f[\"work_order\"] in self.orders"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 544,
+        "excerpt": "and f[\"work_order\"] not in unsafe and f[\"work_order\"] not in self.state[\"held\"]"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 546,
+        "excerpt": "and f[\"id\"] not in self.state[\"seen\"]]"
+      }
+    ]
+  },
+  {
+    "id": "startup-edge-15",
+    "chapter": "startup",
+    "kind": "Branch",
+    "source": "producer_session.answers",
+    "target": "Cleared question",
+    "action": "A new editor clearance can wake a known order unless it is unsafe or isolated",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 539,
+        "excerpt": "unsafe.update(self.state.get(\"isolated\", {}))"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 552,
+        "excerpt": "if (item[\"kind\"] == \"creative_question\" and wo in self.orders and wo not in unsafe"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 553,
+        "excerpt": "and self.state.get(\"editor_attempted\", {}).get(wo) != item[\"editor_result_id\"]):"
+      }
+    ]
+  },
+  {
+    "id": "startup-edge-16",
+    "chapter": "startup",
+    "kind": "Branch",
+    "source": "producer_session.answers",
+    "target": "Named order or backlog",
+    "action": "Try available named orders before authorized ready or restore hints",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 555,
+        "excerpt": "unavailable = unsafe | set(self.state[\"held\"]) | set(self.state[\"done\"])"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 556,
+        "excerpt": "for wo in self.plan.get(\"orders\", {}):"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 559,
+        "excerpt": "if self.backlog:"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 562,
+        "excerpt": "if item[\"kind\"] in (\"ready\", \"restore\") and wo not in unavailable:"
+      }
+    ]
+  },
+  {
+    "id": "permission-edge-1",
+    "chapter": "permission",
+    "kind": "MCP",
+    "source": "producer_session.connect",
+    "target": "production.request_production_session",
+    "action": "No saved request • submit once",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 246,
+        "excerpt": "req = self.call(\"request_production_session\", client=\"codex\", scope=self.scope, max_workers=1,"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 183,
+        "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
+      },
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 89,
+        "excerpt": "f\"{hub}/mcp\","
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 216,
+        "excerpt": "@router.post(\"/mcp\")"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 324,
+        "excerpt": "mcp_http.register_handlers({"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 32,
+        "excerpt": "_handlers.update(handlers)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 284,
+        "excerpt": "fn = _handlers.get(name)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 293,
+        "excerpt": "res = await asyncio.to_thread(fn, args, request)"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 327,
+        "excerpt": "**production.HANDLERS,"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 2379,
+        "excerpt": "_tool(\"request_production_session\", SessionRequest, request_production_session,"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 2370,
+        "excerpt": "HANDLERS[name] = lambda args, req: fn(model(**args), req)"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 2001,
+        "excerpt": "def request_production_session(body: SessionRequest, request: Request) -> dict:"
+      }
+    ]
+  },
+  {
+    "id": "permission-edge-2",
+    "chapter": "permission",
+    "kind": "Call",
+    "source": "production.request_production_session",
+    "target": "production.request_session",
+    "action": "Replay check precedes creation",
+    "evidence": [
+      {
+        "file": "backend/production.py",
+        "line": 2008,
+        "excerpt": "request_session(conn, actor, body))"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 1975,
+        "excerpt": "def request_session(conn: sqlite3.Connection, actor: Actor, body: SessionRequest) -> dict:"
+      }
+    ]
+  },
+  {
+    "id": "permission-edge-3",
+    "chapter": "permission",
+    "kind": "Call",
+    "source": "production.request_production_session",
+    "target": "events.push_notification_ping",
+    "action": "After commit, wake the owner for a new pending request",
+    "evidence": [
+      {
+        "file": "backend/production.py",
+        "line": 2012,
+        "excerpt": "events.push_notification_ping({owner})"
+      },
+      {
+        "file": "backend/events.py",
+        "line": 104,
+        "excerpt": "def push_notification_ping(user_ids: set[int]) -> None:"
+      }
+    ]
+  },
+  {
+    "id": "permission-edge-4",
+    "chapter": "permission",
+    "kind": "Write",
+    "source": "production.request_session",
+    "target": "production_session_requests",
+    "action": "Store a request only",
+    "evidence": [
+      {
+        "file": "backend/production.py",
+        "line": 1987,
+        "excerpt": "cur = conn.execute(\"\"\"INSERT INTO production_session_requests(project_slug,client,holder_user_id,holder_key_id,"
+      }
+    ]
+  },
+  {
+    "id": "permission-edge-5",
+    "chapter": "permission",
+    "kind": "Human",
+    "source": "ProductionView.decide",
+    "target": "production.decide_request",
+    "action": "Owner clicks Approve or Decline in Production",
+    "evidence": [
+      {
+        "file": "frontend/src/components/ProductionView.tsx",
+        "line": 258,
+        "excerpt": "await req(`${url}/requests/${r.id}/decide`, { method: 'POST', body: JSON.stringify({ approve }) })"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 2033,
+        "excerpt": "@router.post(\"/requests/{request_id}/decide\")"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 2039,
+        "excerpt": "_require_director(conn, actor, game, \"approve production\")"
+      }
+    ]
+  },
+  {
+    "id": "permission-edge-6",
+    "chapter": "permission",
+    "kind": "Write",
+    "source": "production.decide_request",
+    "target": "production_session_requests",
+    "action": "Close pending request on either verdict",
+    "evidence": [
+      {
+        "file": "backend/production.py",
+        "line": 2048,
+        "excerpt": "conn.execute(\"\"\"UPDATE production_session_requests SET state='declined',decided_at=?,decided_by_user_id=?,"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 2066,
+        "excerpt": "conn.execute(\"\"\"UPDATE production_session_requests SET state='approved',decided_at=?,decided_by_user_id=?,"
+      }
+    ]
+  },
+  {
+    "id": "permission-edge-7",
+    "chapter": "permission",
+    "kind": "Write",
+    "source": "production.decide_request",
+    "target": "production_grants",
+    "action": "Approval only • bind holder, scope and deadline",
+    "evidence": [
+      {
+        "file": "backend/production.py",
+        "line": 2068,
+        "excerpt": "cur = conn.execute(\"\"\"INSERT INTO production_grants(project_slug,request_id,approved_by_user_id,holder_user_id,"
+      }
+    ]
+  },
+  {
+    "id": "permission-edge-8",
+    "chapter": "permission",
+    "kind": "MCP",
+    "source": "producer_session.connect",
+    "target": "production.acquire_producer_session",
+    "action": "Approved grant and no saved lease",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 265,
+        "excerpt": "lease = self.call(\"acquire_producer_session\", client=\"codex\", grant_id=state[\"grant\"],"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 183,
+        "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
+      },
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 89,
+        "excerpt": "f\"{hub}/mcp\","
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 216,
+        "excerpt": "@router.post(\"/mcp\")"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 324,
+        "excerpt": "mcp_http.register_handlers({"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 32,
+        "excerpt": "_handlers.update(handlers)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 284,
+        "excerpt": "fn = _handlers.get(name)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 293,
+        "excerpt": "res = await asyncio.to_thread(fn, args, request)"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 327,
+        "excerpt": "**production.HANDLERS,"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 2382,
+        "excerpt": "_tool(\"acquire_producer_session\", Acquire, acquire_producer_session,"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 2370,
+        "excerpt": "HANDLERS[name] = lambda args, req: fn(model(**args), req)"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 2159,
+        "excerpt": "def acquire_producer_session(body: Acquire, request: Request) -> dict:"
+      }
+    ]
+  },
+  {
+    "id": "permission-edge-9",
+    "chapter": "permission",
+    "kind": "MCP",
+    "source": "producer_session.connect",
+    "target": "production.reconnect_producer_session",
+    "action": "Existing lease • same identity and deadline, fresh fence",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 274,
+        "excerpt": "lease = self.call(\"reconnect_producer_session\", **previous, client=\"codex\","
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 183,
+        "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
+      },
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 89,
+        "excerpt": "f\"{hub}/mcp\","
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 216,
+        "excerpt": "@router.post(\"/mcp\")"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 324,
+        "excerpt": "mcp_http.register_handlers({"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 32,
+        "excerpt": "_handlers.update(handlers)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 284,
+        "excerpt": "fn = _handlers.get(name)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 293,
+        "excerpt": "res = await asyncio.to_thread(fn, args, request)"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 327,
+        "excerpt": "**production.HANDLERS,"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 2385,
+        "excerpt": "_tool(\"reconnect_producer_session\", Reconnect, reconnect_producer_session,"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 2370,
+        "excerpt": "HANDLERS[name] = lambda args, req: fn(model(**args), req)"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 2188,
+        "excerpt": "def reconnect_producer_session(body: Reconnect, request: Request) -> dict:"
+      }
+    ]
+  },
+  {
+    "id": "permission-edge-10",
+    "chapter": "permission",
+    "kind": "Call",
+    "source": "production.reconnect_producer_session",
+    "target": "producer_recovery.verify",
+    "action": "Check the original supervisor and generation",
+    "evidence": [
+      {
+        "file": "backend/production.py",
+        "line": 2194,
+        "excerpt": "lease, row = producer_recovery.verify(conn, request, actor, body.project, body.lease_id,"
+      },
+      {
+        "file": "backend/producer_recovery.py",
+        "line": 57,
+        "excerpt": "def verify(conn, request, actor, project, lease_id, fence):"
+      }
+    ]
+  },
+  {
+    "id": "permission-edge-11",
+    "chapter": "permission",
+    "kind": "Call",
+    "source": "production.reconnect_producer_session",
+    "target": "session_limits.occupied",
+    "action": "Refuse reconnect while capacity is occupied",
+    "evidence": [
+      {
+        "file": "backend/production.py",
+        "line": 2201,
+        "excerpt": "if session_limits.occupied(conn, lease) or session_limits.compute_paused(conn, body.project, actor.api_key_id):"
+      },
+      {
+        "file": "backend/session_limits.py",
+        "line": 69,
+        "excerpt": "def occupied(conn, lease, *, exclude_run=None):"
+      }
+    ]
+  },
+  {
+    "id": "permission-edge-12",
+    "chapter": "permission",
+    "kind": "Write",
+    "source": "production.reconnect_producer_session",
+    "target": "production_leases",
+    "action": "Increment the fence on a live lease",
+    "evidence": [
+      {
+        "file": "backend/production.py",
+        "line": 2205,
+        "excerpt": "seq = conn.execute(\"\"\"UPDATE production_leases SET fence=fence+1,heartbeat_at=?"
+      }
+    ]
+  },
+  {
+    "id": "permission-edge-13",
+    "chapter": "permission",
+    "kind": "MCP",
+    "source": "producer_session.beat",
+    "target": "production.heartbeat_producer_session",
+    "action": "Check cancellation without extending expiry",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 297,
+        "excerpt": "beat = self.call(\"heartbeat_producer_session\", **self.ref())"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 183,
+        "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
+      },
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 89,
+        "excerpt": "f\"{hub}/mcp\","
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 216,
+        "excerpt": "@router.post(\"/mcp\")"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 324,
+        "excerpt": "mcp_http.register_handlers({"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 32,
+        "excerpt": "_handlers.update(handlers)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 284,
+        "excerpt": "fn = _handlers.get(name)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 293,
+        "excerpt": "res = await asyncio.to_thread(fn, args, request)"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 327,
+        "excerpt": "**production.HANDLERS,"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 2389,
+        "excerpt": "_tool(\"heartbeat_producer_session\", Heartbeat, heartbeat_producer_session,"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 2370,
+        "excerpt": "HANDLERS[name] = lambda args, req: fn(model(**args), req)"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 2264,
+        "excerpt": "def heartbeat_producer_session(body: Heartbeat, request: Request) -> dict:"
+      }
+    ]
+  },
+  {
+    "id": "permission-edge-14",
+    "chapter": "permission",
+    "kind": "MCP",
+    "source": "producer_session.run",
+    "target": "production.end_production_session",
+    "action": "Time threshold reached with no unfinished holds or task",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 692,
+        "excerpt": "self.call(\"end_production_session\", **self.ref(), summary=self.state.get(\"last_result\", \"\"),"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 183,
+        "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
+      },
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 89,
+        "excerpt": "f\"{hub}/mcp\","
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 216,
+        "excerpt": "@router.post(\"/mcp\")"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 324,
+        "excerpt": "mcp_http.register_handlers({"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 32,
+        "excerpt": "_handlers.update(handlers)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 284,
+        "excerpt": "fn = _handlers.get(name)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 293,
+        "excerpt": "res = await asyncio.to_thread(fn, args, request)"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 327,
+        "excerpt": "**production.HANDLERS,"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 2398,
+        "excerpt": "_tool(\"end_production_session\", EndSession, end_production_session,"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 2370,
+        "excerpt": "HANDLERS[name] = lambda args, req: fn(model(**args), req)"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 2334,
+        "excerpt": "def end_production_session(body: EndSession, request: Request) -> dict:"
+      }
+    ]
+  },
+  {
+    "id": "permission-edge-15",
+    "chapter": "permission",
+    "kind": "Call",
+    "source": "production.decide_request",
+    "target": "events.push_notification_ping",
+    "action": "Wake owner tabs after approval or decline",
+    "evidence": [
+      {
+        "file": "backend/production.py",
+        "line": 2078,
+        "excerpt": "events.push_notification_ping({actor.user_id})"
+      },
+      {
+        "file": "backend/events.py",
+        "line": 104,
+        "excerpt": "def push_notification_ping(user_ids: set[int]) -> None:"
+      }
+    ]
+  },
+  {
+    "id": "permission-edge-16",
+    "chapter": "permission",
+    "kind": "Call",
+    "source": "production.acquire_producer_session",
+    "target": "production.acquire",
+    "action": "Recheck identity and consume the approved grant",
+    "evidence": [
+      {
+        "file": "backend/production.py",
+        "line": 2169,
+        "excerpt": "result = acquire(conn, actor, body)"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 2119,
+        "excerpt": "def acquire(conn: sqlite3.Connection, actor: Actor, body: Acquire) -> dict:"
+      }
+    ]
+  },
+  {
+    "id": "permission-edge-17",
+    "chapter": "permission",
+    "kind": "Write",
+    "source": "production.acquire",
+    "target": "production_leases",
+    "action": "Create a bounded producer lease",
+    "evidence": [
+      {
+        "file": "backend/production.py",
+        "line": 2144,
+        "excerpt": "cur = conn.execute(\"\"\"INSERT INTO production_leases(project_slug,grant_id,fence,holder_user_id,holder_key_id,client,"
+      }
+    ]
+  },
+  {
+    "id": "permission-edge-18",
+    "chapter": "permission",
+    "kind": "Write",
+    "source": "production.revoke_grant",
+    "target": "production_grants",
+    "action": "Owner revokes a grant",
+    "evidence": [
+      {
+        "file": "backend/production.py",
+        "line": 2101,
+        "excerpt": "conn.execute(\"\"\"UPDATE production_grants SET state='revoked',revoked_at=?,revoked_by_user_id=?"
+      }
+    ]
+  },
+  {
+    "id": "permission-edge-19",
+    "chapter": "permission",
+    "kind": "Call",
+    "source": "producer_session.connect",
+    "target": "producer_session.startup",
+    "action": "Recheck startup before a request, acquisition or reconnect",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 234,
+        "excerpt": "self.startup()"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 242,
+        "excerpt": "self.startup()"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 244,
+        "excerpt": "brief, inbox = self.startup()"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 262,
+        "excerpt": "self.startup()"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 268,
+        "excerpt": "brief, _ = self.startup()"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 193,
+        "excerpt": "def startup(self):"
+      }
+    ]
+  },
+  {
+    "id": "permission-edge-20",
+    "chapter": "permission",
+    "kind": "Call",
+    "source": "producer_session.connect",
+    "target": "producer_session.snapshot",
+    "action": "While waiting, check the request and the associated grant",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 254,
+        "excerpt": "auth = self.snapshot()[\"authorization\"]"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 280,
+        "excerpt": "self.current(self.snapshot())"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 209,
+        "excerpt": "def snapshot(self):"
+      }
+    ]
+  },
+  {
+    "id": "permission-edge-21",
+    "chapter": "permission",
+    "kind": "MCP",
+    "source": "producer_session.connect",
+    "target": "work_queue.wait_for_producer_change",
+    "action": "Still pending • wait up to 20 seconds before checking again",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 258,
+        "excerpt": "self.call(\"wait_for_producer_change\", after=cursor, timeout_seconds=20)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 183,
+        "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
+      },
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 89,
+        "excerpt": "f\"{hub}/mcp\","
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 216,
+        "excerpt": "@router.post(\"/mcp\")"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 324,
+        "excerpt": "mcp_http.register_handlers({"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 32,
+        "excerpt": "_handlers.update(handlers)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 284,
+        "excerpt": "fn = _handlers.get(name)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 293,
+        "excerpt": "res = await asyncio.to_thread(fn, args, request)"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 325,
+        "excerpt": "**work_queue.HANDLERS,"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 38,
+        "excerpt": "HANDLERS[fn.__name__] = lambda args, request: fn(model(**args), request)"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 599,
+        "excerpt": "@tool(WaitForChange)"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 600,
+        "excerpt": "async def wait_for_producer_change(args, req):"
+      }
+    ]
+  },
+  {
+    "id": "permission-edge-22",
+    "chapter": "permission",
+    "kind": "Stop",
+    "source": "producer_session.connect",
+    "target": "Unusable grant",
+    "action": "A request disappearing from pending does not establish approval",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 256,
+        "excerpt": "if not any(r[\"id\"] == state[\"request\"] for r in auth[\"pending_requests\"]):"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 259,
+        "excerpt": "grant = next((g for g in auth[\"grants\"] if g[\"request_id\"] == state[\"request\"]), None)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 260,
+        "excerpt": "self.match(grant)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 216,
+        "excerpt": "require(row and row[\"holder_key_id\"] == self.key and row[\"client\"] == \"codex\""
+      }
+    ]
+  },
+  {
+    "id": "planning-edge-1",
+    "chapter": "planning",
+    "kind": "Call",
+    "source": "native_orders.create_work_order",
+    "target": "roadmap.require_target",
+    "action": "Validate the selected roadmap target",
+    "evidence": [
+      {
+        "file": "backend/native_orders.py",
+        "line": 121,
+        "excerpt": "roadmap.require_target(conn, args.project, args.feature_id, args.milestone_id)"
+      },
+      {
+        "file": "backend/roadmap.py",
+        "line": 252,
+        "excerpt": "def require_target(conn, project, feature_id, milestone_id):"
+      }
+    ]
+  },
+  {
+    "id": "planning-edge-2",
+    "chapter": "planning",
+    "kind": "Call",
+    "source": "native_orders.create_work_order",
+    "target": "claims.mint_next_wo",
+    "action": "Allocate the work order ID",
+    "evidence": [
+      {
+        "file": "backend/native_orders.py",
+        "line": 122,
+        "excerpt": "wo, _ = claims.mint_next_wo(conn, args.project)"
+      },
+      {
+        "file": "backend/claims.py",
+        "line": 397,
+        "excerpt": "def mint_next_wo(conn: sqlite3.Connection, project_slug: str) -> tuple[str, int]:"
+      }
+    ]
+  },
+  {
+    "id": "planning-edge-3",
+    "chapter": "planning",
+    "kind": "Call",
+    "source": "native_orders.create_work_order",
+    "target": "native_orders._save",
+    "action": "Store the first brief",
+    "evidence": [
+      {
+        "file": "backend/native_orders.py",
+        "line": 131,
+        "excerpt": "return _save(conn, args.project, wo, args.title, actor, args, 0)"
+      },
+      {
+        "file": "backend/native_orders.py",
+        "line": 93,
+        "excerpt": "def _save(conn, project, wo, title, actor, body, previous):"
+      }
+    ]
+  },
+  {
+    "id": "planning-edge-4",
+    "chapter": "planning",
+    "kind": "Call",
+    "source": "native_orders.edit_work_order",
+    "target": "native_orders._locked",
+    "action": "Check edit locks",
+    "evidence": [
+      {
+        "file": "backend/native_orders.py",
+        "line": 143,
+        "excerpt": "reason = _locked(conn, args.project, args.wo, head[\"stage\"], actor)"
+      },
+      {
+        "file": "backend/native_orders.py",
+        "line": 77,
+        "excerpt": "def _locked(conn, project, wo, stage, actor):"
+      }
+    ]
+  },
+  {
+    "id": "planning-edge-5",
+    "chapter": "planning",
+    "kind": "Call",
+    "source": "native_orders.edit_work_order",
+    "target": "native_orders._save",
+    "action": "Save the revision",
+    "evidence": [
+      {
+        "file": "backend/native_orders.py",
+        "line": 151,
+        "excerpt": "return _save(conn, args.project, args.wo, head[\"title\"], actor, args, args.expected_revision)"
+      },
+      {
+        "file": "backend/native_orders.py",
+        "line": 93,
+        "excerpt": "def _save(conn, project, wo, title, actor, body, previous):"
+      }
+    ]
+  },
+  {
+    "id": "planning-edge-6",
+    "chapter": "planning",
+    "kind": "Call",
+    "source": "planning.decide",
+    "target": "roadmap.apply_change",
+    "action": "Apply the requested decision",
+    "evidence": [
+      {
+        "file": "backend/planning.py",
+        "line": 218,
+        "excerpt": "return roadmap.apply_change(conn, game, actor, roadmap.Decision(**body.model_dump()))"
+      },
+      {
+        "file": "backend/roadmap.py",
+        "line": 327,
+        "excerpt": "def apply_change(conn: sqlite3.Connection, project: str, actor: Actor, cmd: Command) -> dict:"
+      }
+    ]
+  },
+  {
+    "id": "planning-edge-7",
+    "chapter": "planning",
+    "kind": "Call",
+    "source": "roadmap.apply_change",
+    "target": "roadmap._require_access",
+    "action": "Check actor and operation",
+    "evidence": [
+      {
+        "file": "backend/roadmap.py",
+        "line": 331,
+        "excerpt": "_require_access(conn, project, actor, cmd)"
+      },
+      {
+        "file": "backend/roadmap.py",
+        "line": 122,
+        "excerpt": "def _require_access(conn, project: str, actor: Actor, cmd: Command) -> None:"
+      }
+    ]
+  },
+  {
+    "id": "planning-edge-8",
+    "chapter": "planning",
+    "kind": "Call",
+    "source": "roadmap.apply_change",
+    "target": "roadmap._decision",
+    "action": "Decision case",
+    "evidence": [
+      {
+        "file": "backend/roadmap.py",
+        "line": 352,
+        "excerpt": "result = _decision(conn, project, cmd, author)"
+      },
+      {
+        "file": "backend/roadmap.py",
+        "line": 291,
+        "excerpt": "def _decision(conn, project: str, cmd: Decision, author: tuple) -> dict:"
+      }
+    ]
+  },
+  {
+    "id": "planning-edge-9",
+    "chapter": "planning",
+    "kind": "Call",
+    "source": "roadmap.apply_change",
+    "target": "roadmap._link",
+    "action": "Order or dependency link case",
+    "evidence": [
+      {
+        "file": "backend/roadmap.py",
+        "line": 354,
+        "excerpt": "result = _link(conn, project, cmd)"
+      },
+      {
+        "file": "backend/roadmap.py",
+        "line": 260,
+        "excerpt": "def _link(conn, project: str, cmd: FeatureOrder | Dependency) -> dict:"
+      }
+    ]
+  },
+  {
+    "id": "planning-edge-10",
+    "chapter": "planning",
+    "kind": "Write",
+    "source": "roadmap._link",
+    "target": "roadmap_dependencies",
+    "action": "Add dependency on the matching operation",
+    "evidence": [
+      {
+        "file": "backend/roadmap.py",
+        "line": 283,
+        "excerpt": "conn.execute(\"\"\"INSERT INTO roadmap_dependencies VALUES (?,?,?,?,?,?)"
+      }
+    ]
+  },
+  {
+    "id": "checkout-edge-1",
+    "chapter": "checkout",
+    "kind": "Call",
+    "source": "work_queue.list_available_work",
+    "target": "work_queue.candidates",
+    "action": "Compute available work",
+    "evidence": [
+      {
+        "file": "backend/work_queue.py",
+        "line": 393,
+        "excerpt": "return page(\"items\", list(candidates(conn, actor, game, args)), args)"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 137,
+        "excerpt": "def candidates(conn, actor, game, args, *, live=None, plan=None, as_of=None):"
+      }
+    ]
+  },
+  {
+    "id": "checkout-edge-2",
+    "chapter": "checkout",
+    "kind": "Call",
+    "source": "work_queue.claim_next_work",
+    "target": "work_queue.candidates",
+    "action": "Re-evaluate eligible candidates",
+    "evidence": [
+      {
+        "file": "backend/work_queue.py",
+        "line": 410,
+        "excerpt": "item = next((row for row in candidates(conn, actor, game, args, live=live)"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 137,
+        "excerpt": "def candidates(conn, actor, game, args, *, live=None, plan=None, as_of=None):"
+      }
+    ]
+  },
+  {
+    "id": "checkout-edge-3",
+    "chapter": "checkout",
+    "kind": "Call",
+    "source": "work_queue.claim_next_work",
+    "target": "claims.insert_claim",
+    "action": "Reserve selected work under the write lock",
+    "evidence": [
+      {
+        "file": "backend/work_queue.py",
+        "line": 417,
+        "excerpt": "claim = claims.insert_claim(conn, actor, body)"
+      },
+      {
+        "file": "backend/claims.py",
+        "line": 627,
+        "excerpt": "def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn, *, ticket_assigner=None) -> dict:"
+      }
+    ]
+  },
+  {
+    "id": "checkout-edge-4",
+    "chapter": "checkout",
+    "kind": "Call",
+    "source": "work_queue.claim_next_work",
+    "target": "claims.publish_claim",
+    "action": "Publish the resulting claim",
+    "evidence": [
+      {
+        "file": "backend/work_queue.py",
+        "line": 420,
+        "excerpt": "claims.publish_claim(claim, game[\"owner_user_id\"])"
+      },
+      {
+        "file": "backend/claims.py",
+        "line": 537,
+        "excerpt": "def publish_claim(claim: dict, owner_uid: int | None) -> None:"
+      }
+    ]
+  },
+  {
+    "id": "checkout-edge-5",
+    "chapter": "checkout",
+    "kind": "Call",
+    "source": "claims.insert_claim",
+    "target": "claims.find_path_warnings",
+    "action": "Look for overlapping paths",
+    "evidence": [
+      {
+        "file": "backend/claims.py",
+        "line": 723,
+        "excerpt": "warnings = find_path_warnings(conn, proj, paths)"
+      },
+      {
+        "file": "backend/claims.py",
+        "line": 165,
+        "excerpt": "def find_path_warnings("
+      }
+    ]
+  },
+  {
+    "id": "checkout-edge-6",
+    "chapter": "checkout",
+    "kind": "Call",
+    "source": "claims.insert_claim",
+    "target": "session_limits.authorize",
+    "action": "Check applicable session restrictions",
+    "evidence": [
+      {
+        "file": "backend/claims.py",
+        "line": 746,
+        "excerpt": "lease = session_limits.authorize(conn, proj, holder_key_id, wo)"
+      },
+      {
+        "file": "backend/session_limits.py",
+        "line": 47,
+        "excerpt": "def authorize(conn, game, key, wo, *, bound=None):"
+      }
+    ]
+  },
+  {
+    "id": "checkout-edge-7",
+    "chapter": "checkout",
+    "kind": "Write",
+    "source": "claims.insert_claim",
+    "target": "claims",
+    "action": "Write the reservation",
+    "evidence": [
+      {
+        "file": "backend/claims.py",
+        "line": 752,
+        "excerpt": "\"\"\"INSERT INTO claims"
+      }
+    ]
+  },
+  {
+    "id": "checkout-edge-8",
+    "chapter": "checkout",
+    "kind": "Call",
+    "source": "claims.heartbeat_claim",
+    "target": "claims.can_act_on_claim",
+    "action": "Verify the current holder",
+    "evidence": [
+      {
+        "file": "backend/claims.py",
+        "line": 822,
+        "excerpt": "is_holder, is_lead = can_act_on_claim(conn, actor, row)"
+      },
+      {
+        "file": "backend/claims.py",
+        "line": 440,
+        "excerpt": "def can_act_on_claim("
+      }
+    ]
+  },
+  {
+    "id": "checkout-edge-9",
+    "chapter": "checkout",
+    "kind": "Call",
+    "source": "claims.heartbeat_claim",
+    "target": "claims.reserve_branch",
+    "action": "If a branch is supplied, reserve it",
+    "evidence": [
+      {
+        "file": "backend/claims.py",
+        "line": 833,
+        "excerpt": "new_branch = reserve_branch(conn, row[\"project_slug\"],"
+      },
+      {
+        "file": "backend/claims.py",
+        "line": 306,
+        "excerpt": "def reserve_branch(conn, project, branch, exclude_id=None):"
+      }
+    ]
+  },
+  {
+    "id": "checkout-edge-10",
+    "chapter": "checkout",
+    "kind": "Process",
+    "source": "producer_session.provision",
+    "target": "git worktree add",
+    "action": "Create a new local branch off the configured base. The producer must separately claim the order",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 162,
+        "excerpt": "subprocess.run([\"git\", \"-C\", self.source, \"worktree\", \"add\", \"-b\", branch, tree, base],"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 165,
+        "excerpt": "task=f\"Recheck that {wo} is ready in get_producer_brief.needs. Use claim_next_work \""
+      }
+    ]
+  },
+  {
+    "id": "checkout-edge-11",
+    "chapter": "checkout",
+    "kind": "Process",
+    "source": "producer_session.launch",
+    "target": "codex exec",
+    "action": "Child runs in the order worktree with a pinned MCP adapter",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 310,
+        "excerpt": "cmd = [\"codex\", \"exec\", \"--sandbox\", \"workspace-write\", \"--ephemeral\","
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 330,
+        "excerpt": "proc = subprocess.Popen(cmd+[\"-\"], cwd=self.paths[wo], env=env, stdin=src, stdout=log,"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 313,
+        "excerpt": "\"-c\", \"mcp_servers.reviewstudio.args=\" + json.dumps(adapter),"
+      }
+    ]
+  },
+  {
+    "id": "checkout-edge-12",
+    "chapter": "checkout",
+    "kind": "Instruction",
+    "source": "producer_session.turn",
+    "target": "Codex instructions",
+    "action": "The prompt delegates work. Actual tool calls depend on the harness",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 598,
+        "excerpt": "context = dict(**self.ref(), project=self.project, expected_key_id=self.key, wo=wo,"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 608,
+        "excerpt": "outcome = self.launch(wo, TASK+\"\\n\"+json.dumps(context))"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 29,
+        "excerpt": "personal inbox before dispatch. Record real worker progress and results. One worker at a time."
+      }
+    ]
+  },
+  {
+    "id": "status-edge-1",
+    "chapter": "status",
+    "kind": "Call",
+    "source": "team.dashboard",
+    "target": "review_flow.current_rounds",
+    "action": "Resolve active rounds",
+    "evidence": [
+      {
+        "file": "backend/team.py",
+        "line": 109,
+        "excerpt": "current = review_flow.current_rounds(conn, project)"
+      },
+      {
+        "file": "backend/review_flow.py",
+        "line": 11,
+        "excerpt": "def current_rounds(conn, game):"
+      }
+    ]
+  },
+  {
+    "id": "status-edge-2",
+    "chapter": "status",
+    "kind": "Call",
+    "source": "team.dashboard",
+    "target": "workflow.checkout_states",
+    "action": "Derive status for the dashboard",
+    "evidence": [
+      {
+        "file": "backend/team.py",
+        "line": 111,
+        "excerpt": "statuses = workflow.checkout_states(conn, project, current=current, checks=checks)"
+      },
+      {
+        "file": "backend/workflow.py",
+        "line": 289,
+        "excerpt": "def checkout_states(conn, game, *, current=None, checks=None):"
+      }
+    ]
+  },
+  {
+    "id": "status-edge-3",
+    "chapter": "status",
+    "kind": "Call",
+    "source": "team.dashboard",
+    "target": "workflow.integration_checks",
+    "action": "Compute delivery checks",
+    "evidence": [
+      {
+        "file": "backend/team.py",
+        "line": 110,
+        "excerpt": "checks = workflow.integration_checks(conn, project, current)"
+      },
+      {
+        "file": "backend/workflow.py",
+        "line": 194,
+        "excerpt": "def integration_checks(conn, game, current=None):"
+      }
+    ]
+  },
+  {
+    "id": "status-edge-4",
+    "chapter": "status",
+    "kind": "Call",
+    "source": "workflow.checkout_states",
+    "target": "workflow.checkout_status",
+    "action": "Classify individual checkouts",
+    "evidence": [
+      {
+        "file": "backend/workflow.py",
+        "line": 304,
+        "excerpt": "status, code = checkout_status(row[\"state\"], row[\"rid\"], row[\"status\"], current,"
+      },
+      {
+        "file": "backend/workflow.py",
+        "line": 270,
+        "excerpt": "def checkout_status(state, review_id, status, current, queued):"
+      }
+    ]
+  },
+  {
+    "id": "status-edge-5",
+    "chapter": "status",
+    "kind": "Call",
+    "source": "review_flow.current_rounds",
+    "target": "review_flow.scope",
+    "action": "Group related rounds",
+    "evidence": [
+      {
+        "file": "backend/review_flow.py",
+        "line": 20,
+        "excerpt": "key = scope(row)"
+      },
+      {
+        "file": "backend/review_flow.py",
+        "line": 6,
+        "excerpt": "def scope(row):"
+      }
+    ]
+  },
+  {
+    "id": "statehistory-edge-1",
+    "chapter": "statehistory",
+    "kind": "Call",
+    "source": "db.init_db",
+    "target": "state_tracking.install",
+    "action": "Install tracking during initialization",
+    "evidence": [
+      {
+        "file": "backend/db.py",
+        "line": 617,
+        "excerpt": "state_tracking.install(conn)"
+      },
+      {
+        "file": "backend/state_tracking.py",
+        "line": 140,
+        "excerpt": "def install(conn):"
+      }
+    ]
+  },
+  {
+    "id": "statehistory-edge-2",
+    "chapter": "statehistory",
+    "kind": "Call",
+    "source": "state_tracking.install",
+    "target": "state_tracking.install_stream",
+    "action": "Build per-stream tracking",
+    "evidence": [
+      {
+        "file": "backend/state_tracking.py",
+        "line": 154,
+        "excerpt": "install_stream(conn, spec, seed)"
+      },
+      {
+        "file": "backend/state_tracking.py",
+        "line": 103,
+        "excerpt": "def install_stream(conn, s, seed):"
+      }
+    ]
+  },
+  {
+    "id": "statehistory-edge-3",
+    "chapter": "statehistory",
+    "kind": "Call",
+    "source": "db.get_conn",
+    "target": "state_tracking.attach_origin",
+    "action": "Bind the request origin",
+    "evidence": [
+      {
+        "file": "backend/db.py",
+        "line": 670,
+        "excerpt": "state_tracking.attach_origin(conn)"
+      },
+      {
+        "file": "backend/state_tracking.py",
+        "line": 19,
+        "excerpt": "def attach_origin(conn):"
+      }
+    ]
+  },
+  {
+    "id": "statehistory-edge-4",
+    "chapter": "statehistory",
+    "kind": "Call",
+    "source": "diagnostics.state_history",
+    "target": "state_tracking.history",
+    "action": "Load state transitions",
+    "evidence": [
+      {
+        "file": "backend/diagnostics.py",
+        "line": 342,
+        "excerpt": "return state_tracking.history(conn, project, stream, q, before, limit, baseline)"
+      },
+      {
+        "file": "backend/state_tracking.py",
+        "line": 198,
+        "excerpt": "def history(conn, project, stream, q, before, limit, baseline):"
+      }
+    ]
+  },
+  {
+    "id": "statehistory-edge-5",
+    "chapter": "statehistory",
+    "kind": "Call",
+    "source": "state_tracking.history",
+    "target": "state_tracking.audit",
+    "action": "Include integrity findings",
+    "evidence": [
+      {
+        "file": "backend/state_tracking.py",
+        "line": 219,
+        "excerpt": "return dict(items=[dict(row) for row in rows[:limit]], streams=names, issues=audit(conn, project),"
+      },
+      {
+        "file": "backend/state_tracking.py",
+        "line": 163,
+        "excerpt": "def audit(conn, project):"
+      }
+    ]
+  },
+  {
+    "id": "statehistory-edge-6",
+    "chapter": "statehistory",
+    "kind": "Call",
+    "source": "production._build_snapshot",
+    "target": "workflow.order_card",
+    "action": "Project an order into its card",
+    "evidence": [
+      {
+        "file": "backend/production.py",
+        "line": 1059,
+        "excerpt": "order[\"card\"] = workflow.order_card(order, names, error)"
+      },
+      {
+        "file": "backend/workflow.py",
+        "line": 353,
+        "excerpt": "def order_card(order, departments, error_code):"
+      }
+    ]
+  },
+  {
+    "id": "assignment-edge-1",
+    "chapter": "assignment",
+    "kind": "Call",
+    "source": "assignments.build",
+    "target": "assignments._brief",
+    "action": "Read the order brief",
+    "evidence": [
+      {
+        "file": "backend/assignments.py",
+        "line": 167,
+        "excerpt": "brief = _brief(conn, project, order)"
+      },
+      {
+        "file": "backend/assignments.py",
+        "line": 18,
+        "excerpt": "def _brief(conn, project, order):"
+      }
+    ]
+  },
+  {
+    "id": "assignment-edge-2",
+    "chapter": "assignment",
+    "kind": "Call",
+    "source": "assignments.build",
+    "target": "assignments._documents",
+    "action": "Resolve documents",
+    "evidence": [
+      {
+        "file": "backend/assignments.py",
+        "line": 173,
+        "excerpt": "docs = _documents(conn, project, plan.documents_for(wo, dept), include_text)"
+      },
+      {
+        "file": "backend/assignments.py",
+        "line": 60,
+        "excerpt": "def _documents(conn, project, docs, include_text):"
+      }
+    ]
+  },
+  {
+    "id": "assignment-edge-3",
+    "chapter": "assignment",
+    "kind": "Call",
+    "source": "assignments.build",
+    "target": "assignments._return_template",
+    "action": "Build the expected return",
+    "evidence": [
+      {
+        "file": "backend/assignments.py",
+        "line": 217,
+        "excerpt": "template = _return_template(package, row[\"assigned_at\"])"
+      },
+      {
+        "file": "backend/assignments.py",
+        "line": 102,
+        "excerpt": "def _return_template(package, assigned_at):"
+      }
+    ]
+  },
+  {
+    "id": "assignment-edge-4",
+    "chapter": "assignment",
+    "kind": "Call",
+    "source": "production.progress",
+    "target": "production._order_writer",
+    "action": "Check order write access",
+    "evidence": [
+      {
+        "file": "backend/production.py",
+        "line": 1847,
+        "excerpt": "lease, claim = _order_writer(conn, game, wo, actor, body.lease_id, body.fence)"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 566,
+        "excerpt": "def _order_writer(conn, game, wo, actor, lease_id, fence, *, integration=False):"
+      }
+    ]
+  },
+  {
+    "id": "assignment-edge-5",
+    "chapter": "assignment",
+    "kind": "Call",
+    "source": "production.progress",
+    "target": "production._worker_update",
+    "action": "Validate the worker update",
+    "evidence": [
+      {
+        "file": "backend/production.py",
+        "line": 1873,
+        "excerpt": "body = _worker_update(conn, body, claim, wo, paths, None)"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 1906,
+        "excerpt": "body = _worker_update(conn, body, claim, wo, paths, run)"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 1791,
+        "excerpt": "def _worker_update(conn, body, claim, wo, paths, run):"
+      }
+    ]
+  },
+  {
+    "id": "assignment-edge-6",
+    "chapter": "assignment",
+    "kind": "Call",
+    "source": "department_results._submit",
+    "target": "assignments.build",
+    "action": "Reconstruct current assignment",
+    "evidence": [
+      {
+        "file": "backend/department_results.py",
+        "line": 287,
+        "excerpt": "package = assignments.build(conn, actor, args.project, args.claim_id, False)"
+      },
+      {
+        "file": "backend/assignments.py",
+        "line": 127,
+        "excerpt": "def build(conn, actor, project, claim_id, include_text, *, snapshot=None, plan=None):"
+      }
+    ]
+  },
+  {
+    "id": "assignment-edge-7",
+    "chapter": "assignment",
+    "kind": "Call",
+    "source": "department_results._submit",
+    "target": "department_results._save",
+    "action": "Record a non-replayed result",
+    "evidence": [
+      {
+        "file": "backend/department_results.py",
+        "line": 296,
+        "excerpt": "receipt = _save(conn, actor, args, package, attached, folder)"
+      },
+      {
+        "file": "backend/department_results.py",
+        "line": 204,
+        "excerpt": "def _save(conn, actor, args, package, attached, folder):"
+      }
+    ]
+  },
+  {
+    "id": "assignment-edge-8",
+    "chapter": "assignment",
+    "kind": "Call",
+    "source": "department_results._save",
+    "target": "department_results._validate_assignment",
+    "action": "Check assignment",
+    "evidence": [
+      {
+        "file": "backend/department_results.py",
+        "line": 207,
+        "excerpt": "_validate_assignment(result, package)"
+      },
+      {
+        "file": "backend/department_results.py",
+        "line": 101,
+        "excerpt": "def _validate_assignment(report, package):"
+      }
+    ]
+  },
+  {
+    "id": "assignment-edge-9",
+    "chapter": "assignment",
+    "kind": "Call",
+    "source": "department_results._save",
+    "target": "department_results._validate",
+    "action": "Check evidence",
+    "evidence": [
+      {
+        "file": "backend/department_results.py",
+        "line": 221,
+        "excerpt": "gaps = _validate(result, package, attached, specialist=bool(request_id))"
+      },
+      {
+        "file": "backend/department_results.py",
+        "line": 110,
+        "excerpt": "def _validate(report, package, attached, *, specialist=False):"
+      }
+    ]
+  },
+  {
+    "id": "assignment-edge-10",
+    "chapter": "assignment",
+    "kind": "Call",
+    "source": "department_results._save",
+    "target": "production.progress",
+    "action": "Record corresponding progress",
+    "evidence": [
+      {
+        "file": "backend/department_results.py",
+        "line": 224,
+        "excerpt": "production.progress(conn, actor, production.Progress("
+      },
+      {
+        "file": "backend/production.py",
+        "line": 1843,
+        "excerpt": "def progress(conn: sqlite3.Connection, actor: Actor, body: Progress) -> dict:"
+      }
+    ]
+  },
+  {
+    "id": "assignment-edge-11",
+    "chapter": "assignment",
+    "kind": "Write",
+    "source": "department_results._save",
+    "target": "department_results",
+    "action": "Persist the department result",
+    "evidence": [
+      {
+        "file": "backend/department_results.py",
+        "line": 254,
+        "excerpt": "cur = conn.execute(\"\"\"INSERT INTO department_results(project_slug,wo,dept,claim_id,worker_run_id,"
+      }
+    ]
+  },
+  {
+    "id": "delivery-edge-1",
+    "chapter": "delivery",
+    "kind": "Call",
+    "source": "work_queue.submit_for_review",
+    "target": "reviews.publish_review",
+    "action": "Text-only checkout submission",
+    "evidence": [
+      {
+        "file": "backend/work_queue.py",
+        "line": 589,
+        "excerpt": "return await reviews.publish_review(req, await asyncio.to_thread(metadata), files=[], attachments=[],"
+      },
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 230,
+        "excerpt": "async def publish_review("
+      }
+    ]
+  },
+  {
+    "id": "delivery-edge-2",
+    "chapter": "delivery",
+    "kind": "Call",
+    "source": "department_results.ask_creative_question",
+    "target": "reviews.publish_review",
+    "action": "Question with saved evidence and a study receipt",
+    "evidence": [
+      {
+        "file": "backend/department_results.py",
+        "line": 458,
+        "excerpt": "return await reviews.publish_review(req, metadata, files, [], expected_claim=args.claim_id, study=args)"
+      },
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 230,
+        "excerpt": "async def publish_review("
+      }
+    ]
+  },
+  {
+    "id": "delivery-edge-3",
+    "chapter": "delivery",
+    "kind": "HTTP",
+    "source": "reviewstudio_mcp._handle_local_create_review",
+    "target": "reviews.create_review",
+    "action": "Multipart media upload",
+    "evidence": [
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 259,
+        "excerpt": "f\"{hub}/api/reviews\","
+      },
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 219,
+        "excerpt": "@router.post(\"/api/reviews\")"
+      }
+    ]
+  },
+  {
+    "id": "delivery-edge-4",
+    "chapter": "delivery",
+    "kind": "Call",
+    "source": "reviews.create_review",
+    "target": "reviews.publish_review",
+    "action": "Pass metadata and uploaded files",
+    "evidence": [
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 227,
+        "excerpt": "return await publish_review(request, metadata, files, attachments)"
+      },
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 230,
+        "excerpt": "async def publish_review("
+      }
+    ]
+  },
+  {
+    "id": "delivery-edge-5",
+    "chapter": "delivery",
+    "kind": "Call",
+    "source": "reviews.publish_review",
+    "target": "reviews.check_submission",
+    "action": "Validate submission access",
+    "evidence": [
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 403,
+        "excerpt": "check_submission(conn, actor, proj_slug, work_order, thread_key, dept)"
+      },
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 187,
+        "excerpt": "def check_submission(conn, actor, project, work_order, thread, department):"
+      }
+    ]
+  },
+  {
+    "id": "delivery-edge-6",
+    "chapter": "delivery",
+    "kind": "Call",
+    "source": "reviews.publish_review",
+    "target": "workflow.before_publish",
+    "action": "Apply relevant workflow gates",
+    "evidence": [
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 447,
+        "excerpt": "binding = workflow.before_publish(conn, actor, proj_slug, commit_wo, commit_thread,"
+      },
+      {
+        "file": "backend/workflow.py",
+        "line": 161,
+        "excerpt": "def before_publish(conn, actor, game, wo, thread, title, dept, branch, commit):"
+      }
+    ]
+  },
+  {
+    "id": "delivery-edge-7",
+    "chapter": "delivery",
+    "kind": "Call",
+    "source": "reviews.publish_review",
+    "target": "claims.on_review_uploaded",
+    "action": "Update linked checkout",
+    "evidence": [
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 492,
+        "excerpt": "u_claim = claims.on_review_uploaded(conn, row, actor, branch_name, pr_url)"
+      },
+      {
+        "file": "backend/claims.py",
+        "line": 323,
+        "excerpt": "def on_review_uploaded("
+      }
+    ]
+  },
+  {
+    "id": "delivery-edge-8",
+    "chapter": "delivery",
+    "kind": "Call",
+    "source": "reviews.publish_review",
+    "target": "workflow.pin",
+    "action": "Bind relevant delivery evidence",
+    "evidence": [
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 501,
+        "excerpt": "workflow.pin(conn, proj_slug, review_id, binding, u_claim)"
+      },
+      {
+        "file": "backend/workflow.py",
+        "line": 186,
+        "excerpt": "def pin(conn, game, review_id, binding, claim):"
+      }
+    ]
+  },
+  {
+    "id": "delivery-edge-9",
+    "chapter": "delivery",
+    "kind": "Call",
+    "source": "reviews.publish_review",
+    "target": "producer_recovery.record_publication",
+    "action": "Save a session receipt when applicable",
+    "evidence": [
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 502,
+        "excerpt": "producer_recovery.record_publication(conn, request, proj_slug, commit_wo, review_id)"
+      },
+      {
+        "file": "backend/producer_recovery.py",
+        "line": 108,
+        "excerpt": "def record_publication(conn, request, game, wo, rid):"
+      }
+    ]
+  },
+  {
+    "id": "delivery-edge-10",
+    "chapter": "delivery",
+    "kind": "Call",
+    "source": "reviews.publish_review",
+    "target": "reviews._notify_new_review",
+    "action": "Notify relevant viewers",
+    "evidence": [
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 510,
+        "excerpt": "notifs = _notify_new_review(conn, actor, row, project_label)"
+      },
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 151,
+        "excerpt": "def _notify_new_review(conn: sqlite3.Connection, actor: Actor, review: sqlite3.Row, proj_name: str) -> set[int]:"
+      }
+    ]
+  },
+  {
+    "id": "delivery-edge-11",
+    "chapter": "delivery",
+    "kind": "Write",
+    "source": "reviews.publish_review",
+    "target": "reviews",
+    "action": "Create the review record",
+    "evidence": [
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 452,
+        "excerpt": "\"\"\"INSERT INTO reviews"
+      }
+    ]
+  },
+  {
+    "id": "answer-edge-1",
+    "chapter": "answer",
+    "kind": "Write",
+    "source": "reviews.submit_feedback",
+    "target": "feedback_entries",
+    "action": "Record the answer",
+    "evidence": [
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 802,
+        "excerpt": "\"\"\"INSERT INTO feedback_entries"
+      },
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 851,
+        "excerpt": "\"\"\"INSERT INTO feedback_entries"
+      }
+    ]
+  },
+  {
+    "id": "answer-edge-2",
+    "chapter": "answer",
+    "kind": "Write",
+    "source": "reviews.submit_feedback",
+    "target": "reviews",
+    "action": "Update review state when applicable",
+    "evidence": [
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 865,
+        "excerpt": "\"\"\"UPDATE reviews SET status=?, updated_at=?, answered_by_name=?, answered_by_user_id=?,"
+      }
+    ]
+  },
+  {
+    "id": "answer-edge-3",
+    "chapter": "answer",
+    "kind": "Write",
+    "source": "reviews.submit_feedback",
+    "target": "claims",
+    "action": "Update the checkout on applicable decisions",
+    "evidence": [
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 879,
+        "excerpt": "conn.execute(\"UPDATE claims SET state='in_review' WHERE id=?\", (act_claim[\"id\"],))"
+      },
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 881,
+        "excerpt": "conn.execute(\"UPDATE claims SET state='active',expires_at=?, heartbeat_at=CASE WHEN pool_managed THEN strftime('%Y-%m-%dT%H:%M:%SZ','now') ELSE heartbeat_at END WHERE id=?\","
+      }
+    ]
+  },
+  {
+    "id": "answer-edge-4",
+    "chapter": "answer",
+    "kind": "Call",
+    "source": "tickets_inbox.build_inbox",
+    "target": "production.FeedbackPlan",
+    "action": "Build per-game routing",
+    "evidence": [
+      {
+        "file": "backend/routers/tickets_inbox.py",
+        "line": 598,
+        "excerpt": "plans[game] = FeedbackPlan(conn, game, utc_now())"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 662,
+        "excerpt": "class FeedbackPlan:"
+      }
+    ]
+  },
+  {
+    "id": "answer-edge-5",
+    "chapter": "answer",
+    "kind": "Call",
+    "source": "tickets_inbox.build_inbox",
+    "target": "replies.inbox_replies",
+    "action": "Include eligible replies",
+    "evidence": [
+      {
+        "file": "backend/routers/tickets_inbox.py",
+        "line": 715,
+        "excerpt": "raw_replies = replies.inbox_replies(conn, target_slugs, include_collected)"
+      },
+      {
+        "file": "backend/replies.py",
+        "line": 454,
+        "excerpt": "def inbox_replies(conn: sqlite3.Connection, slugs: list[str], include_collected: bool) -> list[dict[str, Any]]:"
+      }
+    ]
+  },
+  {
+    "id": "answer-edge-6",
+    "chapter": "answer",
+    "kind": "Call",
+    "source": "production.FeedbackPlan",
+    "target": "review_flow.next_action",
+    "action": "Determine the action",
+    "evidence": [
+      {
+        "file": "backend/production.py",
+        "line": 712,
+        "excerpt": "action, text = review_flow.next_action(review, decision, current=current, route=route[\"routing\"],"
+      },
+      {
+        "file": "backend/review_flow.py",
+        "line": 43,
+        "excerpt": "def next_action(review, decision, *, current, replaced, route, checked_out, entry, verified, blocked, queued):"
+      }
+    ]
+  },
+  {
+    "id": "answer-edge-7",
+    "chapter": "answer",
+    "kind": "Call",
+    "source": "production.FeedbackPlan",
+    "target": "claims.review_assignment",
+    "action": "Resolve the recipient",
+    "evidence": [
+      {
+        "file": "backend/production.py",
+        "line": 683,
+        "excerpt": "uid, key, source, claim_id = claims.review_assignment(self.conn, review, as_of=self.now)"
+      },
+      {
+        "file": "backend/claims.py",
+        "line": 240,
+        "excerpt": "def review_assignment(conn, review, *, as_of=None):"
+      }
+    ]
+  },
+  {
+    "id": "answer-edge-8",
+    "chapter": "answer",
+    "kind": "MCP",
+    "source": "producer_session.answers",
+    "target": "tickets_inbox.get_inbox",
+    "action": "Read personal feedback again before selecting a turn",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 542,
+        "excerpt": "inbox = self.call(\"get_inbox\", mine=True)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 183,
+        "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
+      },
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 89,
+        "excerpt": "f\"{hub}/mcp\","
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 216,
+        "excerpt": "@router.post(\"/mcp\")"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 324,
+        "excerpt": "mcp_http.register_handlers({"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 32,
+        "excerpt": "_handlers.update(handlers)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 284,
+        "excerpt": "fn = _handlers.get(name)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 293,
+        "excerpt": "res = await asyncio.to_thread(fn, args, request)"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 341,
+        "excerpt": "\"get_inbox\": lambda a, req: tickets_inbox.get_inbox("
+      },
+      {
+        "file": "backend/routers/tickets_inbox.py",
+        "line": 523,
+        "excerpt": "def get_inbox("
+      }
+    ]
+  },
+  {
+    "id": "answer-edge-9",
+    "chapter": "answer",
+    "kind": "Call",
+    "source": "production.advance_work_order",
+    "target": "production.advance",
+    "action": "Apply the requested disposition",
+    "evidence": [
+      {
+        "file": "backend/production.py",
+        "line": 1750,
+        "excerpt": "return remember(conn, body.project, actor, \"advance_work_order\", body, advance(conn, actor, body))"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 1602,
+        "excerpt": "def advance(conn: sqlite3.Connection, actor: Actor, body: Advance) -> dict:"
+      }
+    ]
+  },
+  {
+    "id": "answer-edge-10",
+    "chapter": "answer",
+    "kind": "Write",
+    "source": "production.advance",
+    "target": "feedback_entries",
+    "action": "Acknowledge the handled entries in the write",
+    "evidence": [
+      {
+        "file": "backend/production.py",
+        "line": 1716,
+        "excerpt": "conn.execute(\"UPDATE feedback_entries SET collected_at=?,collected_by=? WHERE id=? AND collected_at IS NULL\","
+      }
+    ]
+  },
+  {
+    "id": "answer-edge-11",
+    "chapter": "answer",
+    "kind": "Human",
+    "source": "ReviewDetail",
+    "target": "reviews.submit_feedback",
+    "action": "Send the review decision and any notes",
+    "evidence": [
+      {
+        "file": "frontend/src/components/ReviewDetail.tsx",
+        "line": 523,
+        "excerpt": "const { review_status } = await api.submitFeedback(data.review.id, {"
+      },
+      {
+        "file": "frontend/src/api.ts",
+        "line": 342,
+        "excerpt": "`/api/reviews/${encodeURIComponent(reviewId)}/feedback`,"
+      },
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 773,
+        "excerpt": "@router.post(\"/api/reviews/{review_id}/feedback\")"
+      }
+    ]
+  },
+  {
+    "id": "answer-edge-12",
+    "chapter": "answer",
+    "kind": "Call",
+    "source": "tickets_inbox.get_inbox",
+    "target": "tickets_inbox.build_inbox",
+    "action": "Build the requested inbox under the resolved identity",
+    "evidence": [
+      {
+        "file": "backend/routers/tickets_inbox.py",
+        "line": 534,
+        "excerpt": "inbox = build_inbox(conn, actor, project, include_collected, mine)"
+      },
+      {
+        "file": "backend/routers/tickets_inbox.py",
+        "line": 543,
+        "excerpt": "def build_inbox(conn, actor, project, include_collected, mine):"
+      }
+    ]
+  },
+  {
+    "id": "answer-edge-13",
+    "chapter": "answer",
+    "kind": "Branch",
+    "source": "review_flow.next_action",
+    "target": "discuss",
+    "action": "Discussion request or applicable discussion state",
+    "evidence": [
+      {
+        "file": "backend/review_flow.py",
+        "line": 44,
+        "excerpt": "\"\"\"Advice only. Never acknowledge feedback or grant checkout or merge authority.\"\"\""
+      },
+      {
+        "file": "backend/review_flow.py",
+        "line": 54,
+        "excerpt": "return \"discuss\", \"Arrange the requested discussion before revising or integrating.\""
+      }
+    ]
+  },
+  {
+    "id": "answer-edge-14",
+    "chapter": "answer",
+    "kind": "Branch",
+    "source": "review_flow.next_action",
+    "target": "wait",
+    "action": "Dependencies block action",
+    "evidence": [
+      {
+        "file": "backend/review_flow.py",
+        "line": 44,
+        "excerpt": "\"\"\"Advice only. Never acknowledge feedback or grant checkout or merge authority.\"\"\""
+      },
+      {
+        "file": "backend/review_flow.py",
+        "line": 56,
+        "excerpt": "return \"wait\", \"Resolve the outstanding work order dependencies first.\""
+      }
+    ]
+  },
+  {
+    "id": "answer-edge-15",
+    "chapter": "answer",
+    "kind": "Branch",
+    "source": "review_flow.next_action",
+    "target": "checkout_revision",
+    "action": "Changes requested without a checkout",
+    "evidence": [
+      {
+        "file": "backend/review_flow.py",
+        "line": 44,
+        "excerpt": "\"\"\"Advice only. Never acknowledge feedback or grant checkout or merge authority.\"\"\""
+      },
+      {
+        "file": "backend/review_flow.py",
+        "line": 59,
+        "excerpt": "return \"checkout_revision\", \"Check out the work before assigning revisions.\""
+      }
+    ]
+  },
+  {
+    "id": "answer-edge-16",
+    "chapter": "answer",
+    "kind": "Branch",
+    "source": "review_flow.next_action",
+    "target": "revise",
+    "action": "Changes requested on checked-out work",
+    "evidence": [
+      {
+        "file": "backend/review_flow.py",
+        "line": 44,
+        "excerpt": "\"\"\"Advice only. Never acknowledge feedback or grant checkout or merge authority.\"\"\""
+      },
+      {
+        "file": "backend/review_flow.py",
+        "line": 60,
+        "excerpt": "return \"revise\", \"Route the requested changes to the department and submit a new round.\""
+      }
+    ]
+  },
+  {
+    "id": "answer-edge-17",
+    "chapter": "answer",
+    "kind": "Branch",
+    "source": "review_flow.next_action",
+    "target": "record_approval",
+    "action": "Approved review has no commit to merge",
+    "evidence": [
+      {
+        "file": "backend/review_flow.py",
+        "line": 44,
+        "excerpt": "\"\"\"Advice only. Never acknowledge feedback or grant checkout or merge authority.\"\"\""
+      },
+      {
+        "file": "backend/review_flow.py",
+        "line": 66,
+        "excerpt": "return \"record_approval\", \"Record this approval. There is no reviewed commit to merge.\""
+      }
+    ]
+  },
+  {
+    "id": "answer-edge-18",
+    "chapter": "answer",
+    "kind": "Branch",
+    "source": "review_flow.next_action",
+    "target": "reconcile",
+    "action": "Approved commit without an active checkout",
+    "evidence": [
+      {
+        "file": "backend/review_flow.py",
+        "line": 44,
+        "excerpt": "\"\"\"Advice only. Never acknowledge feedback or grant checkout or merge authority.\"\"\""
+      },
+      {
+        "file": "backend/review_flow.py",
+        "line": 68,
+        "excerpt": "return \"reconcile\", \"No active checkout. Check whether the approved commit is on GitHub main.\""
+      }
+    ]
+  },
+  {
+    "id": "answer-edge-19",
+    "chapter": "answer",
+    "kind": "Branch",
+    "source": "review_flow.next_action",
+    "target": "resolve_hold",
+    "action": "Integration has outstanding reasons",
+    "evidence": [
+      {
+        "file": "backend/review_flow.py",
+        "line": 44,
+        "excerpt": "\"\"\"Advice only. Never acknowledge feedback or grant checkout or merge authority.\"\"\""
+      },
+      {
+        "file": "backend/review_flow.py",
+        "line": 72,
+        "excerpt": "return \"resolve_hold\", entry[\"reasons\"][0]"
+      }
+    ]
+  },
+  {
+    "id": "answer-edge-20",
+    "chapter": "answer",
+    "kind": "Branch",
+    "source": "review_flow.next_action",
+    "target": "merge_queue",
+    "action": "Eligible and queued • still needs separate integration",
+    "evidence": [
+      {
+        "file": "backend/review_flow.py",
+        "line": 44,
+        "excerpt": "\"\"\"Advice only. Never acknowledge feedback or grant checkout or merge authority.\"\"\""
+      },
+      {
+        "file": "backend/review_flow.py",
+        "line": 74,
+        "excerpt": "return \"merge_queue\", \"In Merge Queue. The integrating producer verifies the approved commit on main.\""
+      }
+    ]
+  },
+  {
+    "id": "answer-edge-21",
+    "chapter": "answer",
+    "kind": "Branch",
+    "source": "reviews.submit_feedback",
+    "target": "Official decision and notes",
+    "action": "A Pow Wow answer overrides the submitted decision. Otherwise an approval can retain comments",
+    "evidence": [
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 841,
+        "excerpt": "decision = \"pow_wow\" if any(a[\"pow_wow\"] for a in answers_dicts) else body.decision"
+      },
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 842,
+        "excerpt": "submitted = body.decision if body.decision != decision else None"
+      },
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 854,
+        "excerpt": "(review_id, json.dumps(answers_dicts), body.general_comment.strip(), decision, submitted, answer_author(actor), actor.user_id,"
+      },
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 859,
+        "excerpt": "new_status = decision"
+      }
+    ]
+  },
+  {
+    "id": "answer-edge-22",
+    "chapter": "answer",
+    "kind": "Branch",
+    "source": "reviews.submit_feedback",
+    "target": "Advisory response",
+    "action": "A commenter without decision permission goes down the advisory path",
+    "evidence": [
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 788,
+        "excerpt": "is_advisory = not can_decide(perm)"
+      },
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 800,
+        "excerpt": "decision = \"advisory\""
+      }
+    ]
+  },
+  {
+    "id": "integration-edge-1",
+    "chapter": "integration",
+    "kind": "Call",
+    "source": "team.list_merge_queue",
+    "target": "production.merge_queue",
+    "action": "Read the eligible queue",
+    "evidence": [
+      {
+        "file": "backend/team.py",
+        "line": 142,
+        "excerpt": "return {\"queue\": queue(conn, args.project), \"lock\": lock_info(conn, args.project)}"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 658,
+        "excerpt": "def merge_queue(conn, project):"
+      }
+    ]
+  },
+  {
+    "id": "integration-edge-2",
+    "chapter": "integration",
+    "kind": "Call",
+    "source": "team.begin_merge",
+    "target": "production.merge_queue",
+    "action": "Check eligibility again before locking",
+    "evidence": [
+      {
+        "file": "backend/team.py",
+        "line": 154,
+        "excerpt": "pending = queue(conn, args.project)"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 658,
+        "excerpt": "def merge_queue(conn, project):"
+      }
+    ]
+  },
+  {
+    "id": "integration-edge-3",
+    "chapter": "integration",
+    "kind": "Call",
+    "source": "production.merge_queue",
+    "target": "workflow.queue",
+    "action": "Get integration candidates",
+    "evidence": [
+      {
+        "file": "backend/production.py",
+        "line": 659,
+        "excerpt": "return workflow.queue(conn, project)"
+      },
+      {
+        "file": "backend/workflow.py",
+        "line": 247,
+        "excerpt": "def queue(conn, game):"
+      }
+    ]
+  },
+  {
+    "id": "integration-edge-4",
+    "chapter": "integration",
+    "kind": "Call",
+    "source": "workflow.queue",
+    "target": "workflow.integration_checks",
+    "action": "Filter through integration checks",
+    "evidence": [
+      {
+        "file": "backend/workflow.py",
+        "line": 248,
+        "excerpt": "return [entry[\"item\"] for entry in integration_checks(conn, game).values() if not entry[\"reasons\"]]"
+      },
+      {
+        "file": "backend/workflow.py",
+        "line": 194,
+        "excerpt": "def integration_checks(conn, game, current=None):"
+      }
+    ]
+  },
+  {
+    "id": "integration-edge-5",
+    "chapter": "integration",
+    "kind": "Write",
+    "source": "team.begin_merge",
+    "target": "merge_locks",
+    "action": "Reserve the next attempt",
+    "evidence": [
+      {
+        "file": "backend/team.py",
+        "line": 162,
+        "excerpt": "conn.execute(\"\"\"INSERT INTO merge_locks"
+      }
+    ]
+  },
+  {
+    "id": "integration-edge-6",
+    "chapter": "integration",
+    "kind": "Call",
+    "source": "team.finish_merge",
+    "target": "team._attempt",
+    "action": "Verify lock ownership",
+    "evidence": [
+      {
+        "file": "backend/team.py",
+        "line": 211,
+        "excerpt": "_, _, attempt = _attempt(conn, args, req)"
+      },
+      {
+        "file": "backend/team.py",
+        "line": 218,
+        "excerpt": "actor, game, lock = _attempt(conn, args, req)"
+      },
+      {
+        "file": "backend/team.py",
+        "line": 170,
+        "excerpt": "def _attempt(conn, args, req):"
+      }
+    ]
+  },
+  {
+    "id": "integration-edge-7",
+    "chapter": "integration",
+    "kind": "Call",
+    "source": "team.finish_merge",
+    "target": "github_main.verify",
+    "action": "Check remote ancestry when merged",
+    "evidence": [
+      {
+        "file": "backend/team.py",
+        "line": 214,
+        "excerpt": "head = github_main.verify(settings, attempt[\"commit_sha\"])"
+      },
+      {
+        "file": "backend/github_main.py",
+        "line": 84,
+        "excerpt": "def verify(settings, approved=\"\"):"
+      }
+    ]
+  },
+  {
+    "id": "integration-edge-8",
+    "chapter": "integration",
+    "kind": "Call",
+    "source": "team.finish_merge",
+    "target": "team._record_merge",
+    "action": "Record confirmed success",
+    "evidence": [
+      {
+        "file": "backend/team.py",
+        "line": 220,
+        "excerpt": "_record_merge(conn, args.project, lock, actor, settings, head)"
+      },
+      {
+        "file": "backend/team.py",
+        "line": 182,
+        "excerpt": "def _record_merge(conn, project, lock, actor, settings, head):"
+      }
+    ]
+  },
+  {
+    "id": "integration-edge-9",
+    "chapter": "integration",
+    "kind": "Write",
+    "source": "team._record_merge",
+    "target": "claims",
+    "action": "Complete the verified checkout",
+    "evidence": [
+      {
+        "file": "backend/team.py",
+        "line": 188,
+        "excerpt": "conn.execute(\"\"\"UPDATE claims SET state='completed',closed_at=?,closed_by_user_id=?,merged_commit=?,verified_main=?"
+      }
+    ]
+  },
+  {
+    "id": "integration-edge-10",
+    "chapter": "integration",
+    "kind": "Tool",
+    "source": "team_git.merge_next",
+    "target": "team.begin_merge",
+    "action": "A separate integration command requests the lock",
+    "evidence": [
+      {
+        "file": "kit/tools/team_git.py",
+        "line": 261,
+        "excerpt": "reservation = call(\"begin_merge\", project=project)"
+      },
+      {
+        "file": "backend/team.py",
+        "line": 145,
+        "excerpt": "@tool(Project)"
+      },
+      {
+        "file": "backend/team.py",
+        "line": 17,
+        "excerpt": "from work_queue import Available, Project, candidates, context, tool, visible"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 38,
+        "excerpt": "HANDLERS[fn.__name__] = lambda args, request: fn(model(**args), request)"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 325,
+        "excerpt": "**work_queue.HANDLERS,"
+      }
+    ]
+  },
+  {
+    "id": "integration-edge-11",
+    "chapter": "integration",
+    "kind": "Tool",
+    "source": "team_git.merge_next",
+    "target": "team.finish_merge",
+    "action": "Report the attempt and its merge outcome",
+    "evidence": [
+      {
+        "file": "kit/tools/team_git.py",
+        "line": 302,
+        "excerpt": "result = call(\"finish_merge\", project=project, attempt=reservation[\"attempt\"], merged=merged)"
+      },
+      {
+        "file": "backend/team.py",
+        "line": 204,
+        "excerpt": "@tool(MergeResult)"
+      },
+      {
+        "file": "backend/team.py",
+        "line": 17,
+        "excerpt": "from work_queue import Available, Project, candidates, context, tool, visible"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 38,
+        "excerpt": "HANDLERS[fn.__name__] = lambda args, request: fn(model(**args), request)"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 325,
+        "excerpt": "**work_queue.HANDLERS,"
+      }
+    ]
+  },
+  {
+    "id": "listener-edge-1",
+    "chapter": "listener",
+    "kind": "HTTP",
+    "source": "review_listener.tick",
+    "target": "dispatch.poll",
+    "action": "Poll the configured game and key",
+    "evidence": [
+      {
+        "file": "kit/tools/review_listener.py",
+        "line": 366,
+        "excerpt": "base = studio_url.rstrip(\"/\") + \"/api/projects/\" + quote(args.project, safe=\"\") + f\"/dispatch/{args.key_id}\""
+      },
+      {
+        "file": "kit/tools/review_listener.py",
+        "line": 382,
+        "excerpt": "result = post(\"/poll\", **params)"
+      },
+      {
+        "file": "backend/dispatch.py",
+        "line": 329,
+        "excerpt": "@router.post(\"/{key}/poll\")"
+      }
+    ]
+  },
+  {
+    "id": "listener-edge-2",
+    "chapter": "listener",
+    "kind": "Call",
+    "source": "dispatch.poll",
+    "target": "dispatch.discover",
+    "action": "Find relevant review replies",
+    "evidence": [
+      {
+        "file": "backend/dispatch.py",
+        "line": 346,
+        "excerpt": "discover(conn, actor, game, key, now)"
+      },
+      {
+        "file": "backend/dispatch.py",
+        "line": 119,
+        "excerpt": "def discover(conn, actor, game, key, now):"
+      }
+    ]
+  },
+  {
+    "id": "listener-edge-3",
+    "chapter": "listener",
+    "kind": "Call",
+    "source": "dispatch.poll",
+    "target": "dispatch.executable",
+    "action": "Check execution eligibility",
+    "evidence": [
+      {
+        "file": "backend/dispatch.py",
+        "line": 363,
+        "excerpt": "execute = executable(conn, actor, job, mode)"
+      },
+      {
+        "file": "backend/dispatch.py",
+        "line": 277,
+        "excerpt": "def executable(conn, actor, job, mode):"
+      }
+    ]
+  },
+  {
+    "id": "listener-edge-4",
+    "chapter": "listener",
+    "kind": "Call",
+    "source": "dispatch.poll",
+    "target": "dispatch.execution_window",
+    "action": "Check execution capacity",
+    "evidence": [
+      {
+        "file": "backend/dispatch.py",
+        "line": 369,
+        "excerpt": "lease = execution_window(conn, job, listener, starting=True)"
+      },
+      {
+        "file": "backend/dispatch.py",
+        "line": 292,
+        "excerpt": "def execution_window(conn, job, listener, *, starting):"
+      }
+    ]
+  },
+  {
+    "id": "listener-edge-5",
+    "chapter": "listener",
+    "kind": "Call",
+    "source": "review_listener.tick",
+    "target": "review_listener.execute",
+    "action": "Run only on an execution path",
+    "evidence": [
+      {
+        "file": "kit/tools/review_listener.py",
+        "line": 422,
+        "excerpt": "answer = execute(args, job, receipt, deadline=deadline, connection=connection)"
+      },
+      {
+        "file": "kit/tools/review_listener.py",
+        "line": 180,
+        "excerpt": "def execute(args, job, receipt, *, deadline=None, connection=None):"
+      }
+    ]
+  },
+  {
+    "id": "listener-edge-6",
+    "chapter": "listener",
+    "kind": "Call",
+    "source": "review_listener.execute",
+    "target": "review_listener.run_agent",
+    "action": "Invoke the selected harness under supervision",
+    "evidence": [
+      {
+        "file": "kit/tools/review_listener.py",
+        "line": 246,
+        "excerpt": "run_agent(commands[args.client], cwd, prompt, renew, session_deadline=deadline, monitor=args.monitor)"
+      },
+      {
+        "file": "kit/tools/review_listener.py",
+        "line": 269,
+        "excerpt": "run_agent([*spec[\"check\"], td], cwd, json.dumps(dict(wo=wo, kind=spec[\"kind\"])), renew,"
+      },
+      {
+        "file": "kit/tools/review_listener.py",
+        "line": 119,
+        "excerpt": "def run_agent(command, cwd, prompt, renew, *, session_deadline=None, monitor=None):"
+      }
+    ]
+  },
+  {
+    "id": "listener-edge-7",
+    "chapter": "listener",
+    "kind": "HTTP",
+    "source": "review_listener.tick",
+    "target": "dispatch.receipt",
+    "action": "Return delivery receipts",
+    "evidence": [
+      {
+        "file": "kit/tools/review_listener.py",
+        "line": 412,
+        "excerpt": "reply = post(\"/receipt/\"+str(job[\"id\"]), timeout=timeout, **payload)"
+      },
+      {
+        "file": "backend/dispatch.py",
+        "line": 393,
+        "excerpt": "@router.post(\"/{key}/receipt/{delivery}\")"
+      }
+    ]
+  },
+  {
+    "id": "listener-edge-8",
+    "chapter": "listener",
+    "kind": "Call",
+    "source": "producer_watch.watch",
+    "target": "producer_watch.changes",
+    "action": "Separate watcher • compare brief and inbox signals",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_watch.py",
+        "line": 76,
+        "excerpt": "current = changes(brief, inbox)"
+      },
+      {
+        "file": "kit/tools/producer_watch.py",
+        "line": 27,
+        "excerpt": "def changes(brief, inbox):"
+      }
+    ]
+  },
+  {
+    "id": "listener-edge-9",
+    "chapter": "listener",
+    "kind": "Branch",
+    "source": "producer_watch.main",
+    "target": "review_listener.run_agent",
+    "action": "Resume path only • recheck work and guard the lease",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_watch.py",
+        "line": 149,
+        "excerpt": "if not opts.resume:"
+      },
+      {
+        "file": "kit/tools/producer_watch.py",
+        "line": 198,
+        "excerpt": "if not changes(current, call(\"get_inbox\", mine=True)):"
+      },
+      {
+        "file": "kit/tools/producer_watch.py",
+        "line": 204,
+        "excerpt": "review_listener.run_agent(command, root, prompt, lambda: check(call(\"get_producer_brief\")),"
+      }
+    ]
+  },
+  {
+    "id": "listener-edge-10",
+    "chapter": "listener",
+    "kind": "Wait",
+    "source": "producer_watch.watch",
+    "target": "work_queue.wait_for_producer_change",
+    "action": "Watch the revision and refresh on change or timed conditions",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_watch.py",
+        "line": 82,
+        "excerpt": "result = call(\"wait_for_producer_change\", after=brief[\"wake_revision\"])"
+      },
+      {
+        "file": "kit/tools/producer_watch.py",
+        "line": 83,
+        "excerpt": "if result[\"changed\"]:"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 611,
+        "excerpt": "return producer_pool.revision(conn, args.project)"
+      }
+    ]
+  },
+  {
+    "id": "collaboration-edge-1",
+    "chapter": "collaboration",
+    "kind": "Write",
+    "source": "reviews.create_redline",
+    "target": "redlines",
+    "action": "Store the media annotation",
+    "evidence": [
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 998,
+        "excerpt": "\"\"\"INSERT INTO redlines"
+      }
+    ]
+  },
+  {
+    "id": "collaboration-edge-2",
+    "chapter": "collaboration",
+    "kind": "Write",
+    "source": "tickets_inbox.create_ticket",
+    "target": "tickets",
+    "action": "Record the idea or ticket",
+    "evidence": [
+      {
+        "file": "backend/routers/tickets_inbox.py",
+        "line": 264,
+        "excerpt": "\"\"\"INSERT INTO tickets"
+      }
+    ]
+  },
+  {
+    "id": "collaboration-edge-3",
+    "chapter": "collaboration",
+    "kind": "Call",
+    "source": "tickets_inbox.assign_ticket",
+    "target": "claims.insert_claim",
+    "action": "Create the assigned reservation",
+    "evidence": [
+      {
+        "file": "backend/routers/tickets_inbox.py",
+        "line": 373,
+        "excerpt": "claim = claims.insert_claim(conn, recipient, claims.ClaimCreateIn("
+      },
+      {
+        "file": "backend/claims.py",
+        "line": 627,
+        "excerpt": "def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn, *, ticket_assigner=None) -> dict:"
+      }
+    ]
+  },
+  {
+    "id": "collaboration-edge-4",
+    "chapter": "collaboration",
+    "kind": "Write",
+    "source": "replies.create_reply",
+    "target": "replies",
+    "action": "Write the thread response",
+    "evidence": [
+      {
+        "file": "backend/replies.py",
+        "line": 282,
+        "excerpt": "\"\"\"INSERT INTO replies (target_type, target_id, project_slug, review_id, body, mentions_json,"
+      }
+    ]
+  },
+  {
+    "id": "collaboration-edge-5",
+    "chapter": "collaboration",
+    "kind": "Call",
+    "source": "replies.create_reply",
+    "target": "replies._notify_reply",
+    "action": "Notify eligible recipients",
+    "evidence": [
+      {
+        "file": "backend/replies.py",
+        "line": 301,
+        "excerpt": "notified = _notify_reply(conn, actor, target, row, matched, owner_uid, people=people)"
+      },
+      {
+        "file": "backend/replies.py",
+        "line": 320,
+        "excerpt": "def _notify_reply("
+      }
+    ]
+  },
+  {
+    "id": "collaboration-edge-6",
+    "chapter": "collaboration",
+    "kind": "Write",
+    "source": "community.create_post",
+    "target": "community_posts",
+    "action": "Write a separate community post",
+    "evidence": [
+      {
+        "file": "backend/community.py",
+        "line": 768,
+        "excerpt": "\"\"\"INSERT INTO community_posts (id, author_user_id, via_agent, title, body, game, link_url,"
+      }
+    ]
+  },
+  {
+    "id": "departments-edge-1",
+    "chapter": "departments",
+    "kind": "Call",
+    "source": "department_exchange.change",
+    "target": "department_exchange._open",
+    "action": "New request branch",
+    "evidence": [
+      {
+        "file": "backend/department_exchange.py",
+        "line": 340,
+        "excerpt": "rid, state, version = (_open(conn, actor, body, now) if body.action == \"open\""
+      },
+      {
+        "file": "backend/department_exchange.py",
+        "line": 236,
+        "excerpt": "def _open(conn, actor, body, now):"
+      }
+    ]
+  },
+  {
+    "id": "departments-edge-2",
+    "chapter": "departments",
+    "kind": "Call",
+    "source": "department_exchange.change",
+    "target": "department_exchange._update",
+    "action": "Existing request action",
+    "evidence": [
+      {
+        "file": "backend/department_exchange.py",
+        "line": 341,
+        "excerpt": "else _update(conn, actor, body, now))"
+      },
+      {
+        "file": "backend/department_exchange.py",
+        "line": 290,
+        "excerpt": "def _update(conn, actor, body, now):"
+      }
+    ]
+  },
+  {
+    "id": "departments-edge-3",
+    "chapter": "departments",
+    "kind": "Call",
+    "source": "department_exchange._update",
+    "target": "department_exchange._result",
+    "action": "Attach an eligible result",
+    "evidence": [
+      {
+        "file": "backend/department_exchange.py",
+        "line": 315,
+        "excerpt": "_result(conn, actor, r, body)"
+      },
+      {
+        "file": "backend/department_exchange.py",
+        "line": 263,
+        "excerpt": "def _result(conn, actor, r, body):"
+      }
+    ]
+  },
+  {
+    "id": "departments-edge-4",
+    "chapter": "departments",
+    "kind": "Write",
+    "source": "department_exchange._open",
+    "target": "department_requests",
+    "action": "Register the request",
+    "evidence": [
+      {
+        "file": "backend/department_exchange.py",
+        "line": 255,
+        "excerpt": "cur = conn.execute(\"\"\"INSERT INTO department_requests(project_slug,wo,source_dept,target_dept,role,"
+      }
+    ]
+  },
+  {
+    "id": "departments-edge-5",
+    "chapter": "departments",
+    "kind": "Call",
+    "source": "workflow.review",
+    "target": "department_exchange.holds",
+    "action": "Check the review gate",
+    "evidence": [
+      {
+        "file": "backend/workflow.py",
+        "line": 105,
+        "excerpt": "reasons.extend(department_exchange.holds(conn, game, order[\"wo\"], commit))"
+      },
+      {
+        "file": "backend/department_exchange.py",
+        "line": 176,
+        "excerpt": "def holds(conn, game, wo, revision):"
+      }
+    ]
+  },
+  {
+    "id": "departments-edge-6",
+    "chapter": "departments",
+    "kind": "Call",
+    "source": "workflow.integration_checks",
+    "target": "department_exchange.holds",
+    "action": "Check the integration gate independently",
+    "evidence": [
+      {
+        "file": "backend/workflow.py",
+        "line": 227,
+        "excerpt": "reasons.extend(department_exchange.holds(conn, game, wo, row[\"commit_sha\"]))"
+      },
+      {
+        "file": "backend/department_exchange.py",
+        "line": 176,
+        "excerpt": "def holds(conn, game, wo, revision):"
+      }
+    ]
+  },
+  {
+    "id": "departments-edge-7",
+    "chapter": "departments",
+    "kind": "MCP",
+    "source": "producer_session.check_departments",
+    "target": "department_exchange.read",
+    "action": "Re-read tracked requirements, including closed requests",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 527,
+        "excerpt": "requests = self.call(\"list_department_requests\", wo=wo, include_closed=True)[\"requests\"]"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 183,
+        "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
+      },
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 89,
+        "excerpt": "f\"{hub}/mcp\","
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 216,
+        "excerpt": "@router.post(\"/mcp\")"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 324,
+        "excerpt": "mcp_http.register_handlers({"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 32,
+        "excerpt": "_handlers.update(handlers)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 284,
+        "excerpt": "fn = _handlers.get(name)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 293,
+        "excerpt": "res = await asyncio.to_thread(fn, args, request)"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 326,
+        "excerpt": "**department_exchange.HANDLERS,"
+      },
+      {
+        "file": "backend/department_exchange.py",
+        "line": 404,
+        "excerpt": "HANDLERS = {\"list_department_requests\": lambda a, req: read(Query(**a), req),"
+      },
+      {
+        "file": "backend/department_exchange.py",
+        "line": 190,
+        "excerpt": "def read(args, request):"
+      }
+    ]
+  },
+  {
+    "id": "departments-edge-8",
+    "chapter": "departments",
+    "kind": "Branch",
+    "source": "producer_session.check_departments",
+    "target": "Remove department hold",
+    "action": "Only when all recorded IDs are resolved and no required requests remain open or escalated",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 525,
+        "excerpt": "if not pending:"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 529,
+        "excerpt": "if set(pending) <= resolved and not any("
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 531,
+        "excerpt": "self.save(held={k: v for k, v in self.state[\"held\"].items() if k != wo})"
+      }
+    ]
+  },
+  {
+    "id": "readmodel-edge-1",
+    "chapter": "readmodel",
+    "kind": "Call",
+    "source": "production.build_snapshot",
+    "target": "production._build_snapshot",
+    "action": "Build the production projection",
+    "evidence": [
+      {
+        "file": "backend/production.py",
+        "line": 724,
+        "excerpt": "return _build_snapshot(conn, game, actor, include_done, now)"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 727,
+        "excerpt": "return _build_snapshot(conn, game, actor, include_done, now)"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 730,
+        "excerpt": "def _build_snapshot(conn, game, actor, include_done, now):"
+      }
+    ]
+  },
+  {
+    "id": "readmodel-edge-2",
+    "chapter": "readmodel",
+    "kind": "Call",
+    "source": "planning.game_summary",
+    "target": "production.build_snapshot",
+    "action": "Read the production snapshot",
+    "evidence": [
+      {
+        "file": "backend/planning.py",
+        "line": 107,
+        "excerpt": "snapshot = production.build_snapshot(conn, game, actor, include_done=True)"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 720,
+        "excerpt": "def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = None,"
+      }
+    ]
+  },
+  {
+    "id": "readmodel-edge-3",
+    "chapter": "readmodel",
+    "kind": "HTTP",
+    "source": "PlanningWorkspace",
+    "target": "planning.get_plan",
+    "action": "Fetch a plan including production, on dependencies and each 30 seconds",
+    "evidence": [
+      {
+        "file": "frontend/src/components/PlanningWorkspace.tsx",
+        "line": 45,
+        "excerpt": "const plan = await req<Plan>(url + '?include_production=true', { signal: controller.signal })"
+      },
+      {
+        "file": "frontend/src/components/PlanningWorkspace.tsx",
+        "line": 57,
+        "excerpt": "const timer = window.setInterval(load, 30000)"
+      },
+      {
+        "file": "backend/planning.py",
+        "line": 16,
+        "excerpt": "router = APIRouter(prefix=\"/api/projects/{game}/roadmap\")"
+      },
+      {
+        "file": "backend/planning.py",
+        "line": 84,
+        "excerpt": "@router.get(\"\")"
+      },
+      {
+        "file": "backend/planning.py",
+        "line": 94,
+        "excerpt": "if include_production:"
+      }
+    ]
+  },
+  {
+    "id": "readmodel-edge-4",
+    "chapter": "readmodel",
+    "kind": "Event",
+    "source": "events.push_notification_ping",
+    "target": "App",
+    "action": "Deliver only a notification signal to eligible user streams",
+    "evidence": [
+      {
+        "file": "backend/events.py",
+        "line": 113,
+        "excerpt": "if sub.kind == \"share\" or sub.user_id not in user_ids:"
+      },
+      {
+        "file": "backend/events.py",
+        "line": 115,
+        "excerpt": "if not _enqueue_safe(sub, msg):"
+      },
+      {
+        "file": "backend/events.py",
+        "line": 185,
+        "excerpt": "msg = await asyncio.wait_for(q.get(), timeout=25.0)"
+      },
+      {
+        "file": "frontend/src/App.tsx",
+        "line": 805,
+        "excerpt": "const es = new EventSource('/api/events')"
+      },
+      {
+        "file": "frontend/src/App.tsx",
+        "line": 824,
+        "excerpt": "if (msg.type === 'notification') {"
+      }
+    ]
+  },
+  {
+    "id": "readmodel-edge-5",
+    "chapter": "readmodel",
+    "kind": "HTTP",
+    "source": "NotificationBell",
+    "target": "notifications.list_notifications",
+    "action": "Refresh the signed-in user’s notifications",
+    "evidence": [
+      {
+        "file": "frontend/src/App.tsx",
+        "line": 1483,
+        "excerpt": "refreshKey={notifRefreshKey}"
+      },
+      {
+        "file": "frontend/src/components/NotificationBell.tsx",
+        "line": 36,
+        "excerpt": ".listNotifications(view, before)"
+      },
+      {
+        "file": "frontend/src/api.ts",
+        "line": 350,
+        "excerpt": "'/api/notifications?view=' + view + (before ? '&before=' + before : ''),"
+      },
+      {
+        "file": "backend/notifications.py",
+        "line": 183,
+        "excerpt": "@router.get(\"/api/notifications\")"
+      }
+    ]
+  },
+  {
+    "id": "readmodel-edge-6",
+    "chapter": "readmodel",
+    "kind": "Read",
+    "source": "production_session_requests",
+    "target": "notifications.list_notifications",
+    "action": "Read pending requests owned by the signed-in game owner",
+    "evidence": [
+      {
+        "file": "backend/notifications.py",
+        "line": 202,
+        "excerpt": "FROM production_session_requests r JOIN projects p ON p.slug = r.project_slug"
+      }
+    ]
+  },
+  {
+    "id": "readmodel-edge-7",
+    "chapter": "readmodel",
+    "kind": "Data",
+    "source": "NotificationBell",
+    "target": "App",
+    "action": "Update the persistent owner banner",
+    "evidence": [
+      {
+        "file": "frontend/src/components/NotificationBell.tsx",
+        "line": 41,
+        "excerpt": "onRequests(r.producer_requests ?? [])"
+      },
+      {
+        "file": "frontend/src/App.tsx",
+        "line": 1484,
+        "excerpt": "onRequests={setProducerRequests}"
+      },
+      {
+        "file": "frontend/src/App.tsx",
+        "line": 1178,
+        "excerpt": "const approvals = producerRequests.filter(r =>"
+      }
+    ]
+  },
+  {
+    "id": "readmodel-edge-8",
+    "chapter": "readmodel",
+    "kind": "Human",
+    "source": "App",
+    "target": "ProductionView",
+    "action": "Review opens the session view. The decision still needs a separate click",
+    "evidence": [
+      {
+        "file": "frontend/src/App.tsx",
+        "line": 1184,
+        "excerpt": "navigateView('production', false, 'session')"
+      },
+      {
+        "file": "frontend/src/components/PlanningWorkspace.tsx",
+        "line": 131,
+        "excerpt": "<ProductionView"
+      },
+      {
+        "file": "frontend/src/components/ProductionView.tsx",
+        "line": 596,
+        "excerpt": "{auth.pending_requests.map(r => ("
+      },
+      {
+        "file": "frontend/src/components/ProductionView.tsx",
+        "line": 607,
+        "excerpt": "<button className=\"btn primary\" disabled={busy} onClick={() => decide(r, true)}>"
+      }
+    ]
+  },
+  {
+    "id": "readmodel-edge-9",
+    "chapter": "readmodel",
+    "kind": "Call",
+    "source": "planning.get_plan",
+    "target": "production.build_snapshot",
+    "action": "Build a snapshot in the same read transaction",
+    "evidence": [
+      {
+        "file": "backend/planning.py",
+        "line": 90,
+        "excerpt": "snapshot = production.build_snapshot(conn, game, actor, include_done=True)"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 720,
+        "excerpt": "def build_snapshot(conn: sqlite3.Connection, game: str, actor: Actor | None = None,"
+      }
+    ]
+  },
+  {
+    "id": "storage-edge-1",
+    "chapter": "storage",
+    "kind": "Call",
+    "source": "db.init_db",
+    "target": "production.init_schema",
+    "action": "Create production objects",
+    "evidence": [
+      {
+        "file": "backend/db.py",
+        "line": 602,
+        "excerpt": "production.init_schema(conn)"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 353,
+        "excerpt": "def init_schema(conn: sqlite3.Connection) -> None:"
+      }
+    ]
+  },
+  {
+    "id": "storage-edge-2",
+    "chapter": "storage",
+    "kind": "Call",
+    "source": "db.init_db",
+    "target": "producer_pool.install",
+    "action": "Install pool and wake triggers",
+    "evidence": [
+      {
+        "file": "backend/db.py",
+        "line": 613,
+        "excerpt": "producer_pool.install(conn)"
+      },
+      {
+        "file": "backend/producer_pool.py",
+        "line": 13,
+        "excerpt": "def install(conn):"
+      }
+    ]
+  },
+  {
+    "id": "storage-edge-3",
+    "chapter": "storage",
+    "kind": "Call",
+    "source": "backup.run_backup",
+    "target": "backup._copy_media",
+    "action": "Copy media",
+    "evidence": [
+      {
+        "file": "backend/backup.py",
+        "line": 194,
+        "excerpt": "files, linked, copied = _copy_media(db.DATA_DIR, tmp, prev)"
+      },
+      {
+        "file": "backend/backup.py",
+        "line": 62,
+        "excerpt": "def _copy_media(src_root: Path, dest_root: Path, prev_root: Path | None) -> tuple[int, int, int]:"
+      }
+    ]
+  },
+  {
+    "id": "storage-edge-4",
+    "chapter": "storage",
+    "kind": "Call",
+    "source": "backup.run_backup",
+    "target": "backup._prune",
+    "action": "Apply retention",
+    "evidence": [
+      {
+        "file": "backend/backup.py",
+        "line": 198,
+        "excerpt": "removed = _prune(root)"
+      },
+      {
+        "file": "backend/backup.py",
+        "line": 101,
+        "excerpt": "def _prune(root: Path) -> list[str]:"
+      }
+    ]
+  },
+  {
+    "id": "storage-edge-5",
+    "chapter": "storage",
+    "kind": "Call",
+    "source": "storage.enforce_project_quota",
+    "target": "db.project_storage_bytes",
+    "action": "Read project usage",
+    "evidence": [
+      {
+        "file": "backend/storage.py",
+        "line": 32,
+        "excerpt": "used = db.project_storage_bytes(slug)"
+      },
+      {
+        "file": "backend/db.py",
+        "line": 652,
+        "excerpt": "def project_storage_bytes(slug: str) -> int:"
+      }
+    ]
+  },
+  {
+    "id": "storage-edge-6",
+    "chapter": "storage",
+    "kind": "Task",
+    "source": "app._lifespan",
+    "target": "producer_pool.maintenance",
+    "action": "Start the server-side reservation sweep task",
+    "evidence": [
+      {
+        "file": "backend/app.py",
+        "line": 67,
+        "excerpt": "pool_task = asyncio.create_task(producer_pool.maintenance())"
+      },
+      {
+        "file": "backend/producer_pool.py",
+        "line": 198,
+        "excerpt": "await asyncio.to_thread(sweep_all)"
+      }
+    ]
+  },
+  {
+    "id": "storage-edge-7",
+    "chapter": "storage",
+    "kind": "Call",
+    "source": "producer_pool.sweep_all",
+    "target": "producer_pool.sweep",
+    "action": "Sweep each enabled project",
+    "evidence": [
+      {
+        "file": "backend/producer_pool.py",
+        "line": 192,
+        "excerpt": "sweep(conn, game)"
+      },
+      {
+        "file": "backend/producer_pool.py",
+        "line": 166,
+        "excerpt": "def sweep(conn, game, now=None):"
+      }
+    ]
+  },
+  {
+    "id": "storage-edge-8",
+    "chapter": "storage",
+    "kind": "Call",
+    "source": "producer_pool.sweep",
+    "target": "producer_pool.inspect_pool",
+    "action": "Evaluate reservation age and protective conditions",
+    "evidence": [
+      {
+        "file": "backend/producer_pool.py",
+        "line": 175,
+        "excerpt": "for item in inspect_pool(conn, game, db.parse_utc(now))[\"items\"]:"
+      },
+      {
+        "file": "backend/producer_pool.py",
+        "line": 92,
+        "excerpt": "def inspect_pool(conn, game, now):"
+      }
+    ]
+  },
+  {
+    "id": "storage-edge-9",
+    "chapter": "storage",
+    "kind": "Write",
+    "source": "producer_pool.sweep",
+    "target": "claims",
+    "action": "Expire only active managed reservations classified return_due",
+    "evidence": [
+      {
+        "file": "backend/producer_pool.py",
+        "line": 178,
+        "excerpt": "cur = conn.execute(\"\"\"UPDATE claims SET state='expired',closed_at=?"
+      }
+    ]
+  },
+  {
+    "id": "storage-edge-10",
+    "chapter": "storage",
+    "kind": "Task",
+    "source": "producer_pool.maintenance",
+    "target": "producer_pool.sweep_all",
+    "action": "Run the sweep off the event loop and sleep 15 seconds between attempts",
+    "evidence": [
+      {
+        "file": "backend/producer_pool.py",
+        "line": 198,
+        "excerpt": "await asyncio.to_thread(sweep_all)"
+      },
+      {
+        "file": "backend/producer_pool.py",
+        "line": 201,
+        "excerpt": "await asyncio.sleep(15)"
+      }
+    ]
+  },
+  {
+    "id": "storage-edge-11",
+    "chapter": "storage",
+    "kind": "Branch",
+    "source": "producer_pool.inspect_pool",
+    "target": "Unused reservation timeout",
+    "action": "Return due applies only to eligible unstarted work after the idle deadline. Disconnection alone is insufficient",
+    "evidence": [
+      {
+        "file": "backend/producer_pool.py",
+        "line": 138,
+        "excerpt": "reason = \"Verify workspace and checkpoint\""
+      },
+      {
+        "file": "backend/producer_pool.py",
+        "line": 143,
+        "excerpt": "if alert and not reason and now < deadline:"
+      },
+      {
+        "file": "backend/producer_pool.py",
+        "line": 146,
+        "excerpt": "reason = \"Automatic return disabled\""
+      },
+      {
+        "file": "backend/producer_pool.py",
+        "line": 147,
+        "excerpt": "state = \"warning\" if not alert and now < deadline else (\"held\" if reason else \"return_due\")"
+      }
+    ]
+  },
+  {
+    "id": "diagnostics-edge-1",
+    "chapter": "diagnostics",
+    "kind": "Task",
+    "source": "diagnostics.TraceRequests",
+    "target": "diagnostics.record_request",
+    "action": "Pass request result to a thread after handling",
+    "evidence": [
+      {
+        "file": "backend/diagnostics.py",
+        "line": 230,
+        "excerpt": "await asyncio.to_thread(record_request, request, result, round((time.monotonic() - start) * 1000))"
+      }
+    ]
+  },
+  {
+    "id": "diagnostics-edge-2",
+    "chapter": "diagnostics",
+    "kind": "Call",
+    "source": "diagnostics.record_request",
+    "target": "diagnostics.project_for",
+    "action": "Attribute the project",
+    "evidence": [
+      {
+        "file": "backend/diagnostics.py",
+        "line": 176,
+        "excerpt": "project = project_for(request)"
+      },
+      {
+        "file": "backend/diagnostics.py",
+        "line": 138,
+        "excerpt": "def project_for(request):"
+      }
+    ]
+  },
+  {
+    "id": "diagnostics-edge-3",
+    "chapter": "diagnostics",
+    "kind": "Call",
+    "source": "diagnostics.record_request",
+    "target": "diagnostics.write",
+    "action": "Write the diagnostic event",
+    "evidence": [
+      {
+        "file": "backend/diagnostics.py",
+        "line": 181,
+        "excerpt": "write(dict(trace_id=state.trace_id, level=level, source=source, project=project,"
+      },
+      {
+        "file": "backend/diagnostics.py",
+        "line": 68,
+        "excerpt": "def write(event, checkouts=(), orders=(), *, scan=None, username=None, harness=None):"
+      }
+    ]
+  },
+  {
+    "id": "diagnostics-edge-4",
+    "chapter": "diagnostics",
+    "kind": "Call",
+    "source": "diagnostics.write",
+    "target": "handoff_log.transitions",
+    "action": "Compare observed handoffs when a scan is present",
+    "evidence": [
+      {
+        "file": "backend/diagnostics.py",
+        "line": 94,
+        "excerpt": "for wo, action, before, after in handoff_log.transitions(conn, row[\"project\"], scan):"
+      },
+      {
+        "file": "backend/handoff_log.py",
+        "line": 52,
+        "excerpt": "def transitions(conn, project, scan):"
+      }
+    ]
+  },
+  {
+    "id": "diagnostics-edge-5",
+    "chapter": "diagnostics",
+    "kind": "Call",
+    "source": "work_queue._scan_issues",
+    "target": "workflow.order_scan",
+    "action": "Add order findings for eligible callers",
+    "evidence": [
+      {
+        "file": "backend/work_queue.py",
+        "line": 269,
+        "excerpt": "req.state.order_scan = workflow.order_scan(snapshot[\"orders\"])"
+      },
+      {
+        "file": "backend/workflow.py",
+        "line": 344,
+        "excerpt": "def order_scan(orders):"
+      }
+    ]
+  },
+  {
+    "id": "diagnostics-edge-6",
+    "chapter": "diagnostics",
+    "kind": "Write",
+    "source": "diagnostics.write",
+    "target": "logs",
+    "action": "Persist the request log entry",
+    "evidence": [
+      {
+        "file": "backend/diagnostics.py",
+        "line": 76,
+        "excerpt": "sql = \"\"\"INSERT INTO logs(created_at,version,trace_id,level,source,project,operation,code,"
+      },
+      {
+        "file": "backend/diagnostics.py",
+        "line": 85,
+        "excerpt": "log_id = conn.execute(sql, entry).lastrowid"
+      },
+      {
+        "file": "backend/diagnostics.py",
+        "line": 92,
+        "excerpt": "append(row)"
+      }
+    ]
+  },
+  {
+    "id": "example-edge-1",
+    "chapter": "example",
+    "kind": "Test",
+    "source": "test_producer_startup.run",
+    "target": "Missing receipt",
+    "action": "HTTP request must fail with 409",
+    "evidence": [
+      {
+        "file": "backend/test_producer_startup.py",
+        "line": 39,
+        "excerpt": "assert a.post(\"/api/projects/bend/production/requests\", json=missing).status_code == 409"
+      }
+    ]
+  },
+  {
+    "id": "example-edge-2",
+    "chapter": "example",
+    "kind": "Test",
+    "source": "test_producer_startup.run",
+    "target": "Personal view",
+    "action": "A scoped response can have no personal feedback",
+    "evidence": [
+      {
+        "file": "backend/test_producer_startup.py",
+        "line": 63,
+        "excerpt": "assert not personal[\"checkouts\"] and not personal[\"pending_feedback\"]"
+      }
+    ]
+  },
+  {
+    "id": "example-edge-3",
+    "chapter": "example",
+    "kind": "Test",
+    "source": "test_producer_startup.run",
+    "target": "Approved checkout",
+    "action": "One queue can clear as the merge queue gains the checkout",
+    "evidence": [
+      {
+        "file": "backend/test_producer_startup.py",
+        "line": 66,
+        "excerpt": "assert not startup[\"director_queue\"] and startup[\"pending_feedback\"][0][\"decision\"] == \"approved\""
+      },
+      {
+        "file": "backend/test_producer_startup.py",
+        "line": 67,
+        "excerpt": "assert startup[\"merge_queue\"][0][\"claim_id\"] == checkout[\"id\"]"
+      }
+    ]
+  },
+  {
+    "id": "example-edge-4",
+    "chapter": "example",
+    "kind": "Test",
+    "source": "test_producer_startup.run",
+    "target": "Repeated request",
+    "action": "Response is replayed without authorizing a producer",
+    "evidence": [
+      {
+        "file": "backend/test_producer_startup.py",
+        "line": 75,
+        "excerpt": "assert not first[\"authorized\"] and ask(a, old, \"accepted\")[\"replayed\"]"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-1",
+    "chapter": "continuity",
+    "kind": "MCP",
+    "source": "producer_session.snapshot",
+    "target": "production.snapshot_for",
+    "action": "Read all orders, including completed ones",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 210,
+        "excerpt": "return self.call(\"get_production_snapshot\", include_done=True)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 183,
+        "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
+      },
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 89,
+        "excerpt": "f\"{hub}/mcp\","
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 216,
+        "excerpt": "@router.post(\"/mcp\")"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 324,
+        "excerpt": "mcp_http.register_handlers({"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 32,
+        "excerpt": "_handlers.update(handlers)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 284,
+        "excerpt": "fn = _handlers.get(name)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 293,
+        "excerpt": "res = await asyncio.to_thread(fn, args, request)"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 327,
+        "excerpt": "**production.HANDLERS,"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 2373,
+        "excerpt": "_tool(\"get_production_snapshot\", SnapshotArgs, lambda a, req: snapshot_for(req, a.project, a.include_done),"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 2370,
+        "excerpt": "HANDLERS[name] = lambda args, req: fn(model(**args), req)"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 1188,
+        "excerpt": "def snapshot_for(request: Request, game: str, include_done: bool = False) -> dict:"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-2",
+    "chapter": "continuity",
+    "kind": "Call",
+    "source": "producer_session.observe",
+    "target": "producer_session.local",
+    "action": "Inspect local state and remote tip",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 378,
+        "excerpt": "local, remote = self.local(wo)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 283,
+        "excerpt": "def local(self, wo):"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-3",
+    "chapter": "continuity",
+    "kind": "Call",
+    "source": "producer_session.observe",
+    "target": "producer_session.current",
+    "action": "Verify holder, generation and deadline",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 381,
+        "excerpt": "session = self.current(snap)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 220,
+        "excerpt": "def current(self, snap):"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-4",
+    "chapter": "continuity",
+    "kind": "Stop",
+    "source": "producer_session.observe",
+    "target": "Hold exception",
+    "action": "No dispatch on missing order, occupied slot or conflicted ownership",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 383,
+        "excerpt": "require(order and not session[\"occupied_workers\"], \"Inspect the current worker or delivery\")"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 384,
+        "excerpt": "require(all(c[\"claimed_by_key_id\"] == self.key and not c.get(\"error_code\") for c in order[\"claims\"]),"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-5",
+    "chapter": "continuity",
+    "kind": "Stop",
+    "source": "producer_session.stopped",
+    "target": "Hold exception",
+    "action": "Unconfirmed process group blocks recovery",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 288,
+        "excerpt": "require(pid != -1 and (not pid or not live_group(pid)), \"Verify previous process group stopped\")"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-6",
+    "chapter": "continuity",
+    "kind": "Stop",
+    "source": "producer_session.reconcile",
+    "target": "Hold exception",
+    "action": "Stop if a dirty turn also reports an access or repair failure",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 478,
+        "excerpt": "f\"Check runner access and local edits on {wo}\")"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-7",
+    "chapter": "continuity",
+    "kind": "Retry",
+    "source": "producer_session.reconcile",
+    "target": "Retry deadline",
+    "action": "Unchanged unsuccessful launch • bounded retries while time remains",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 516,
+        "excerpt": "require(attempt < len(RETRIES), f\"{wo} paused after three retries. Inspect the runner\")"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 518,
+        "excerpt": "require(retry < epoch(self.state[\"lease\"][\"expires_at\"])-25, \"Insufficient time to retry\")"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 22,
+        "excerpt": "RETRIES = (5, 15, 60)"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-8",
+    "chapter": "continuity",
+    "kind": "Write",
+    "source": "producer_session.isolate",
+    "target": "session.json",
+    "action": "Save the interrupted turn and exclude it from further selection",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 461,
+        "excerpt": "self.save(isolated={**self.state.get(\"isolated\", {}), wo: entry},"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 174,
+        "excerpt": "write_state(self.file, self.state)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 102,
+        "excerpt": "self.file = folder / \"session.json\""
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 539,
+        "excerpt": "unsafe.update(self.state.get(\"isolated\", {}))"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-9",
+    "chapter": "continuity",
+    "kind": "MCP",
+    "source": "producer_session.isolate",
+    "target": "work_queue.record_checkout_location",
+    "action": "Matching managed active checkout only • stopped is false",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 453,
+        "excerpt": "self.call(\"record_checkout_location\", claim_id=cid, assignment_version=version,"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 183,
+        "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
+      },
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 89,
+        "excerpt": "f\"{hub}/mcp\","
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 216,
+        "excerpt": "@router.post(\"/mcp\")"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 324,
+        "excerpt": "mcp_http.register_handlers({"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 32,
+        "excerpt": "_handlers.update(handlers)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 284,
+        "excerpt": "fn = _handlers.get(name)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 293,
+        "excerpt": "res = await asyncio.to_thread(fn, args, request)"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 325,
+        "excerpt": "**work_queue.HANDLERS,"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 38,
+        "excerpt": "HANDLERS[fn.__name__] = lambda args, request: fn(model(**args), request)"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 670,
+        "excerpt": "@tool(Workspace)"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 671,
+        "excerpt": "def record_checkout_location(args, req):"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-10",
+    "chapter": "continuity",
+    "kind": "MCP",
+    "source": "producer_session.report",
+    "target": "production.report_producer_status",
+    "action": "Send locations and phase for this lease",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 291,
+        "excerpt": "self.call(\"report_producer_status\", **self.ref(), phase=phase, reason=reason, attempt=self.state[\"attempt\"],"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 183,
+        "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
+      },
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 89,
+        "excerpt": "f\"{hub}/mcp\","
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 216,
+        "excerpt": "@router.post(\"/mcp\")"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 324,
+        "excerpt": "mcp_http.register_handlers({"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 32,
+        "excerpt": "_handlers.update(handlers)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 284,
+        "excerpt": "fn = _handlers.get(name)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 293,
+        "excerpt": "res = await asyncio.to_thread(fn, args, request)"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 327,
+        "excerpt": "**production.HANDLERS,"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 2387,
+        "excerpt": "_tool(\"report_producer_status\", ProducerStatus, report_producer_status,"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 2370,
+        "excerpt": "HANDLERS[name] = lambda args, req: fn(model(**args), req)"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 2236,
+        "excerpt": "def report_producer_status(body: ProducerStatus, request: Request) -> dict:"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-11",
+    "chapter": "continuity",
+    "kind": "MCP",
+    "source": "producer_session.pause_task",
+    "target": "work_queue.report_compute_pause",
+    "action": "Report a confirmed limit for this key",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 404,
+        "excerpt": "self.call(\"report_compute_pause\", client=\"codex\", reset_at=until)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 183,
+        "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
+      },
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 89,
+        "excerpt": "f\"{hub}/mcp\","
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 216,
+        "excerpt": "@router.post(\"/mcp\")"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 324,
+        "excerpt": "mcp_http.register_handlers({"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 32,
+        "excerpt": "_handlers.update(handlers)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 284,
+        "excerpt": "fn = _handlers.get(name)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 293,
+        "excerpt": "res = await asyncio.to_thread(fn, args, request)"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 325,
+        "excerpt": "**work_queue.HANDLERS,"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 38,
+        "excerpt": "HANDLERS[fn.__name__] = lambda args, request: fn(model(**args), request)"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 645,
+        "excerpt": "@tool(ComputePause)"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 646,
+        "excerpt": "def report_compute_pause(args, req):"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-12",
+    "chapter": "continuity",
+    "kind": "Call",
+    "source": "producer_session.pause_task",
+    "target": "team_git.report_location",
+    "action": "On eligible backlog work, ask to return a stopped checkout",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 423,
+        "excerpt": "result = team_git.report_location(self.call, self.project, row, tree, local[\"branch\"],"
+      },
+      {
+        "file": "kit/tools/team_git.py",
+        "line": 154,
+        "excerpt": "def report_location(call, project, row, path, branch, remote, stopped=False, *, recovery=None):"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-13",
+    "chapter": "continuity",
+    "kind": "Call",
+    "source": "work_queue.record_checkout_location",
+    "target": "producer_pool.save",
+    "action": "Validate claim, version, branch and authority",
+    "evidence": [
+      {
+        "file": "backend/work_queue.py",
+        "line": 675,
+        "excerpt": "return producer_pool.save(conn, actor, args)"
+      },
+      {
+        "file": "backend/producer_pool.py",
+        "line": 247,
+        "excerpt": "def save(conn, actor, body):"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-14",
+    "chapter": "continuity",
+    "kind": "Write",
+    "source": "producer_pool.save",
+    "target": "checkout_locations",
+    "action": "Save the location with any return time",
+    "evidence": [
+      {
+        "file": "backend/producer_pool.py",
+        "line": 290,
+        "excerpt": "conn.execute(\"\"\"INSERT OR REPLACE INTO checkout_locations VALUES (?,?,?,?,?,?,?,?,?,?)\"\"\","
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-15",
+    "chapter": "continuity",
+    "kind": "Write",
+    "source": "producer_pool.save",
+    "target": "claims",
+    "action": "Release only on a verified eligible return",
+    "evidence": [
+      {
+        "file": "backend/producer_pool.py",
+        "line": 297,
+        "excerpt": "conn.execute(\"UPDATE claims SET state='released',closed_at=?,closed_by_user_id=? WHERE id=?\","
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-16",
+    "chapter": "continuity",
+    "kind": "Call",
+    "source": "producer_session.restore",
+    "target": "team_git.prepare",
+    "action": "Restore the verified revision after reservation",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 145,
+        "excerpt": "info = team_git.prepare(self.call, self.source, self.project, claim[\"id\"], base, remote)"
+      },
+      {
+        "file": "kit/tools/team_git.py",
+        "line": 81,
+        "excerpt": "def prepare(call, root, project, cid, base=\"main\", remote=\"\"):"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-17",
+    "chapter": "continuity",
+    "kind": "MCP",
+    "source": "producer_session.restore",
+    "target": "work_queue.claim_next_work",
+    "action": "Reserve the returned order after checking its remote",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 141,
+        "excerpt": "claim = self.call(\"claim_next_work\", target_type=\"wo\", wo=wo, branch=branch)[\"claim\"]"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 183,
+        "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
+      },
+      {
+        "file": "kit/tools/reviewstudio_mcp.py",
+        "line": 89,
+        "excerpt": "f\"{hub}/mcp\","
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 216,
+        "excerpt": "@router.post(\"/mcp\")"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 324,
+        "excerpt": "mcp_http.register_handlers({"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 32,
+        "excerpt": "_handlers.update(handlers)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 284,
+        "excerpt": "fn = _handlers.get(name)"
+      },
+      {
+        "file": "backend/mcp_http.py",
+        "line": 293,
+        "excerpt": "res = await asyncio.to_thread(fn, args, request)"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 325,
+        "excerpt": "**work_queue.HANDLERS,"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 38,
+        "excerpt": "HANDLERS[fn.__name__] = lambda args, request: fn(model(**args), request)"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 396,
+        "excerpt": "@tool(Next)"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 397,
+        "excerpt": "def claim_next_work(args, req):"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-18",
+    "chapter": "continuity",
+    "kind": "Stop",
+    "source": "producer_session.main",
+    "target": "Service exit",
+    "action": "A Hold exits 78. Transient network failures exit 75",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 735,
+        "excerpt": "except (Hold, subprocess.SubprocessError, HTTPError, URLError, OSError) as exc:"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 736,
+        "excerpt": "transient = (isinstance(exc, (ConnectionError, TimeoutError, URLError))"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 739,
+        "excerpt": "sys.exit(75 if transient else 78)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 723,
+        "excerpt": "except (Hold, subprocess.SubprocessError) as exc:"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-19",
+    "chapter": "continuity",
+    "kind": "Trigger",
+    "source": "feedback_entries",
+    "target": "producer_signals",
+    "action": "An inserted answer increments the game revision in the same transaction",
+    "evidence": [
+      {
+        "file": "backend/producer_pool.py",
+        "line": 50,
+        "excerpt": "\"feedback_entries\": [\"INSERT\"], \"redlines\": [\"INSERT\", \"UPDATE OF annotations_json,overall_comment\"],"
+      },
+      {
+        "file": "backend/producer_pool.py",
+        "line": 62,
+        "excerpt": "AFTER {op} ON {table} WHEN {game} IS NOT NULL{predicate}"
+      },
+      {
+        "file": "backend/producer_pool.py",
+        "line": 65,
+        "excerpt": "ON CONFLICT(project_slug) DO UPDATE SET revision=revision+1;"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-20",
+    "chapter": "continuity",
+    "kind": "Call",
+    "source": "work_queue.wait_for_producer_change",
+    "target": "producer_pool.revision",
+    "action": "Poll for change and recheck access before returning",
+    "evidence": [
+      {
+        "file": "backend/work_queue.py",
+        "line": 611,
+        "excerpt": "return producer_pool.revision(conn, args.project)"
+      },
+      {
+        "file": "backend/producer_pool.py",
+        "line": 69,
+        "excerpt": "def revision(conn, game):"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-21",
+    "chapter": "continuity",
+    "kind": "Read",
+    "source": "producer_signals",
+    "target": "producer_pool.revision",
+    "action": "Read the revision for one game",
+    "evidence": [
+      {
+        "file": "backend/producer_pool.py",
+        "line": 70,
+        "excerpt": "row = conn.execute(\"SELECT revision FROM producer_signals WHERE project_slug=?\", (game,)).fetchone()"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-22",
+    "chapter": "continuity",
+    "kind": "Branch",
+    "source": "producer_session.run",
+    "target": "Wait for capacity",
+    "action": "An occupied slot seen by the loop waits. Occupancy discovered inside observe stops reconciliation",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 650,
+        "excerpt": "elif session.get(\"occupied_workers\"):"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 653,
+        "excerpt": "waiting = \"busy\""
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 383,
+        "excerpt": "require(order and not session[\"occupied_workers\"], \"Inspect the current worker or delivery\")"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-23",
+    "chapter": "continuity",
+    "kind": "Branch",
+    "source": "producer_session.run",
+    "target": "Hold without a waiting worker",
+    "action": "If nothing else qualifies, report held orders and keep watching",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 674,
+        "excerpt": "if self.state[\"held\"]:"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 678,
+        "excerpt": "self.report(\"blocked\", (\"No other eligible work. \" + \" · \".join(labels))[:300])"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 688,
+        "excerpt": "self.call(\"wait_for_producer_change\", after=brief[\"wake_revision\"], timeout_seconds=int(delay))"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-24",
+    "chapter": "continuity",
+    "kind": "Branch",
+    "source": "producer_session.reconcile",
+    "target": "Keep a clean hold",
+    "action": "With no local edits, a hold or empty completion records any required department IDs",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 486,
+        "excerpt": "if self.state.get(\"failure\") == \"hold\" or no_result:"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 490,
+        "excerpt": "pending = [r[\"id\"] for r in requests if r[\"required\"]]"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 494,
+        "excerpt": "self.save(held={**self.state[\"held\"], wo: pending},"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-25",
+    "chapter": "continuity",
+    "kind": "Branch",
+    "source": "producer_session.reconcile",
+    "target": "Recognize saved publication",
+    "action": "A new receipt and a clean checkout finish the turn before retry logic",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 481,
+        "excerpt": "if published:"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 482,
+        "excerpt": "self.finish_turn(f\"{wo} · Review saved · {after['publication']}\"[:300])"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-26",
+    "chapter": "continuity",
+    "kind": "Branch",
+    "source": "producer_session.run",
+    "target": "Local loop exit",
+    "action": "At 25 seconds remaining the loop stops. Pending tasks or holds skip the explicit end call",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 636,
+        "excerpt": "while self.deadline-time.monotonic() > 25:"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 691,
+        "excerpt": "if not self.state[\"held\"] and not self.state.get(\"task\"):"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-27",
+    "chapter": "continuity",
+    "kind": "Trigger",
+    "source": "production_events",
+    "target": "producer_signals",
+    "action": "Recorded production events also advance the project revision",
+    "evidence": [
+      {
+        "file": "backend/producer_pool.py",
+        "line": 52,
+        "excerpt": "\"production_events\": [\"INSERT\"], \"reviews\": [\"INSERT\", \"UPDATE OF status\"],"
+      },
+      {
+        "file": "backend/producer_pool.py",
+        "line": 65,
+        "excerpt": "ON CONFLICT(project_slug) DO UPDATE SET revision=revision+1;"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-28",
+    "chapter": "continuity",
+    "kind": "Call",
+    "source": "producer_session.run",
+    "target": "producer_session.check_departments",
+    "action": "Recheck held orders before new selection",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 664,
+        "excerpt": "self.check_departments()"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 522,
+        "excerpt": "def check_departments(self):"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-29",
+    "chapter": "continuity",
+    "kind": "Call",
+    "source": "producer_session.run",
+    "target": "producer_session.reconcile",
+    "action": "Reconcile an unfinished saved task before entering the loop",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 634,
+        "excerpt": "self.reconcile()"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 467,
+        "excerpt": "def reconcile(self):"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-30",
+    "chapter": "continuity",
+    "kind": "Call",
+    "source": "producer_session.turn",
+    "target": "producer_session.observe",
+    "action": "Check state before launch",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 588,
+        "excerpt": "observed = self.observe(wo)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 377,
+        "excerpt": "def observe(self, wo):"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-31",
+    "chapter": "continuity",
+    "kind": "Call",
+    "source": "producer_session.turn",
+    "target": "producer_session.isolate",
+    "action": "Dirty tree or changed retry • preserve without launching",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 591,
+        "excerpt": "return self.isolate(wo, observed, \"Local edits preserved for inspection\")"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 593,
+        "excerpt": "return self.isolate(wo, observed, \"Work changed during retry. Inspect the checkout\")"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 441,
+        "excerpt": "def isolate(self, wo, observed, reason):"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-32",
+    "chapter": "continuity",
+    "kind": "Branch",
+    "source": "producer_session.dispatch",
+    "target": "Worktree setup hold",
+    "action": "Caught setup errors hold the order before a worker starts",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 575,
+        "excerpt": "except (RuntimeError, ValueError, OSError, subprocess.SubprocessError):"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 576,
+        "excerpt": "self.save(held={**self.state[\"held\"], wo: []})"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 577,
+        "excerpt": "self.report(\"blocked\", f\"{wo} · Inspect worktree setup. Preserving existing files.\")"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-33",
+    "chapter": "continuity",
+    "kind": "Branch",
+    "source": "producer_session.run",
+    "target": "Discard stale retry",
+    "action": "Choose again when the order or feedback IDs changed",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 658,
+        "excerpt": "if wo != task[\"wo\"] or ids != task[\"feedback\"]:"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 659,
+        "excerpt": "self.save(task=None, attempt=0, retry=None)"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-34",
+    "chapter": "continuity",
+    "kind": "Wait",
+    "source": "producer_session.run",
+    "target": "Quota wait",
+    "action": "A reported compute pause takes precedence over dispatch",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 646,
+        "excerpt": "elif session.get(\"compute_paused\"):"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 688,
+        "excerpt": "self.call(\"wait_for_producer_change\", after=brief[\"wake_revision\"], timeout_seconds=int(delay))"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-35",
+    "chapter": "continuity",
+    "kind": "Stop",
+    "source": "producer_session.run",
+    "target": "Session replaced",
+    "action": "Stop if the brief reports another holder or generation",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 640,
+        "excerpt": "require(session[\"state\"] == \"mine\" and all(session.get(k) == v for k,v in self.ref().items()),"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 641,
+        "excerpt": "\"Session was stopped or replaced\")"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-36",
+    "chapter": "continuity",
+    "kind": "Retry",
+    "source": "Service exit",
+    "target": "Restart on failure",
+    "action": "The supplied service restarts on failure after 15 seconds, except exit 78",
+    "evidence": [
+      {
+        "file": "kit/tools/producer-session.service",
+        "line": 10,
+        "excerpt": "ExecStart=/usr/bin/python3 -B %h/reviewstudio/kit/tools/producer_session.py %h/.config/reviewstudio/managed.json %h/.local/state/reviewstudio/managed"
+      },
+      {
+        "file": "kit/tools/producer-session.service",
+        "line": 11,
+        "excerpt": "Restart=on-failure"
+      },
+      {
+        "file": "kit/tools/producer-session.service",
+        "line": 12,
+        "excerpt": "RestartSec=15"
+      },
+      {
+        "file": "kit/tools/producer-session.service",
+        "line": 13,
+        "excerpt": "RestartPreventExitStatus=78"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-37",
+    "chapter": "continuity",
+    "kind": "Stop",
+    "source": "producer_session.beat",
+    "target": "Cancelled or expiring",
+    "action": "The heartbeat guard also checks the 12-second cutoff during an active turn",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 296,
+        "excerpt": "require(time.monotonic() < self.deadline-12, \"Authorization window ended\")"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 298,
+        "excerpt": "require(not beat[\"cancel\"] and beat[\"remaining_seconds\"] > 12, \"Session cancelled or expiring\")"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 343,
+        "excerpt": "self.beat()"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-38",
+    "chapter": "continuity",
+    "kind": "Branch",
+    "source": "producer_session.run",
+    "target": "Repair check",
+    "action": "Explicit repair skips isolated work and can clear eligible ordinary holds",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 617,
+        "excerpt": "if repair and self.state[\"held\"]:"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 624,
+        "excerpt": "if wo in self.state.get(\"isolated\", {}):"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 626,
+        "excerpt": "if wo in held and order[\"stage\"] != \"blocked\" and not any("
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 628,
+        "excerpt": "del held[wo]"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-39",
+    "chapter": "continuity",
+    "kind": "Wait",
+    "source": "producer_session.run",
+    "target": "Idle polling",
+    "action": "Wait up to 18 seconds per loop, bounded by the next retry and the session deadline",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 684,
+        "excerpt": "delay = 18 if waiting in (\"quota\", \"busy\") else (self.state.get(\"retry\") or time.time()+18)-time.time()"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 685,
+        "excerpt": "delay = min(delay, 18, self.deadline-time.monotonic()-25)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 688,
+        "excerpt": "self.call(\"wait_for_producer_change\", after=brief[\"wake_revision\"], timeout_seconds=int(delay))"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-40",
+    "chapter": "continuity",
+    "kind": "Tool",
+    "source": "team_git.report_location",
+    "target": "work_queue.record_checkout_location",
+    "action": "Send the location and stopped flag using the provided tool caller",
+    "evidence": [
+      {
+        "file": "kit/tools/team_git.py",
+        "line": 167,
+        "excerpt": "return call(\"record_checkout_location\", project=project, claim_id=row[\"id\"],"
+      },
+      {
+        "file": "kit/tools/team_git.py",
+        "line": 169,
+        "excerpt": "branch=branch, revision=head, dirty=dirty, remote_verified=verified, stopped=stopped,"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 671,
+        "excerpt": "def record_checkout_location(args, req):"
+      },
+      {
+        "file": "backend/work_queue.py",
+        "line": 38,
+        "excerpt": "HANDLERS[fn.__name__] = lambda args, request: fn(model(**args), request)"
+      },
+      {
+        "file": "backend/app.py",
+        "line": 325,
+        "excerpt": "**work_queue.HANDLERS,"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-41",
+    "chapter": "continuity",
+    "kind": "Branch",
+    "source": "producer_pool.save",
+    "target": "Return or keep checkout",
+    "action": "Require a stopped writer, enabled pool, verified clean revision and passing protection checks",
+    "evidence": [
+      {
+        "file": "backend/producer_pool.py",
+        "line": 270,
+        "excerpt": "if body.stopped:"
+      },
+      {
+        "file": "backend/producer_pool.py",
+        "line": 273,
+        "excerpt": "if latest and latest[0] != body.revision:"
+      },
+      {
+        "file": "backend/producer_pool.py",
+        "line": 275,
+        "excerpt": "elif not policy(conn, game)[\"enabled\"]:"
+      },
+      {
+        "file": "backend/producer_pool.py",
+        "line": 277,
+        "excerpt": "elif body.dirty or not body.remote_verified:"
+      },
+      {
+        "file": "backend/producer_pool.py",
+        "line": 285,
+        "excerpt": "reason = \"Verify all workers stopped and preserve any existing reviews\""
+      },
+      {
+        "file": "backend/producer_pool.py",
+        "line": 289,
+        "excerpt": "returned = body.stopped and not reason"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-42",
+    "chapter": "continuity",
+    "kind": "Branch",
+    "source": "producer_session.pause_task",
+    "target": "Quota disposition",
+    "action": "A verified return completes this order locally. Retry an unchanged turn after reset or hold uncertain work",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 426,
+        "excerpt": "if returned:"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 431,
+        "excerpt": "and self.observe(wo) == task[\"before\"]):"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 433,
+        "excerpt": "self.save(failure=\"quota\", retry=until)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 437,
+        "excerpt": "self.save(task=None, failure=None, retry=None, attempt=0, held={**self.state[\"held\"], wo: []},"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-43",
+    "chapter": "continuity",
+    "kind": "Stop",
+    "source": "producer_session.launch",
+    "target": "Hard turn timeout",
+    "action": "At the turn limit, raise Hold and terminate the child group. This bypasses ordinary reconciliation",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 324,
+        "excerpt": "limit = min(time.monotonic() + (150 if check else 3600), self.deadline-20)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 341,
+        "excerpt": "require(time.monotonic() < limit, \"Producer turn timed out\")"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 45,
+        "excerpt": "raise Hold(reason)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 346,
+        "excerpt": "os.killpg(proc.pid, signal.SIGTERM)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 350,
+        "excerpt": "os.killpg(proc.pid, signal.SIGKILL)"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 608,
+        "excerpt": "outcome = self.launch(wo, TASK+\"\\n\"+json.dumps(context))"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 613,
+        "excerpt": "self.reconcile()"
+      },
+      {
+        "file": "kit/tools/test_producer_session.py",
+        "line": 195,
+        "excerpt": "with self.assertRaisesRegex(Hold, \"Producer turn timed out\"):"
+      },
+      {
+        "file": "kit/tools/test_producer_session.py",
+        "line": 198,
+        "excerpt": "r.reconcile.assert_not_called()"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-44",
+    "chapter": "continuity",
+    "kind": "Branch",
+    "source": "producer_session.launch",
+    "target": "Worker outcome",
+    "action": "A normal exit can report completion, an access issue, a requested hold or failure. Apply the checks in code order",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 363,
+        "excerpt": "if proc.returncode == 0 and response.endswith(\"TURN_COMPLETE\") and \"PILOT_HOLD\" not in response:"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 366,
+        "excerpt": "return \"interactive\""
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 368,
+        "excerpt": "return \"repair\""
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 370,
+        "excerpt": "return \"hold\""
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 371,
+        "excerpt": "return \"failed\""
+      }
+    ]
+  }
+]
