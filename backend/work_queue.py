@@ -278,8 +278,14 @@ def producer_needs(startup, mine, feedback, available, session, own, departments
     protected = unsafe | {r["wo"] for r in departments if r["required"] or r["state"] == "escalated"}
     returned = {i["wo"]: i for i in (pool or {}).get("items", []) if i["state"] == "returned"}
     protected.update(item["wo"] for item in (pool or {}).get("items", []) if item["state"] != "returned")
-    # Only a clean, unclaimed order is eligible for a newly provisioned worktree.
-    protected.update(f["wo"] for f in startup["handoff_flags"])
+    # A verified return resolves its own worker interruption only. Keep the
+    # checkpoint visible and retain all unrelated dependency and safety holds.
+    for flag in startup["handoff_flags"]:
+        wo = flag["wo"]
+        if (wo in returned and flag["code"] == "WORKER_INTERRUPTED"
+                and flag.get("worker_claim_id") == returned[wo]["claim_id"]):
+            continue
+        protected.add(wo)
     needs = []
     for item in feedback:
         wo = item["wo"]
@@ -627,6 +633,8 @@ class Workspace(Project):
     dirty: bool
     remote_verified: bool
     stopped: bool = False
+    recover_run_id: int | None = Field(None, gt=0, description="Explicit recovery of one confirmed stopped, quota-blocked worker.")
+    recover_version: int | None = Field(None, gt=0)
 
 
 class ComputePause(Project):

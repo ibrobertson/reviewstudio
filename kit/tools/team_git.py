@@ -151,7 +151,7 @@ def prepare(call, root, project, cid, base="main", remote=""):
     return out
 
 
-def report_location(call, project, row, path, branch, remote, stopped=False):
+def report_location(call, project, row, path, branch, remote, stopped=False, *, recovery=None):
     from producer_connection import computer
     if git(path, "branch", "--show-current") != branch:
         raise ValueError("Checkout branch changed")
@@ -166,7 +166,8 @@ def report_location(call, project, row, path, branch, remote, stopped=False):
         raise ValueError("Worktree changed during inspection")
     return call("record_checkout_location", project=project, claim_id=row["id"],
                 assignment_version=row["assignment_version"], machine=computer(), worktree=str(path.resolve()),
-                branch=branch, revision=head, dirty=dirty, remote_verified=verified, stopped=stopped)
+                branch=branch, revision=head, dirty=dirty, remote_verified=verified, stopped=stopped,
+                **(dict(recover_run_id=recovery[0], recover_version=recovery[1]) if recovery else {}))
 
 
 def pause_worktree(call, root, project, cid, remote):

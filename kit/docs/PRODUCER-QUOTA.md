@@ -30,3 +30,11 @@ A stopped supervisor can return clean, synchronized work with no live worker, de
 ## Verification
 
 Run `python3 backend/test_producer_recovery.py --quota` with the backend test dependencies for a disposable end-to-end replay. Additional fixtures are in `backend/test_dispatch.py`, `backend/test_session_recovery.py`, `backend/test_producer_pool.py` and `kit/tools/test_producer_quota.py`.
+
+## Recover an existing checkout after a quota interruption
+
+For work that predates the shared pool, enable the pool as the game owner. Inspect the worker on its original machine. Confirm it stopped, preserve the changes on its work branch and verify the matching branch on the receiving remote. Keep unfinished work marked as such. A timeout or a quota warning alone cannot establish shutdown.
+
+Use `tools/recover_paused.py --help` on the original paired computer. Supply the exact checkout, worker, version, worktree, full commit and remote name. Run without `--stopped` to inspect. Only add `--stopped` after verifying all writers are gone. The server checks the worker and checkout in one transaction. A stale version, active concurrent writer, mismatched revision, delivery, review or integration hold prevents the return. Session-bound work still requires session recovery.
+
+A game-wide supervisor can read a separate, trusted LAN remote for recovery through `REVIEW_STUDIO_RECOVERY_REMOTE`. This names a Git remote configured on the producer computer. The saved branch must match the exact returned revision. If the branch is absent, the normal remote is checked. No push, grant or approval is performed by the recovery command.

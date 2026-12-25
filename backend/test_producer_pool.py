@@ -152,11 +152,16 @@ def run():
         from producer_session import Supervisor
         journal = Path(td)/"journal"
         journal.mkdir()
-        plan = dict(project=game, backlog=dict(repo=str(alternate), base="main", remote="origin"))
+        plan = dict(project=game, backlog=dict(repo=str(alternate), base="refs/heads/main", remote="origin"))
         runner = Supervisor(plan,journal,dict(key_id=other, computer="fixture",url="http://fixture"),start=True)
         runner.call = cli(b)
         restore = next(i for i in call(b, "get_producer_brief")["needs"] if i["kind"]=="restore")
-        runner.restore(restore)
+        import os
+        from unittest.mock import patch
+        git(alternate,"remote","add","studio-recovery",str(remote))
+        with patch.dict(os.environ, REVIEW_STUDIO_RECOVERY_REMOTE="studio-recovery"):
+            runner.restore(restore)
+        assert runner.orders["WO-005"]["remote"] == "studio-recovery"
         pickup = next(i for i in call(b,"get_my_work")["claims"] if i["work_order"]=="WO-005")
         assert runner.paths["WO-005"] == Path(resumed["worktree"]) and not pickup.get("restore_revision")
         print("PASS supervisor acquired exact returned branch and validated saved worktree")

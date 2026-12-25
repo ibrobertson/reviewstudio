@@ -127,18 +127,22 @@ class Supervisor:
         """Only a game-wide supervisor can acquire a different producer's saved work."""
         wo = item["wo"]
         require(self.backlog and not self.scope and wo not in self.orders, "Check restore scope")
-        remote = team_git.validate_remote(self.source, self.backlog.get("remote", "origin"))
-        require(remote, "Recovery needs a verified remote")
         branch = item["branch"]
-        team_git.validate_branch(self.source, branch, self.base)
-        team_git.fetch_ref(self.source, remote, branch)
+        base = self.base.removeprefix("refs/heads/")
+        team_git.validate_branch(self.source, branch, base)
+        # The studio LAN may hold work that has not been published upstream.
+        remote = team_git.validate_remote(self.source, os.getenv("REVIEW_STUDIO_RECOVERY_REMOTE", ""))
+        if not remote or not team_git.fetch_ref(self.source, remote, branch, required=False):
+            remote = team_git.validate_remote(self.source, self.backlog.get("remote", "origin"))
+            require(remote, "Recovery needs a verified remote")
+            team_git.fetch_ref(self.source, remote, branch)
         require(team_git.git(self.source, "rev-parse", f"refs/remotes/{remote}/{branch}") == item["revision"],
                 "Remote does not match the saved checkpoint")
         claim = self.call("claim_next_work", target_type="wo", wo=wo, branch=branch)["claim"]
         require(claim and claim.get("pool_managed"), "Refresh the returned checkout")
         row = team_git.my_claim(self.call, self.project, claim["id"])
         require(row.get("restore_revision") == item["revision"], "Saved checkout changed")
-        info = team_git.prepare(self.call, self.source, self.project, claim["id"], self.base, remote)
+        info = team_git.prepare(self.call, self.source, self.project, claim["id"], base, remote)
         tree = Path(info["worktree"]).resolve(strict=True)
         require(tree not in self.paths.values() and not self.folder.is_relative_to(tree), "Check recovery tree")
         spec = dict(worktree=str(tree), remote=remote,

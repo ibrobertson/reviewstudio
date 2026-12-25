@@ -116,7 +116,7 @@ def handoff_flags(conn, game, orders, checkouts, feedback, plan, now, session=No
         flags.append(dict(wo=wo, version=order["version"], status=order["display_status"], kind="handoff",
                           code=code, next_step=step, claim_id=claim["claim_id"] if claim else None,
                           mine=bool(claim and claim["mine"]), worker_run_id=run["id"],
-                          worker_version=run["version"], checkpoint_id=run["checkpoint_id"]))
+                          worker_claim_id=run["claim_id"], worker_version=run["version"], checkpoint_id=run["checkpoint_id"]))
     priority = {"stuck": 0, "handoff": 1, "dependency": 2, "check": 3}
     return sorted(flags, key=lambda flag: (priority[flag["kind"]], flag["wo"]))
 

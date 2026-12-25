@@ -212,12 +212,45 @@ def recovery(conn, game, wo):
         return dict(row)
 
 
+def recover_worker(conn, actor, claim, body):
+    """One explicit, versioned return by the paused holder, inside save's transaction."""
+    import production
+    game, key = body.project, actor.api_key_id
+    profile = db.producer_profile(conn, game, key)
+    if (not profile or actor.scoped_project_slug != game or key != claim["claimed_by_key_id"]
+            or profile["computer"].lower() != body.machine.lower()):
+        raise HTTPException(403, "Recover from the original paired producer and machine")
+    if (not body.stopped or body.dirty or not body.remote_verified or not body.recover_version
+            or not policy(conn, game)["enabled"] or not session_limits.compute_paused(conn, game, key)
+            or claim["target_type"] != "wo" or claim["production_lease_id"]
+            or (not claim["pool_managed"] and claim["expires_at"] <= db.utc_now())):
+        raise HTTPException(409, "Recovery needs an active checkout, confirmed pause, stopped writer and clean remote checkpoint")
+    run = conn.execute("""SELECT * FROM production_worker_runs WHERE id=? AND project_slug=? AND claim_id=?
+                          AND version=? AND state IN ('running','checkpointed') AND lease_id IS NULL""",
+                       (body.recover_run_id, game, claim["id"], body.recover_version)).fetchone()
+    if (not run or run["client"].lower() != profile["harness"].lower()
+            or run["branch"] != body.branch or not production._run_matches_claim(run, claim)
+            or (run["revision"] and run["revision"] != body.revision)):
+        raise HTTPException(409, "Worker changed. Verify the original checkout and checkpoint")
+    production.progress(conn, actor, production.Progress(
+        project=game, wo=run["wo"], claim_id=claim["id"], worker_run_id=run["id"],
+        expected_version=run["version"], state="interrupted", branch=body.branch, revision=body.revision,
+        next_step=run["next_step"], interruption="Quota exhausted. Writer stopped and remote checkpoint verified. "
+        "Inspect saved changes and remaining checks before resuming.",
+        idempotency_key=f"return-{claim['id']}-{run['id']}-{run['version']}"))
+    if not claim["pool_managed"]:
+        conn.execute("UPDATE claims SET pool_managed=1 WHERE id=?", (claim["id"],))
+        production.record_event(conn, game, "paused_checkout_enrolled", claim["work_order"],
+                                dict(claim_id=claim["id"], worker_run_id=run["id"]), actor)
+
+
 def save(conn, actor, body):
     import production
     import claims
     game = body.project
     c = conn.execute("SELECT * FROM claims WHERE project_slug=? AND id=?", (game, body.claim_id)).fetchone()
-    if not c or not c["pool_managed"] or not claims.can_act_on_claim(conn, actor, c)[0]:
+    recovering = body.recover_run_id is not None
+    if not c or not (c["pool_managed"] or recovering) or not claims.can_act_on_claim(conn, actor, c)[0]:
         raise HTTPException(403, "Use your managed checkout")
     if c["assignment_version"] != body.assignment_version or c["branch"] != body.branch:
         raise HTTPException(409, "Checkout changed. Refresh your assignment.")
@@ -231,6 +264,8 @@ def save(conn, actor, body):
     old = recovery(conn, game, c["work_order"])
     if old and not restored(conn, c) and (body.dirty or body.revision != old["revision"] or not body.remote_verified):
         raise HTTPException(409, "Restore and verify the exact saved revision before resuming")
+    if recovering:
+        recover_worker(conn, actor, c, body)
     reason = ""
     if body.stopped:
         latest = conn.execute("""SELECT revision FROM production_worker_runs WHERE claim_id=?
@@ -248,6 +283,9 @@ def save(conn, actor, body):
                 AND state IN ('running','checkpointed')""",
                 (game, c["work_order"], c["id"], c["id"], game, c["work_order"])).fetchone():
             reason = "Verify all workers stopped and preserve any existing reviews"
+    if recovering and reason:
+        # Roll back the interruption and enrollment as well as the failed return.
+        raise HTTPException(409, reason)
     returned = body.stopped and not reason
     conn.execute("""INSERT OR REPLACE INTO checkout_locations VALUES (?,?,?,?,?,?,?,?,?,?)""",
                  (c["id"], c["assignment_version"], body.machine, body.worktree, body.branch,
