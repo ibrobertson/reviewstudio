@@ -268,7 +268,6 @@ export function RedlineStudio({
   const [fps, setFps] = useState<24 | 30 | 60>(30)
   const [paused, setPaused] = useState(true)
   const [currentTime, setCurrentTime] = useState(0)
-  const [duration, setDuration] = useState(0)
   const [loopA, setLoopA] = useState<number | null>(null)
   const [loopB, setLoopB] = useState<number | null>(null)
   const [videoComments, setVideoComments] = useState<VideoComment[]>(() =>
@@ -389,7 +388,6 @@ export function RedlineStudio({
     setRate(1)
     setPaused(true)
     setCurrentTime(0)
-    setDuration(0)
     setLoopA(null)
     setLoopB(null)
     setSaveError('')
@@ -1325,7 +1323,6 @@ export function RedlineStudio({
                   playsInline
                   onLoadedMetadata={(e) => {
                     const v = e.currentTarget
-                    setDuration(v.duration || 0)
                     setPaused(v.paused)
                     v.playbackRate = rate
                   }}
@@ -1340,45 +1337,6 @@ export function RedlineStudio({
                     }
                   }}
                 />
-                {/* Interactive comment & A-B loop marker timeline */}
-                {duration > 0 && (
-                  <div
-                    className="video-timeline"
-                    onClick={(e) => {
-                      const rect = e.currentTarget.getBoundingClientRect()
-                      const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
-                      if (videoRef.current) videoRef.current.currentTime = frac * duration
-                    }}
-                    title="Click to scrub timeline"
-                  >
-                    <div className="video-timeline-progress" style={{ width: `${(currentTime / duration) * 100}%` }} />
-                    {loopA !== null && loopB !== null && loopB > loopA && (
-                      <div
-                        className="video-timeline-loop"
-                        style={{
-                          left: `${(loopA / duration) * 100}%`,
-                          width: `${((loopB - loopA) / duration) * 100}%`,
-                        }}
-                      />
-                    )}
-                    {videoComments.map((c, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        className="video-timeline-marker"
-                        style={{ left: `${Math.min(100, (c.t / duration) * 100)}%` }}
-                        title={`${fmtTime(c.t)} — ${c.s}`}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          if (videoRef.current) {
-                            videoRef.current.currentTime = c.t
-                            videoRef.current.pause()
-                          }
-                        }}
-                      />
-                    ))}
-                  </div>
-                )}
               </div>
             )}
           </div>

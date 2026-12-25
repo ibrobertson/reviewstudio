@@ -1915,3 +1915,15 @@
 .producer-request .request-heading span, .producer-request .request-reason { color: #c8c3ba; }
 .producer-request .request-actions { margin-top: 7px; }
 .producer-request .request-actions button { max-width: 100%; white-space: normal; height: auto; min-height: 36px; }
+
+.planning.resume-orders { margin: 20px 0 24px; }
+.planning .recovery-badge { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.planning .recovery-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--edge);
+  overflow-wrap: anywhere;
+}
+.planning .recovery-details code { white-space: normal; }

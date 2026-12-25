@@ -46,6 +46,7 @@ import {
   type Order,
   type Request,
   type Session,
+  type Snapshot,
   type Target,
 } from './planning'
 
@@ -100,6 +101,36 @@ function RecoveryPanel({ session }: { session: Session }) {
       {status.last_result && <p>Last result · {status.last_result} · {when(status.last_result_at)}</p>}
       <SavedWork status={status} expanded={held} />
     </section>
+  )
+}
+
+type RecoveryItem = NonNullable<Snapshot['idle_pool']>['items'][number]
+
+function RecoveryBadge({ item }: { item: RecoveryItem }) {
+  return (
+    <span className="recovery-badge">
+      <span className={'pill ' + (item.state === 'returned' ? 'green' : 'amber')}>
+        {{ returned: 'In shared pool', held: 'Recovery needed', warning: 'Save a checkpoint', return_due: 'Return pending' }[item.state]}
+      </span>
+      {item.alert && <span>{item.alert}</span>}
+      {item.state === 'warning' && item.deadline && <span>Check due {when(item.deadline)}</span>}
+    </span>
+  )
+}
+
+function RecoveryDetails({ item }: { item: RecoveryItem }) {
+  return (
+    <div className="recovery-details">
+      <RecoveryBadge item={item} />
+      <div>{item.reason}</div>
+      <div>{item.machine || 'Host unknown'} · <code>{item.worktree || 'Worktree not reported'}</code></div>
+      <div>Branch <code>{item.branch || 'not recorded'}</code> · Last revision <code>{item.revision || 'unknown'}</code></div>
+      <div className="muted">
+        {item.verified_revision ? <>Remote matched <code>{item.verified_revision}</code>{item.verified_at && <> at {when(item.verified_at)}</>}</> : 'Remote copy unverified'}
+        {item.dirty ? ' · Local edits reported' : ''}
+        {item.recorded_at && <> · Inspected {when(item.recorded_at)}</>}
+      </div>
+    </div>
   )
 }
 
@@ -253,6 +284,8 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
     ['All orders', tracked],
   ]
   const single = Boolean(focus?.wo && !focus.tree)
+  // A focused order already has its own card. Keep its recovery info there.
+  const resume = (pool?.items ?? []).filter(item => !single || (item.wo === focus?.wo && !byId.has(item.wo)))
   const tree = tab === 'Dependencies' && !single
   const scope = focus && new Set(focus.feature && !focus.wo ? index.links(focus.feature).filter(l => l.state === 'confirmed').map(l => l.wo) : [focus.wo])
   const reference = focus?.wo && byId.get(focus.wo)?.stage === 'untracked' ? byId.get(focus.wo) : undefined
@@ -290,8 +323,9 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
   const closed = (id: string) => !expanded.has(id)
   const references = orders.filter((o) => o.stage === 'untracked')
 
-  function card(o: Order, path: string, parent?: string) {
+  function card(o: Order, path: string, parent?: string, recovery?: RecoveryItem) {
     const id = o.wo
+    const recoveries = recovery ? [recovery] : (pool?.items ?? []).filter(item => item.wo === id)
     const full = expanded.has(path)
     const shared = (parents.get(id) || []).filter((wo) => wo !== parent)
     const blockers = children.get(id) || []
@@ -315,6 +349,7 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
         expanded={full} onClick={() => expand((prev) => toggle(prev, path))}
         stamp={<span className="round">{reviews[0]?.round_label || o.owner || dept(o)}</span>}
         meta={<>
+          {recoveries.map(item => <RecoveryBadge key={item.claim_id} item={item} />)}
           {note}
           {!!discussions.length && <span className={'dr-signal'+(held ? ' hold' : '')}>
             {discussions.length} department request{discussions.length === 1 ? '' : 's'}{held && ' · Delivery on hold'}
@@ -324,6 +359,7 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
         </>}>
         {full && (
           <>
+            {recoveries.map(item => <RecoveryDetails key={item.claim_id} item={item} />)}
             <div className="facts">
               <div><span className="label">Checkout</span><Ownership o={o} /></div>
               <div><span className="label">Department</span><span className="field"><Layers />{dept(o)}</span></div>
@@ -674,28 +710,25 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
           <SavedWork status={auth.last_handoff.recovery} expanded />
         </section>
       )}
-      {pool && pool.items.some(item => !single || item.wo === focus?.wo) && (
-        <section className="panel" style={{ padding: 14, marginBottom: 16 }}>
+      {resume.length > 0 && (
+        <section className="planning resume-orders" aria-label="Work to resume">
           <h2>Work to resume</h2>
-          {pool.items.filter(item => !single || item.wo === focus?.wo).map(item => (
-            <div key={item.claim_id} style={{ overflowWrap: 'anywhere', marginTop: 12 }}>
-              <div className="team-line">
-                <OrderLink wo={item.wo} />
-                <strong>{item.state === 'returned' ? 'In shared pool' : item.state === 'held' ? 'Recovery needed' :
-                  item.state === 'warning' ? 'Save a checkpoint' : 'Return pending'}</strong>
-                {item.alert && <span>{item.alert}</span>}
-                {item.state === 'warning' && item.deadline && <span>Check due {when(item.deadline)}</span>}
-                <span>{item.reason}</span>
-              </div>
-              <div>{item.machine || 'Host unknown'} · <code>{item.worktree || 'Worktree not reported'}</code></div>
-              <div>Branch <code>{item.branch || 'not recorded'}</code> · Last revision <code>{item.revision || 'unknown'}</code></div>
-              <div className="muted">
-                {item.verified_revision ? <>Remote matched <code>{item.verified_revision}</code>{item.verified_at && <> at {when(item.verified_at)}</>}</> : 'Remote copy unverified'}
-                {item.dirty ? ' · Local edits reported' : ''}
-                {item.recorded_at && <> · Inspected {when(item.recorded_at)}</>}
-              </div>
-            </div>
-          ))}
+          <div className="cards">
+            {resume.map(item => {
+              const order = byId.get(item.wo)
+              const path = 'resume:' + item.claim_id
+              if (order) return card(order, path, undefined, item)
+              // A saved checkout can outlive its imported order. Keep the handoff accessible.
+              const full = expanded.has(path)
+              return (
+                <WorkOrderCard key={path} production project={project} id={item.wo} title="Saved checkout"
+                  expanded={full} onClick={() => expand(prev => toggle(prev, path))}
+                  status={!full && <RecoveryBadge item={item} />}>
+                  {full && <RecoveryDetails item={item} />}
+                </WorkOrderCard>
+              )
+            })}
+          </div>
         </section>
       )}
       {pending && (
