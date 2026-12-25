@@ -9,12 +9,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 640,
+        "line": 697,
         "excerpt": "self.connect()"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 230,
+        "line": 234,
         "excerpt": "def connect(self):"
       }
     ]
@@ -29,12 +29,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 661,
+        "line": 718,
         "excerpt": "self.beat()"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 296,
+        "line": 300,
         "excerpt": "def beat(self):"
       }
     ]
@@ -49,17 +49,17 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 681,
+        "line": 738,
         "excerpt": "wo, ids = self.answers(brief)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 689,
+        "line": 746,
         "excerpt": "wo, ids = self.answers(brief)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 557,
+        "line": 584,
         "excerpt": "def answers(self, brief=None):"
       }
     ]
@@ -74,17 +74,17 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 685,
+        "line": 742,
         "excerpt": "self.dispatch(brief, wo, ids)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 692,
+        "line": 749,
         "excerpt": "self.dispatch(brief, wo, ids)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 590,
+        "line": 635,
         "excerpt": "def dispatch(self, brief, wo, ids):"
       }
     ]
@@ -99,12 +99,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 662,
+        "line": 719,
         "excerpt": "brief = self.call(\"get_producer_brief\")"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 184,
+        "line": 188,
         "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
       },
       {
@@ -149,12 +149,12 @@
       },
       {
         "file": "backend/work_queue.py",
-        "line": 311,
+        "line": 323,
         "excerpt": "@tool(BriefQuery)"
       },
       {
         "file": "backend/work_queue.py",
-        "line": 312,
+        "line": 324,
         "excerpt": "def get_producer_brief(args, req):"
       }
     ]
@@ -169,12 +169,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 712,
+        "line": 769,
         "excerpt": "self.call(\"wait_for_producer_change\", after=brief[\"wake_revision\"], timeout_seconds=int(delay))"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 184,
+        "line": 188,
         "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
       },
       {
@@ -219,12 +219,12 @@
       },
       {
         "file": "backend/work_queue.py",
-        "line": 599,
+        "line": 613,
         "excerpt": "@tool(WaitForChange)"
       },
       {
         "file": "backend/work_queue.py",
-        "line": 600,
+        "line": 614,
         "excerpt": "async def wait_for_producer_change(args, req):"
       }
     ]
@@ -239,12 +239,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 596,
+        "line": 641,
         "excerpt": "self.restore(saved)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 127,
+        "line": 131,
         "excerpt": "def restore(self, item):"
       }
     ]
@@ -259,12 +259,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 598,
+        "line": 643,
         "excerpt": "self.provision(wo)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 155,
+        "line": 159,
         "excerpt": "def provision(self, wo):"
       }
     ]
@@ -279,12 +279,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 608,
-        "excerpt": "self.turn(wo, ids, question)"
+        "line": 653,
+        "excerpt": "self.turn(wo, ids, question if not ids else None)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 610,
+        "line": 655,
         "excerpt": "def turn(self, wo, ids, question=None):"
       }
     ]
@@ -299,12 +299,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 632,
+        "line": 689,
         "excerpt": "outcome = self.launch(wo, TASK+\"\\n\"+json.dumps(context))"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 302,
+        "line": 306,
         "excerpt": "def launch(self, wo, prompt, check=False):"
       }
     ]
@@ -319,12 +319,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 635,
+        "line": 692,
         "excerpt": "self.pause_task(until)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 420,
+        "line": 440,
         "excerpt": "def pause_task(self, until):"
       }
     ]
@@ -339,12 +339,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 637,
+        "line": 694,
         "excerpt": "self.reconcile()"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 488,
+        "line": 510,
         "excerpt": "def reconcile(self):"
       }
     ]
@@ -359,12 +359,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 495,
+        "line": 517,
         "excerpt": "before, after = task[\"before\"], self.observe(wo)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 398,
+        "line": 402,
         "excerpt": "def observe(self, wo):"
       }
     ]
@@ -379,22 +379,22 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 499,
+        "line": 521,
         "excerpt": "return self.isolate(wo, after, \"Turn timed out. \" + note)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 504,
+        "line": 526,
         "excerpt": "return self.isolate(wo, after, note)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 530,
+        "line": 556,
         "excerpt": "return self.isolate(wo, after, \"Interrupted turn changed the checkout. Inspect before retrying\")"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 462,
+        "line": 484,
         "excerpt": "def isolate(self, wo, observed, reason):"
       }
     ]
@@ -409,18 +409,18 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 506,
-        "excerpt": "self.finish_turn(f\"{wo} · Review saved · {after['publication']}\"[:300])"
+        "line": 528,
+        "excerpt": "self.finish_turn(f\"{wo} · Review saved · {after['publication']}\"[:300], after)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 525,
-        "excerpt": "self.finish_turn(f\"{wo} · {result}\")"
+        "line": 551,
+        "excerpt": "self.finish_turn(f\"{wo} · {result}\", after)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 413,
-        "excerpt": "def finish_turn(self, result):"
+        "line": 431,
+        "excerpt": "def finish_turn(self, result, after):"
       }
     ]
   },
@@ -434,12 +434,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 660,
+        "line": 717,
         "excerpt": "while self.deadline-time.monotonic() > 25:"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 690,
+        "line": 747,
         "excerpt": "if wo:"
       }
     ]
@@ -454,12 +454,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 715,
+        "line": 772,
         "excerpt": "if not self.state[\"held\"] and not self.state.get(\"task\"):"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 716,
+        "line": 773,
         "excerpt": "self.call(\"end_production_session\", **self.ref(), summary=self.state.get(\"last_result\", \"\"),"
       }
     ]
@@ -539,7 +539,7 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 184,
+        "line": 188,
         "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
       },
       {
@@ -809,7 +809,7 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 2039,
+        "line": 2056,
         "excerpt": "_require_director(conn, actor, game, \"approve production\")"
       },
       {
@@ -859,12 +859,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 195,
+        "line": 199,
         "excerpt": "setup = self.call(\"get_game_setup\")"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 184,
+        "line": 188,
         "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
       },
       {
@@ -929,12 +929,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 200,
+        "line": 204,
         "excerpt": "brief = self.call(\"get_producer_brief\")"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 184,
+        "line": 188,
         "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
       },
       {
@@ -979,12 +979,12 @@
       },
       {
         "file": "backend/work_queue.py",
-        "line": 311,
+        "line": 323,
         "excerpt": "@tool(BriefQuery)"
       },
       {
         "file": "backend/work_queue.py",
-        "line": 312,
+        "line": 324,
         "excerpt": "def get_producer_brief(args, req):"
       }
     ]
@@ -999,12 +999,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 204,
+        "line": 208,
         "excerpt": "inbox = self.call(\"get_inbox\", mine=True, startup_revision=brief[\"startup\"][\"revision\"])"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 184,
+        "line": 188,
         "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
       },
       {
@@ -1099,7 +1099,7 @@
     "evidence": [
       {
         "file": "backend/work_queue.py",
-        "line": 321,
+        "line": 333,
         "excerpt": "snapshot = production.build_snapshot(conn, args.project, include_done=True)"
       },
       {
@@ -1119,7 +1119,7 @@
     "evidence": [
       {
         "file": "backend/work_queue.py",
-        "line": 326,
+        "line": 338,
         "excerpt": "startup = producer_startup.reconcile(conn, args.project, actor, snapshot, plan, scan=scan)"
       },
       {
@@ -1139,7 +1139,7 @@
     "evidence": [
       {
         "file": "backend/work_queue.py",
-        "line": 360,
+        "line": 374,
         "excerpt": "needs = producer_needs(startup, mine, feedback, available, session, own, departments, snapshot[\"idle_pool\"])"
       },
       {
@@ -1179,7 +1179,7 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 1986,
+        "line": 2003,
         "excerpt": "producer_startup.verify(conn, actor, body, scope)"
       },
       {
@@ -1199,7 +1199,7 @@
     "evidence": [
       {
         "file": "backend/work_queue.py",
-        "line": 355,
+        "line": 369,
         "excerpt": "for item in candidates(conn, actor, game, Filter(project=args.project, target_type=\"wo\"),"
       },
       {
@@ -1219,7 +1219,7 @@
     "evidence": [
       {
         "file": "backend/work_queue.py",
-        "line": 368,
+        "line": 382,
         "excerpt": "\"wake_revision\": producer_pool.revision(conn, args.project),"
       },
       {
@@ -1244,17 +1244,17 @@
       },
       {
         "file": "backend/work_queue.py",
-        "line": 302,
+        "line": 314,
         "excerpt": "if wo not in protected and (not scope or wo in scope):"
       },
       {
         "file": "backend/work_queue.py",
-        "line": 304,
+        "line": 316,
         "excerpt": "needs.append(dict(kind=\"restore\", wo=wo, version=item[\"version\"],"
       },
       {
         "file": "backend/work_queue.py",
-        "line": 307,
+        "line": 319,
         "excerpt": "needs.append(dict(kind=\"ready\", wo=wo, version=item[\"version\"]))"
       }
     ]
@@ -1263,24 +1263,24 @@
     "id": "startup-edge-14",
     "chapter": "startup",
     "kind": "Branch",
-    "source": "producer_session.answers",
-    "target": "Feedback turn",
-    "action": "Select current routed replies only for known worktrees and remove seen or held IDs",
+    "source": "work_queue.producer_needs",
+    "target": "Owned checkout",
+    "action": "Offer an active checkout in scope when worker, department, handoff and edit checks permit",
     "evidence": [
       {
-        "file": "kit/tools/producer_session.py",
-        "line": 567,
-        "excerpt": "rows = [f for f in inbox[\"feedback\"] if f[\"work_order\"] in self.orders"
+        "file": "backend/work_queue.py",
+        "line": 305,
+        "excerpt": "if (own and wo and wo not in protected and wo not in occupied and (not scope or wo in scope)"
       },
       {
-        "file": "kit/tools/producer_session.py",
-        "line": 568,
-        "excerpt": "and f[\"work_order\"] not in unsafe and f[\"work_order\"] not in self.state[\"held\"]"
+        "file": "backend/work_queue.py",
+        "line": 308,
+        "excerpt": "and not item[\"resume\"][\"edit_holds\"]):"
       },
       {
-        "file": "kit/tools/producer_session.py",
-        "line": 570,
-        "excerpt": "and f[\"id\"] not in self.state[\"seen\"]]"
+        "file": "backend/work_queue.py",
+        "line": 309,
+        "excerpt": "needs.append(dict(kind=\"resume\", wo=wo, claim_id=item[\"claim_id\"], branch=item[\"branch\"],"
       }
     ]
   },
@@ -1289,23 +1289,28 @@
     "chapter": "startup",
     "kind": "Branch",
     "source": "producer_session.answers",
-    "target": "Cleared question",
-    "action": "A new editor clearance can wake a known order unless it is unsafe or isolated",
+    "target": "Resume changed work",
+    "action": "Match the last checkout and assignment, then require a resolution, newer version or additional result",
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 563,
-        "excerpt": "unsafe.update(self.state.get(\"isolated\", {}))"
+        "line": 614,
+        "excerpt": "if item[\"kind\"] == \"resume\":"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 576,
-        "excerpt": "if (item[\"kind\"] == \"creative_question\" and wo in self.orders and wo not in unsafe"
+        "line": 616,
+        "excerpt": "if len(claims) != 1 or claims[0][:3] != [item[\"claim_id\"], item[\"assignment_version\"], item[\"branch\"]]:"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 577,
-        "excerpt": "and self.state.get(\"editor_attempted\", {}).get(wo) != item[\"editor_result_id\"]):"
+        "line": 618,
+        "excerpt": "if (wo in self.state.get(\"resolved\", []) or item[\"version\"] > last[\"version\"]"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 619,
+        "excerpt": "or item[\"results\"] > last[\"results\"]):"
       }
     ]
   },
@@ -1314,27 +1319,52 @@
     "chapter": "startup",
     "kind": "Branch",
     "source": "producer_session.answers",
+    "target": "Cleared question",
+    "action": "A new editor clearance can wake a known order unless it is unsafe or isolated",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 590,
+        "excerpt": "unsafe.update(self.state.get(\"isolated\", {}))"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 605,
+        "excerpt": "if (item[\"kind\"] == \"creative_question\" and wo in self.orders and wo not in unsafe"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 606,
+        "excerpt": "and self.state.get(\"editor_attempted\", {}).get(wo) != item[\"editor_result_id\"]):"
+      }
+    ]
+  },
+  {
+    "id": "startup-edge-17",
+    "chapter": "startup",
+    "kind": "Branch",
+    "source": "producer_session.answers",
     "target": "Named order or backlog",
     "action": "Try available named orders before authorized ready or restore hints",
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 579,
-        "excerpt": "unavailable = unsafe | set(self.state[\"held\"]) | set(self.state[\"done\"])"
+        "line": 624,
+        "excerpt": "unavailable = unsafe | set(self.state[\"held\"]) | set(self.state[\"done\"]) | set(previous)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 580,
+        "line": 625,
         "excerpt": "for wo in self.plan.get(\"orders\", {}):"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 583,
+        "line": 628,
         "excerpt": "if self.backlog:"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 586,
+        "line": 631,
         "excerpt": "if item[\"kind\"] in (\"ready\", \"restore\") and wo not in unavailable:"
       }
     ]
@@ -1349,12 +1379,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 247,
+        "line": 251,
         "excerpt": "req = self.call(\"request_production_session\", client=\"codex\", scope=self.scope, max_workers=1,"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 184,
+        "line": 188,
         "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
       },
       {
@@ -1394,17 +1424,17 @@
       },
       {
         "file": "backend/production.py",
-        "line": 2379,
+        "line": 2396,
         "excerpt": "_tool(\"request_production_session\", SessionRequest, request_production_session,"
       },
       {
         "file": "backend/production.py",
-        "line": 2370,
+        "line": 2387,
         "excerpt": "HANDLERS[name] = lambda args, req: fn(model(**args), req)"
       },
       {
         "file": "backend/production.py",
-        "line": 2001,
+        "line": 2018,
         "excerpt": "def request_production_session(body: SessionRequest, request: Request) -> dict:"
       }
     ]
@@ -1419,12 +1449,12 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 2008,
+        "line": 2025,
         "excerpt": "request_session(conn, actor, body))"
       },
       {
         "file": "backend/production.py",
-        "line": 1975,
+        "line": 1992,
         "excerpt": "def request_session(conn: sqlite3.Connection, actor: Actor, body: SessionRequest) -> dict:"
       }
     ]
@@ -1439,7 +1469,7 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 2012,
+        "line": 2029,
         "excerpt": "events.push_notification_ping({owner})"
       },
       {
@@ -1459,7 +1489,7 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 1987,
+        "line": 2004,
         "excerpt": "cur = conn.execute(\"\"\"INSERT INTO production_session_requests(project_slug,client,holder_user_id,holder_key_id,"
       }
     ]
@@ -1479,12 +1509,12 @@
       },
       {
         "file": "backend/production.py",
-        "line": 2033,
+        "line": 2050,
         "excerpt": "@router.post(\"/requests/{request_id}/decide\")"
       },
       {
         "file": "backend/production.py",
-        "line": 2039,
+        "line": 2056,
         "excerpt": "_require_director(conn, actor, game, \"approve production\")"
       }
     ]
@@ -1499,12 +1529,12 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 2048,
+        "line": 2065,
         "excerpt": "conn.execute(\"\"\"UPDATE production_session_requests SET state='declined',decided_at=?,decided_by_user_id=?,"
       },
       {
         "file": "backend/production.py",
-        "line": 2066,
+        "line": 2083,
         "excerpt": "conn.execute(\"\"\"UPDATE production_session_requests SET state='approved',decided_at=?,decided_by_user_id=?,"
       }
     ]
@@ -1519,7 +1549,7 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 2068,
+        "line": 2085,
         "excerpt": "cur = conn.execute(\"\"\"INSERT INTO production_grants(project_slug,request_id,approved_by_user_id,holder_user_id,"
       }
     ]
@@ -1534,12 +1564,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 266,
+        "line": 270,
         "excerpt": "lease = self.call(\"acquire_producer_session\", client=\"codex\", grant_id=state[\"grant\"],"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 184,
+        "line": 188,
         "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
       },
       {
@@ -1579,17 +1609,17 @@
       },
       {
         "file": "backend/production.py",
-        "line": 2382,
+        "line": 2399,
         "excerpt": "_tool(\"acquire_producer_session\", Acquire, acquire_producer_session,"
       },
       {
         "file": "backend/production.py",
-        "line": 2370,
+        "line": 2387,
         "excerpt": "HANDLERS[name] = lambda args, req: fn(model(**args), req)"
       },
       {
         "file": "backend/production.py",
-        "line": 2159,
+        "line": 2176,
         "excerpt": "def acquire_producer_session(body: Acquire, request: Request) -> dict:"
       }
     ]
@@ -1604,12 +1634,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 275,
+        "line": 279,
         "excerpt": "lease = self.call(\"reconnect_producer_session\", **previous, client=\"codex\","
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 184,
+        "line": 188,
         "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
       },
       {
@@ -1649,17 +1679,17 @@
       },
       {
         "file": "backend/production.py",
-        "line": 2385,
+        "line": 2402,
         "excerpt": "_tool(\"reconnect_producer_session\", Reconnect, reconnect_producer_session,"
       },
       {
         "file": "backend/production.py",
-        "line": 2370,
+        "line": 2387,
         "excerpt": "HANDLERS[name] = lambda args, req: fn(model(**args), req)"
       },
       {
         "file": "backend/production.py",
-        "line": 2188,
+        "line": 2205,
         "excerpt": "def reconnect_producer_session(body: Reconnect, request: Request) -> dict:"
       }
     ]
@@ -1674,7 +1704,7 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 2194,
+        "line": 2211,
         "excerpt": "lease, row = producer_recovery.verify(conn, request, actor, body.project, body.lease_id,"
       },
       {
@@ -1694,7 +1724,7 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 2201,
+        "line": 2218,
         "excerpt": "if session_limits.occupied(conn, lease) or session_limits.compute_paused(conn, body.project, actor.api_key_id):"
       },
       {
@@ -1714,7 +1744,7 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 2205,
+        "line": 2222,
         "excerpt": "seq = conn.execute(\"\"\"UPDATE production_leases SET fence=fence+1,heartbeat_at=?"
       }
     ]
@@ -1729,12 +1759,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 298,
+        "line": 302,
         "excerpt": "beat = self.call(\"heartbeat_producer_session\", **self.ref())"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 184,
+        "line": 188,
         "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
       },
       {
@@ -1774,17 +1804,17 @@
       },
       {
         "file": "backend/production.py",
-        "line": 2389,
+        "line": 2406,
         "excerpt": "_tool(\"heartbeat_producer_session\", Heartbeat, heartbeat_producer_session,"
       },
       {
         "file": "backend/production.py",
-        "line": 2370,
+        "line": 2387,
         "excerpt": "HANDLERS[name] = lambda args, req: fn(model(**args), req)"
       },
       {
         "file": "backend/production.py",
-        "line": 2264,
+        "line": 2281,
         "excerpt": "def heartbeat_producer_session(body: Heartbeat, request: Request) -> dict:"
       }
     ]
@@ -1799,12 +1829,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 716,
+        "line": 773,
         "excerpt": "self.call(\"end_production_session\", **self.ref(), summary=self.state.get(\"last_result\", \"\"),"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 184,
+        "line": 188,
         "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
       },
       {
@@ -1844,17 +1874,17 @@
       },
       {
         "file": "backend/production.py",
-        "line": 2398,
+        "line": 2416,
         "excerpt": "_tool(\"end_production_session\", EndSession, end_production_session,"
       },
       {
         "file": "backend/production.py",
-        "line": 2370,
+        "line": 2387,
         "excerpt": "HANDLERS[name] = lambda args, req: fn(model(**args), req)"
       },
       {
         "file": "backend/production.py",
-        "line": 2334,
+        "line": 2351,
         "excerpt": "def end_production_session(body: EndSession, request: Request) -> dict:"
       }
     ]
@@ -1869,7 +1899,7 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 2078,
+        "line": 2095,
         "excerpt": "events.push_notification_ping({actor.user_id})"
       },
       {
@@ -1889,12 +1919,12 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 2169,
+        "line": 2186,
         "excerpt": "result = acquire(conn, actor, body)"
       },
       {
         "file": "backend/production.py",
-        "line": 2119,
+        "line": 2136,
         "excerpt": "def acquire(conn: sqlite3.Connection, actor: Actor, body: Acquire) -> dict:"
       }
     ]
@@ -1909,7 +1939,7 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 2144,
+        "line": 2161,
         "excerpt": "cur = conn.execute(\"\"\"INSERT INTO production_leases(project_slug,grant_id,fence,holder_user_id,holder_key_id,client,"
       }
     ]
@@ -1924,7 +1954,7 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 2101,
+        "line": 2118,
         "excerpt": "conn.execute(\"\"\"UPDATE production_grants SET state='revoked',revoked_at=?,revoked_by_user_id=?"
       }
     ]
@@ -1939,32 +1969,32 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 235,
+        "line": 239,
         "excerpt": "self.startup()"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 243,
+        "line": 247,
         "excerpt": "self.startup()"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 245,
+        "line": 249,
         "excerpt": "brief, inbox = self.startup()"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 263,
+        "line": 267,
         "excerpt": "self.startup()"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 269,
+        "line": 273,
         "excerpt": "brief, _ = self.startup()"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 194,
+        "line": 198,
         "excerpt": "def startup(self):"
       }
     ]
@@ -1979,17 +2009,17 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 255,
+        "line": 259,
         "excerpt": "auth = self.snapshot()[\"authorization\"]"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 281,
+        "line": 285,
         "excerpt": "self.current(self.snapshot())"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 210,
+        "line": 214,
         "excerpt": "def snapshot(self):"
       }
     ]
@@ -2004,12 +2034,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 259,
+        "line": 263,
         "excerpt": "self.call(\"wait_for_producer_change\", after=cursor, timeout_seconds=20)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 184,
+        "line": 188,
         "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
       },
       {
@@ -2054,12 +2084,12 @@
       },
       {
         "file": "backend/work_queue.py",
-        "line": 599,
+        "line": 613,
         "excerpt": "@tool(WaitForChange)"
       },
       {
         "file": "backend/work_queue.py",
-        "line": 600,
+        "line": 614,
         "excerpt": "async def wait_for_producer_change(args, req):"
       }
     ]
@@ -2074,22 +2104,22 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 257,
+        "line": 261,
         "excerpt": "if not any(r[\"id\"] == state[\"request\"] for r in auth[\"pending_requests\"]):"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 260,
+        "line": 264,
         "excerpt": "grant = next((g for g in auth[\"grants\"] if g[\"request_id\"] == state[\"request\"]), None)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 261,
+        "line": 265,
         "excerpt": "self.match(grant)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 217,
+        "line": 221,
         "excerpt": "require(row and row[\"holder_key_id\"] == self.key and row[\"client\"] == \"codex\""
       }
     ]
@@ -2299,7 +2329,7 @@
     "evidence": [
       {
         "file": "backend/work_queue.py",
-        "line": 393,
+        "line": 407,
         "excerpt": "return page(\"items\", list(candidates(conn, actor, game, args)), args)"
       },
       {
@@ -2319,7 +2349,7 @@
     "evidence": [
       {
         "file": "backend/work_queue.py",
-        "line": 410,
+        "line": 424,
         "excerpt": "item = next((row for row in candidates(conn, actor, game, args, live=live)"
       },
       {
@@ -2339,7 +2369,7 @@
     "evidence": [
       {
         "file": "backend/work_queue.py",
-        "line": 417,
+        "line": 431,
         "excerpt": "claim = claims.insert_claim(conn, actor, body)"
       },
       {
@@ -2359,7 +2389,7 @@
     "evidence": [
       {
         "file": "backend/work_queue.py",
-        "line": 420,
+        "line": 434,
         "excerpt": "claims.publish_claim(claim, game[\"owner_user_id\"])"
       },
       {
@@ -2474,12 +2504,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 163,
+        "line": 167,
         "excerpt": "subprocess.run([\"git\", \"-C\", self.source, \"worktree\", \"add\", \"-b\", branch, tree, base],"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 166,
+        "line": 170,
         "excerpt": "task=f\"Recheck that {wo} is ready in get_producer_brief.needs. Use claim_next_work \""
       }
     ]
@@ -2494,17 +2524,17 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 311,
+        "line": 315,
         "excerpt": "cmd = [\"codex\", \"exec\", \"--sandbox\", \"workspace-write\", \"--ephemeral\","
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 332,
+        "line": 336,
         "excerpt": "proc = subprocess.Popen(cmd+[\"-\"], cwd=self.paths[wo], env=env, stdin=src, stdout=log,"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 314,
+        "line": 318,
         "excerpt": "\"-c\", \"mcp_servers.reviewstudio.args=\" + json.dumps(adapter),"
       }
     ]
@@ -2519,18 +2549,18 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 622,
+        "line": 673,
         "excerpt": "context = dict(**self.ref(), project=self.project, expected_key_id=self.key, wo=wo,"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 632,
+        "line": 689,
         "excerpt": "outcome = self.launch(wo, TASK+\"\\n\"+json.dumps(context))"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 30,
-        "excerpt": "personal inbox before dispatch. Record real worker progress and results. One worker at a time."
+        "line": 34,
+        "excerpt": "Record real worker progress and results."
       }
     ]
   },
@@ -2824,7 +2854,7 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 1847,
+        "line": 1864,
         "excerpt": "lease, claim = _order_writer(conn, game, wo, actor, body.lease_id, body.fence)"
       },
       {
@@ -2844,17 +2874,17 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 1873,
+        "line": 1890,
         "excerpt": "body = _worker_update(conn, body, claim, wo, paths, None)"
       },
       {
         "file": "backend/production.py",
-        "line": 1906,
+        "line": 1923,
         "excerpt": "body = _worker_update(conn, body, claim, wo, paths, run)"
       },
       {
         "file": "backend/production.py",
-        "line": 1791,
+        "line": 1808,
         "excerpt": "def _worker_update(conn, body, claim, wo, paths, run):"
       }
     ]
@@ -2954,7 +2984,7 @@
       },
       {
         "file": "backend/production.py",
-        "line": 1843,
+        "line": 1860,
         "excerpt": "def progress(conn: sqlite3.Connection, actor: Actor, body: Progress) -> dict:"
       }
     ]
@@ -2984,7 +3014,7 @@
     "evidence": [
       {
         "file": "backend/work_queue.py",
-        "line": 589,
+        "line": 603,
         "excerpt": "return await reviews.publish_review(req, await asyncio.to_thread(metadata), files=[], attachments=[],"
       },
       {
@@ -3327,65 +3357,80 @@
   {
     "id": "answer-edge-8",
     "chapter": "answer",
-    "kind": "MCP",
-    "source": "producer_session.answers",
-    "target": "tickets_inbox.get_inbox",
-    "action": "Read personal feedback again before selecting a turn",
+    "kind": "Data",
+    "source": "work_queue.get_producer_brief",
+    "target": "producer_session.answers",
+    "action": "Select one live review from the personal brief, including replies on ordinary holds",
     "evidence": [
       {
-        "file": "kit/tools/producer_session.py",
-        "line": 566,
-        "excerpt": "inbox = self.call(\"get_inbox\", mine=True)"
+        "file": "backend/work_queue.py",
+        "line": 393,
+        "excerpt": "\"pending_feedback\": feedback, \"checkouts\": mine, \"available\": page(\"orders\", available, args),"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 184,
-        "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
+        "line": 719,
+        "excerpt": "brief = self.call(\"get_producer_brief\")"
       },
       {
-        "file": "kit/tools/reviewstudio_mcp.py",
-        "line": 89,
-        "excerpt": "f\"{hub}/mcp\","
+        "file": "kit/tools/producer_session.py",
+        "line": 745,
+        "excerpt": "self.check_departments()"
       },
       {
-        "file": "backend/mcp_http.py",
-        "line": 216,
-        "excerpt": "@router.post(\"/mcp\")"
+        "file": "kit/tools/producer_session.py",
+        "line": 596,
+        "excerpt": "rows = [f for f in brief.get(\"pending_feedback\", []) if f[\"wo\"] in self.orders"
       },
       {
-        "file": "backend/app.py",
-        "line": 324,
-        "excerpt": "mcp_http.register_handlers({"
+        "file": "kit/tools/producer_session.py",
+        "line": 597,
+        "excerpt": "and f[\"wo\"] not in unsafe and f[\"round_live\"] and f[\"next_action\"] != \"history\""
       },
       {
-        "file": "backend/mcp_http.py",
-        "line": 32,
-        "excerpt": "_handlers.update(handlers)"
+        "file": "kit/tools/producer_session.py",
+        "line": 598,
+        "excerpt": "and (str(f[\"feedback_id\"]) not in attempts or"
       },
       {
-        "file": "backend/mcp_http.py",
-        "line": 284,
-        "excerpt": "fn = _handlers.get(name)"
-      },
-      {
-        "file": "backend/mcp_http.py",
-        "line": 293,
-        "excerpt": "res = await asyncio.to_thread(fn, args, request)"
-      },
-      {
-        "file": "backend/app.py",
-        "line": 341,
-        "excerpt": "\"get_inbox\": lambda a, req: tickets_inbox.get_inbox("
-      },
-      {
-        "file": "backend/routers/tickets_inbox.py",
-        "line": 523,
-        "excerpt": "def get_inbox("
+        "file": "kit/tools/producer_session.py",
+        "line": 602,
+        "excerpt": "return first[\"wo\"], sorted(f[\"feedback_id\"] for f in rows if f[\"review_id\"] == first[\"review_id\"])"
       }
     ]
   },
   {
     "id": "answer-edge-9",
+    "chapter": "answer",
+    "kind": "Branch",
+    "source": "production.advance",
+    "target": "Route without moving",
+    "action": "Require current linked feedback, keep the order fields and advance the version",
+    "evidence": [
+      {
+        "file": "backend/production.py",
+        "line": 1634,
+        "excerpt": "route_only = body.to_stage is None"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 1636,
+        "excerpt": "if not row or not body.feedback_ids:"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 1694,
+        "excerpt": "if route_only and (not exact_live or claims.normalize_wo(review[\"work_order\"]) != wo):"
+      },
+      {
+        "file": "backend/production.py",
+        "line": 1736,
+        "excerpt": "conn.execute(\"UPDATE production_orders SET version=? WHERE project_slug=? AND wo=?\","
+      }
+    ]
+  },
+  {
+    "id": "answer-edge-10",
     "chapter": "answer",
     "kind": "Call",
     "source": "production.advance_work_order",
@@ -3394,18 +3439,18 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 1750,
+        "line": 1767,
         "excerpt": "return remember(conn, body.project, actor, \"advance_work_order\", body, advance(conn, actor, body))"
       },
       {
         "file": "backend/production.py",
-        "line": 1602,
+        "line": 1603,
         "excerpt": "def advance(conn: sqlite3.Connection, actor: Actor, body: Advance) -> dict:"
       }
     ]
   },
   {
-    "id": "answer-edge-10",
+    "id": "answer-edge-11",
     "chapter": "answer",
     "kind": "Write",
     "source": "production.advance",
@@ -3414,13 +3459,13 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 1716,
+        "line": 1725,
         "excerpt": "conn.execute(\"UPDATE feedback_entries SET collected_at=?,collected_by=? WHERE id=? AND collected_at IS NULL\","
       }
     ]
   },
   {
-    "id": "answer-edge-11",
+    "id": "answer-edge-12",
     "chapter": "answer",
     "kind": "Human",
     "source": "ReviewDetail",
@@ -3445,7 +3490,7 @@
     ]
   },
   {
-    "id": "answer-edge-12",
+    "id": "answer-edge-13",
     "chapter": "answer",
     "kind": "Call",
     "source": "tickets_inbox.get_inbox",
@@ -3465,7 +3510,7 @@
     ]
   },
   {
-    "id": "answer-edge-13",
+    "id": "answer-edge-14",
     "chapter": "answer",
     "kind": "Branch",
     "source": "review_flow.next_action",
@@ -3485,7 +3530,7 @@
     ]
   },
   {
-    "id": "answer-edge-14",
+    "id": "answer-edge-15",
     "chapter": "answer",
     "kind": "Branch",
     "source": "review_flow.next_action",
@@ -3505,7 +3550,7 @@
     ]
   },
   {
-    "id": "answer-edge-15",
+    "id": "answer-edge-16",
     "chapter": "answer",
     "kind": "Branch",
     "source": "review_flow.next_action",
@@ -3525,7 +3570,7 @@
     ]
   },
   {
-    "id": "answer-edge-16",
+    "id": "answer-edge-17",
     "chapter": "answer",
     "kind": "Branch",
     "source": "review_flow.next_action",
@@ -3545,7 +3590,7 @@
     ]
   },
   {
-    "id": "answer-edge-17",
+    "id": "answer-edge-18",
     "chapter": "answer",
     "kind": "Branch",
     "source": "review_flow.next_action",
@@ -3565,7 +3610,7 @@
     ]
   },
   {
-    "id": "answer-edge-18",
+    "id": "answer-edge-19",
     "chapter": "answer",
     "kind": "Branch",
     "source": "review_flow.next_action",
@@ -3585,7 +3630,7 @@
     ]
   },
   {
-    "id": "answer-edge-19",
+    "id": "answer-edge-20",
     "chapter": "answer",
     "kind": "Branch",
     "source": "review_flow.next_action",
@@ -3605,7 +3650,7 @@
     ]
   },
   {
-    "id": "answer-edge-20",
+    "id": "answer-edge-21",
     "chapter": "answer",
     "kind": "Branch",
     "source": "review_flow.next_action",
@@ -3625,7 +3670,7 @@
     ]
   },
   {
-    "id": "answer-edge-21",
+    "id": "answer-edge-22",
     "chapter": "answer",
     "kind": "Branch",
     "source": "reviews.submit_feedback",
@@ -3655,7 +3700,7 @@
     ]
   },
   {
-    "id": "answer-edge-22",
+    "id": "answer-edge-23",
     "chapter": "answer",
     "kind": "Branch",
     "source": "reviews.submit_feedback",
@@ -4134,7 +4179,7 @@
       },
       {
         "file": "backend/work_queue.py",
-        "line": 611,
+        "line": 625,
         "excerpt": "return producer_pool.revision(conn, args.project)"
       }
     ]
@@ -4364,12 +4409,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 551,
+        "line": 577,
         "excerpt": "requests = self.call(\"list_department_requests\", wo=wo, include_closed=True)[\"requests\"]"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 184,
+        "line": 188,
         "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
       },
       {
@@ -4429,18 +4474,18 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 549,
+        "line": 575,
         "excerpt": "if not pending:"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 553,
+        "line": 579,
         "excerpt": "if set(pending) <= resolved and not any("
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 555,
-        "excerpt": "self.save(held={k: v for k, v in self.state[\"held\"].items() if k != wo})"
+        "line": 581,
+        "excerpt": "self.save(held={k: v for k, v in self.state[\"held\"].items() if k != wo},"
       }
     ]
   },
@@ -5099,12 +5144,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 211,
+        "line": 215,
         "excerpt": "return self.call(\"get_production_snapshot\", include_done=True)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 184,
+        "line": 188,
         "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
       },
       {
@@ -5144,12 +5189,12 @@
       },
       {
         "file": "backend/production.py",
-        "line": 2373,
+        "line": 2390,
         "excerpt": "_tool(\"get_production_snapshot\", SnapshotArgs, lambda a, req: snapshot_for(req, a.project, a.include_done),"
       },
       {
         "file": "backend/production.py",
-        "line": 2370,
+        "line": 2387,
         "excerpt": "HANDLERS[name] = lambda args, req: fn(model(**args), req)"
       },
       {
@@ -5169,12 +5214,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 399,
+        "line": 403,
         "excerpt": "local, remote = self.local(wo)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 284,
+        "line": 288,
         "excerpt": "def local(self, wo):"
       }
     ]
@@ -5189,12 +5234,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 402,
+        "line": 406,
         "excerpt": "session = self.current(snap)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 221,
+        "line": 225,
         "excerpt": "def current(self, snap):"
       }
     ]
@@ -5209,12 +5254,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 404,
+        "line": 408,
         "excerpt": "require(order and not session[\"occupied_workers\"], \"Inspect the current worker or delivery\")"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 405,
+        "line": 409,
         "excerpt": "require(all(c[\"claimed_by_key_id\"] == self.key and not c.get(\"error_code\") for c in order[\"claims\"]),"
       }
     ]
@@ -5229,7 +5274,7 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 289,
+        "line": 293,
         "excerpt": "require(pid != -1 and (not pid or not live_group(pid)), \"Verify previous process group stopped\")"
       }
     ]
@@ -5244,7 +5289,7 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 502,
+        "line": 524,
         "excerpt": "f\"Check runner access and local edits on {wo}\")"
       }
     ]
@@ -5259,12 +5304,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 540,
+        "line": 566,
         "excerpt": "require(attempt < len(RETRIES), f\"{wo} paused after three retries. Inspect the runner\")"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 542,
+        "line": 568,
         "excerpt": "require(retry < epoch(self.state[\"lease\"][\"expires_at\"])-25, \"Insufficient time to retry\")"
       },
       {
@@ -5284,22 +5329,22 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 482,
+        "line": 504,
         "excerpt": "self.save(isolated={**self.state.get(\"isolated\", {}), wo: entry},"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 175,
+        "line": 179,
         "excerpt": "write_state(self.file, self.state)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 103,
+        "line": 107,
         "excerpt": "self.file = folder / \"session.json\""
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 563,
+        "line": 590,
         "excerpt": "unsafe.update(self.state.get(\"isolated\", {}))"
       }
     ]
@@ -5314,12 +5359,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 474,
+        "line": 496,
         "excerpt": "self.call(\"record_checkout_location\", claim_id=cid, assignment_version=version,"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 184,
+        "line": 188,
         "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
       },
       {
@@ -5364,12 +5409,12 @@
       },
       {
         "file": "backend/work_queue.py",
-        "line": 670,
+        "line": 684,
         "excerpt": "@tool(Workspace)"
       },
       {
         "file": "backend/work_queue.py",
-        "line": 671,
+        "line": 685,
         "excerpt": "def record_checkout_location(args, req):"
       }
     ]
@@ -5384,12 +5429,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 292,
+        "line": 296,
         "excerpt": "self.call(\"report_producer_status\", **self.ref(), phase=phase, reason=reason, attempt=self.state[\"attempt\"],"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 184,
+        "line": 188,
         "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
       },
       {
@@ -5429,17 +5474,17 @@
       },
       {
         "file": "backend/production.py",
-        "line": 2387,
+        "line": 2404,
         "excerpt": "_tool(\"report_producer_status\", ProducerStatus, report_producer_status,"
       },
       {
         "file": "backend/production.py",
-        "line": 2370,
+        "line": 2387,
         "excerpt": "HANDLERS[name] = lambda args, req: fn(model(**args), req)"
       },
       {
         "file": "backend/production.py",
-        "line": 2236,
+        "line": 2253,
         "excerpt": "def report_producer_status(body: ProducerStatus, request: Request) -> dict:"
       }
     ]
@@ -5454,12 +5499,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 425,
+        "line": 445,
         "excerpt": "self.call(\"report_compute_pause\", client=\"codex\", reset_at=until)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 184,
+        "line": 188,
         "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
       },
       {
@@ -5504,12 +5549,12 @@
       },
       {
         "file": "backend/work_queue.py",
-        "line": 645,
+        "line": 659,
         "excerpt": "@tool(ComputePause)"
       },
       {
         "file": "backend/work_queue.py",
-        "line": 646,
+        "line": 660,
         "excerpt": "def report_compute_pause(args, req):"
       }
     ]
@@ -5524,7 +5569,7 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 444,
+        "line": 464,
         "excerpt": "result = team_git.report_location(self.call, self.project, row, tree, local[\"branch\"],"
       },
       {
@@ -5544,7 +5589,7 @@
     "evidence": [
       {
         "file": "backend/work_queue.py",
-        "line": 675,
+        "line": 689,
         "excerpt": "return producer_pool.save(conn, actor, args)"
       },
       {
@@ -5594,7 +5639,7 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 146,
+        "line": 150,
         "excerpt": "info = team_git.prepare(self.call, self.source, self.project, claim[\"id\"], base, remote)"
       },
       {
@@ -5614,12 +5659,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 142,
+        "line": 146,
         "excerpt": "claim = self.call(\"claim_next_work\", target_type=\"wo\", wo=wo, branch=branch)[\"claim\"]"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 184,
+        "line": 188,
         "excerpt": "result = _post_remote_mcp(self.profile[\"url\"], self.profile[\"key\"], \"tools/call\","
       },
       {
@@ -5664,12 +5709,12 @@
       },
       {
         "file": "backend/work_queue.py",
-        "line": 396,
+        "line": 410,
         "excerpt": "@tool(Next)"
       },
       {
         "file": "backend/work_queue.py",
-        "line": 397,
+        "line": 411,
         "excerpt": "def claim_next_work(args, req):"
       }
     ]
@@ -5684,22 +5729,22 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 759,
+        "line": 816,
         "excerpt": "except (Hold, subprocess.SubprocessError, HTTPError, URLError, OSError) as exc:"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 760,
+        "line": 817,
         "excerpt": "transient = (isinstance(exc, (ConnectionError, TimeoutError, URLError))"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 763,
+        "line": 820,
         "excerpt": "sys.exit(75 if transient else 78)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 747,
+        "line": 804,
         "excerpt": "except (Hold, subprocess.SubprocessError) as exc:"
       }
     ]
@@ -5739,7 +5784,7 @@
     "evidence": [
       {
         "file": "backend/work_queue.py",
-        "line": 611,
+        "line": 625,
         "excerpt": "return producer_pool.revision(conn, args.project)"
       },
       {
@@ -5767,6 +5812,46 @@
   {
     "id": "continuity-edge-22",
     "chapter": "continuity",
+    "kind": "Call",
+    "source": "producer_session.finish_turn",
+    "target": "producer_session.turn_record",
+    "action": "Save observed inputs and pending attempts",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 437,
+        "excerpt": "last_result=result, **self.turn_record(after))"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 418,
+        "excerpt": "def turn_record(self, after):"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-23",
+    "chapter": "continuity",
+    "kind": "Call",
+    "source": "producer_session.reconcile",
+    "target": "producer_session.turn_record",
+    "action": "Remember a clean hold without repeating it",
+    "evidence": [
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 544,
+        "excerpt": "**self.turn_record(after),"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 418,
+        "excerpt": "def turn_record(self, after):"
+      }
+    ]
+  },
+  {
+    "id": "continuity-edge-24",
+    "chapter": "continuity",
     "kind": "Branch",
     "source": "producer_session.run",
     "target": "Wait for capacity",
@@ -5774,23 +5859,23 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 674,
+        "line": 731,
         "excerpt": "elif session.get(\"occupied_workers\"):"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 677,
+        "line": 734,
         "excerpt": "waiting = \"busy\""
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 404,
+        "line": 408,
         "excerpt": "require(order and not session[\"occupied_workers\"], \"Inspect the current worker or delivery\")"
       }
     ]
   },
   {
-    "id": "continuity-edge-23",
+    "id": "continuity-edge-25",
     "chapter": "continuity",
     "kind": "Branch",
     "source": "producer_session.run",
@@ -5799,23 +5884,23 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 698,
+        "line": 755,
         "excerpt": "if self.state[\"held\"]:"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 702,
+        "line": 759,
         "excerpt": "self.report(\"blocked\", (\"No other eligible work. \" + \" · \".join(labels))[:300])"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 712,
+        "line": 769,
         "excerpt": "self.call(\"wait_for_producer_change\", after=brief[\"wake_revision\"], timeout_seconds=int(delay))"
       }
     ]
   },
   {
-    "id": "continuity-edge-24",
+    "id": "continuity-edge-26",
     "chapter": "continuity",
     "kind": "Branch",
     "source": "producer_session.reconcile",
@@ -5824,23 +5909,23 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 510,
+        "line": 533,
         "excerpt": "if self.state.get(\"failure\") == \"hold\" or no_result:"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 514,
+        "line": 537,
         "excerpt": "pending = [r[\"id\"] for r in requests if r[\"required\"]]"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 518,
-        "excerpt": "self.save(held={**self.state[\"held\"], wo: pending},"
+        "line": 543,
+        "excerpt": "self.save(held={**self.state[\"held\"], wo: self.state[\"held\"].get(wo) or pending},"
       }
     ]
   },
   {
-    "id": "continuity-edge-25",
+    "id": "continuity-edge-27",
     "chapter": "continuity",
     "kind": "Branch",
     "source": "producer_session.reconcile",
@@ -5849,18 +5934,18 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 505,
+        "line": 527,
         "excerpt": "if published:"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 506,
-        "excerpt": "self.finish_turn(f\"{wo} · Review saved · {after['publication']}\"[:300])"
+        "line": 528,
+        "excerpt": "self.finish_turn(f\"{wo} · Review saved · {after['publication']}\"[:300], after)"
       }
     ]
   },
   {
-    "id": "continuity-edge-26",
+    "id": "continuity-edge-28",
     "chapter": "continuity",
     "kind": "Branch",
     "source": "producer_session.run",
@@ -5869,18 +5954,18 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 660,
+        "line": 717,
         "excerpt": "while self.deadline-time.monotonic() > 25:"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 715,
+        "line": 772,
         "excerpt": "if not self.state[\"held\"] and not self.state.get(\"task\"):"
       }
     ]
   },
   {
-    "id": "continuity-edge-27",
+    "id": "continuity-edge-29",
     "chapter": "continuity",
     "kind": "Trigger",
     "source": "production_events",
@@ -5900,7 +5985,7 @@
     ]
   },
   {
-    "id": "continuity-edge-28",
+    "id": "continuity-edge-30",
     "chapter": "continuity",
     "kind": "Call",
     "source": "producer_session.run",
@@ -5909,18 +5994,18 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 688,
+        "line": 745,
         "excerpt": "self.check_departments()"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 546,
+        "line": 572,
         "excerpt": "def check_departments(self):"
       }
     ]
   },
   {
-    "id": "continuity-edge-29",
+    "id": "continuity-edge-31",
     "chapter": "continuity",
     "kind": "Call",
     "source": "producer_session.run",
@@ -5929,18 +6014,18 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 658,
+        "line": 715,
         "excerpt": "self.reconcile()"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 488,
+        "line": 510,
         "excerpt": "def reconcile(self):"
       }
     ]
   },
   {
-    "id": "continuity-edge-30",
+    "id": "continuity-edge-32",
     "chapter": "continuity",
     "kind": "Call",
     "source": "producer_session.turn",
@@ -5949,18 +6034,18 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 612,
+        "line": 657,
         "excerpt": "observed = self.observe(wo)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 398,
+        "line": 402,
         "excerpt": "def observe(self, wo):"
       }
     ]
   },
   {
-    "id": "continuity-edge-31",
+    "id": "continuity-edge-33",
     "chapter": "continuity",
     "kind": "Call",
     "source": "producer_session.turn",
@@ -5969,23 +6054,28 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 615,
+        "line": 660,
         "excerpt": "return self.isolate(wo, observed, \"Local edits preserved for inspection\")"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 617,
+        "line": 662,
         "excerpt": "return self.isolate(wo, observed, \"Work changed during retry. Inspect the checkout\")"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 462,
+        "line": 669,
+        "excerpt": "return self.isolate(wo, observed, \"Checkout or branch changed before resuming\")"
+      },
+      {
+        "file": "kit/tools/producer_session.py",
+        "line": 484,
         "excerpt": "def isolate(self, wo, observed, reason):"
       }
     ]
   },
   {
-    "id": "continuity-edge-32",
+    "id": "continuity-edge-34",
     "chapter": "continuity",
     "kind": "Branch",
     "source": "producer_session.dispatch",
@@ -5994,23 +6084,23 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 599,
+        "line": 644,
         "excerpt": "except (RuntimeError, ValueError, OSError, subprocess.SubprocessError):"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 600,
+        "line": 645,
         "excerpt": "self.save(held={**self.state[\"held\"], wo: []})"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 601,
+        "line": 646,
         "excerpt": "self.report(\"blocked\", f\"{wo} · Inspect worktree setup. Preserving existing files.\")"
       }
     ]
   },
   {
-    "id": "continuity-edge-33",
+    "id": "continuity-edge-35",
     "chapter": "continuity",
     "kind": "Branch",
     "source": "producer_session.run",
@@ -6019,18 +6109,18 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 682,
+        "line": 739,
         "excerpt": "if wo != task[\"wo\"] or ids != task[\"feedback\"]:"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 683,
+        "line": 740,
         "excerpt": "self.save(task=None, attempt=0, retry=None)"
       }
     ]
   },
   {
-    "id": "continuity-edge-34",
+    "id": "continuity-edge-36",
     "chapter": "continuity",
     "kind": "Wait",
     "source": "producer_session.run",
@@ -6039,18 +6129,18 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 670,
+        "line": 727,
         "excerpt": "elif session.get(\"compute_paused\"):"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 712,
+        "line": 769,
         "excerpt": "self.call(\"wait_for_producer_change\", after=brief[\"wake_revision\"], timeout_seconds=int(delay))"
       }
     ]
   },
   {
-    "id": "continuity-edge-35",
+    "id": "continuity-edge-37",
     "chapter": "continuity",
     "kind": "Stop",
     "source": "producer_session.run",
@@ -6059,18 +6149,18 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 664,
+        "line": 721,
         "excerpt": "require(session[\"state\"] == \"mine\" and all(session.get(k) == v for k,v in self.ref().items()),"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 665,
+        "line": 722,
         "excerpt": "\"Session was stopped or replaced\")"
       }
     ]
   },
   {
-    "id": "continuity-edge-36",
+    "id": "continuity-edge-38",
     "chapter": "continuity",
     "kind": "Retry",
     "source": "Service exit",
@@ -6100,7 +6190,7 @@
     ]
   },
   {
-    "id": "continuity-edge-37",
+    "id": "continuity-edge-39",
     "chapter": "continuity",
     "kind": "Stop",
     "source": "producer_session.beat",
@@ -6109,23 +6199,23 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 297,
+        "line": 301,
         "excerpt": "require(time.monotonic() < self.deadline-12, \"Authorization window ended\")"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 299,
+        "line": 303,
         "excerpt": "require(not beat[\"cancel\"] and beat[\"remaining_seconds\"] > 12, \"Session cancelled or expiring\")"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 351,
+        "line": 355,
         "excerpt": "self.beat()"
       }
     ]
   },
   {
-    "id": "continuity-edge-38",
+    "id": "continuity-edge-40",
     "chapter": "continuity",
     "kind": "Branch",
     "source": "producer_session.run",
@@ -6134,28 +6224,28 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 641,
+        "line": 698,
         "excerpt": "if repair and self.state[\"held\"]:"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 648,
+        "line": 705,
         "excerpt": "if wo in self.state.get(\"isolated\", {}):"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 650,
+        "line": 707,
         "excerpt": "if wo in held and order[\"stage\"] != \"blocked\" and not any("
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 652,
+        "line": 709,
         "excerpt": "del held[wo]"
       }
     ]
   },
   {
-    "id": "continuity-edge-39",
+    "id": "continuity-edge-41",
     "chapter": "continuity",
     "kind": "Wait",
     "source": "producer_session.run",
@@ -6164,23 +6254,23 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 708,
+        "line": 765,
         "excerpt": "delay = 18 if waiting in (\"quota\", \"busy\") else (self.state.get(\"retry\") or time.time()+18)-time.time()"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 709,
+        "line": 766,
         "excerpt": "delay = min(delay, 18, self.deadline-time.monotonic()-25)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 712,
+        "line": 769,
         "excerpt": "self.call(\"wait_for_producer_change\", after=brief[\"wake_revision\"], timeout_seconds=int(delay))"
       }
     ]
   },
   {
-    "id": "continuity-edge-40",
+    "id": "continuity-edge-42",
     "chapter": "continuity",
     "kind": "Tool",
     "source": "team_git.report_location",
@@ -6199,7 +6289,7 @@
       },
       {
         "file": "backend/work_queue.py",
-        "line": 671,
+        "line": 685,
         "excerpt": "def record_checkout_location(args, req):"
       },
       {
@@ -6215,7 +6305,7 @@
     ]
   },
   {
-    "id": "continuity-edge-41",
+    "id": "continuity-edge-43",
     "chapter": "continuity",
     "kind": "Branch",
     "source": "producer_pool.save",
@@ -6255,7 +6345,7 @@
     ]
   },
   {
-    "id": "continuity-edge-42",
+    "id": "continuity-edge-44",
     "chapter": "continuity",
     "kind": "Branch",
     "source": "producer_session.pause_task",
@@ -6264,28 +6354,28 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 447,
+        "line": 467,
         "excerpt": "if returned:"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 452,
+        "line": 473,
         "excerpt": "and self.observe(wo) == task[\"before\"]):"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 454,
+        "line": 475,
         "excerpt": "self.save(failure=\"quota\", retry=until)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 458,
+        "line": 479,
         "excerpt": "self.save(task=None, failure=None, retry=None, attempt=0, held={**self.state[\"held\"], wo: []},"
       }
     ]
   },
   {
-    "id": "continuity-edge-43",
+    "id": "continuity-edge-45",
     "chapter": "continuity",
     "kind": "Branch",
     "source": "producer_session.launch",
@@ -6299,58 +6389,58 @@
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 325,
+        "line": 329,
         "excerpt": "limit = min(time.monotonic() + (150 if check else TURN_TIMEOUT_SECONDS), self.deadline-20)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 343,
+        "line": 347,
         "excerpt": "if time.monotonic() >= limit:"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 347,
+        "line": 351,
         "excerpt": "self.save(failure=\"timeout\")"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 354,
+        "line": 358,
         "excerpt": "os.killpg(proc.pid, signal.SIGTERM)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 358,
+        "line": 362,
         "excerpt": "os.killpg(proc.pid, signal.SIGKILL)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 363,
+        "line": 367,
         "excerpt": "if not live_group(proc.pid):"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 366,
+        "line": 370,
         "excerpt": "self.stopped()"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 385,
+        "line": 389,
         "excerpt": "return \"timeout\""
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 632,
+        "line": 689,
         "excerpt": "outcome = self.launch(wo, TASK+\"\\n\"+json.dumps(context))"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 637,
+        "line": 694,
         "excerpt": "self.reconcile()"
       }
     ]
   },
   {
-    "id": "continuity-edge-44",
+    "id": "continuity-edge-46",
     "chapter": "continuity",
     "kind": "Branch",
     "source": "producer_session.launch",
@@ -6359,33 +6449,33 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 377,
+        "line": 381,
         "excerpt": "if not timed_out and proc.returncode == 0 and response.endswith(\"TURN_COMPLETE\") and \"PILOT_HOLD\" not in response:"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 387,
+        "line": 391,
         "excerpt": "return \"interactive\""
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 389,
+        "line": 393,
         "excerpt": "return \"repair\""
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 391,
+        "line": 395,
         "excerpt": "return \"hold\""
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 392,
+        "line": 396,
         "excerpt": "return \"failed\""
       }
     ]
   },
   {
-    "id": "continuity-edge-45",
+    "id": "continuity-edge-47",
     "chapter": "continuity",
     "kind": "Branch",
     "source": "producer_session.reconcile",
@@ -6394,27 +6484,27 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 495,
+        "line": 517,
         "excerpt": "before, after = task[\"before\"], self.observe(wo)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 497,
+        "line": 519,
         "excerpt": "if self.state.get(\"failure\") == \"timeout\" and (not published or after[\"local\"][\"dirty\"]):"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 499,
+        "line": 521,
         "excerpt": "return self.isolate(wo, after, \"Turn timed out. \" + note)"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 505,
+        "line": 527,
         "excerpt": "if published:"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 655,
+        "line": 712,
         "excerpt": "if repair and self.state.get(\"failure\") != \"timeout\":"
       },
       {
@@ -6425,7 +6515,7 @@
     ]
   },
   {
-    "id": "continuity-edge-46",
+    "id": "continuity-edge-48",
     "chapter": "continuity",
     "kind": "Stop",
     "source": "producer_session.launch",
@@ -6434,22 +6524,22 @@
     "evidence": [
       {
         "file": "kit/tools/producer_session.py",
-        "line": 344,
+        "line": 348,
         "excerpt": "require(not check, \"Unattended startup check timed out\")"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 384,
+        "line": 388,
         "excerpt": "raise Hold(f\"{wo} timed out with an access error. Check the runner before resuming\")"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 366,
+        "line": 370,
         "excerpt": "self.stopped()"
       },
       {
         "file": "kit/tools/producer_session.py",
-        "line": 289,
+        "line": 293,
         "excerpt": "require(pid != -1 and (not pid or not live_group(pid)), \"Verify previous process group stopped\")"
       }
     ]

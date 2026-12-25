@@ -297,6 +297,18 @@ def producer_needs(startup, mine, feedback, available, session, own, departments
         if question and question["state"] == "ready" and wo not in unsafe and (not scope or wo in scope):
             needs.append(dict(kind="creative_question", wo=wo, claim_id=item["claim_id"],
                               editor_result_id=question["editor_result_id"]))
+    # Existing checkouts never enter the ready queue. Offer a continuation only
+    # to the current producer, who can compare it with the last observed turn.
+    occupied = {n["wo"] for n in needs}
+    for item in mine:
+        wo = item["wo"]
+        if (own and wo and wo not in protected and wo not in occupied and (not scope or wo in scope)
+                and item["state"] == "active" and item.get("stage") in ("claimed", "running", "awaiting_check", "ready")
+                and item.get("workflow") and item["workflow"]["handoff"]["state"] == "ready"
+                and not item["resume"]["edit_holds"]):
+            needs.append(dict(kind="resume", wo=wo, claim_id=item["claim_id"], branch=item["branch"],
+                              assignment_version=item["assignment_version"], version=item["version"],
+                              results=item["result_count"]))
     for item in available:
         wo = item["wo"]
         if wo not in protected and (not scope or wo in scope):
@@ -311,7 +323,7 @@ def producer_needs(startup, mine, feedback, available, session, own, departments
 @tool(BriefQuery)
 def get_producer_brief(args, req):
     """After get_game_setup, reconcile project checkouts, answers, department requests, interrupted work, merges and sessions.
-    Use needs for ranked feedback, cleared questions and dispatchable orders. Verify agent.key_id. Pass startup.revision to get_inbox as startup_revision. No checkout or dispatch authorization."""
+    Use needs for ranked feedback, cleared questions, resumable checkouts and available orders. Verify agent.key_id. Pass startup.revision to get_inbox as startup_revision. No checkout or dispatch authorization."""
     actor = _producer(args, req)
     with production.read_only_conn() as conn:
         conn.execute("BEGIN")
@@ -339,6 +351,8 @@ def get_producer_brief(args, req):
                 current = assignments.build(conn, actor, args.project, item["claim_id"], False,
                                             snapshot=snapshot, plan=plan)
                 item["workflow"] = current["workflow"]
+                item["assignment_version"] = current["checkout"]["assignment_version"]
+                item["result_count"] = live[item["wo"]]["result_count"]
                 item["resume"] = {
                     "next_step": current["order"]["next_step"], "checkpoint": current["handoff"],
                     "latest_result": current["latest_result"], "edit_holds": current["edit_holds"],

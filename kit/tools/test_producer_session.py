@@ -26,7 +26,7 @@ class Recovery(unittest.TestCase):
         git("init", "-b", "study")
         git("-c", "user.name=Producer", "-c", "user.email=test@example.invalid",
             "commit", "--allow-empty", "-m", "Start")
-        self.plan = dict(project="bend",orders={"WO-401":dict(worktree=str(self.repo), remote="")})
+        self.plan = dict(project="bend",orders={"WO-401":dict(worktree=str(self.repo), remote="", task="Study")})
         self.profile = dict(key_id=7, computer="host", url="http://localhost", key="fixture")
         self.runner = Supervisor(self.plan,self.state,self.profile,start=True)
         r = self.runner
@@ -96,6 +96,74 @@ class Recovery(unittest.TestCase):
             r.check_departments()
             self.assertEqual("WO-401" in r.state["held"], state != "resolved")
 
+    def test_clean_hold_routes_one_round_once_from_existing_brief(self):
+        r = self.runner
+        r.save(task=None, held={"WO-401":[]}, done=["WO-401"], seen=[42])
+        r.call, r.beat, r.launch = Mock(return_value={"requests":[]}), Mock(), Mock(return_value="complete")
+        reply = dict(wo="WO-401", feedback_id=42, version=1, review_id="art", round_live=True,
+                     collected=True, next_action="review_feedback")
+        brief = dict(pending_feedback=[dict(reply, round_live=False, feedback_id=41), reply,
+                                      dict(reply, review_id="sound", feedback_id=43)])
+        self.assertEqual(r.answers(brief), ("WO-401", [42]))
+        r.call.assert_not_called()
+        order = r.snapshot.return_value["orders"][0]
+        order.update(result_count=1, pending_replies=[dict(id=42, round_live=True)])
+        r.launch.side_effect = lambda *_: order.update(result_count=2) or "complete"
+        r.dispatch(brief, *r.answers(brief))
+        self.assertIn("Do not edit files", r.launch.call_args.args[1])
+        self.assertEqual(r.state["held"], {"WO-401":[]})
+        self.assertIn("Feedback still pending #42", r.state["hold_notes"]["WO-401"])
+        self.assertEqual(r.state["seen"], [42])
+        saved = Supervisor(self.plan,self.state,self.profile)
+        self.assertEqual(saved.answers(brief), ("WO-401", [43]))
+        brief["pending_feedback"].pop()
+        self.assertEqual(saved.answers(brief), (None, []))
+        brief["pending_feedback"].append(dict(reply, feedback_id=44))
+        self.assertEqual(saved.answers(brief), ("WO-401", [44]))
+        brief["startup"] = dict(handoff_flags=[dict(wo="WO-401", code="WORKER_UNCONFIRMED")])
+        self.assertEqual(saved.answers(brief), (None, []))
+
+    def test_turn_receipt_only_suppresses_unchanged_work(self):
+        r = self.runner
+        order = r.snapshot.return_value["orders"][0]
+        order.update(result_count=1)
+        r.save(failure="complete")
+        r.reconcile()
+        r.backlog = {"base":"main"}
+        ready = dict(kind="ready", wo="WO-401", version=1)
+        self.assertEqual(r.answers(dict(needs=[ready])), (None, []))
+        self.assertEqual(r.answers(dict(needs=[dict(ready, version=2)])), ("WO-401", []))
+        self.assertEqual(r.answers(dict(needs=[dict(ready, kind="restore", version=2)])), (None, []))
+
+    def test_dynamic_checkout_resumes_after_resolution_or_new_result(self):
+        r = self.runner
+        r.plan["orders"] = {}
+        r.backlog = {"base":"main"}
+        order = r.snapshot.return_value["orders"][0]
+        order.update(result_count=1, claims=[dict(id=5, assignment_version=2, claimed_by_key_id=7,
+                                                  branch="study", paths=["src"])])
+        r.call = Mock(return_value={"requests":[dict(id=9, required=True, state="open")]})
+        r.save(failure="hold")
+        r.reconcile()
+        resume = dict(kind="resume", wo="WO-401", version=1, results=1, claim_id=5, assignment_version=2,
+                      branch="study")
+        brief = dict(needs=[dict(kind="ready", wo="WO-402", version=1), resume])
+        self.assertEqual(r.answers(brief), ("WO-402", []))
+        r.call.return_value["requests"][0]["state"] = "resolved"
+        r.check_departments()
+        self.assertEqual(r.answers(brief), ("WO-401", []))
+        resume["assignment_version"] = 3
+        self.assertEqual(r.answers(brief), ("WO-402", []))
+        resume["assignment_version"] = 2
+        r.beat, r.launch = Mock(), Mock(side_effect=lambda *_: order.update(result_count=2) or "complete")
+        r.dispatch(brief, *r.answers(brief))
+        self.assertIn("Do not claim again", r.launch.call_args.args[1])
+        resume["results"] = 2
+        self.assertEqual(r.answers(brief), ("WO-402", []))
+        resume["results"] = 3
+        self.assertEqual(r.answers(brief), ("WO-401", []))
+        r.launch.assert_called_once()
+
     def test_missing_shutdown_or_new_remote_never_retries(self):
         r = self.runner
         r.save(pid=-1)
@@ -113,10 +181,10 @@ class Recovery(unittest.TestCase):
         (self.repo/"probe").write_text("preserve")
         r.save(failure="hold")
         r.reconcile()
-        r.call = Mock(return_value={"feedback":[dict(work_order="WO-401", round_live=True,
-                                                    next_action="revise", id=42)]})
+        reply = dict(wo="WO-401", round_live=True, next_action="revise", feedback_id=42, review_id="art")
         r.orders["WO-376"] = r.plan["orders"]["WO-376"] = {}
-        brief = dict(needs=[dict(wo="WO-401", kind="creative_question", editor_result_id=12)])
+        brief = dict(needs=[dict(wo="WO-401", kind="creative_question", editor_result_id=12)],
+                     pending_feedback=[reply])
         self.assertEqual(r.answers(brief), ("WO-376", []))
         self.assertEqual(r.state["seen"], [])
         self.assertEqual((self.repo/"probe").read_text(), "preserve")

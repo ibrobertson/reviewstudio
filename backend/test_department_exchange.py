@@ -123,6 +123,8 @@ def run(study=False, clips=None):
 
         start("art-director", 422)
         first = package()
+        resume, = [n for n in call("get_producer_brief")["needs"] if n["kind"] == "resume"]
+        assert resume["claim_id"] == cid and resume["results"] == 0 and resume["wo"] == wo, resume
         t = first["result_template"]
         if study:
             import io
@@ -150,7 +152,9 @@ def run(study=False, clips=None):
         review = call("update_department_request", action="open", wo=wo, target_dept="art", role="art-director",
                       message="Check the composition", kind="review", required=True, idempotency_key="request-art")
         rid = review["request_id"]
-        assert any(x["id"] == rid for x in call("get_producer_brief")["department_requests"])
+        pending = call("get_producer_brief")
+        assert any(x["id"] == rid for x in pending["department_requests"])
+        assert not any(n["kind"] == "resume" for n in pending["needs"])
         assigned = package()
         assert assigned["assignment_revision"] == first["assignment_revision"]
         assert assigned["specialist_roles"] == ["art-director"]
@@ -199,7 +203,30 @@ def run(study=False, clips=None):
                        "general_comment":"Keep the smaller cue"}).raise_for_status()
             assert not call("list_merge_queue")["queue"]
             assert any(i["kind"] == "feedback" and i["wo"] == wo for i in call("get_producer_brief")["needs"])
-            print("PASS blocked implementation, cleared visual study, saved evidence, retry, feedback and no merge")
+            fid = call("get_inbox", mine=True)["feedback"][0]["id"]
+            version = package()["order"]["version"]
+            route = dict(wo=wo, claim_id=cid, expected_version=version, review_id=review_id,
+                         feedback_ids=[fid], disposition="noted", next_step="Use the smaller cue in the playthrough",
+                         idempotency_key=uuid4().hex)
+            for error, changes in [(409, dict(to_stage="awaiting_producer")), (409, dict(claim_id=cid+1)),
+                                   (409, dict(expected_version=version-1)), (409, dict(feedback_ids=[fid, fid+1])),
+                                   (422, dict(feedback_ids=[])), (422, dict(disposition="")),
+                                   (422, dict(integration_commit="b"*40))]:
+                call("advance_work_order", error, **dict(route, **changes))
+            assert call("get_inbox", mine=True)["feedback"][0]["id"] == fid
+            assert package()["pending_feedback"][0]["comment"] == "Keep the smaller cue"
+            routed = call("advance_work_order", **route)
+            assert routed["acked"] == routed["dispositions"] == [fid]
+            assert routed["stage"] == "blocked" and routed["version"] == version+1, routed
+            assert call("advance_work_order", **route)["replayed"]
+            call("advance_work_order", 409, **dict(route, expected_version=version+1, idempotency_key=uuid4().hex))
+            after = package()
+            assert not after["pending_feedback"] and not call("get_producer_brief")["pending_feedback"]
+            assert not call("get_inbox", mine=True)["feedback"]
+            assert after["order"]["stage"] == "blocked" and after["order"]["next_step"] == "Playthrough still required"
+            assert after["workflow"]["integration"]["state"] == "blocked"
+            assert not call("list_merge_queue")["queue"]
+            print("PASS approval notes routed once without moving the blocked study or enabling integration")
             return
         assert package()["workflow"]["review"]["state"] == "ready"
         start("art-director", 422)

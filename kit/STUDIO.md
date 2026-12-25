@@ -334,7 +334,8 @@ rules so teammates' agents never collide:
    or folders before editing. A heartbeat that includes paths replaces the entire list.
    If checkout or renewal fails, stop editing and resolve the conflict with the holder.
 4. Read your own `get_inbox` and refresh `get_assignment`. Apply WO replies
-   through `advance_work_order` with review ID, feedback IDs and disposition.
+   through `advance_work_order` with the current claim ID and version, one review ID,
+   feedback IDs, disposition and next step. Omit `to_stage` to preserve the stage.
 5. **Deliver on a branch (+ optional PR); leave `BOARD.md` for `main`:** Push your work-order
    branch (`git push -u origin wo-###`), optionally open a PR with `gh pr create --fill`, and
    upload the review round (branch and PR URL attach automatically). Keep changes within reserved paths.

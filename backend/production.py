@@ -1578,7 +1578,8 @@ class Advance(BaseModel):
     claim_id: int | None = Field(None, description="Current checkout from get_my_work. Reject a stale checkout after release.")
     expected_version: int = Field(ge=0, description="The order's version from the snapshot; 0 for an order not yet recorded")
     to_stage: Literal["proposed", "ready", "claimed", "running", "awaiting_check", "awaiting_director",
-                      "awaiting_producer", "ready_to_integrate", "blocked", "done"]
+                      "awaiting_producer", "ready_to_integrate", "blocked", "done"] | None = Field(
+        None, description="Omit to route current feedback without moving the order.")
     next_actor: str = Field("", max_length=80)
     next_step: str = Field(min_length=1, max_length=2000)
     review_id: str = Field("", max_length=120)
@@ -1630,14 +1631,20 @@ def advance(conn: sqlite3.Connection, actor: Actor, body: Advance) -> dict:
     if body.to_stage == "done" and (workflow.managed(conn, game, wo) or conn.execute(
             "SELECT 1 FROM reviews WHERE project_slug=? AND work_order=? AND commit_sha!=''", (game, wo)).fetchone()):
         raise HTTPException(409, "Complete this implementation through the approved integration queue")
-    if current and (native or status_owner(conn, game) == "reviewstudio"):
+    route_only = body.to_stage is None
+    if route_only:
+        if not row or not body.feedback_ids:
+            raise HTTPException(422, "Without to_stage, supply feedback IDs for an existing order")
+        if body.revision or body.branch or body.gate or body.evidence or body.integration_commit or body.interruption:
+            raise HTTPException(422, "Routing feedback alone cannot change progress or integration evidence")
+    elif current and (native or status_owner(conn, game) == "reviewstudio"):
         # Events move the shown stage without a write (a checkout, a round, an answer); accept a move from it too.
         shown = next((o["stage"] for o in build_snapshot(conn, game, None, include_done=True)["orders"]
                       if o["wo"] == wo), current)
         allowed |= TRANSITIONS.get(shown, set())
     if body.to_stage in ("running", "ready_to_integrate", "done"):
         claims.require_clear_dependencies(conn, game, wo)
-    if body.to_stage not in allowed:
+    if not route_only and body.to_stage not in allowed:
         steps = ", ".join(sorted(allowed)) or "no direct moves"
         raise HTTPException(409, f"{wo} cannot move from {current or 'its Git status'} to {body.to_stage}. "
                             f"Allowed transitions subject to checks: {steps}. "
@@ -1684,6 +1691,8 @@ def advance(conn: sqlite3.Connection, actor: Actor, body: Advance) -> dict:
     if body.feedback_ids:
         if not review:
             raise HTTPException(422, "Name the review round these answers belong to")
+        if route_only and (not exact_live or claims.normalize_wo(review["work_order"]) != wo):
+            raise HTTPException(409, "Route feedback on the current round of this work order")
         if body.disposition not in DISPOSITIONS:
             raise HTTPException(422, f"disposition must be one of {', '.join(DISPOSITIONS)}")
         from routers.tickets_inbox import can_ack_review
@@ -1720,7 +1729,15 @@ def advance(conn: sqlite3.Connection, actor: Actor, body: Advance) -> dict:
     now = utc_now()
     new_version = version + 1
     evidence = json.dumps(body.evidence + ([f"integration {body.integration_commit}"] if body.integration_commit else []))
-    if row:
+    stage = body.to_stage
+    if route_only:
+        # The disposition owns its follow-up. Preserve the existing blocker, evidence
+        # and Git / Studio status precedence even when the pending-answer overlay lifts.
+        conn.execute("UPDATE production_orders SET version=? WHERE project_slug=? AND wo=?",
+                     (new_version, game, wo))
+        stage = next(o["stage"] for o in build_snapshot(conn, game, None, include_done=True)["orders"]
+                     if o["wo"] == wo)
+    elif row:
         conn.execute("""UPDATE production_orders SET stage=?,next_actor=?,next_step=?,gate=COALESCE(NULLIF(?,''),gate),
             revision=COALESCE(NULLIF(?,''),revision),review_id=COALESCE(NULLIF(?,''),review_id),
             branch=COALESCE(NULLIF(?,''),branch),evidence_json=?,interruption=?,last_progress_at=?,version=?,
@@ -1733,11 +1750,11 @@ def advance(conn: sqlite3.Connection, actor: Actor, body: Advance) -> dict:
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?)""",
             (game, wo, body.to_stage, body.next_actor, body.next_step, body.gate, body.revision, rid, body.branch,
              evidence, body.interruption, now, new_version, new_version, now, _actor_name(actor)))
-    seq = record_event(conn, game, "order_advanced", wo,
-                       {"from": current, "to": body.to_stage, "version": new_version, "review_id": rid,
+    seq = record_event(conn, game, "feedback_routed" if route_only else "order_advanced", wo,
+                       {"from": current, "to": current if route_only else stage, "version": new_version, "review_id": rid,
                         "dispositions": disposed, "acked": acked, "next_actor": body.next_actor},
                        actor, lease["id"] if lease else None)
-    return {"wo": wo, "stage": body.to_stage, "version": new_version, "dispositions": disposed, "acked": acked,
+    return {"wo": wo, "stage": stage, "version": new_version, "dispositions": disposed, "acked": acked,
             "not_acked": [f for f in disposed if f not in acked], "event": seq}
 
 
@@ -2394,6 +2411,7 @@ _tool("record_worker_progress", Progress, record_worker_progress,
       "Start a new run after transfer. Does not extend a session.")
 _tool("advance_work_order", Advance, advance_work_order,
       "Advance your checkout at its expected version. Routes assigned answers on the exact "
-      "round and acknowledges them in the same commit. Only a lead or owner can mark ready_to_integrate or done, with evidence.")
+      "round and acknowledges them in the same commit. Omit to_stage for feedback alone, including on blocked orders. "
+      "Only a lead or owner can mark ready_to_integrate or done, with evidence.")
 _tool("end_production_session", EndSession, end_production_session,
       "Release the lease and generate the handoff from worker runs. Summary and next steps are optional.")

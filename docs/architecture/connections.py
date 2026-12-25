@@ -273,7 +273,14 @@ sql("answer","reviews.submit_feedback","UPDATE","reviews","Update review state w
 sql("answer","reviews.submit_feedback","UPDATE","claims","Update the checkout on applicable decisions")
 calls("answer","tickets_inbox.build_inbox",("production.FeedbackPlan","Build per-game routing"),("replies.inbox_replies","Include eligible replies"))
 calls("answer","production.FeedbackPlan",("review_flow.next_action","Determine the action"),("claims.review_assignment","Resolve the recipient"))
-tool("answer","answers","get_inbox","Read personal feedback again before selecting a turn")
+trace("answer","Data","work_queue.get_producer_brief","producer_session.answers","Select one live review from the personal brief, including replies on ordinary holds",
+      ("work_queue.get_producer_brief",'"pending_feedback": feedback'),("producer_session.run",'brief = self.call("get_producer_brief")'),
+      ("producer_session.run",'self.check_departments()\n                wo, ids = self.answers(brief)'),
+      ("producer_session.answers",'brief.get("pending_feedback"'),("producer_session.answers",'f["wo"] not in unsafe'),
+      ("producer_session.answers",'not in attempts'),("producer_session.answers",'f["review_id"] == first["review_id"]'))
+trace("answer","Branch","production.advance","Route without moving","Require current linked feedback, keep the order fields and advance the version",
+      ("production.advance","route_only = body.to_stage is None"),("production.advance","if not row or not body.feedback_ids:"),
+      ("production.advance","if route_only and (not exact_live"),("production.advance","UPDATE production_orders SET version=?"))
 calls("answer","production.advance_work_order",("production.advance","Apply the requested disposition"))
 sql("answer","production.advance","UPDATE","feedback_entries","Acknowledge the handled entries in the write")
 calls("integration","team.list_merge_queue",("production.merge_queue","Read the eligible queue"))
@@ -372,7 +379,7 @@ trace("continuity","Retry","producer_session.reconcile","Retry deadline","Unchan
       ("producer_session.reconcile","attempt < len(RETRIES)"),("producer_session.reconcile","retry < epoch("),("producer_session","RETRIES = "))
 trace("continuity","Write","producer_session.isolate","session.json","Save the interrupted turn and exclude it from further selection",
       ("producer_session.isolate","self.save(isolated="),("producer_session.save","write_state("),
-      ("producer_session.__init__",'self.file = folder / "session.json"'),("producer_session.answers",'unsafe.update('))
+      ("producer_session.__init__",'self.file = folder / "session.json"'),("producer_session.answers",'unsafe.update(self.state.get("isolated"'))
 tool("continuity","isolate","record_checkout_location","Matching managed active checkout only • stopped is false")
 tool("continuity","report","report_producer_status","Send locations and phase for this lease")
 tool("continuity","pause_task","report_compute_pause","Report a confirmed limit for this key")
@@ -402,11 +409,16 @@ calls("startup","work_queue.get_producer_brief",("work_queue.candidates","Collec
 trace("startup","Branch","work_queue.producer_needs","Ready or restore hints","Exclude protected orders and enforce scope before offering new work",
       ("work_queue.producer_needs","protected.update("),("work_queue.producer_needs",'if wo not in protected'),
       ("work_queue.producer_needs",'dict(kind="restore"'),("work_queue.producer_needs",'dict(kind="ready"'))
-trace("startup","Branch","producer_session.answers","Feedback turn","Select current routed replies only for known worktrees and remove seen or held IDs",
-      ("producer_session.answers",'rows = [f for f in inbox'),("producer_session.answers",'not in self.state["held"]'),
-      ("producer_session.answers",'not in self.state["seen"]'))
+trace("startup","Branch","work_queue.producer_needs","Owned checkout","Offer an active checkout in scope when worker, department, handoff and edit checks permit",
+      ("work_queue.producer_needs","if (own and wo"),("work_queue.producer_needs",'not item["resume"]["edit_holds"]'),
+      ("work_queue.producer_needs",'dict(kind="resume"'))
+trace("startup","Branch","producer_session.answers","Resume changed work","Match the last checkout and assignment, then require a resolution, newer version or additional result",
+      ("producer_session.answers",'if item["kind"] == "resume"'),("producer_session.answers","claims[0][:3]"),
+      ("producer_session.answers",'wo in self.state.get("resolved"'),("producer_session.answers",'item["results"] > last["results"]'))
+calls("continuity","producer_session.finish_turn",("producer_session.turn_record","Save observed inputs and pending attempts"))
+calls("continuity","producer_session.reconcile",("producer_session.turn_record","Remember a clean hold without repeating it"))
 trace("startup","Branch","producer_session.answers","Cleared question","A new editor clearance can wake a known order unless it is unsafe or isolated",
-      ("producer_session.answers",'unsafe.update('),("producer_session.answers",'item["kind"] == "creative_question"'),
+      ("producer_session.answers",'unsafe.update(self.state.get("isolated"'),("producer_session.answers",'item["kind"] == "creative_question"'),
       ("producer_session.answers",'editor_attempted'))
 trace("startup","Branch","producer_session.answers","Named order or backlog","Try available named orders before authorized ready or restore hints",
       ("producer_session.answers","unavailable = unsafe"),("producer_session.answers",'for wo in self.plan.get("orders"'),

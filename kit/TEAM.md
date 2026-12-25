@@ -216,7 +216,10 @@ decision version at run start with the current pair. A missing pair means
 the document entered or left the assignment. A null list means no baseline.
 Resolve changes before starting a fresh run. Preserve remaining checks and
 evidence in handoffs. Return the requested `return_fields` to the producer.
-Use `advance_work_order` with exact feedback IDs and disposition for WO replies.
+Use `advance_work_order` with the current checkout and version, one live review ID,
+exact feedback IDs, disposition and next step. Omit `to_stage` to keep the current
+stage, including when a study is approved and implementation remains blocked.
+Read `get_assignment.pending_feedback` for notes even if the inbox was collected.
 Reserve file collection and local workflow instructions for Git-managed records.
 
 ## Asking another department

@@ -154,6 +154,9 @@ def run():
         collected = answer("Bring the rocks forward")
         assert tool(b, "get_inbox")["feedback"][0]["requires_disposition"]
         post(b, "/api/inbox/ack", feedback_ids=[collected])
+        assert not inbox(b)
+        assert brief(b)["pending_feedback"][0]["feedback_id"] == collected
+        assert tool(b, "get_assignment", **query)["pending_feedback"][0]["comment"] == "Bring the rocks forward"
         outdated_publish()
         assert owner.get(f"/api/reviews/{rid}").json()["review"]["status"] == "changes_requested"
         old = answer("Raise the rocks")
@@ -170,6 +173,8 @@ def run():
         assert [f["id"] for f in pack["pending_feedback"]] == [latest] and inbox(b) == [latest]
         assert "worker_run" not in pack["handoff"] and pack["reviews"][0]["id"] == rid
         args = dict(review_id=rid, claim_id=claim["id"], disposition="revise", feedback_ids=[latest])
+        tool(b, "advance_work_order", 409, wo="WO-002", expected_version=pack["order"]["version"],
+             next_step="Check the corrected direction", idempotency_key="stale-routing", **dict(args, feedback_ids=[old]))
         advance(b, "WO-002", "running", "old-collected", 409, **{**args, "feedback_ids": [collected]})
         advance(b, "WO-002", "running", "stale-answer", 409, **{**args, "feedback_ids": [latest, old]})
         assert inbox(b) == [latest]  # The mixed batch rolled back.

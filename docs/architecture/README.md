@@ -47,23 +47,23 @@ flowchart TD
 
 <details><summary>Connection evidence</summary>
 
-- **Call** · `producer_session.run` → `producer_session.connect` · Establish the window before the loop · [producer_session.py L640](../../kit/tools/producer_session.py#L640) [producer_session.py L230](../../kit/tools/producer_session.py#L230)
-- **Call** · `producer_session.run` → `producer_session.beat` · Check cancellation and remaining time · [producer_session.py L661](../../kit/tools/producer_session.py#L661) [producer_session.py L296](../../kit/tools/producer_session.py#L296)
-- **Call** · `producer_session.run` → `producer_session.answers` · Choose work when the slot is free · [producer_session.py L681](../../kit/tools/producer_session.py#L681) [producer_session.py L689](../../kit/tools/producer_session.py#L689) [producer_session.py L557](../../kit/tools/producer_session.py#L557)
-- **Call** · `producer_session.run` → `producer_session.dispatch` · Start the selected order or a revalidated retry · [producer_session.py L685](../../kit/tools/producer_session.py#L685) [producer_session.py L692](../../kit/tools/producer_session.py#L692) [producer_session.py L590](../../kit/tools/producer_session.py#L590)
-- **MCP** · `producer_session.run` → `work_queue.get_producer_brief` · Read the current revision and ranked hints · [producer_session.py L662](../../kit/tools/producer_session.py#L662) [producer_session.py L184](../../kit/tools/producer_session.py#L184) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L325](../../backend/app.py#L325) [work_queue.py L38](../../backend/work_queue.py#L38) [work_queue.py L311](../../backend/work_queue.py#L311) [work_queue.py L312](../../backend/work_queue.py#L312)
-- **MCP** · `producer_session.run` → `work_queue.wait_for_producer_change` · Wait on idle, busy, quota or retry paths · [producer_session.py L712](../../kit/tools/producer_session.py#L712) [producer_session.py L184](../../kit/tools/producer_session.py#L184) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L325](../../backend/app.py#L325) [work_queue.py L38](../../backend/work_queue.py#L38) [work_queue.py L599](../../backend/work_queue.py#L599) [work_queue.py L600](../../backend/work_queue.py#L600)
-- **Call** · `producer_session.dispatch` → `producer_session.restore` · Returned order • verify the branch and restore · [producer_session.py L596](../../kit/tools/producer_session.py#L596) [producer_session.py L127](../../kit/tools/producer_session.py#L127)
-- **Call** · `producer_session.dispatch` → `producer_session.provision` · Fresh order • prepare a dedicated worktree · [producer_session.py L598](../../kit/tools/producer_session.py#L598) [producer_session.py L155](../../kit/tools/producer_session.py#L155)
-- **Call** · `producer_session.dispatch` → `producer_session.turn` · Existing or newly prepared worktree · [producer_session.py L608](../../kit/tools/producer_session.py#L608) [producer_session.py L610](../../kit/tools/producer_session.py#L610)
-- **Call** · `producer_session.turn` → `producer_session.launch` · Run Codex with a single order and scoped instructions · [producer_session.py L632](../../kit/tools/producer_session.py#L632) [producer_session.py L302](../../kit/tools/producer_session.py#L302)
-- **Call** · `producer_session.turn` → `producer_session.pause_task` · Failed turn and confirmed quota reset time · [producer_session.py L635](../../kit/tools/producer_session.py#L635) [producer_session.py L420](../../kit/tools/producer_session.py#L420)
-- **Call** · `producer_session.turn` → `producer_session.reconcile` · Inspect a returned outcome outside the compute pause path · [producer_session.py L637](../../kit/tools/producer_session.py#L637) [producer_session.py L488](../../kit/tools/producer_session.py#L488)
-- **Call** · `producer_session.reconcile` → `producer_session.observe` · Compare ownership, capacity, Git and Studio · [producer_session.py L495](../../kit/tools/producer_session.py#L495) [producer_session.py L398](../../kit/tools/producer_session.py#L398)
-- **Call** · `producer_session.reconcile` → `producer_session.isolate` · Local edits or changed interrupted turn · [producer_session.py L499](../../kit/tools/producer_session.py#L499) [producer_session.py L504](../../kit/tools/producer_session.py#L504) [producer_session.py L530](../../kit/tools/producer_session.py#L530) [producer_session.py L462](../../kit/tools/producer_session.py#L462)
-- **Call** · `producer_session.reconcile` → `producer_session.finish_turn` · Saved publication or completed turn with a result · [producer_session.py L506](../../kit/tools/producer_session.py#L506) [producer_session.py L525](../../kit/tools/producer_session.py#L525) [producer_session.py L413](../../kit/tools/producer_session.py#L413)
-- **Control** · `producer_session.run` → `Next iteration` · After dispatch returns normally, repeat the checks · [producer_session.py L660](../../kit/tools/producer_session.py#L660) [producer_session.py L690](../../kit/tools/producer_session.py#L690)
-- **Stop** · `producer_session.run` → `End of window` · With no holds or pending task, ask Studio to end the session · [producer_session.py L715](../../kit/tools/producer_session.py#L715) [producer_session.py L716](../../kit/tools/producer_session.py#L716)
+- **Call** · `producer_session.run` → `producer_session.connect` · Establish the window before the loop · [producer_session.py L697](../../kit/tools/producer_session.py#L697) [producer_session.py L234](../../kit/tools/producer_session.py#L234)
+- **Call** · `producer_session.run` → `producer_session.beat` · Check cancellation and remaining time · [producer_session.py L718](../../kit/tools/producer_session.py#L718) [producer_session.py L300](../../kit/tools/producer_session.py#L300)
+- **Call** · `producer_session.run` → `producer_session.answers` · Choose work when the slot is free · [producer_session.py L738](../../kit/tools/producer_session.py#L738) [producer_session.py L746](../../kit/tools/producer_session.py#L746) [producer_session.py L584](../../kit/tools/producer_session.py#L584)
+- **Call** · `producer_session.run` → `producer_session.dispatch` · Start the selected order or a revalidated retry · [producer_session.py L742](../../kit/tools/producer_session.py#L742) [producer_session.py L749](../../kit/tools/producer_session.py#L749) [producer_session.py L635](../../kit/tools/producer_session.py#L635)
+- **MCP** · `producer_session.run` → `work_queue.get_producer_brief` · Read the current revision and ranked hints · [producer_session.py L719](../../kit/tools/producer_session.py#L719) [producer_session.py L188](../../kit/tools/producer_session.py#L188) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L325](../../backend/app.py#L325) [work_queue.py L38](../../backend/work_queue.py#L38) [work_queue.py L323](../../backend/work_queue.py#L323) [work_queue.py L324](../../backend/work_queue.py#L324)
+- **MCP** · `producer_session.run` → `work_queue.wait_for_producer_change` · Wait on idle, busy, quota or retry paths · [producer_session.py L769](../../kit/tools/producer_session.py#L769) [producer_session.py L188](../../kit/tools/producer_session.py#L188) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L325](../../backend/app.py#L325) [work_queue.py L38](../../backend/work_queue.py#L38) [work_queue.py L613](../../backend/work_queue.py#L613) [work_queue.py L614](../../backend/work_queue.py#L614)
+- **Call** · `producer_session.dispatch` → `producer_session.restore` · Returned order • verify the branch and restore · [producer_session.py L641](../../kit/tools/producer_session.py#L641) [producer_session.py L131](../../kit/tools/producer_session.py#L131)
+- **Call** · `producer_session.dispatch` → `producer_session.provision` · Fresh order • prepare a dedicated worktree · [producer_session.py L643](../../kit/tools/producer_session.py#L643) [producer_session.py L159](../../kit/tools/producer_session.py#L159)
+- **Call** · `producer_session.dispatch` → `producer_session.turn` · Existing or newly prepared worktree · [producer_session.py L653](../../kit/tools/producer_session.py#L653) [producer_session.py L655](../../kit/tools/producer_session.py#L655)
+- **Call** · `producer_session.turn` → `producer_session.launch` · Run Codex with a single order and scoped instructions · [producer_session.py L689](../../kit/tools/producer_session.py#L689) [producer_session.py L306](../../kit/tools/producer_session.py#L306)
+- **Call** · `producer_session.turn` → `producer_session.pause_task` · Failed turn and confirmed quota reset time · [producer_session.py L692](../../kit/tools/producer_session.py#L692) [producer_session.py L440](../../kit/tools/producer_session.py#L440)
+- **Call** · `producer_session.turn` → `producer_session.reconcile` · Inspect a returned outcome outside the compute pause path · [producer_session.py L694](../../kit/tools/producer_session.py#L694) [producer_session.py L510](../../kit/tools/producer_session.py#L510)
+- **Call** · `producer_session.reconcile` → `producer_session.observe` · Compare ownership, capacity, Git and Studio · [producer_session.py L517](../../kit/tools/producer_session.py#L517) [producer_session.py L402](../../kit/tools/producer_session.py#L402)
+- **Call** · `producer_session.reconcile` → `producer_session.isolate` · Local edits or changed interrupted turn · [producer_session.py L521](../../kit/tools/producer_session.py#L521) [producer_session.py L526](../../kit/tools/producer_session.py#L526) [producer_session.py L556](../../kit/tools/producer_session.py#L556) [producer_session.py L484](../../kit/tools/producer_session.py#L484)
+- **Call** · `producer_session.reconcile` → `producer_session.finish_turn` · Saved publication or completed turn with a result · [producer_session.py L528](../../kit/tools/producer_session.py#L528) [producer_session.py L551](../../kit/tools/producer_session.py#L551) [producer_session.py L431](../../kit/tools/producer_session.py#L431)
+- **Control** · `producer_session.run` → `Next iteration` · After dispatch returns normally, repeat the checks · [producer_session.py L717](../../kit/tools/producer_session.py#L717) [producer_session.py L747](../../kit/tools/producer_session.py#L747)
+- **Stop** · `producer_session.run` → `End of window` · With no holds or pending task, ask Studio to end the session · [producer_session.py L772](../../kit/tools/producer_session.py#L772) [producer_session.py L773](../../kit/tools/producer_session.py#L773)
 
 </details>
 
@@ -120,7 +120,7 @@ flowchart TD
 - **Call** · `reviewstudio_mcp.main` → `reviewstudio_mcp._post_remote_mcp` · Forward a remote tool · [reviewstudio_mcp.py L367](../../kit/tools/reviewstudio_mcp.py#L367) [reviewstudio_mcp.py L408](../../kit/tools/reviewstudio_mcp.py#L408) [reviewstudio_mcp.py L86](../../kit/tools/reviewstudio_mcp.py#L86)
 - **Call** · `reviewstudio_mcp.main` → `reviewstudio_mcp.local_worktree` · Handle a local Git operation · [reviewstudio_mcp.py L392](../../kit/tools/reviewstudio_mcp.py#L392) [reviewstudio_mcp.py L164](../../kit/tools/reviewstudio_mcp.py#L164)
 - **Call** · `reviewstudio_mcp.main` → `reviewstudio_mcp._handle_local_create_review` · Read local media for create_review · [reviewstudio_mcp.py L390](../../kit/tools/reviewstudio_mcp.py#L390) [reviewstudio_mcp.py L226](../../kit/tools/reviewstudio_mcp.py#L226)
-- **Call** · `producer_session.call` → `reviewstudio_mcp._post_remote_mcp` · Supervisor sends HTTP directly · [producer_session.py L184](../../kit/tools/producer_session.py#L184) [reviewstudio_mcp.py L86](../../kit/tools/reviewstudio_mcp.py#L86)
+- **Call** · `producer_session.call` → `reviewstudio_mcp._post_remote_mcp` · Supervisor sends HTTP directly · [producer_session.py L188](../../kit/tools/producer_session.py#L188) [reviewstudio_mcp.py L86](../../kit/tools/reviewstudio_mcp.py#L86)
 - **HTTP** · `reviewstudio_mcp._post_remote_mcp` → `mcp_http.mcp_endpoint` · JSON-RPC over POST /mcp · [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L371](../../backend/app.py#L371)
 - **Call** · `mcp_http.mcp_endpoint` → `auth.resolve_actor` · Authenticate before dispatch · [mcp_http.py L230](../../backend/mcp_http.py#L230) [auth.py L303](../../backend/auth.py#L303)
 - **Call** · `mcp_http.mcp_endpoint` → `mcp_http._rpc_ok` · Return structured data or a tool error · [mcp_http.py L266](../../backend/mcp_http.py#L266) [mcp_http.py L275](../../backend/mcp_http.py#L275) [mcp_http.py L277](../../backend/mcp_http.py#L277) [mcp_http.py L296](../../backend/mcp_http.py#L296) [mcp_http.py L310](../../backend/mcp_http.py#L310) [mcp_http.py L194](../../backend/mcp_http.py#L194)
@@ -198,7 +198,7 @@ flowchart TD
 - **Write** · `game_setup.redeem` → `api_keys` · Repair only • rotate credentials on the existing key · [game_setup.py L213](../../backend/game_setup.py#L213)
 - **Call** · `auth.resolve_actor` → `auth._resolve_actor` · Resolve the actor for this request · [auth.py L304](../../backend/auth.py#L304) [auth.py L314](../../backend/auth.py#L314)
 - **Call** · `auth.resolve_actor` → `producer_recovery.check_write` · Check relevant session-bound writes · [auth.py L310](../../backend/auth.py#L310) [producer_recovery.py L69](../../backend/producer_recovery.py#L69)
-- **Call** · `production.decide_request` → `production._require_director` · Require signed-in game owner · [production.py L2039](../../backend/production.py#L2039) [production.py L476](../../backend/production.py#L476)
+- **Call** · `production.decide_request` → `production._require_director` · Require signed-in game owner · [production.py L2056](../../backend/production.py#L2056) [production.py L476](../../backend/production.py#L476)
 - **Stop** · `auth._resolve_actor` → `HTTP 401` · Reject a revoked or expired API key or disabled account · [auth.py L329](../../backend/auth.py#L329) [auth.py L331](../../backend/auth.py#L331) [auth.py L335](../../backend/auth.py#L335) [auth.py L338](../../backend/auth.py#L338)
 
 </details>
@@ -249,10 +249,11 @@ flowchart TD
   N11["work_queue.candidates"]
   N12["producer_pool.revision"]
   N13["Ready or restore hints"]
-  N14["producer_session.answers"]
-  N15["Feedback turn"]
-  N16["Cleared question"]
-  N17["Named order or backlog"]
+  N14["Owned checkout"]
+  N15["producer_session.answers"]
+  N16["Resume changed work"]
+  N17["Cleared question"]
+  N18["Named order or backlog"]
   N0 -->|"MCP · Check project and paired key"| N1
   N0 -->|"MCP · Read startup state and queue"| N2
   N0 -->|"MCP · Request personal inbox with the startup revision"| N3
@@ -266,29 +267,31 @@ flowchart TD
   N2 -->|"Call · Collect available orders"| N11
   N2 -->|"Call · Read the game revision in the same snapshot"| N12
   N7 -.->|"Branch · Exclude protected orders and enforce scope before offering new work"| N13
-  N14 -.->|"Branch · Select current routed replies only for known worktrees and remove seen or held IDs"| N15
-  N14 -.->|"Branch · A new editor clearance can wake a known order unless it is unsafe or isolated"| N16
-  N14 -.->|"Branch · Try available named orders before authorized ready or restore hints"| N17
+  N7 -.->|"Branch · Offer an active checkout in scope when worker, department, handoff and edit checks permit"| N14
+  N15 -.->|"Branch · Match the last checkout and assignment, then require a resolution, newer version or additional result"| N16
+  N15 -.->|"Branch · A new editor clearance can wake a known order unless it is unsafe or isolated"| N17
+  N15 -.->|"Branch · Try available named orders before authorized ready or restore hints"| N18
 ```
 
 <details><summary>Connection evidence</summary>
 
-- **MCP** · `producer_session.startup` → `work_queue.get_game_setup` · Check project and paired key · [producer_session.py L195](../../kit/tools/producer_session.py#L195) [producer_session.py L184](../../kit/tools/producer_session.py#L184) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L325](../../backend/app.py#L325) [work_queue.py L38](../../backend/work_queue.py#L38) [work_queue.py L246](../../backend/work_queue.py#L246) [work_queue.py L247](../../backend/work_queue.py#L247)
-- **MCP** · `producer_session.startup` → `work_queue.get_producer_brief` · Read startup state and queue · [producer_session.py L200](../../kit/tools/producer_session.py#L200) [producer_session.py L184](../../kit/tools/producer_session.py#L184) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L325](../../backend/app.py#L325) [work_queue.py L38](../../backend/work_queue.py#L38) [work_queue.py L311](../../backend/work_queue.py#L311) [work_queue.py L312](../../backend/work_queue.py#L312)
-- **MCP** · `producer_session.startup` → `tickets_inbox.get_inbox` · Request personal inbox with the startup revision · [producer_session.py L204](../../kit/tools/producer_session.py#L204) [producer_session.py L184](../../kit/tools/producer_session.py#L184) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L341](../../backend/app.py#L341) [tickets_inbox.py L523](../../backend/routers/tickets_inbox.py#L523)
+- **MCP** · `producer_session.startup` → `work_queue.get_game_setup` · Check project and paired key · [producer_session.py L199](../../kit/tools/producer_session.py#L199) [producer_session.py L188](../../kit/tools/producer_session.py#L188) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L325](../../backend/app.py#L325) [work_queue.py L38](../../backend/work_queue.py#L38) [work_queue.py L246](../../backend/work_queue.py#L246) [work_queue.py L247](../../backend/work_queue.py#L247)
+- **MCP** · `producer_session.startup` → `work_queue.get_producer_brief` · Read startup state and queue · [producer_session.py L204](../../kit/tools/producer_session.py#L204) [producer_session.py L188](../../kit/tools/producer_session.py#L188) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L325](../../backend/app.py#L325) [work_queue.py L38](../../backend/work_queue.py#L38) [work_queue.py L323](../../backend/work_queue.py#L323) [work_queue.py L324](../../backend/work_queue.py#L324)
+- **MCP** · `producer_session.startup` → `tickets_inbox.get_inbox` · Request personal inbox with the startup revision · [producer_session.py L208](../../kit/tools/producer_session.py#L208) [producer_session.py L188](../../kit/tools/producer_session.py#L188) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L341](../../backend/app.py#L341) [tickets_inbox.py L523](../../backend/routers/tickets_inbox.py#L523)
 - **Call** · `work_queue.get_game_setup` → `producer_startup.remember_setup` · Store the pairing context · [work_queue.py L255](../../backend/work_queue.py#L255) [producer_startup.py L24](../../backend/producer_startup.py#L24)
 - **Call** · `work_queue.get_game_setup` → `producer_startup.reconcile` · Inspect outstanding handoffs · [work_queue.py L257](../../backend/work_queue.py#L257) [producer_startup.py L124](../../backend/producer_startup.py#L124)
-- **Call** · `work_queue.get_producer_brief` → `production.build_snapshot` · Read production state · [work_queue.py L321](../../backend/work_queue.py#L321) [production.py L720](../../backend/production.py#L720)
-- **Call** · `work_queue.get_producer_brief` → `producer_startup.reconcile` · Recompute startup revision · [work_queue.py L326](../../backend/work_queue.py#L326) [producer_startup.py L124](../../backend/producer_startup.py#L124)
-- **Call** · `work_queue.get_producer_brief` → `work_queue.producer_needs` · Rank filtered hints for this producer · [work_queue.py L360](../../backend/work_queue.py#L360) [work_queue.py L273](../../backend/work_queue.py#L273)
+- **Call** · `work_queue.get_producer_brief` → `production.build_snapshot` · Read production state · [work_queue.py L333](../../backend/work_queue.py#L333) [production.py L720](../../backend/production.py#L720)
+- **Call** · `work_queue.get_producer_brief` → `producer_startup.reconcile` · Recompute startup revision · [work_queue.py L338](../../backend/work_queue.py#L338) [producer_startup.py L124](../../backend/producer_startup.py#L124)
+- **Call** · `work_queue.get_producer_brief` → `work_queue.producer_needs` · Rank filtered hints for this producer · [work_queue.py L374](../../backend/work_queue.py#L374) [work_queue.py L273](../../backend/work_queue.py#L273)
 - **Call** · `tickets_inbox.get_inbox` → `producer_startup.inbox_token` · Issue a token on the startup path · [tickets_inbox.py L539](../../backend/routers/tickets_inbox.py#L539) [producer_startup.py L237](../../backend/producer_startup.py#L237)
-- **Call** · `production.request_session` → `producer_startup.verify` · Validate a new request before insert · [production.py L1986](../../backend/production.py#L1986) [producer_startup.py L247](../../backend/producer_startup.py#L247)
-- **Call** · `work_queue.get_producer_brief` → `work_queue.candidates` · Collect available orders · [work_queue.py L355](../../backend/work_queue.py#L355) [work_queue.py L137](../../backend/work_queue.py#L137)
-- **Call** · `work_queue.get_producer_brief` → `producer_pool.revision` · Read the game revision in the same snapshot · [work_queue.py L368](../../backend/work_queue.py#L368) [producer_pool.py L69](../../backend/producer_pool.py#L69)
-- **Branch** · `work_queue.producer_needs` → `Ready or restore hints` · Exclude protected orders and enforce scope before offering new work · [work_queue.py L280](../../backend/work_queue.py#L280) [work_queue.py L302](../../backend/work_queue.py#L302) [work_queue.py L304](../../backend/work_queue.py#L304) [work_queue.py L307](../../backend/work_queue.py#L307)
-- **Branch** · `producer_session.answers` → `Feedback turn` · Select current routed replies only for known worktrees and remove seen or held IDs · [producer_session.py L567](../../kit/tools/producer_session.py#L567) [producer_session.py L568](../../kit/tools/producer_session.py#L568) [producer_session.py L570](../../kit/tools/producer_session.py#L570)
-- **Branch** · `producer_session.answers` → `Cleared question` · A new editor clearance can wake a known order unless it is unsafe or isolated · [producer_session.py L563](../../kit/tools/producer_session.py#L563) [producer_session.py L576](../../kit/tools/producer_session.py#L576) [producer_session.py L577](../../kit/tools/producer_session.py#L577)
-- **Branch** · `producer_session.answers` → `Named order or backlog` · Try available named orders before authorized ready or restore hints · [producer_session.py L579](../../kit/tools/producer_session.py#L579) [producer_session.py L580](../../kit/tools/producer_session.py#L580) [producer_session.py L583](../../kit/tools/producer_session.py#L583) [producer_session.py L586](../../kit/tools/producer_session.py#L586)
+- **Call** · `production.request_session` → `producer_startup.verify` · Validate a new request before insert · [production.py L2003](../../backend/production.py#L2003) [producer_startup.py L247](../../backend/producer_startup.py#L247)
+- **Call** · `work_queue.get_producer_brief` → `work_queue.candidates` · Collect available orders · [work_queue.py L369](../../backend/work_queue.py#L369) [work_queue.py L137](../../backend/work_queue.py#L137)
+- **Call** · `work_queue.get_producer_brief` → `producer_pool.revision` · Read the game revision in the same snapshot · [work_queue.py L382](../../backend/work_queue.py#L382) [producer_pool.py L69](../../backend/producer_pool.py#L69)
+- **Branch** · `work_queue.producer_needs` → `Ready or restore hints` · Exclude protected orders and enforce scope before offering new work · [work_queue.py L280](../../backend/work_queue.py#L280) [work_queue.py L314](../../backend/work_queue.py#L314) [work_queue.py L316](../../backend/work_queue.py#L316) [work_queue.py L319](../../backend/work_queue.py#L319)
+- **Branch** · `work_queue.producer_needs` → `Owned checkout` · Offer an active checkout in scope when worker, department, handoff and edit checks permit · [work_queue.py L305](../../backend/work_queue.py#L305) [work_queue.py L308](../../backend/work_queue.py#L308) [work_queue.py L309](../../backend/work_queue.py#L309)
+- **Branch** · `producer_session.answers` → `Resume changed work` · Match the last checkout and assignment, then require a resolution, newer version or additional result · [producer_session.py L614](../../kit/tools/producer_session.py#L614) [producer_session.py L616](../../kit/tools/producer_session.py#L616) [producer_session.py L618](../../kit/tools/producer_session.py#L618) [producer_session.py L619](../../kit/tools/producer_session.py#L619)
+- **Branch** · `producer_session.answers` → `Cleared question` · A new editor clearance can wake a known order unless it is unsafe or isolated · [producer_session.py L590](../../kit/tools/producer_session.py#L590) [producer_session.py L605](../../kit/tools/producer_session.py#L605) [producer_session.py L606](../../kit/tools/producer_session.py#L606)
+- **Branch** · `producer_session.answers` → `Named order or backlog` · Try available named orders before authorized ready or restore hints · [producer_session.py L624](../../kit/tools/producer_session.py#L624) [producer_session.py L625](../../kit/tools/producer_session.py#L625) [producer_session.py L628](../../kit/tools/producer_session.py#L628) [producer_session.py L631](../../kit/tools/producer_session.py#L631)
 
 </details>
 
@@ -302,7 +305,7 @@ get_game_setup returns handoff_flags for the visible work orders. get_producer_b
 
 **3. Build the project picture**<br>
 get_producer_brief reads one snapshot. Startup reconciliation includes visible active and in-review checkouts, pending feedback metadata, interruptions, internal checks, director rounds, Pow Wows and pending requests. startup.overlaps identifies pairs of existing requests with visible orders in common. Replies from completed orders and earlier rounds go to startup.feedback_history and do not drive startup.next_action. Only a lead sees the startup merge queue. Personal feedback text stays scoped.<br>
-[`work_queue.get_producer_brief`](../../backend/work_queue.py#L312) [`production.build_snapshot`](../../backend/production.py#L720) [`producer_startup.reconcile`](../../backend/producer_startup.py#L124)
+[`work_queue.get_producer_brief`](../../backend/work_queue.py#L324) [`production.build_snapshot`](../../backend/production.py#L720) [`producer_startup.reconcile`](../../backend/producer_startup.py#L124)
 
 **4. Separate personal duties**<br>
 personal selects this user and key’s claims and answers. A separate dispatch plan ranks candidate orders. Startup binds the project picture to the setup, key and game. The revision travels to the inbox. An available order is a candidate. It confers no reservation or grant.<br>
@@ -314,7 +317,7 @@ Pass startup.revision as startup_revision to get_inbox for that game with mine e
 
 **6. Recheck before insertion**<br>
 A new request carries startup_token. The writer recomputes the brief inputs and inbox under the write lock. It rejects conflicting pending scopes (SESSION_OVERLAP), another holder (SESSION_RESERVED) and a stuck checkout (SESSION_STUCK). Exact retries can reuse an existing request. STARTUP_REQUIRED or STARTUP_STALE returns 409. Recheck setup, brief and inbox.<br>
-[`producer_startup.verify`](../../backend/producer_startup.py#L247) [`production.request_session`](../../backend/production.py#L1975) [`production.request_production_session`](../../backend/production.py#L2001)
+[`producer_startup.verify`](../../backend/producer_startup.py#L247) [`production.request_session`](../../backend/production.py#L1992) [`production.request_production_session`](../../backend/production.py#L2018)
 
 > Example with two keys. Key B holds a trout study, and Key A sees no personal checkout. A can still see the visible study under startup.checkouts with mine false. The gate verifies that the data was fetched and remains current. It cannot prove that a model understood the answer or resolved a creative question.
 
@@ -381,46 +384,46 @@ flowchart TD
 
 <details><summary>Connection evidence</summary>
 
-- **MCP** · `producer_session.connect` → `production.request_production_session` · No saved request • submit once · [producer_session.py L247](../../kit/tools/producer_session.py#L247) [producer_session.py L184](../../kit/tools/producer_session.py#L184) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2379](../../backend/production.py#L2379) [production.py L2370](../../backend/production.py#L2370) [production.py L2001](../../backend/production.py#L2001)
-- **Call** · `production.request_production_session` → `production.request_session` · Replay check precedes creation · [production.py L2008](../../backend/production.py#L2008) [production.py L1975](../../backend/production.py#L1975)
-- **Call** · `production.request_production_session` → `events.push_notification_ping` · After commit, wake the owner for a new pending request · [production.py L2012](../../backend/production.py#L2012) [events.py L104](../../backend/events.py#L104)
-- **Write** · `production.request_session` → `production_session_requests` · Store a request only · [production.py L1987](../../backend/production.py#L1987)
-- **Human** · `ProductionView.decide` → `production.decide_request` · Owner clicks Approve or Decline in Production · [ProductionView.tsx L258](../../frontend/src/components/ProductionView.tsx#L258) [production.py L2033](../../backend/production.py#L2033) [production.py L2039](../../backend/production.py#L2039)
-- **Write** · `production.decide_request` → `production_session_requests` · Close pending request on either verdict · [production.py L2048](../../backend/production.py#L2048) [production.py L2066](../../backend/production.py#L2066)
-- **Write** · `production.decide_request` → `production_grants` · Approval only • bind holder, scope and deadline · [production.py L2068](../../backend/production.py#L2068)
-- **MCP** · `producer_session.connect` → `production.acquire_producer_session` · Approved grant and no saved lease · [producer_session.py L266](../../kit/tools/producer_session.py#L266) [producer_session.py L184](../../kit/tools/producer_session.py#L184) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2382](../../backend/production.py#L2382) [production.py L2370](../../backend/production.py#L2370) [production.py L2159](../../backend/production.py#L2159)
-- **MCP** · `producer_session.connect` → `production.reconnect_producer_session` · Existing lease • same identity and deadline, fresh fence · [producer_session.py L275](../../kit/tools/producer_session.py#L275) [producer_session.py L184](../../kit/tools/producer_session.py#L184) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2385](../../backend/production.py#L2385) [production.py L2370](../../backend/production.py#L2370) [production.py L2188](../../backend/production.py#L2188)
-- **Call** · `production.reconnect_producer_session` → `producer_recovery.verify` · Check the original supervisor and generation · [production.py L2194](../../backend/production.py#L2194) [producer_recovery.py L57](../../backend/producer_recovery.py#L57)
-- **Call** · `production.reconnect_producer_session` → `session_limits.occupied` · Refuse reconnect while capacity is occupied · [production.py L2201](../../backend/production.py#L2201) [session_limits.py L69](../../backend/session_limits.py#L69)
-- **Write** · `production.reconnect_producer_session` → `production_leases` · Increment the fence on a live lease · [production.py L2205](../../backend/production.py#L2205)
-- **MCP** · `producer_session.beat` → `production.heartbeat_producer_session` · Check cancellation without extending expiry · [producer_session.py L298](../../kit/tools/producer_session.py#L298) [producer_session.py L184](../../kit/tools/producer_session.py#L184) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2389](../../backend/production.py#L2389) [production.py L2370](../../backend/production.py#L2370) [production.py L2264](../../backend/production.py#L2264)
-- **MCP** · `producer_session.run` → `production.end_production_session` · Time threshold reached with no unfinished holds or task · [producer_session.py L716](../../kit/tools/producer_session.py#L716) [producer_session.py L184](../../kit/tools/producer_session.py#L184) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2398](../../backend/production.py#L2398) [production.py L2370](../../backend/production.py#L2370) [production.py L2334](../../backend/production.py#L2334)
-- **Call** · `production.decide_request` → `events.push_notification_ping` · Wake owner tabs after approval or decline · [production.py L2078](../../backend/production.py#L2078) [events.py L104](../../backend/events.py#L104)
-- **Call** · `production.acquire_producer_session` → `production.acquire` · Recheck identity and consume the approved grant · [production.py L2169](../../backend/production.py#L2169) [production.py L2119](../../backend/production.py#L2119)
-- **Write** · `production.acquire` → `production_leases` · Create a bounded producer lease · [production.py L2144](../../backend/production.py#L2144)
-- **Write** · `production.revoke_grant` → `production_grants` · Owner revokes a grant · [production.py L2101](../../backend/production.py#L2101)
-- **Call** · `producer_session.connect` → `producer_session.startup` · Recheck startup before a request, acquisition or reconnect · [producer_session.py L235](../../kit/tools/producer_session.py#L235) [producer_session.py L243](../../kit/tools/producer_session.py#L243) [producer_session.py L245](../../kit/tools/producer_session.py#L245) [producer_session.py L263](../../kit/tools/producer_session.py#L263) [producer_session.py L269](../../kit/tools/producer_session.py#L269) [producer_session.py L194](../../kit/tools/producer_session.py#L194)
-- **Call** · `producer_session.connect` → `producer_session.snapshot` · While waiting, check the request and the associated grant · [producer_session.py L255](../../kit/tools/producer_session.py#L255) [producer_session.py L281](../../kit/tools/producer_session.py#L281) [producer_session.py L210](../../kit/tools/producer_session.py#L210)
-- **MCP** · `producer_session.connect` → `work_queue.wait_for_producer_change` · Still pending • wait up to 20 seconds before checking again · [producer_session.py L259](../../kit/tools/producer_session.py#L259) [producer_session.py L184](../../kit/tools/producer_session.py#L184) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L325](../../backend/app.py#L325) [work_queue.py L38](../../backend/work_queue.py#L38) [work_queue.py L599](../../backend/work_queue.py#L599) [work_queue.py L600](../../backend/work_queue.py#L600)
-- **Stop** · `producer_session.connect` → `Unusable grant` · A request disappearing from pending does not establish approval · [producer_session.py L257](../../kit/tools/producer_session.py#L257) [producer_session.py L260](../../kit/tools/producer_session.py#L260) [producer_session.py L261](../../kit/tools/producer_session.py#L261) [producer_session.py L217](../../kit/tools/producer_session.py#L217)
+- **MCP** · `producer_session.connect` → `production.request_production_session` · No saved request • submit once · [producer_session.py L251](../../kit/tools/producer_session.py#L251) [producer_session.py L188](../../kit/tools/producer_session.py#L188) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2396](../../backend/production.py#L2396) [production.py L2387](../../backend/production.py#L2387) [production.py L2018](../../backend/production.py#L2018)
+- **Call** · `production.request_production_session` → `production.request_session` · Replay check precedes creation · [production.py L2025](../../backend/production.py#L2025) [production.py L1992](../../backend/production.py#L1992)
+- **Call** · `production.request_production_session` → `events.push_notification_ping` · After commit, wake the owner for a new pending request · [production.py L2029](../../backend/production.py#L2029) [events.py L104](../../backend/events.py#L104)
+- **Write** · `production.request_session` → `production_session_requests` · Store a request only · [production.py L2004](../../backend/production.py#L2004)
+- **Human** · `ProductionView.decide` → `production.decide_request` · Owner clicks Approve or Decline in Production · [ProductionView.tsx L258](../../frontend/src/components/ProductionView.tsx#L258) [production.py L2050](../../backend/production.py#L2050) [production.py L2056](../../backend/production.py#L2056)
+- **Write** · `production.decide_request` → `production_session_requests` · Close pending request on either verdict · [production.py L2065](../../backend/production.py#L2065) [production.py L2083](../../backend/production.py#L2083)
+- **Write** · `production.decide_request` → `production_grants` · Approval only • bind holder, scope and deadline · [production.py L2085](../../backend/production.py#L2085)
+- **MCP** · `producer_session.connect` → `production.acquire_producer_session` · Approved grant and no saved lease · [producer_session.py L270](../../kit/tools/producer_session.py#L270) [producer_session.py L188](../../kit/tools/producer_session.py#L188) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2399](../../backend/production.py#L2399) [production.py L2387](../../backend/production.py#L2387) [production.py L2176](../../backend/production.py#L2176)
+- **MCP** · `producer_session.connect` → `production.reconnect_producer_session` · Existing lease • same identity and deadline, fresh fence · [producer_session.py L279](../../kit/tools/producer_session.py#L279) [producer_session.py L188](../../kit/tools/producer_session.py#L188) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2402](../../backend/production.py#L2402) [production.py L2387](../../backend/production.py#L2387) [production.py L2205](../../backend/production.py#L2205)
+- **Call** · `production.reconnect_producer_session` → `producer_recovery.verify` · Check the original supervisor and generation · [production.py L2211](../../backend/production.py#L2211) [producer_recovery.py L57](../../backend/producer_recovery.py#L57)
+- **Call** · `production.reconnect_producer_session` → `session_limits.occupied` · Refuse reconnect while capacity is occupied · [production.py L2218](../../backend/production.py#L2218) [session_limits.py L69](../../backend/session_limits.py#L69)
+- **Write** · `production.reconnect_producer_session` → `production_leases` · Increment the fence on a live lease · [production.py L2222](../../backend/production.py#L2222)
+- **MCP** · `producer_session.beat` → `production.heartbeat_producer_session` · Check cancellation without extending expiry · [producer_session.py L302](../../kit/tools/producer_session.py#L302) [producer_session.py L188](../../kit/tools/producer_session.py#L188) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2406](../../backend/production.py#L2406) [production.py L2387](../../backend/production.py#L2387) [production.py L2281](../../backend/production.py#L2281)
+- **MCP** · `producer_session.run` → `production.end_production_session` · Time threshold reached with no unfinished holds or task · [producer_session.py L773](../../kit/tools/producer_session.py#L773) [producer_session.py L188](../../kit/tools/producer_session.py#L188) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2416](../../backend/production.py#L2416) [production.py L2387](../../backend/production.py#L2387) [production.py L2351](../../backend/production.py#L2351)
+- **Call** · `production.decide_request` → `events.push_notification_ping` · Wake owner tabs after approval or decline · [production.py L2095](../../backend/production.py#L2095) [events.py L104](../../backend/events.py#L104)
+- **Call** · `production.acquire_producer_session` → `production.acquire` · Recheck identity and consume the approved grant · [production.py L2186](../../backend/production.py#L2186) [production.py L2136](../../backend/production.py#L2136)
+- **Write** · `production.acquire` → `production_leases` · Create a bounded producer lease · [production.py L2161](../../backend/production.py#L2161)
+- **Write** · `production.revoke_grant` → `production_grants` · Owner revokes a grant · [production.py L2118](../../backend/production.py#L2118)
+- **Call** · `producer_session.connect` → `producer_session.startup` · Recheck startup before a request, acquisition or reconnect · [producer_session.py L239](../../kit/tools/producer_session.py#L239) [producer_session.py L247](../../kit/tools/producer_session.py#L247) [producer_session.py L249](../../kit/tools/producer_session.py#L249) [producer_session.py L267](../../kit/tools/producer_session.py#L267) [producer_session.py L273](../../kit/tools/producer_session.py#L273) [producer_session.py L198](../../kit/tools/producer_session.py#L198)
+- **Call** · `producer_session.connect` → `producer_session.snapshot` · While waiting, check the request and the associated grant · [producer_session.py L259](../../kit/tools/producer_session.py#L259) [producer_session.py L285](../../kit/tools/producer_session.py#L285) [producer_session.py L214](../../kit/tools/producer_session.py#L214)
+- **MCP** · `producer_session.connect` → `work_queue.wait_for_producer_change` · Still pending • wait up to 20 seconds before checking again · [producer_session.py L263](../../kit/tools/producer_session.py#L263) [producer_session.py L188](../../kit/tools/producer_session.py#L188) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L325](../../backend/app.py#L325) [work_queue.py L38](../../backend/work_queue.py#L38) [work_queue.py L613](../../backend/work_queue.py#L613) [work_queue.py L614](../../backend/work_queue.py#L614)
+- **Stop** · `producer_session.connect` → `Unusable grant` · A request disappearing from pending does not establish approval · [producer_session.py L261](../../kit/tools/producer_session.py#L261) [producer_session.py L264](../../kit/tools/producer_session.py#L264) [producer_session.py L265](../../kit/tools/producer_session.py#L265) [producer_session.py L221](../../kit/tools/producer_session.py#L221)
 
 </details>
 
 **1. Ask for a window**<br>
 A request describes client, scope, worker limit and duration. Retrying the same operation can return its recorded receipt. A request is pending until the owner acts. A request cannot start workers.<br>
-[`production.request_session`](../../backend/production.py#L1975) [`production.replay`](../../backend/production.py#L536) [`production.remember`](../../backend/production.py#L550)
+[`production.request_session`](../../backend/production.py#L1992) [`production.replay`](../../backend/production.py#L536) [`production.remember`](../../backend/production.py#L550)
 
 **2. Owner decides**<br>
 decide_request checks the signed-in game owner and pending state. Approval validates that the selected key belongs to an eligible lead. The writer checks every named order against that user and key before creating the grant. Decline closes the request. A conflicting holder or Stuck order leaves the request pending. The owner can decline it.<br>
-[`production.decide_request`](../../backend/production.py#L2034) [`production._key_owner_actor`](../../backend/production.py#L2082) [`producer_startup.verify_scope`](../../backend/producer_startup.py#L265)
+[`production.decide_request`](../../backend/production.py#L2051) [`production._key_owner_actor`](../../backend/production.py#L2099) [`producer_startup.verify_scope`](../../backend/producer_startup.py#L265)
 
 **3. Acquire once**<br>
 acquire checks the holder user, key, client, unused grant and expiry. It rejects a competing live lease. Under the write lock it checks all named orders again before consuming the grant and assigning a new fence number. A conflict leaves the grant unused. Retry after the handoff if the grant is still valid.<br>
-[`production.acquire`](../../backend/production.py#L2119) [`producer_startup.recheck_scope`](../../backend/producer_startup.py#L286) [`production.acquire_producer_session`](../../backend/production.py#L2159)
+[`production.acquire`](../../backend/production.py#L2136) [`producer_startup.recheck_scope`](../../backend/producer_startup.py#L286) [`production.acquire_producer_session`](../../backend/production.py#L2176)
 
 **4. Coordinate and stop**<br>
 Lease-bound order writes check the live lease, identity, fence and approved scope. Heartbeats report cancellation. The owner can revoke. End collects open worker information in a handoff. A heartbeat does not extend authorization. The supervisor must stop its local processes.<br>
-[`production._order_writer`](../../backend/production.py#L566) [`production.heartbeat_producer_session`](../../backend/production.py#L2264) [`production.revoke_grant`](../../backend/production.py#L2091) [`production.end`](../../backend/production.py#L2307)
+[`production._order_writer`](../../backend/production.py#L566) [`production.heartbeat_producer_session`](../../backend/production.py#L2281) [`production.revoke_grant`](../../backend/production.py#L2108) [`production.end`](../../backend/production.py#L2324)
 
 > A session coordinates broader production. Assigned checkout work has its own authorization path. The lease is not a universal middleware check on every tool. It also does not grant merge approval.
 
@@ -546,28 +549,28 @@ flowchart TD
 
 <details><summary>Connection evidence</summary>
 
-- **Call** · `work_queue.list_available_work` → `work_queue.candidates` · Compute available work · [work_queue.py L393](../../backend/work_queue.py#L393) [work_queue.py L137](../../backend/work_queue.py#L137)
-- **Call** · `work_queue.claim_next_work` → `work_queue.candidates` · Re-evaluate eligible candidates · [work_queue.py L410](../../backend/work_queue.py#L410) [work_queue.py L137](../../backend/work_queue.py#L137)
-- **Call** · `work_queue.claim_next_work` → `claims.insert_claim` · Reserve selected work under the write lock · [work_queue.py L417](../../backend/work_queue.py#L417) [claims.py L627](../../backend/claims.py#L627)
-- **Call** · `work_queue.claim_next_work` → `claims.publish_claim` · Publish the resulting claim · [work_queue.py L420](../../backend/work_queue.py#L420) [claims.py L537](../../backend/claims.py#L537)
+- **Call** · `work_queue.list_available_work` → `work_queue.candidates` · Compute available work · [work_queue.py L407](../../backend/work_queue.py#L407) [work_queue.py L137](../../backend/work_queue.py#L137)
+- **Call** · `work_queue.claim_next_work` → `work_queue.candidates` · Re-evaluate eligible candidates · [work_queue.py L424](../../backend/work_queue.py#L424) [work_queue.py L137](../../backend/work_queue.py#L137)
+- **Call** · `work_queue.claim_next_work` → `claims.insert_claim` · Reserve selected work under the write lock · [work_queue.py L431](../../backend/work_queue.py#L431) [claims.py L627](../../backend/claims.py#L627)
+- **Call** · `work_queue.claim_next_work` → `claims.publish_claim` · Publish the resulting claim · [work_queue.py L434](../../backend/work_queue.py#L434) [claims.py L537](../../backend/claims.py#L537)
 - **Call** · `claims.insert_claim` → `claims.find_path_warnings` · Look for overlapping paths · [claims.py L723](../../backend/claims.py#L723) [claims.py L165](../../backend/claims.py#L165)
 - **Call** · `claims.insert_claim` → `session_limits.authorize` · Check applicable session restrictions · [claims.py L746](../../backend/claims.py#L746) [session_limits.py L47](../../backend/session_limits.py#L47)
 - **Write** · `claims.insert_claim` → `claims` · Write the reservation · [claims.py L752](../../backend/claims.py#L752)
 - **Call** · `claims.heartbeat_claim` → `claims.can_act_on_claim` · Verify the current holder · [claims.py L822](../../backend/claims.py#L822) [claims.py L440](../../backend/claims.py#L440)
 - **Call** · `claims.heartbeat_claim` → `claims.reserve_branch` · If a branch is supplied, reserve it · [claims.py L833](../../backend/claims.py#L833) [claims.py L306](../../backend/claims.py#L306)
-- **Process** · `producer_session.provision` → `git worktree add` · Create a new local branch off the configured base. The producer must separately claim the order · [producer_session.py L163](../../kit/tools/producer_session.py#L163) [producer_session.py L166](../../kit/tools/producer_session.py#L166)
-- **Process** · `producer_session.launch` → `codex exec` · Child runs in the order worktree with a pinned MCP adapter · [producer_session.py L311](../../kit/tools/producer_session.py#L311) [producer_session.py L332](../../kit/tools/producer_session.py#L332) [producer_session.py L314](../../kit/tools/producer_session.py#L314)
-- **Instruction** · `producer_session.turn` → `Codex instructions` · The prompt delegates work. Actual tool calls depend on the harness · [producer_session.py L622](../../kit/tools/producer_session.py#L622) [producer_session.py L632](../../kit/tools/producer_session.py#L632) [producer_session.py L30](../../kit/tools/producer_session.py#L30)
+- **Process** · `producer_session.provision` → `git worktree add` · Create a new local branch off the configured base. The producer must separately claim the order · [producer_session.py L167](../../kit/tools/producer_session.py#L167) [producer_session.py L170](../../kit/tools/producer_session.py#L170)
+- **Process** · `producer_session.launch` → `codex exec` · Child runs in the order worktree with a pinned MCP adapter · [producer_session.py L315](../../kit/tools/producer_session.py#L315) [producer_session.py L336](../../kit/tools/producer_session.py#L336) [producer_session.py L318](../../kit/tools/producer_session.py#L318)
+- **Instruction** · `producer_session.turn` → `Codex instructions` · The prompt delegates work. Actual tool calls depend on the harness · [producer_session.py L673](../../kit/tools/producer_session.py#L673) [producer_session.py L689](../../kit/tools/producer_session.py#L689) [producer_session.py L34](../../kit/tools/producer_session.py#L34)
 
 </details>
 
 **1. Find candidates**<br>
 The queue filters requested changes by current round and routing. For a ready WO it checks confirmed targets, blockers, lease scope where applicable, visibility, existing claims and worker state. The list is a preview. Another producer may act before checkout.<br>
-[`work_queue.candidates`](../../backend/work_queue.py#L137) [`work_queue.list_available_work`](../../backend/work_queue.py#L389)
+[`work_queue.candidates`](../../backend/work_queue.py#L137) [`work_queue.list_available_work`](../../backend/work_queue.py#L403)
 
 **2. Reserve atomically**<br>
 claim_next_work selects again in a transaction. insert_claim follows related tickets and reviews to the WO, checks all departments, normalizes paths and compares reservations. Branch and target uniqueness protect concurrent writers. A lost selection can return a null claim. A conflicting explicit reservation can return 409.<br>
-[`work_queue.claim_next_work`](../../backend/work_queue.py#L397) [`claims.insert_claim`](../../backend/claims.py#L627) [`claims.find_path_warnings`](../../backend/claims.py#L165) [`claims.reserve_branch`](../../backend/claims.py#L306)
+[`work_queue.claim_next_work`](../../backend/work_queue.py#L411) [`claims.insert_claim`](../../backend/claims.py#L627) [`claims.find_path_warnings`](../../backend/claims.py#L165) [`claims.reserve_branch`](../../backend/claims.py#L306)
 
 **3. Track the holder**<br>
 Active checkouts have an expiry. A heartbeat can update paths and branch after revalidation. Submitted work enters in_review. Expiry processing only expires active checkouts. An in-review checkout can still have a recorded answer. See Checkout status.<br>
@@ -747,13 +750,13 @@ flowchart TD
 - **Call** · `assignments.build` → `assignments._brief` · Read the order brief · [assignments.py L167](../../backend/assignments.py#L167) [assignments.py L18](../../backend/assignments.py#L18)
 - **Call** · `assignments.build` → `assignments._documents` · Resolve documents · [assignments.py L173](../../backend/assignments.py#L173) [assignments.py L60](../../backend/assignments.py#L60)
 - **Call** · `assignments.build` → `assignments._return_template` · Build the expected return · [assignments.py L217](../../backend/assignments.py#L217) [assignments.py L102](../../backend/assignments.py#L102)
-- **Call** · `production.progress` → `production._order_writer` · Check order write access · [production.py L1847](../../backend/production.py#L1847) [production.py L566](../../backend/production.py#L566)
-- **Call** · `production.progress` → `production._worker_update` · Validate the worker update · [production.py L1873](../../backend/production.py#L1873) [production.py L1906](../../backend/production.py#L1906) [production.py L1791](../../backend/production.py#L1791)
+- **Call** · `production.progress` → `production._order_writer` · Check order write access · [production.py L1864](../../backend/production.py#L1864) [production.py L566](../../backend/production.py#L566)
+- **Call** · `production.progress` → `production._worker_update` · Validate the worker update · [production.py L1890](../../backend/production.py#L1890) [production.py L1923](../../backend/production.py#L1923) [production.py L1808](../../backend/production.py#L1808)
 - **Call** · `department_results._submit` → `assignments.build` · Reconstruct current assignment · [department_results.py L287](../../backend/department_results.py#L287) [assignments.py L127](../../backend/assignments.py#L127)
 - **Call** · `department_results._submit` → `department_results._save` · Record a non-replayed result · [department_results.py L296](../../backend/department_results.py#L296) [department_results.py L204](../../backend/department_results.py#L204)
 - **Call** · `department_results._save` → `department_results._validate_assignment` · Check assignment · [department_results.py L207](../../backend/department_results.py#L207) [department_results.py L101](../../backend/department_results.py#L101)
 - **Call** · `department_results._save` → `department_results._validate` · Check evidence · [department_results.py L221](../../backend/department_results.py#L221) [department_results.py L110](../../backend/department_results.py#L110)
-- **Call** · `department_results._save` → `production.progress` · Record corresponding progress · [department_results.py L224](../../backend/department_results.py#L224) [production.py L1843](../../backend/production.py#L1843)
+- **Call** · `department_results._save` → `production.progress` · Record corresponding progress · [department_results.py L224](../../backend/department_results.py#L224) [production.py L1860](../../backend/production.py#L1860)
 - **Write** · `department_results._save` → `department_results` · Persist the department result · [department_results.py L254](../../backend/department_results.py#L254)
 
 </details>
@@ -768,7 +771,7 @@ The return template fingerprints scope, holder, checkout version, branch, paths,
 
 **3. Record the worker**<br>
 Progress validates the actor, claim, role and reservation. A first update creates the worker run. Later updates compare run ID and version. Every update appends a checkpoint with the next step, evidence and remaining checks. An unfinished run in the same role blocks a duplicate. A stale run version returns 409.<br>
-[`production.progress`](../../backend/production.py#L1843) [`production._worker_update`](../../backend/production.py#L1791) [`production._run_matches_claim`](../../backend/production.py#L649)
+[`production.progress`](../../backend/production.py#L1860) [`production._worker_update`](../../backend/production.py#L1808) [`production._run_matches_claim`](../../backend/production.py#L649)
 
 **4. Validate the return**<br>
 The producer submits a result against the current assignment. Validation checks allowed role, changed paths, full revision format, unique evidence IDs, criterion names, references and file types. The server computes attachment hashes for retries. Out-of-scope paths or invented criteria are rejected. Missing proof and failed checks are recorded as gaps.<br>
@@ -821,7 +824,7 @@ flowchart TD
 
 <details><summary>Connection evidence</summary>
 
-- **Call** · `work_queue.submit_for_review` → `reviews.publish_review` · Text-only checkout submission · [work_queue.py L589](../../backend/work_queue.py#L589) [reviews.py L230](../../backend/routers/reviews.py#L230)
+- **Call** · `work_queue.submit_for_review` → `reviews.publish_review` · Text-only checkout submission · [work_queue.py L603](../../backend/work_queue.py#L603) [reviews.py L230](../../backend/routers/reviews.py#L230)
 - **Call** · `department_results.ask_creative_question` → `reviews.publish_review` · Question with saved evidence and a study receipt · [department_results.py L458](../../backend/department_results.py#L458) [reviews.py L230](../../backend/routers/reviews.py#L230)
 - **HTTP** · `reviewstudio_mcp._handle_local_create_review` → `reviews.create_review` · Multipart media upload · [reviewstudio_mcp.py L259](../../kit/tools/reviewstudio_mcp.py#L259) [reviews.py L219](../../backend/routers/reviews.py#L219)
 - **Call** · `reviews.create_review` → `reviews.publish_review` · Pass metadata and uploaded files · [reviews.py L227](../../backend/routers/reviews.py#L227) [reviews.py L230](../../backend/routers/reviews.py#L230)
@@ -845,7 +848,7 @@ The editor template names the exact non-editor result IDs. A READY return must r
 
 **3. Upload and check access**<br>
 submit_for_review and uploaded reviews share publication logic. Preflight checks the game and quota. The server streams bounded files and inspects media. Under the write lock, it checks department access again. Upload failure cleans the new review folder. A mismatched department cannot be used to dodge scope.<br>
-[`work_queue.submit_for_review`](../../backend/work_queue.py#L558) [`reviews.publish_review`](../../backend/routers/reviews.py#L230) [`reviews.check_submission`](../../backend/routers/reviews.py#L187) [`storage.write_upload_limited`](../../backend/storage.py#L56)
+[`work_queue.submit_for_review`](../../backend/work_queue.py#L572) [`reviews.publish_review`](../../backend/routers/reviews.py#L230) [`reviews.check_submission`](../../backend/routers/reviews.py#L187) [`storage.write_upload_limited`](../../backend/storage.py#L56)
 
 **4. Pin the exact delivery**<br>
 before_publish rebuilds the managed assignment and checks ready state, title, department, branch and commit. The transaction saves the review and media, binds the checkout, and pins the assignment, results, paths and target scope. A question or preview with no commit skips this commit gate and cannot qualify for integration.<br>
@@ -880,21 +883,23 @@ flowchart TD
   N6["replies.inbox_replies"]
   N7["review_flow.next_action"]
   N8["claims.review_assignment"]
-  N9["producer_session.answers"]
-  N10["tickets_inbox.get_inbox"]
-  N11["production.advance_work_order"]
-  N12["production.advance"]
-  N13["ReviewDetail"]
-  N14["discuss"]
-  N15["wait"]
-  N16["checkout_revision"]
-  N17["revise"]
-  N18["record_approval"]
-  N19["reconcile"]
-  N20["resolve_hold"]
-  N21["merge_queue"]
-  N22["Official decision and notes"]
-  N23["Advisory response"]
+  N9["work_queue.get_producer_brief"]
+  N10["producer_session.answers"]
+  N11["production.advance"]
+  N12["Route without moving"]
+  N13["production.advance_work_order"]
+  N14["ReviewDetail"]
+  N15["tickets_inbox.get_inbox"]
+  N16["discuss"]
+  N17["wait"]
+  N18["checkout_revision"]
+  N19["revise"]
+  N20["record_approval"]
+  N21["reconcile"]
+  N22["resolve_hold"]
+  N23["merge_queue"]
+  N24["Official decision and notes"]
+  N25["Advisory response"]
   N0 -.->|"Write · Record the answer"| N1
   N0 -.->|"Write · Update review state when applicable"| N2
   N0 -.->|"Write · Update the checkout on applicable decisions"| N3
@@ -902,21 +907,22 @@ flowchart TD
   N4 -->|"Call · Include eligible replies"| N6
   N5 -->|"Call · Determine the action"| N7
   N5 -->|"Call · Resolve the recipient"| N8
-  N9 -->|"MCP · Read personal feedback again before selecting a turn"| N10
-  N11 -->|"Call · Apply the requested disposition"| N12
-  N12 -.->|"Write · Acknowledge the handled entries in the write"| N1
-  N13 -.->|"Human · Send the review decision and any notes"| N0
-  N10 -->|"Call · Build the requested inbox under the resolved identity"| N4
-  N7 -.->|"Branch · Discussion request or applicable discussion state"| N14
-  N7 -.->|"Branch · Dependencies block action"| N15
-  N7 -.->|"Branch · Changes requested without a checkout"| N16
-  N7 -.->|"Branch · Changes requested on checked-out work"| N17
-  N7 -.->|"Branch · Approved review has no commit to merge"| N18
-  N7 -.->|"Branch · Approved commit without an active checkout"| N19
-  N7 -.->|"Branch · Integration has outstanding reasons"| N20
-  N7 -.->|"Branch · Eligible and queued • still needs separate integration"| N21
-  N0 -.->|"Branch · A Pow Wow answer overrides the submitted decision. Otherwise an approval can retain comments"| N22
-  N0 -.->|"Branch · A commenter without decision permission goes down the advisory path"| N23
+  N9 -.->|"Data · Select one live review from the personal brief, including replies on ordinary holds"| N10
+  N11 -.->|"Branch · Require current linked feedback, keep the order fields and advance the version"| N12
+  N13 -->|"Call · Apply the requested disposition"| N11
+  N11 -.->|"Write · Acknowledge the handled entries in the write"| N1
+  N14 -.->|"Human · Send the review decision and any notes"| N0
+  N15 -->|"Call · Build the requested inbox under the resolved identity"| N4
+  N7 -.->|"Branch · Discussion request or applicable discussion state"| N16
+  N7 -.->|"Branch · Dependencies block action"| N17
+  N7 -.->|"Branch · Changes requested without a checkout"| N18
+  N7 -.->|"Branch · Changes requested on checked-out work"| N19
+  N7 -.->|"Branch · Approved review has no commit to merge"| N20
+  N7 -.->|"Branch · Approved commit without an active checkout"| N21
+  N7 -.->|"Branch · Integration has outstanding reasons"| N22
+  N7 -.->|"Branch · Eligible and queued • still needs separate integration"| N23
+  N0 -.->|"Branch · A Pow Wow answer overrides the submitted decision. Otherwise an approval can retain comments"| N24
+  N0 -.->|"Branch · A commenter without decision permission goes down the advisory path"| N25
 ```
 
 <details><summary>Connection evidence</summary>
@@ -928,9 +934,10 @@ flowchart TD
 - **Call** · `tickets_inbox.build_inbox` → `replies.inbox_replies` · Include eligible replies · [tickets_inbox.py L715](../../backend/routers/tickets_inbox.py#L715) [replies.py L454](../../backend/replies.py#L454)
 - **Call** · `production.FeedbackPlan` → `review_flow.next_action` · Determine the action · [production.py L712](../../backend/production.py#L712) [review_flow.py L43](../../backend/review_flow.py#L43)
 - **Call** · `production.FeedbackPlan` → `claims.review_assignment` · Resolve the recipient · [production.py L683](../../backend/production.py#L683) [claims.py L240](../../backend/claims.py#L240)
-- **MCP** · `producer_session.answers` → `tickets_inbox.get_inbox` · Read personal feedback again before selecting a turn · [producer_session.py L566](../../kit/tools/producer_session.py#L566) [producer_session.py L184](../../kit/tools/producer_session.py#L184) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L341](../../backend/app.py#L341) [tickets_inbox.py L523](../../backend/routers/tickets_inbox.py#L523)
-- **Call** · `production.advance_work_order` → `production.advance` · Apply the requested disposition · [production.py L1750](../../backend/production.py#L1750) [production.py L1602](../../backend/production.py#L1602)
-- **Write** · `production.advance` → `feedback_entries` · Acknowledge the handled entries in the write · [production.py L1716](../../backend/production.py#L1716)
+- **Data** · `work_queue.get_producer_brief` → `producer_session.answers` · Select one live review from the personal brief, including replies on ordinary holds · [work_queue.py L393](../../backend/work_queue.py#L393) [producer_session.py L719](../../kit/tools/producer_session.py#L719) [producer_session.py L745](../../kit/tools/producer_session.py#L745) [producer_session.py L596](../../kit/tools/producer_session.py#L596) [producer_session.py L597](../../kit/tools/producer_session.py#L597) [producer_session.py L598](../../kit/tools/producer_session.py#L598) [producer_session.py L602](../../kit/tools/producer_session.py#L602)
+- **Branch** · `production.advance` → `Route without moving` · Require current linked feedback, keep the order fields and advance the version · [production.py L1634](../../backend/production.py#L1634) [production.py L1636](../../backend/production.py#L1636) [production.py L1694](../../backend/production.py#L1694) [production.py L1736](../../backend/production.py#L1736)
+- **Call** · `production.advance_work_order` → `production.advance` · Apply the requested disposition · [production.py L1767](../../backend/production.py#L1767) [production.py L1603](../../backend/production.py#L1603)
+- **Write** · `production.advance` → `feedback_entries` · Acknowledge the handled entries in the write · [production.py L1725](../../backend/production.py#L1725)
 - **Human** · `ReviewDetail` → `reviews.submit_feedback` · Send the review decision and any notes · [ReviewDetail.tsx L523](../../frontend/src/components/ReviewDetail.tsx#L523) [api.ts L342](../../frontend/src/api.ts#L342) [reviews.py L773](../../backend/routers/reviews.py#L773)
 - **Call** · `tickets_inbox.get_inbox` → `tickets_inbox.build_inbox` · Build the requested inbox under the resolved identity · [tickets_inbox.py L534](../../backend/routers/tickets_inbox.py#L534) [tickets_inbox.py L543](../../backend/routers/tickets_inbox.py#L543)
 - **Branch** · `review_flow.next_action` → `discuss` · Discussion request or applicable discussion state · [review_flow.py L44](../../backend/review_flow.py#L44) [review_flow.py L54](../../backend/review_flow.py#L54)
@@ -963,8 +970,8 @@ The brief and inbox route a current assigned Pow Wow to discussion. The assignme
 [`production.build_snapshot`](../../backend/production.py#L720) [`tickets_inbox.build_inbox`](../../backend/routers/tickets_inbox.py#L543) [`review_flow.next_action`](../../backend/review_flow.py#L43) [`assignments.build`](../../backend/assignments.py#L127)
 
 **5. Apply and acknowledge**<br>
-advance validates order version, review linkage, current answer IDs, disposition and routing authority. It writes the disposition, acknowledgement and next action together in the same transaction. If even one answer was corrected or belongs elsewhere, the batch rolls back.<br>
-[`production.advance`](../../backend/production.py#L1602) [`tickets_inbox.can_ack_review`](../../backend/routers/tickets_inbox.py#L756) [`production.advance_work_order`](../../backend/production.py#L1744)
+advance validates order version, review linkage, current answer IDs, disposition and routing authority. It writes the disposition, acknowledgement and next action together. Omit to_stage for a live answer on the same WO to preserve the existing stage, blocker and evidence. If even one answer was corrected or belongs elsewhere, the batch rolls back.<br>
+[`production.advance`](../../backend/production.py#L1603) [`tickets_inbox.can_ack_review`](../../backend/routers/tickets_inbox.py#L756) [`production.advance_work_order`](../../backend/production.py#L1761)
 
 > For a missing reply, follow review ID → feedback ID → claimed key → disposition. A collected answer without the relevant disposition may still require producer action. A Pow Wow is a request to discuss the creative choice.
 
@@ -1094,7 +1101,7 @@ flowchart TD
 - **HTTP** · `review_listener.tick` → `dispatch.receipt` · Return delivery receipts · [review_listener.py L412](../../kit/tools/review_listener.py#L412) [dispatch.py L393](../../backend/dispatch.py#L393)
 - **Call** · `producer_watch.watch` → `producer_watch.changes` · Separate watcher • compare brief and inbox signals · [producer_watch.py L76](../../kit/tools/producer_watch.py#L76) [producer_watch.py L27](../../kit/tools/producer_watch.py#L27)
 - **Branch** · `producer_watch.main` → `review_listener.run_agent` · Resume path only • recheck work and guard the lease · [producer_watch.py L149](../../kit/tools/producer_watch.py#L149) [producer_watch.py L198](../../kit/tools/producer_watch.py#L198) [producer_watch.py L204](../../kit/tools/producer_watch.py#L204)
-- **Wait** · `producer_watch.watch` → `work_queue.wait_for_producer_change` · Watch the revision and refresh on change or timed conditions · [producer_watch.py L82](../../kit/tools/producer_watch.py#L82) [producer_watch.py L83](../../kit/tools/producer_watch.py#L83) [work_queue.py L611](../../backend/work_queue.py#L611)
+- **Wait** · `producer_watch.watch` → `work_queue.wait_for_producer_change` · Watch the revision and refresh on change or timed conditions · [producer_watch.py L82](../../kit/tools/producer_watch.py#L82) [producer_watch.py L83](../../kit/tools/producer_watch.py#L83) [work_queue.py L625](../../backend/work_queue.py#L625)
 
 </details>
 
@@ -1225,8 +1232,8 @@ flowchart TD
 - **Write** · `department_exchange._open` → `department_requests` · Register the request · [department_exchange.py L255](../../backend/department_exchange.py#L255)
 - **Call** · `workflow.review` → `department_exchange.holds` · Check the review gate · [workflow.py L105](../../backend/workflow.py#L105) [department_exchange.py L176](../../backend/department_exchange.py#L176)
 - **Call** · `workflow.integration_checks` → `department_exchange.holds` · Check the integration gate independently · [workflow.py L227](../../backend/workflow.py#L227) [department_exchange.py L176](../../backend/department_exchange.py#L176)
-- **MCP** · `producer_session.check_departments` → `department_exchange.read` · Re-read tracked requirements, including closed requests · [producer_session.py L551](../../kit/tools/producer_session.py#L551) [producer_session.py L184](../../kit/tools/producer_session.py#L184) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L326](../../backend/app.py#L326) [department_exchange.py L404](../../backend/department_exchange.py#L404) [department_exchange.py L190](../../backend/department_exchange.py#L190)
-- **Branch** · `producer_session.check_departments` → `Remove department hold` · Only when all recorded IDs are resolved and no required requests remain open or escalated · [producer_session.py L549](../../kit/tools/producer_session.py#L549) [producer_session.py L553](../../kit/tools/producer_session.py#L553) [producer_session.py L555](../../kit/tools/producer_session.py#L555)
+- **MCP** · `producer_session.check_departments` → `department_exchange.read` · Re-read tracked requirements, including closed requests · [producer_session.py L577](../../kit/tools/producer_session.py#L577) [producer_session.py L188](../../kit/tools/producer_session.py#L188) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L326](../../backend/app.py#L326) [department_exchange.py L404](../../backend/department_exchange.py#L404) [department_exchange.py L190](../../backend/department_exchange.py#L190)
+- **Branch** · `producer_session.check_departments` → `Remove department hold` · Only when all recorded IDs are resolved and no required requests remain open or escalated · [producer_session.py L575](../../kit/tools/producer_session.py#L575) [producer_session.py L579](../../kit/tools/producer_session.py#L579) [producer_session.py L581](../../kit/tools/producer_session.py#L581)
 
 </details>
 
@@ -1236,11 +1243,11 @@ From Production, choose a work order and a receiving department. Agents use upda
 
 **2. Route and discuss**<br>
 The queue, notifications, producer brief and assignment surface open requests. A participant can link another work order and record replies. Every update appends the actor, message and version. Only participants and project leads can read the thread. Linking work grants no file or review access.<br>
-[`department_exchange.queue`](../../backend/department_exchange.py#L130) [`department_exchange.read`](../../backend/department_exchange.py#L190) [`department_exchange.change`](../../backend/department_exchange.py#L326) [`work_queue.get_producer_brief`](../../backend/work_queue.py#L312)
+[`department_exchange.queue`](../../backend/department_exchange.py#L130) [`department_exchange.read`](../../backend/department_exchange.py#L190) [`department_exchange.change`](../../backend/department_exchange.py#L326) [`work_queue.get_producer_brief`](../../backend/work_queue.py#L324)
 
 **3. Reserve a specialist**<br>
 The holder can ask a named specialist to inspect the current assignment. A visiting role starts a tracked read-only run. The editor receives evidence from mandatory reviews with the other department results. The normal session scope, heartbeat and worker limit still apply. Reserve edits separately.<br>
-[`department_exchange.invited`](../../backend/department_exchange.py#L144) [`department_exchange.bind_worker`](../../backend/department_exchange.py#L151) [`production._worker_update`](../../backend/production.py#L1791) [`session_limits.check_worker`](../../backend/session_limits.py#L82) [`department_results._save`](../../backend/department_results.py#L204)
+[`department_exchange.invited`](../../backend/department_exchange.py#L144) [`department_exchange.bind_worker`](../../backend/department_exchange.py#L151) [`production._worker_update`](../../backend/production.py#L1808) [`session_limits.check_worker`](../../backend/session_limits.py#L82) [`department_results._save`](../../backend/department_results.py#L204)
 
 **4. Resolve or escalate**<br>
 A receiving contributor can answer. A producer relaying its own request supplies a completed specialist result. A Pow Wow waits for the signed-in game owner to decide or return the question. Stale replies conflict. A specialist sign-off is tied to one Git commit. It never approves an official game review.<br>
@@ -1511,7 +1518,7 @@ A’s earlier token becomes stale again. Both personal arrays for A are empty. I
 
 **5. Check a separate request**<br>
 A requests work on WO-003. An identical retry replays the response. B’s overlapping request is refused. The test counts exactly one pending request and searches the log for SESSION_OVERLAP. The fixture establishes queue eligibility and routing. A separate Git fixture verifies integration.<br>
-[`production.request_session`](../../backend/production.py#L1975) [`production.replay`](../../backend/production.py#L536) [`diagnostics.logs`](../../backend/diagnostics.py#L297)
+[`production.request_session`](../../backend/production.py#L1992) [`production.replay`](../../backend/production.py#L536) [`diagnostics.logs`](../../backend/diagnostics.py#L297)
 
 > Read test_producer_startup from its token and ask helpers through the final count. The example uses generated test records. No production key or real game state appears in the guide.
 
@@ -1558,32 +1565,34 @@ flowchart TD
   N26["producer_signals"]
   N27["work_queue.wait_for_producer_change"]
   N28["producer_pool.revision"]
-  N29["producer_session.run"]
-  N30["Wait for capacity"]
-  N31["Hold without a waiting worker"]
-  N32["Keep a clean hold"]
-  N33["Recognize saved publication"]
-  N34["Local loop exit"]
-  N35["production_events"]
-  N36["producer_session.check_departments"]
-  N37["producer_session.turn"]
-  N38["producer_session.dispatch"]
-  N39["Worktree setup hold"]
-  N40["Discard stale retry"]
-  N41["Quota wait"]
-  N42["Session replaced"]
-  N43["Restart on failure"]
-  N44["producer_session.beat"]
-  N45["Cancelled or expiring"]
-  N46["Repair check"]
-  N47["Idle polling"]
-  N48["Return or keep checkout"]
-  N49["Quota disposition"]
-  N50["producer_session.launch"]
-  N51["Hard turn timeout"]
-  N52["Worker outcome"]
-  N53["Timeout outcome"]
-  N54["Unsafe timeout"]
+  N29["producer_session.finish_turn"]
+  N30["producer_session.turn_record"]
+  N31["producer_session.run"]
+  N32["Wait for capacity"]
+  N33["Hold without a waiting worker"]
+  N34["Keep a clean hold"]
+  N35["Recognize saved publication"]
+  N36["Local loop exit"]
+  N37["production_events"]
+  N38["producer_session.check_departments"]
+  N39["producer_session.turn"]
+  N40["producer_session.dispatch"]
+  N41["Worktree setup hold"]
+  N42["Discard stale retry"]
+  N43["Quota wait"]
+  N44["Session replaced"]
+  N45["Restart on failure"]
+  N46["producer_session.beat"]
+  N47["Cancelled or expiring"]
+  N48["Repair check"]
+  N49["Idle polling"]
+  N50["Return or keep checkout"]
+  N51["Quota disposition"]
+  N52["producer_session.launch"]
+  N53["Hard turn timeout"]
+  N54["Worker outcome"]
+  N55["Timeout outcome"]
+  N56["Unsafe timeout"]
   N0 -->|"MCP · Read all orders, including completed ones"| N1
   N2 -->|"Call · Inspect local state and remote tip"| N3
   N2 -->|"Call · Verify holder, generation and deadline"| N4
@@ -1605,107 +1614,111 @@ flowchart TD
   N25 -.->|"Trigger · An inserted answer increments the game revision in the same transaction"| N26
   N27 -->|"Call · Poll for change and recheck access before returning"| N28
   N26 -.->|"Read · Read the revision for one game"| N28
-  N29 -.->|"Branch · An occupied slot seen by the loop waits. Occupancy discovered inside observe stops reconciliation"| N30
-  N29 -.->|"Branch · If nothing else qualifies, report held orders and keep watching"| N31
-  N7 -.->|"Branch · With no local edits, a hold or empty completion records any required department IDs"| N32
-  N7 -.->|"Branch · A new receipt and a clean checkout finish the turn before retry logic"| N33
-  N29 -.->|"Branch · At 25 seconds remaining the loop stops. Pending tasks or holds skip the explicit end call"| N34
-  N35 -.->|"Trigger · Recorded production events also advance the project revision"| N26
-  N29 -->|"Call · Recheck held orders before new selection"| N36
-  N29 -->|"Call · Reconcile an unfinished saved task before entering the loop"| N7
-  N37 -->|"Call · Check state before launch"| N2
-  N37 -->|"Call · Dirty tree or changed retry • preserve without launching"| N9
-  N38 -.->|"Branch · Caught setup errors hold the order before a worker starts"| N39
-  N29 -.->|"Branch · Choose again when the order or feedback IDs changed"| N40
-  N29 -.->|"Wait · A reported compute pause takes precedence over dispatch"| N41
-  N29 -.->|"Stop · Stop if the brief reports another holder or generation"| N42
-  N24 -.->|"Retry · The supplied service restarts on failure after 15 seconds, except exit 78"| N43
-  N44 -.->|"Stop · The heartbeat guard also checks the 12-second cutoff during an active turn"| N45
-  N29 -.->|"Branch · Explicit repair skips isolated work and can clear eligible ordinary holds"| N46
-  N29 -.->|"Wait · Wait up to 18 seconds per loop, bounded by the next retry and the session deadline"| N47
+  N29 -->|"Call · Save observed inputs and pending attempts"| N30
+  N7 -->|"Call · Remember a clean hold without repeating it"| N30
+  N31 -.->|"Branch · An occupied slot seen by the loop waits. Occupancy discovered inside observe stops reconciliation"| N32
+  N31 -.->|"Branch · If nothing else qualifies, report held orders and keep watching"| N33
+  N7 -.->|"Branch · With no local edits, a hold or empty completion records any required department IDs"| N34
+  N7 -.->|"Branch · A new receipt and a clean checkout finish the turn before retry logic"| N35
+  N31 -.->|"Branch · At 25 seconds remaining the loop stops. Pending tasks or holds skip the explicit end call"| N36
+  N37 -.->|"Trigger · Recorded production events also advance the project revision"| N26
+  N31 -->|"Call · Recheck held orders before new selection"| N38
+  N31 -->|"Call · Reconcile an unfinished saved task before entering the loop"| N7
+  N39 -->|"Call · Check state before launch"| N2
+  N39 -->|"Call · Dirty tree or changed retry • preserve without launching"| N9
+  N40 -.->|"Branch · Caught setup errors hold the order before a worker starts"| N41
+  N31 -.->|"Branch · Choose again when the order or feedback IDs changed"| N42
+  N31 -.->|"Wait · A reported compute pause takes precedence over dispatch"| N43
+  N31 -.->|"Stop · Stop if the brief reports another holder or generation"| N44
+  N24 -.->|"Retry · The supplied service restarts on failure after 15 seconds, except exit 78"| N45
+  N46 -.->|"Stop · The heartbeat guard also checks the 12-second cutoff during an active turn"| N47
+  N31 -.->|"Branch · Explicit repair skips isolated work and can clear eligible ordinary holds"| N48
+  N31 -.->|"Wait · Wait up to 18 seconds per loop, bounded by the next retry and the session deadline"| N49
   N16 -->|"Tool · Send the location and stopped flag using the provided tool caller"| N11
-  N17 -.->|"Branch · Require a stopped writer, enabled pool, verified clean revision and passing protection checks"| N48
-  N14 -.->|"Branch · A verified return completes this order locally. Retry an unchanged turn after reset or hold uncertain work"| N49
-  N50 -.->|"Branch · Journal timeout before signalling the group. Confirm shutdown before returning to the turn"| N51
-  N50 -.->|"Branch · A normal exit can report completion, an access issue, a requested hold or failure. Apply the checks in code order"| N52
-  N7 -.->|"Branch · After ownership checks, isolate unless a new publication is saved on a clean worktree"| N53
-  N50 -.->|"Stop · A startup timeout, access error or unconfirmed shutdown still stops dispatch"| N54
+  N17 -.->|"Branch · Require a stopped writer, enabled pool, verified clean revision and passing protection checks"| N50
+  N14 -.->|"Branch · A verified return completes this order locally. Retry an unchanged turn after reset or hold uncertain work"| N51
+  N52 -.->|"Branch · Journal timeout before signalling the group. Confirm shutdown before returning to the turn"| N53
+  N52 -.->|"Branch · A normal exit can report completion, an access issue, a requested hold or failure. Apply the checks in code order"| N54
+  N7 -.->|"Branch · After ownership checks, isolate unless a new publication is saved on a clean worktree"| N55
+  N52 -.->|"Stop · A startup timeout, access error or unconfirmed shutdown still stops dispatch"| N56
 ```
 
 <details><summary>Connection evidence</summary>
 
-- **MCP** · `producer_session.snapshot` → `production.snapshot_for` · Read all orders, including completed ones · [producer_session.py L211](../../kit/tools/producer_session.py#L211) [producer_session.py L184](../../kit/tools/producer_session.py#L184) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2373](../../backend/production.py#L2373) [production.py L2370](../../backend/production.py#L2370) [production.py L1188](../../backend/production.py#L1188)
-- **Call** · `producer_session.observe` → `producer_session.local` · Inspect local state and remote tip · [producer_session.py L399](../../kit/tools/producer_session.py#L399) [producer_session.py L284](../../kit/tools/producer_session.py#L284)
-- **Call** · `producer_session.observe` → `producer_session.current` · Verify holder, generation and deadline · [producer_session.py L402](../../kit/tools/producer_session.py#L402) [producer_session.py L221](../../kit/tools/producer_session.py#L221)
-- **Stop** · `producer_session.observe` → `Hold exception` · No dispatch on missing order, occupied slot or conflicted ownership · [producer_session.py L404](../../kit/tools/producer_session.py#L404) [producer_session.py L405](../../kit/tools/producer_session.py#L405)
-- **Stop** · `producer_session.stopped` → `Hold exception` · Unconfirmed process group blocks recovery · [producer_session.py L289](../../kit/tools/producer_session.py#L289)
-- **Stop** · `producer_session.reconcile` → `Hold exception` · Stop if a dirty turn also reports an access or repair failure · [producer_session.py L502](../../kit/tools/producer_session.py#L502)
-- **Retry** · `producer_session.reconcile` → `Retry deadline` · Unchanged unsuccessful launch • bounded retries while time remains · [producer_session.py L540](../../kit/tools/producer_session.py#L540) [producer_session.py L542](../../kit/tools/producer_session.py#L542) [producer_session.py L22](../../kit/tools/producer_session.py#L22)
-- **Write** · `producer_session.isolate` → `session.json` · Save the interrupted turn and exclude it from further selection · [producer_session.py L482](../../kit/tools/producer_session.py#L482) [producer_session.py L175](../../kit/tools/producer_session.py#L175) [producer_session.py L103](../../kit/tools/producer_session.py#L103) [producer_session.py L563](../../kit/tools/producer_session.py#L563)
-- **MCP** · `producer_session.isolate` → `work_queue.record_checkout_location` · Matching managed active checkout only • stopped is false · [producer_session.py L474](../../kit/tools/producer_session.py#L474) [producer_session.py L184](../../kit/tools/producer_session.py#L184) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L325](../../backend/app.py#L325) [work_queue.py L38](../../backend/work_queue.py#L38) [work_queue.py L670](../../backend/work_queue.py#L670) [work_queue.py L671](../../backend/work_queue.py#L671)
-- **MCP** · `producer_session.report` → `production.report_producer_status` · Send locations and phase for this lease · [producer_session.py L292](../../kit/tools/producer_session.py#L292) [producer_session.py L184](../../kit/tools/producer_session.py#L184) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2387](../../backend/production.py#L2387) [production.py L2370](../../backend/production.py#L2370) [production.py L2236](../../backend/production.py#L2236)
-- **MCP** · `producer_session.pause_task` → `work_queue.report_compute_pause` · Report a confirmed limit for this key · [producer_session.py L425](../../kit/tools/producer_session.py#L425) [producer_session.py L184](../../kit/tools/producer_session.py#L184) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L325](../../backend/app.py#L325) [work_queue.py L38](../../backend/work_queue.py#L38) [work_queue.py L645](../../backend/work_queue.py#L645) [work_queue.py L646](../../backend/work_queue.py#L646)
-- **Call** · `producer_session.pause_task` → `team_git.report_location` · On eligible backlog work, ask to return a stopped checkout · [producer_session.py L444](../../kit/tools/producer_session.py#L444) [team_git.py L154](../../kit/tools/team_git.py#L154)
-- **Call** · `work_queue.record_checkout_location` → `producer_pool.save` · Validate claim, version, branch and authority · [work_queue.py L675](../../backend/work_queue.py#L675) [producer_pool.py L247](../../backend/producer_pool.py#L247)
+- **MCP** · `producer_session.snapshot` → `production.snapshot_for` · Read all orders, including completed ones · [producer_session.py L215](../../kit/tools/producer_session.py#L215) [producer_session.py L188](../../kit/tools/producer_session.py#L188) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2390](../../backend/production.py#L2390) [production.py L2387](../../backend/production.py#L2387) [production.py L1188](../../backend/production.py#L1188)
+- **Call** · `producer_session.observe` → `producer_session.local` · Inspect local state and remote tip · [producer_session.py L403](../../kit/tools/producer_session.py#L403) [producer_session.py L288](../../kit/tools/producer_session.py#L288)
+- **Call** · `producer_session.observe` → `producer_session.current` · Verify holder, generation and deadline · [producer_session.py L406](../../kit/tools/producer_session.py#L406) [producer_session.py L225](../../kit/tools/producer_session.py#L225)
+- **Stop** · `producer_session.observe` → `Hold exception` · No dispatch on missing order, occupied slot or conflicted ownership · [producer_session.py L408](../../kit/tools/producer_session.py#L408) [producer_session.py L409](../../kit/tools/producer_session.py#L409)
+- **Stop** · `producer_session.stopped` → `Hold exception` · Unconfirmed process group blocks recovery · [producer_session.py L293](../../kit/tools/producer_session.py#L293)
+- **Stop** · `producer_session.reconcile` → `Hold exception` · Stop if a dirty turn also reports an access or repair failure · [producer_session.py L524](../../kit/tools/producer_session.py#L524)
+- **Retry** · `producer_session.reconcile` → `Retry deadline` · Unchanged unsuccessful launch • bounded retries while time remains · [producer_session.py L566](../../kit/tools/producer_session.py#L566) [producer_session.py L568](../../kit/tools/producer_session.py#L568) [producer_session.py L22](../../kit/tools/producer_session.py#L22)
+- **Write** · `producer_session.isolate` → `session.json` · Save the interrupted turn and exclude it from further selection · [producer_session.py L504](../../kit/tools/producer_session.py#L504) [producer_session.py L179](../../kit/tools/producer_session.py#L179) [producer_session.py L107](../../kit/tools/producer_session.py#L107) [producer_session.py L590](../../kit/tools/producer_session.py#L590)
+- **MCP** · `producer_session.isolate` → `work_queue.record_checkout_location` · Matching managed active checkout only • stopped is false · [producer_session.py L496](../../kit/tools/producer_session.py#L496) [producer_session.py L188](../../kit/tools/producer_session.py#L188) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L325](../../backend/app.py#L325) [work_queue.py L38](../../backend/work_queue.py#L38) [work_queue.py L684](../../backend/work_queue.py#L684) [work_queue.py L685](../../backend/work_queue.py#L685)
+- **MCP** · `producer_session.report` → `production.report_producer_status` · Send locations and phase for this lease · [producer_session.py L296](../../kit/tools/producer_session.py#L296) [producer_session.py L188](../../kit/tools/producer_session.py#L188) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2404](../../backend/production.py#L2404) [production.py L2387](../../backend/production.py#L2387) [production.py L2253](../../backend/production.py#L2253)
+- **MCP** · `producer_session.pause_task` → `work_queue.report_compute_pause` · Report a confirmed limit for this key · [producer_session.py L445](../../kit/tools/producer_session.py#L445) [producer_session.py L188](../../kit/tools/producer_session.py#L188) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L325](../../backend/app.py#L325) [work_queue.py L38](../../backend/work_queue.py#L38) [work_queue.py L659](../../backend/work_queue.py#L659) [work_queue.py L660](../../backend/work_queue.py#L660)
+- **Call** · `producer_session.pause_task` → `team_git.report_location` · On eligible backlog work, ask to return a stopped checkout · [producer_session.py L464](../../kit/tools/producer_session.py#L464) [team_git.py L154](../../kit/tools/team_git.py#L154)
+- **Call** · `work_queue.record_checkout_location` → `producer_pool.save` · Validate claim, version, branch and authority · [work_queue.py L689](../../backend/work_queue.py#L689) [producer_pool.py L247](../../backend/producer_pool.py#L247)
 - **Write** · `producer_pool.save` → `checkout_locations` · Save the location with any return time · [producer_pool.py L290](../../backend/producer_pool.py#L290)
 - **Write** · `producer_pool.save` → `claims` · Release only on a verified eligible return · [producer_pool.py L297](../../backend/producer_pool.py#L297)
-- **Call** · `producer_session.restore` → `team_git.prepare` · Restore the verified revision after reservation · [producer_session.py L146](../../kit/tools/producer_session.py#L146) [team_git.py L81](../../kit/tools/team_git.py#L81)
-- **MCP** · `producer_session.restore` → `work_queue.claim_next_work` · Reserve the returned order after checking its remote · [producer_session.py L142](../../kit/tools/producer_session.py#L142) [producer_session.py L184](../../kit/tools/producer_session.py#L184) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L325](../../backend/app.py#L325) [work_queue.py L38](../../backend/work_queue.py#L38) [work_queue.py L396](../../backend/work_queue.py#L396) [work_queue.py L397](../../backend/work_queue.py#L397)
-- **Stop** · `producer_session.main` → `Service exit` · A Hold exits 78. Transient network failures exit 75 · [producer_session.py L759](../../kit/tools/producer_session.py#L759) [producer_session.py L760](../../kit/tools/producer_session.py#L760) [producer_session.py L763](../../kit/tools/producer_session.py#L763) [producer_session.py L747](../../kit/tools/producer_session.py#L747)
+- **Call** · `producer_session.restore` → `team_git.prepare` · Restore the verified revision after reservation · [producer_session.py L150](../../kit/tools/producer_session.py#L150) [team_git.py L81](../../kit/tools/team_git.py#L81)
+- **MCP** · `producer_session.restore` → `work_queue.claim_next_work` · Reserve the returned order after checking its remote · [producer_session.py L146](../../kit/tools/producer_session.py#L146) [producer_session.py L188](../../kit/tools/producer_session.py#L188) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L325](../../backend/app.py#L325) [work_queue.py L38](../../backend/work_queue.py#L38) [work_queue.py L410](../../backend/work_queue.py#L410) [work_queue.py L411](../../backend/work_queue.py#L411)
+- **Stop** · `producer_session.main` → `Service exit` · A Hold exits 78. Transient network failures exit 75 · [producer_session.py L816](../../kit/tools/producer_session.py#L816) [producer_session.py L817](../../kit/tools/producer_session.py#L817) [producer_session.py L820](../../kit/tools/producer_session.py#L820) [producer_session.py L804](../../kit/tools/producer_session.py#L804)
 - **Trigger** · `feedback_entries` → `producer_signals` · An inserted answer increments the game revision in the same transaction · [producer_pool.py L50](../../backend/producer_pool.py#L50) [producer_pool.py L62](../../backend/producer_pool.py#L62) [producer_pool.py L65](../../backend/producer_pool.py#L65)
-- **Call** · `work_queue.wait_for_producer_change` → `producer_pool.revision` · Poll for change and recheck access before returning · [work_queue.py L611](../../backend/work_queue.py#L611) [producer_pool.py L69](../../backend/producer_pool.py#L69)
+- **Call** · `work_queue.wait_for_producer_change` → `producer_pool.revision` · Poll for change and recheck access before returning · [work_queue.py L625](../../backend/work_queue.py#L625) [producer_pool.py L69](../../backend/producer_pool.py#L69)
 - **Read** · `producer_signals` → `producer_pool.revision` · Read the revision for one game · [producer_pool.py L70](../../backend/producer_pool.py#L70)
-- **Branch** · `producer_session.run` → `Wait for capacity` · An occupied slot seen by the loop waits. Occupancy discovered inside observe stops reconciliation · [producer_session.py L674](../../kit/tools/producer_session.py#L674) [producer_session.py L677](../../kit/tools/producer_session.py#L677) [producer_session.py L404](../../kit/tools/producer_session.py#L404)
-- **Branch** · `producer_session.run` → `Hold without a waiting worker` · If nothing else qualifies, report held orders and keep watching · [producer_session.py L698](../../kit/tools/producer_session.py#L698) [producer_session.py L702](../../kit/tools/producer_session.py#L702) [producer_session.py L712](../../kit/tools/producer_session.py#L712)
-- **Branch** · `producer_session.reconcile` → `Keep a clean hold` · With no local edits, a hold or empty completion records any required department IDs · [producer_session.py L510](../../kit/tools/producer_session.py#L510) [producer_session.py L514](../../kit/tools/producer_session.py#L514) [producer_session.py L518](../../kit/tools/producer_session.py#L518)
-- **Branch** · `producer_session.reconcile` → `Recognize saved publication` · A new receipt and a clean checkout finish the turn before retry logic · [producer_session.py L505](../../kit/tools/producer_session.py#L505) [producer_session.py L506](../../kit/tools/producer_session.py#L506)
-- **Branch** · `producer_session.run` → `Local loop exit` · At 25 seconds remaining the loop stops. Pending tasks or holds skip the explicit end call · [producer_session.py L660](../../kit/tools/producer_session.py#L660) [producer_session.py L715](../../kit/tools/producer_session.py#L715)
+- **Call** · `producer_session.finish_turn` → `producer_session.turn_record` · Save observed inputs and pending attempts · [producer_session.py L437](../../kit/tools/producer_session.py#L437) [producer_session.py L418](../../kit/tools/producer_session.py#L418)
+- **Call** · `producer_session.reconcile` → `producer_session.turn_record` · Remember a clean hold without repeating it · [producer_session.py L544](../../kit/tools/producer_session.py#L544) [producer_session.py L418](../../kit/tools/producer_session.py#L418)
+- **Branch** · `producer_session.run` → `Wait for capacity` · An occupied slot seen by the loop waits. Occupancy discovered inside observe stops reconciliation · [producer_session.py L731](../../kit/tools/producer_session.py#L731) [producer_session.py L734](../../kit/tools/producer_session.py#L734) [producer_session.py L408](../../kit/tools/producer_session.py#L408)
+- **Branch** · `producer_session.run` → `Hold without a waiting worker` · If nothing else qualifies, report held orders and keep watching · [producer_session.py L755](../../kit/tools/producer_session.py#L755) [producer_session.py L759](../../kit/tools/producer_session.py#L759) [producer_session.py L769](../../kit/tools/producer_session.py#L769)
+- **Branch** · `producer_session.reconcile` → `Keep a clean hold` · With no local edits, a hold or empty completion records any required department IDs · [producer_session.py L533](../../kit/tools/producer_session.py#L533) [producer_session.py L537](../../kit/tools/producer_session.py#L537) [producer_session.py L543](../../kit/tools/producer_session.py#L543)
+- **Branch** · `producer_session.reconcile` → `Recognize saved publication` · A new receipt and a clean checkout finish the turn before retry logic · [producer_session.py L527](../../kit/tools/producer_session.py#L527) [producer_session.py L528](../../kit/tools/producer_session.py#L528)
+- **Branch** · `producer_session.run` → `Local loop exit` · At 25 seconds remaining the loop stops. Pending tasks or holds skip the explicit end call · [producer_session.py L717](../../kit/tools/producer_session.py#L717) [producer_session.py L772](../../kit/tools/producer_session.py#L772)
 - **Trigger** · `production_events` → `producer_signals` · Recorded production events also advance the project revision · [producer_pool.py L52](../../backend/producer_pool.py#L52) [producer_pool.py L65](../../backend/producer_pool.py#L65)
-- **Call** · `producer_session.run` → `producer_session.check_departments` · Recheck held orders before new selection · [producer_session.py L688](../../kit/tools/producer_session.py#L688) [producer_session.py L546](../../kit/tools/producer_session.py#L546)
-- **Call** · `producer_session.run` → `producer_session.reconcile` · Reconcile an unfinished saved task before entering the loop · [producer_session.py L658](../../kit/tools/producer_session.py#L658) [producer_session.py L488](../../kit/tools/producer_session.py#L488)
-- **Call** · `producer_session.turn` → `producer_session.observe` · Check state before launch · [producer_session.py L612](../../kit/tools/producer_session.py#L612) [producer_session.py L398](../../kit/tools/producer_session.py#L398)
-- **Call** · `producer_session.turn` → `producer_session.isolate` · Dirty tree or changed retry • preserve without launching · [producer_session.py L615](../../kit/tools/producer_session.py#L615) [producer_session.py L617](../../kit/tools/producer_session.py#L617) [producer_session.py L462](../../kit/tools/producer_session.py#L462)
-- **Branch** · `producer_session.dispatch` → `Worktree setup hold` · Caught setup errors hold the order before a worker starts · [producer_session.py L599](../../kit/tools/producer_session.py#L599) [producer_session.py L600](../../kit/tools/producer_session.py#L600) [producer_session.py L601](../../kit/tools/producer_session.py#L601)
-- **Branch** · `producer_session.run` → `Discard stale retry` · Choose again when the order or feedback IDs changed · [producer_session.py L682](../../kit/tools/producer_session.py#L682) [producer_session.py L683](../../kit/tools/producer_session.py#L683)
-- **Wait** · `producer_session.run` → `Quota wait` · A reported compute pause takes precedence over dispatch · [producer_session.py L670](../../kit/tools/producer_session.py#L670) [producer_session.py L712](../../kit/tools/producer_session.py#L712)
-- **Stop** · `producer_session.run` → `Session replaced` · Stop if the brief reports another holder or generation · [producer_session.py L664](../../kit/tools/producer_session.py#L664) [producer_session.py L665](../../kit/tools/producer_session.py#L665)
+- **Call** · `producer_session.run` → `producer_session.check_departments` · Recheck held orders before new selection · [producer_session.py L745](../../kit/tools/producer_session.py#L745) [producer_session.py L572](../../kit/tools/producer_session.py#L572)
+- **Call** · `producer_session.run` → `producer_session.reconcile` · Reconcile an unfinished saved task before entering the loop · [producer_session.py L715](../../kit/tools/producer_session.py#L715) [producer_session.py L510](../../kit/tools/producer_session.py#L510)
+- **Call** · `producer_session.turn` → `producer_session.observe` · Check state before launch · [producer_session.py L657](../../kit/tools/producer_session.py#L657) [producer_session.py L402](../../kit/tools/producer_session.py#L402)
+- **Call** · `producer_session.turn` → `producer_session.isolate` · Dirty tree or changed retry • preserve without launching · [producer_session.py L660](../../kit/tools/producer_session.py#L660) [producer_session.py L662](../../kit/tools/producer_session.py#L662) [producer_session.py L669](../../kit/tools/producer_session.py#L669) [producer_session.py L484](../../kit/tools/producer_session.py#L484)
+- **Branch** · `producer_session.dispatch` → `Worktree setup hold` · Caught setup errors hold the order before a worker starts · [producer_session.py L644](../../kit/tools/producer_session.py#L644) [producer_session.py L645](../../kit/tools/producer_session.py#L645) [producer_session.py L646](../../kit/tools/producer_session.py#L646)
+- **Branch** · `producer_session.run` → `Discard stale retry` · Choose again when the order or feedback IDs changed · [producer_session.py L739](../../kit/tools/producer_session.py#L739) [producer_session.py L740](../../kit/tools/producer_session.py#L740)
+- **Wait** · `producer_session.run` → `Quota wait` · A reported compute pause takes precedence over dispatch · [producer_session.py L727](../../kit/tools/producer_session.py#L727) [producer_session.py L769](../../kit/tools/producer_session.py#L769)
+- **Stop** · `producer_session.run` → `Session replaced` · Stop if the brief reports another holder or generation · [producer_session.py L721](../../kit/tools/producer_session.py#L721) [producer_session.py L722](../../kit/tools/producer_session.py#L722)
 - **Retry** · `Service exit` → `Restart on failure` · The supplied service restarts on failure after 15 seconds, except exit 78 · [producer-session.service L10](../../kit/tools/producer-session.service#L10) [producer-session.service L11](../../kit/tools/producer-session.service#L11) [producer-session.service L12](../../kit/tools/producer-session.service#L12) [producer-session.service L13](../../kit/tools/producer-session.service#L13)
-- **Stop** · `producer_session.beat` → `Cancelled or expiring` · The heartbeat guard also checks the 12-second cutoff during an active turn · [producer_session.py L297](../../kit/tools/producer_session.py#L297) [producer_session.py L299](../../kit/tools/producer_session.py#L299) [producer_session.py L351](../../kit/tools/producer_session.py#L351)
-- **Branch** · `producer_session.run` → `Repair check` · Explicit repair skips isolated work and can clear eligible ordinary holds · [producer_session.py L641](../../kit/tools/producer_session.py#L641) [producer_session.py L648](../../kit/tools/producer_session.py#L648) [producer_session.py L650](../../kit/tools/producer_session.py#L650) [producer_session.py L652](../../kit/tools/producer_session.py#L652)
-- **Wait** · `producer_session.run` → `Idle polling` · Wait up to 18 seconds per loop, bounded by the next retry and the session deadline · [producer_session.py L708](../../kit/tools/producer_session.py#L708) [producer_session.py L709](../../kit/tools/producer_session.py#L709) [producer_session.py L712](../../kit/tools/producer_session.py#L712)
-- **Tool** · `team_git.report_location` → `work_queue.record_checkout_location` · Send the location and stopped flag using the provided tool caller · [team_git.py L167](../../kit/tools/team_git.py#L167) [team_git.py L169](../../kit/tools/team_git.py#L169) [work_queue.py L671](../../backend/work_queue.py#L671) [work_queue.py L38](../../backend/work_queue.py#L38) [app.py L325](../../backend/app.py#L325)
+- **Stop** · `producer_session.beat` → `Cancelled or expiring` · The heartbeat guard also checks the 12-second cutoff during an active turn · [producer_session.py L301](../../kit/tools/producer_session.py#L301) [producer_session.py L303](../../kit/tools/producer_session.py#L303) [producer_session.py L355](../../kit/tools/producer_session.py#L355)
+- **Branch** · `producer_session.run` → `Repair check` · Explicit repair skips isolated work and can clear eligible ordinary holds · [producer_session.py L698](../../kit/tools/producer_session.py#L698) [producer_session.py L705](../../kit/tools/producer_session.py#L705) [producer_session.py L707](../../kit/tools/producer_session.py#L707) [producer_session.py L709](../../kit/tools/producer_session.py#L709)
+- **Wait** · `producer_session.run` → `Idle polling` · Wait up to 18 seconds per loop, bounded by the next retry and the session deadline · [producer_session.py L765](../../kit/tools/producer_session.py#L765) [producer_session.py L766](../../kit/tools/producer_session.py#L766) [producer_session.py L769](../../kit/tools/producer_session.py#L769)
+- **Tool** · `team_git.report_location` → `work_queue.record_checkout_location` · Send the location and stopped flag using the provided tool caller · [team_git.py L167](../../kit/tools/team_git.py#L167) [team_git.py L169](../../kit/tools/team_git.py#L169) [work_queue.py L685](../../backend/work_queue.py#L685) [work_queue.py L38](../../backend/work_queue.py#L38) [app.py L325](../../backend/app.py#L325)
 - **Branch** · `producer_pool.save` → `Return or keep checkout` · Require a stopped writer, enabled pool, verified clean revision and passing protection checks · [producer_pool.py L270](../../backend/producer_pool.py#L270) [producer_pool.py L273](../../backend/producer_pool.py#L273) [producer_pool.py L275](../../backend/producer_pool.py#L275) [producer_pool.py L277](../../backend/producer_pool.py#L277) [producer_pool.py L285](../../backend/producer_pool.py#L285) [producer_pool.py L289](../../backend/producer_pool.py#L289)
-- **Branch** · `producer_session.pause_task` → `Quota disposition` · A verified return completes this order locally. Retry an unchanged turn after reset or hold uncertain work · [producer_session.py L447](../../kit/tools/producer_session.py#L447) [producer_session.py L452](../../kit/tools/producer_session.py#L452) [producer_session.py L454](../../kit/tools/producer_session.py#L454) [producer_session.py L458](../../kit/tools/producer_session.py#L458)
-- **Branch** · `producer_session.launch` → `Hard turn timeout` · Journal timeout before signalling the group. Confirm shutdown before returning to the turn · [producer_session.py L23](../../kit/tools/producer_session.py#L23) [producer_session.py L325](../../kit/tools/producer_session.py#L325) [producer_session.py L343](../../kit/tools/producer_session.py#L343) [producer_session.py L347](../../kit/tools/producer_session.py#L347) [producer_session.py L354](../../kit/tools/producer_session.py#L354) [producer_session.py L358](../../kit/tools/producer_session.py#L358) [producer_session.py L363](../../kit/tools/producer_session.py#L363) [producer_session.py L366](../../kit/tools/producer_session.py#L366) [producer_session.py L385](../../kit/tools/producer_session.py#L385) [producer_session.py L632](../../kit/tools/producer_session.py#L632) [producer_session.py L637](../../kit/tools/producer_session.py#L637)
-- **Branch** · `producer_session.launch` → `Worker outcome` · A normal exit can report completion, an access issue, a requested hold or failure. Apply the checks in code order · [producer_session.py L377](../../kit/tools/producer_session.py#L377) [producer_session.py L387](../../kit/tools/producer_session.py#L387) [producer_session.py L389](../../kit/tools/producer_session.py#L389) [producer_session.py L391](../../kit/tools/producer_session.py#L391) [producer_session.py L392](../../kit/tools/producer_session.py#L392)
-- **Branch** · `producer_session.reconcile` → `Timeout outcome` · After ownership checks, isolate unless a new publication is saved on a clean worktree · [producer_session.py L495](../../kit/tools/producer_session.py#L495) [producer_session.py L497](../../kit/tools/producer_session.py#L497) [producer_session.py L499](../../kit/tools/producer_session.py#L499) [producer_session.py L505](../../kit/tools/producer_session.py#L505) [producer_session.py L655](../../kit/tools/producer_session.py#L655) [test_producer_recovery.py L255](../../backend/test_producer_recovery.py#L255)
-- **Stop** · `producer_session.launch` → `Unsafe timeout` · A startup timeout, access error or unconfirmed shutdown still stops dispatch · [producer_session.py L344](../../kit/tools/producer_session.py#L344) [producer_session.py L384](../../kit/tools/producer_session.py#L384) [producer_session.py L366](../../kit/tools/producer_session.py#L366) [producer_session.py L289](../../kit/tools/producer_session.py#L289)
+- **Branch** · `producer_session.pause_task` → `Quota disposition` · A verified return completes this order locally. Retry an unchanged turn after reset or hold uncertain work · [producer_session.py L467](../../kit/tools/producer_session.py#L467) [producer_session.py L473](../../kit/tools/producer_session.py#L473) [producer_session.py L475](../../kit/tools/producer_session.py#L475) [producer_session.py L479](../../kit/tools/producer_session.py#L479)
+- **Branch** · `producer_session.launch` → `Hard turn timeout` · Journal timeout before signalling the group. Confirm shutdown before returning to the turn · [producer_session.py L23](../../kit/tools/producer_session.py#L23) [producer_session.py L329](../../kit/tools/producer_session.py#L329) [producer_session.py L347](../../kit/tools/producer_session.py#L347) [producer_session.py L351](../../kit/tools/producer_session.py#L351) [producer_session.py L358](../../kit/tools/producer_session.py#L358) [producer_session.py L362](../../kit/tools/producer_session.py#L362) [producer_session.py L367](../../kit/tools/producer_session.py#L367) [producer_session.py L370](../../kit/tools/producer_session.py#L370) [producer_session.py L389](../../kit/tools/producer_session.py#L389) [producer_session.py L689](../../kit/tools/producer_session.py#L689) [producer_session.py L694](../../kit/tools/producer_session.py#L694)
+- **Branch** · `producer_session.launch` → `Worker outcome` · A normal exit can report completion, an access issue, a requested hold or failure. Apply the checks in code order · [producer_session.py L381](../../kit/tools/producer_session.py#L381) [producer_session.py L391](../../kit/tools/producer_session.py#L391) [producer_session.py L393](../../kit/tools/producer_session.py#L393) [producer_session.py L395](../../kit/tools/producer_session.py#L395) [producer_session.py L396](../../kit/tools/producer_session.py#L396)
+- **Branch** · `producer_session.reconcile` → `Timeout outcome` · After ownership checks, isolate unless a new publication is saved on a clean worktree · [producer_session.py L517](../../kit/tools/producer_session.py#L517) [producer_session.py L519](../../kit/tools/producer_session.py#L519) [producer_session.py L521](../../kit/tools/producer_session.py#L521) [producer_session.py L527](../../kit/tools/producer_session.py#L527) [producer_session.py L712](../../kit/tools/producer_session.py#L712) [test_producer_recovery.py L255](../../backend/test_producer_recovery.py#L255)
+- **Stop** · `producer_session.launch` → `Unsafe timeout` · A startup timeout, access error or unconfirmed shutdown still stops dispatch · [producer_session.py L348](../../kit/tools/producer_session.py#L348) [producer_session.py L388](../../kit/tools/producer_session.py#L388) [producer_session.py L370](../../kit/tools/producer_session.py#L370) [producer_session.py L293](../../kit/tools/producer_session.py#L293)
 
 </details>
 
 **1. Check the existing session**<br>
 The Codex supervisor verifies the paired runner, game, grant, scope, worker limit and deadline. A reconnect uses the saved journal and a new fence on that same lease. Stop on revocation, expiry, replacement or uncertain shutdown. A reconnect retains the original deadline.<br>
-[`producer_session.current`](../../kit/tools/producer_session.py#L221) [`producer_session.connect`](../../kit/tools/producer_session.py#L230) [`producer_session.stopped`](../../kit/tools/producer_session.py#L287) [`production.reconnect_producer_session`](../../backend/production.py#L2188)
+[`producer_session.current`](../../kit/tools/producer_session.py#L225) [`producer_session.connect`](../../kit/tools/producer_session.py#L234) [`producer_session.stopped`](../../kit/tools/producer_session.py#L291) [`production.reconnect_producer_session`](../../backend/production.py#L2205)
 
 **2. Check capacity and compute**<br>
 A busy worker keeps its slot. A confirmed compute limit pauses dispatch. Only a stopped writer with a verified clean checkpoint can return eligible work to the pool. Wait for capacity or reset. Preserve local edits and recheck the original deadline before dispatch.<br>
-[`producer_session.run`](../../kit/tools/producer_session.py#L639) [`producer_session.beat`](../../kit/tools/producer_session.py#L296) [`producer_session.pause_task`](../../kit/tools/producer_session.py#L420) [`producer_pool.save`](../../backend/producer_pool.py#L247)
+[`producer_session.run`](../../kit/tools/producer_session.py#L696) [`producer_session.beat`](../../kit/tools/producer_session.py#L300) [`producer_session.pause_task`](../../kit/tools/producer_session.py#L440) [`producer_pool.save`](../../backend/producer_pool.py#L247)
 
 **3. Choose eligible work**<br>
-Read current personal feedback, cleared questions and the authorized queue. Exclude unsafe work and isolated orders. A ready count alone cannot authorize a checkout. If no work qualifies, wait for a change or a timeout before refreshing the brief. A hold on one order leaves independent work eligible.<br>
-[`producer_session.answers`](../../kit/tools/producer_session.py#L557) [`work_queue.producer_needs`](../../backend/work_queue.py#L273) [`work_queue.wait_for_producer_change`](../../backend/work_queue.py#L600)
+Use the personal brief to select one live feedback round, a cleared question, changed work on an owned checkout or new work. A new result, version or department resolution can wake the same checkout. Exclude unsafe work and isolated orders. A ready count alone cannot authorize a checkout. If no work qualifies, wait for a change or a timeout before refreshing the brief. A hold on one order leaves independent work eligible.<br>
+[`producer_session.answers`](../../kit/tools/producer_session.py#L584) [`work_queue.producer_needs`](../../backend/work_queue.py#L273) [`work_queue.wait_for_producer_change`](../../backend/work_queue.py#L614)
 
 **4. Run one turn**<br>
 Use a dedicated worktree. Journal the task before launch. Preserve a changed worktree before a launch or retry. The supervisor keeps checking the lease while the child runs. Never repeat an uncertain write. Retry an unchanged failed launch within limits. At timeout, journal the interruption before terminating the child group. A startup timeout stops the supervisor.<br>
-[`producer_session.turn`](../../kit/tools/producer_session.py#L610) [`producer_session.dispatch`](../../kit/tools/producer_session.py#L590) [`producer_session.launch`](../../kit/tools/producer_session.py#L302)
+[`producer_session.turn`](../../kit/tools/producer_session.py#L655) [`producer_session.dispatch`](../../kit/tools/producer_session.py#L635) [`producer_session.launch`](../../kit/tools/producer_session.py#L306)
 
 **5. Verify the outcome**<br>
 Check that the child exited and the worker slot is free. Compare the checkout owner, files, checkpoint and publication with the saved starting point. An unknown writer or conflicting owner stops dispatch. A new publication survives a lost reply. After a turn timeout, isolate even unchanged work unless a clean checkout has a new publication.<br>
-[`producer_session.observe`](../../kit/tools/producer_session.py#L398) [`producer_session.reconcile`](../../kit/tools/producer_session.py#L488) [`producer_session.finish_turn`](../../kit/tools/producer_session.py#L413)
+[`producer_session.observe`](../../kit/tools/producer_session.py#L402) [`producer_session.reconcile`](../../kit/tools/producer_session.py#L510) [`producer_session.finish_turn`](../../kit/tools/producer_session.py#L431)
 
 **6. Preserve and continue**<br>
-Keep local edits, the saved branch and the interrupted task together. Keep a changed order out of automatic retries, including feedback and newly cleared questions. A clean department hold can wake when its requirements resolve. After success or a local hold, recheck time, lease and queue under the same approval. Leave held feedback unacknowledged.<br>
-[`producer_session.isolate`](../../kit/tools/producer_session.py#L462) [`producer_session.check_departments`](../../kit/tools/producer_session.py#L546) [`producer_session.report`](../../kit/tools/producer_session.py#L291)
+Keep local edits, the saved branch and the interrupted task together. Keep isolated orders out of automatic retries, including feedback and newly cleared questions. A clean department hold can wake when its requirements resolve. After success or a local hold, recheck time, lease and queue under the same approval. On ordinary holds, route fresh replies without starting a worker or changing the stage.<br>
+[`producer_session.isolate`](../../kit/tools/producer_session.py#L484) [`producer_session.check_departments`](../../kit/tools/producer_session.py#L572) [`producer_session.report`](../../kit/tools/producer_session.py#L295)
 
 > Run python3 docs/architecture/render.py --verify-producer with the backend test environment. The replay holds one dirty checkout, publishes a different order, handles feedback once, picks up new work and respects Stop. It uses scripted turns, real MCP calls and temporary Git worktrees. Live harness behavior still needs observation.
 

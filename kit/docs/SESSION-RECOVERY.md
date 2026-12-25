@@ -71,7 +71,11 @@ Use a named plan for specific assignments. For a producer that should keep picki
 
 Use a trusted local clone with an up-to-date integration branch. No fetch or push is performed by the scheduler. Each new order gets a separate local branch and worktree beside the private session directory. The source checkout is used for preflight and Git worktree creation. Add an `orders` map as above for existing checkouts on this computer. An old reservation or another machine's worktree cannot be silently taken over.
 
-When the worker returns, the supervisor reads the paired inbox and the ranked `get_producer_brief.needs` list. It handles live feedback first, then questions with fresh editor clearance, then assigned and eligible new orders. Required holds and uncertain workers stay out of automatic pickup. Only a fresh Studio checkout for the exact selected order allows work to begin. All producer turns use the same approved window. When no eligible work remains, `wait_for_producer_change` listens from the last observed revision. A change prompts a fresh check. Waiting does not call the model.
+The supervisor uses the personal brief for live feedback, cleared questions, changed checkouts and available orders, in that order. Startup still checks the inbox. Each feedback turn covers one review round. An ordinary hold allows fresh feedback to be recorded while preserving the hold. Dirty or uncertain work stays isolated.
+
+A completed turn leaves a receipt for the order version, result count and checkout. A newer version, additional result or resolved department requirement can prompt a new turn on an eligible checkout. The supervisor rechecks the local branch, checkout and reserved paths. A returned checkout stays out of its original supervisor’s queue.
+
+All turns use the same approved window. When the queue is quiet, `wait_for_producer_change` listens from the last observed revision. A change prompts a fresh check. Waiting does not call the model.
 
 For the timeout test, run `python3 backend/test_producer_recovery.py --timeout` with the backend dependencies. A temporary supervisor uses a five-second turn limit. The first process claims work, edits its tree and hangs. After termination, a second order reaches review, gets a revision and the queue accepts fresh work. The test checks the original grant, session, generation and deadline.
 

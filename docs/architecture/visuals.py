@@ -134,7 +134,7 @@ panels = [
     ("Work", "Returned orders and fresh orders take different paths. On fresh work, the claim depends on the child following its instructions.", [
         ("permission", "producer_session.beat", "production.heartbeat_producer_session", "Check the lease"),
         ("map", "producer_session.run", "work_queue.get_producer_brief", "Read the brief and revision"),
-        ("answer", "producer_session.answers", "tickets_inbox.get_inbox", "Check assigned feedback"),
+        ("answer", "work_queue.get_producer_brief", "producer_session.answers", "Check assigned feedback"),
         ("continuity", "producer_session.restore", "work_queue.claim_next_work", "Return only · claim a saved order"),
         ("continuity", "producer_session.restore", "team_git.prepare", "Return only · restore its revision"),
         ("checkout", "producer_session.provision", "git worktree add", "Fresh only · create a worktree"),
@@ -149,7 +149,7 @@ panels = [
         ("map", "producer_session.run", "work_queue.wait_for_producer_change", "When waiting, check for a change"),
         ("continuity", "producer_signals", "producer_pool.revision", "Read the game revision"),
         ("map", "producer_session.run", "work_queue.get_producer_brief", "Next iteration · refresh the brief"),
-        ("answer", "producer_session.answers", "tickets_inbox.get_inbox", "When free, check personal routing"),
+        ("answer", "work_queue.get_producer_brief", "producer_session.answers", "When free, check personal routing"),
     ]),
     ("Recovery", "These are alternatives. Isolating edits preserves the checkout. A quota return has separate checks. Reconnect requires a valid original session.", [
         ("continuity", "producer_session.snapshot", "production.snapshot_for", "Read ownership and capacity"),
