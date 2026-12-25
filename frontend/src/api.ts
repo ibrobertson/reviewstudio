@@ -1,6 +1,7 @@
 import type {
   CatchupPayload,
   NotificationItem,
+  ProducerRequestNotice,
   NotificationView,
   NotificationPrefs,
   ReplyItem,
@@ -345,7 +346,7 @@ export const api = {
   dismissCatchup: (slug: string) =>
     req<{ ok: boolean; since: string }>(`/api/projects/${encodeURIComponent(slug)}/catchup/dismiss`, { method: 'POST' }),
   listNotifications: (view: NotificationView, before?: number) =>
-    req<{ notifications: NotificationItem[]; unread: number; enabled: boolean; has_more: boolean }>(
+    req<{ notifications: NotificationItem[]; producer_requests: ProducerRequestNotice[]; unread: number; enabled: boolean; has_more: boolean }>(
       '/api/notifications?view=' + view + (before ? '&before=' + before : ''),
     ),
   markNotificationsRead: (payload: { ids?: number[]; all?: boolean; unread?: boolean }) =>

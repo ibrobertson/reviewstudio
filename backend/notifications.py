@@ -195,7 +195,15 @@ def list_notifications(request: Request, limit: int = 40, view: Literal["all", "
             "SELECT COUNT(*) FROM notifications WHERE user_id = ? AND read_at IS NULL", (actor.user_id,)
         ).fetchone()[0]
         enabled = get_prefs(conn, actor.user_id)["enabled"]
+        # Actionable requests stay visible until decided, independently of bell history,
+        # read state and pagination. Only the signed-in game owner can act on them.
+        pending = conn.execute(
+            """SELECT r.id, r.project_slug, r.client
+               FROM production_session_requests r JOIN projects p ON p.slug = r.project_slug
+               WHERE r.state = 'pending' AND p.owner_user_id = ? ORDER BY r.id""", (actor.user_id,)
+        ).fetchall() if actor.api_key_id is None else []
     return {"notifications": [_serialize(r) for r in rows[:limit]], "unread": unread, "enabled": enabled,
+            "producer_requests": [dict(r) for r in pending],
             "has_more": len(rows) > limit}
 
 

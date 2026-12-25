@@ -33,7 +33,7 @@ import { api, formatStatusLabel, req, statusPillClass } from '../api'
 import { errorMessage } from '../utils'
 import { OrderLinks } from './OrderLinks'
 import { WorkOrderBrief } from './WorkOrderBrief'
-import { agentLabel } from './CheckoutCard'
+import { agentLabel, producerLabel } from './CheckoutCard'
 import {
   Ownership,
   stamp as when,
@@ -109,6 +109,7 @@ type Props = {
   clearShortcut: () => void
   project: string
   isDirector: boolean
+  onDecision: () => void
   open: (id: string) => void
   index: Index
   reload: () => void
@@ -133,7 +134,7 @@ function OrderRefs({ text }: { text: string }) {
   return <>{text.split(/(\bWO-\d+\b)/gi).map((part, i) => i % 2 ? <OrderLink key={i} wo={part} /> : part)}</>
 }
 
-export function ProductionView({ reviews: library, shortcut, clearShortcut, project, isDirector, open, index, reload, focus, clearFocus, goRoadmap }: Props) {
+export function ProductionView({ reviews: library, shortcut, clearShortcut, project, isDirector, onDecision, open, index, reload, focus, clearFocus, goRoadmap }: Props) {
   const { plan, orders, byId, dept, children, parents, roots, edges, family } = index
   const history = useMemo(() => historyByOrder(library, project), [library, project])
   const data = plan.production
@@ -202,12 +203,14 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
     setSaved(undefined)
     clearFocus()
   }
-  const requestId = data?.authorization.pending_requests[0]?.id
   useEffect(() => {
-    if (requestId && isDirector && !focus) setControls(true)
-  }, [requestId, project, isDirector, focus])
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(''), 6000)
+    return () => window.clearTimeout(timer)
+  }, [notice])
   async function run(fn: () => Promise<unknown>) {
     setBusy(true)
+    setNotice('')
     setError('')
     try {
       await fn()
@@ -219,7 +222,14 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
     }
   }
   const decide = (r: Request, approve: boolean) =>
-    run(() => req(`${url}/requests/${r.id}/decide`, { method: 'POST', body: JSON.stringify({ approve }) }))
+    run(async () => {
+      try {
+        await req(`${url}/requests/${r.id}/decide`, { method: 'POST', body: JSON.stringify({ approve }) })
+        setNotice(`Request #${r.id} ${approve ? 'approved' : 'declined'}.`)
+      } finally {
+        onDecision()
+      }
+    })
   const revoke = (grant: number) => run(() => req(`${url}/grants/${grant}/revoke`, { method: 'POST' }))
   const setOwner = (owner: 'git' | 'reviewstudio') =>
     run(() => req(`${url}/status-owner`, { method: 'POST', body: JSON.stringify({ status_owner: owner }) }))
@@ -541,6 +551,31 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
   }
   return (
     <section className={'team-view production-view' + (single ? ' single-order' : '')}>
+      {error && (
+        <p role="alert" className="team-alert">
+          {error}
+        </p>
+      )}
+      {notice && <p role="status">{notice}</p>}
+      {auth.pending_requests.map(r => (
+        <section key={r.id} className="producer-request" aria-label={'Producer request #' + r.id}>
+          <div className="request-heading">
+            <strong>{isDirector ? 'Awaiting your approval' : 'Awaiting owner approval'}</strong>
+            <span>Request #{r.id} · {when(r.created_at)}</span>
+          </div>
+          <div><b>{producerLabel(r.client)}</b> · {r.max_workers} worker{r.max_workers === 1 ? '' : 's'} · {r.duration_minutes} min · from {r.requested_by_name}</div>
+          <div>{r.scope.length ? 'Selected orders · ' + r.scope.join(', ') : 'Whole game · includes newly ready orders'}</div>
+          {r.reason && <div className="request-reason">{r.reason}</div>}
+          {isDirector && (
+            <div className="request-actions">
+              <button className="btn primary" disabled={busy} onClick={() => decide(r, true)}>
+                {r.scope.length ? 'Approve selected orders' : 'Approve whole game'} · {r.duration_minutes} min
+              </button>
+              <button className="btn" disabled={busy} onClick={() => decide(r, false)}>Decline</button>
+            </div>
+          )}
+        </section>
+      ))}
       <div className="page-title">
         <div>
           <div className="eyebrow">{project} / Production</div>
@@ -584,12 +619,6 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
           </button>
         </div>
       </div>
-      {error && (
-        <p role="alert" className="team-alert">
-          {error}
-        </p>
-      )}
-      {notice && <p role="status">{notice}</p>}
       {desk && <DepartmentRequests project={project} order={desk === 'all' ? undefined : desk}
         close={() => setDesk(null)} reload={reload}/>}
       {data && brief !== null && (
@@ -620,7 +649,6 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
           }}>
             {session ? <Play size={15} /> : <CirclePause size={15} />} Producer session ·{' '}
             {session?.recovery ? phases[session.recovery.phase] : session ? (session.contact_lost ? 'Heartbeat overdue' : 'Active') : 'Paused'}
-            {!!auth.pending_requests.length && ' · ' + auth.pending_requests.length + ' requests'}
             <ChevronDown size={15} />
           </button>
           <button className="button" aria-expanded={pending} onClick={() => setPending(!pending)}>
@@ -790,34 +818,6 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
                   {r.mode === 'manual' && ' Delivery will stay manual.'}
                 </p>
               ))}
-            {auth.pending_requests.map((r) => (
-              <div key={r.id} className="team-line">
-                <span className="pill amber">Request #{r.id}</span>
-                <strong>{r.client}</strong>
-                <span>
-                  {r.max_workers} worker(s) · {r.duration_minutes} min
-                </span>
-                <span>{r.scope.length ? r.scope.join(', ') : 'Whole game · includes newly ready orders'}</span>
-                {r.reason && <span className="muted">{r.reason}</span>}
-                <span className="muted">
-                  from {r.requested_by_name} · {when(r.created_at)}
-                </span>
-                {isDirector && (
-                  <>
-                    <button
-                      disabled={busy}
-                      className="btn primary sm"
-                      onClick={() => decide(r, true)}
-                    >
-                      {r.scope.length ? 'Approve selected orders' : 'Approve whole game'} · {r.duration_minutes} min
-                    </button>
-                    <button disabled={busy} className="btn sm" onClick={() => decide(r, false)}>
-                      Decline
-                    </button>
-                  </>
-                )}
-              </div>
-            ))}
             {auth.grants.map((g) => (
               <div key={g.id} className="team-line">
                 <span className="pill green">Approved #{g.id}</span>

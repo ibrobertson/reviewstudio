@@ -29,6 +29,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 import claims
+import events
 import producer_pool
 import producer_recovery
 import review_flow
@@ -2003,8 +2004,13 @@ def request_production_session(body: SessionRequest, request: Request) -> dict:
         done = replay(conn, body.project, actor, "request_production_session", body)
         if done:
             return done
-        return remember(conn, body.project, actor, "request_production_session", body,
-                        request_session(conn, actor, body))
+        result = remember(conn, body.project, actor, "request_production_session", body,
+                          request_session(conn, actor, body))
+        owner = conn.execute("SELECT owner_user_id FROM projects WHERE slug=?", (body.project,)).fetchone()[0]
+    # Notify only after commit, so a listening browser always sees the new state.
+    if owner and not result["reused"]:
+        events.push_notification_ping({owner})
+    return result
 
 
 @router.post("/requests")
@@ -2042,32 +2048,35 @@ def decide_request(game: str, request_id: int, body: Decision, request: Request)
             conn.execute("""UPDATE production_session_requests SET state='declined',decided_at=?,decided_by_user_id=?,
                             decision_note=? WHERE id=?""", (now, actor.user_id, body.note, request_id))
             record_event(conn, game, "session_declined", f"request:{request_id}", {"request_id": request_id}, actor)
-            return {"request_id": request_id, "state": "declined"}
-        holder_key = body.holder_key_id or req["holder_key_id"]
-        if not holder_key:
-            raise HTTPException(422, "Choose the agent key that will run this session")
-        key = conn.execute("""SELECT id,created_by FROM api_keys WHERE id=? AND revoked=0
-            AND (COALESCE(project_slug,'')='' OR project_slug=?) AND (COALESCE(expires_at,'')='' OR expires_at>?)""",
-            (holder_key, game, now)).fetchone()
-        if not key or key["created_by"] is None or not can_decide(
-                permission_for_project(_key_owner_actor(conn, key["created_by"]), game)):
-            raise HTTPException(422, "That agent key cannot run production for this game")
-        import producer_startup
-        producer_startup.recheck_scope(conn, game, req["scope_json"], key["created_by"], holder_key)
-        minutes = body.duration_minutes or req["duration_minutes"]
-        expires = _stamp(time.time() + minutes * 60)
-        conn.execute("""UPDATE production_session_requests SET state='approved',decided_at=?,decided_by_user_id=?,
-                        decision_note=? WHERE id=?""", (now, actor.user_id, body.note, request_id))
-        cur = conn.execute("""INSERT INTO production_grants(project_slug,request_id,approved_by_user_id,holder_user_id,
-            holder_key_id,client,runner_key_id,scope_json,max_workers,expires_at,created_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
-            (game, request_id, actor.user_id, key["created_by"], holder_key, body.client or req["client"],
-             req["runner_key_id"], req["scope_json"], body.max_workers or req["max_workers"], expires, now))
-        gid = int(cur.lastrowid)
-        record_event(conn, game, "session_approved", f"grant:{gid}",
-                     {"request_id": request_id, "grant_id": gid, "client": body.client or req["client"],
-                      "holder_key_id": holder_key, "expires_at": expires}, actor)
-        return {"request_id": request_id, "state": "approved", "grant_id": gid, "expires_at": expires}
+            result = {"request_id": request_id, "state": "declined"}
+        else:
+            holder_key = body.holder_key_id or req["holder_key_id"]
+            if not holder_key:
+                raise HTTPException(422, "Choose the agent key that will run this session")
+            key = conn.execute("""SELECT id,created_by FROM api_keys WHERE id=? AND revoked=0
+                AND (COALESCE(project_slug,'')='' OR project_slug=?) AND (COALESCE(expires_at,'')='' OR expires_at>?)""",
+                (holder_key, game, now)).fetchone()
+            if not key or key["created_by"] is None or not can_decide(
+                    permission_for_project(_key_owner_actor(conn, key["created_by"]), game)):
+                raise HTTPException(422, "That agent key cannot run production for this game")
+            import producer_startup
+            producer_startup.recheck_scope(conn, game, req["scope_json"], key["created_by"], holder_key)
+            minutes = body.duration_minutes or req["duration_minutes"]
+            expires = _stamp(time.time() + minutes * 60)
+            conn.execute("""UPDATE production_session_requests SET state='approved',decided_at=?,decided_by_user_id=?,
+                            decision_note=? WHERE id=?""", (now, actor.user_id, body.note, request_id))
+            cur = conn.execute("""INSERT INTO production_grants(project_slug,request_id,approved_by_user_id,holder_user_id,
+                holder_key_id,client,runner_key_id,scope_json,max_workers,expires_at,created_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                (game, request_id, actor.user_id, key["created_by"], holder_key, body.client or req["client"],
+                 req["runner_key_id"], req["scope_json"], body.max_workers or req["max_workers"], expires, now))
+            gid = int(cur.lastrowid)
+            record_event(conn, game, "session_approved", f"grant:{gid}",
+                         {"request_id": request_id, "grant_id": gid, "client": body.client or req["client"],
+                          "holder_key_id": holder_key, "expires_at": expires}, actor)
+            result = {"request_id": request_id, "state": "approved", "grant_id": gid, "expires_at": expires}
+    events.push_notification_ping({actor.user_id})
+    return result
 
 
 def _key_owner_actor(conn, user_id: int) -> Actor:

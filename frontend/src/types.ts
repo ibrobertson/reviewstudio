@@ -667,6 +667,12 @@ export interface CommunitySeed {
   selected?: string[]
 }
 
+export interface ProducerRequestNotice {
+  id: number
+  project_slug: string
+  client: string
+}
+
 export type NotificationView = 'all' | 'unread' | 'mentions'
 
 export interface NotificationItem {

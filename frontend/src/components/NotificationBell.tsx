@@ -2,17 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Bell, BellOff, Check, Mail, Settings } from 'lucide-react'
 import { api } from '../api'
 import { Timestamp } from './Timestamp'
-import type { NotificationItem, NotificationPrefs, NotificationView } from '../types'
+import type { ProducerRequestNotice, NotificationItem, NotificationPrefs, NotificationView } from '../types'
 import { errorMessage } from '../utils'
 
 interface Props {
   /** Bumped when the server says this person has a new notification. */
   refreshKey: number
+  onRequests: (requests: ProducerRequestNotice[]) => void
   /** Go to what the notification is about. */
   onOpen: (n: NotificationItem) => void
 }
 
-export function NotificationBell({ refreshKey, onOpen }: Props) {
+export function NotificationBell({ refreshKey, onOpen, onRequests }: Props) {
   const [open, setOpen] = useState(false)
   const [items, setItems] = useState<NotificationItem[]>([])
   const [view, setView] = useState<NotificationView>('all')
@@ -37,6 +38,7 @@ export function NotificationBell({ refreshKey, onOpen }: Props) {
         if (seq !== loadSeqRef.current) return
         setItems(cur => before ? [...cur, ...r.notifications] : r.notifications)
         setMore(r.has_more)
+        onRequests(r.producer_requests ?? [])
         setUnread(r.unread)
         setEnabled(r.enabled)
       })
@@ -44,10 +46,18 @@ export function NotificationBell({ refreshKey, onOpen }: Props) {
         if (seq === loadSeqRef.current) setErr(errorMessage(ex, 'Could not load notifications.'))
       })
       .finally(() => { if (seq === loadSeqRef.current) setLoading(false) })
-  }, [view])
+  }, [view, onRequests])
 
   useEffect(() => {
     load()
+    const resume = () => {
+      if (!document.hidden) load()
+    }
+    document.addEventListener('visibilitychange', resume)
+    return () => {
+      ++loadSeqRef.current
+      document.removeEventListener('visibilitychange', resume)
+    }
   }, [load, refreshKey])
 
   // Close when clicking outside or pressing Escape.

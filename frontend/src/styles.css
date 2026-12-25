@@ -2004,3 +2004,34 @@ a.order-link:focus-visible { outline: 2px solid var(--orange); outline-offset: 2
   .gs-rule, .gs-pair { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .gs-dept summary span + span { display: block; margin-left: 16px; }
 }
+
+/* Keep the live decision link in reach even partway through a long review. */
+.producer-notice {
+  position: sticky;
+  top: 54px;
+  z-index: 8;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 clamp(12px, 3vw, 26px);
+  background: #332919;
+  border-bottom: 1px solid #65502c;
+  color: #ffcf78;
+}
+.producer-notice [role="status"] { min-width: 0; display: flex; gap: 12px; align-items: baseline; }
+.producer-notice span { color: #f4e3c8; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.producer-notice strong { white-space: nowrap; }
+.producer-notice .btn, .producer-notice select {
+  color: #251d0e; background: #ffcf78; border: 0; flex-shrink: 0; max-width: 42%; width: auto;
+}
+.producer-notice .btn:hover { background: #ffdfaa; }
+.main:has(> .producer-notice) .sticky-panel-heading { top: 108px; }
+@media (min-width: 1101px) {
+  .main:has(> .producer-notice) .feedback { top: 122px; max-height: calc(100vh - 138px); }
+}
+@media (max-width: 820px) {
+  .producer-notice { justify-content: space-between; gap: 6px; font-size: 12px; }
+  .producer-notice [role="status"] { display: grid; gap: 0; }
+  .producer-notice strong { overflow: hidden; text-overflow: ellipsis; }
+}

@@ -1,3 +1,4 @@
+import { producerLabel } from './components/CheckoutCard'
 import { OrderLink, OrderNavigation } from './components/OrderLink'
 import { IdeaVotes } from './components/IdeaVotes'
 import { MyActivity } from './components/MyActivity'
@@ -54,6 +55,7 @@ import type {
   DecisionItem,
   ProjectOverviewPayload,
   ProjectSummary,
+  ProducerRequestNotice,
   BoardOrder,
   ReviewSummary,
   TicketItem,
@@ -528,6 +530,7 @@ export default function App() {
   const [passwordOpen, setPasswordOpen] = useState(false)
   const [passwordLater, setPasswordLater] = useState(false)
   const [devicesOpen, setDevicesOpen] = useState(false)
+  const [producerRequests, setProducerRequests] = useState<ProducerRequestNotice[]>([])
   const [notifRefreshKey, setNotifRefreshKey] = useState(0)
   const [discussion, setDiscussion] = useState<{project: string; requestId: number}>()
   const [communityRefreshKey, setCommunityRefreshKey] = useState(0)
@@ -1125,6 +1128,7 @@ export default function App() {
     workspaceAbortRef.current?.abort()
     await api.logout().catch(() => {})
     setProjects([])
+    setProducerRequests([])
     setFocus(undefined)
     setProjectsLoaded(false)
     setProjectSlug('')
@@ -1171,6 +1175,15 @@ export default function App() {
     )
   }
 
+  const approvals = producerRequests.filter(r =>
+    projects.some(p => p.slug === r.project_slug && p.owner_user_id === auth.user?.id))
+  const approvalGames = [...new Set(approvals.map(r => r.project_slug))]
+  const gameName = (slug: string) => projects.find(p => p.slug === slug)?.name || slug
+  const openRequests = (slug: string) => {
+    setProjectSlug(slug)
+    navigateView('production', false, 'session')
+    setBoardRefreshKey(n => n + 1)
+  }
   const singleGame = isActiveProjectTeam && !!activeProject
   const homeView = singleGame ? 'overview' : isActiveProjectTeam ? 'needs' : 'reviews'
   return (
@@ -1468,6 +1481,7 @@ export default function App() {
             {auth.user && (auth.kind === 'owner' || auth.kind === 'friend') && (
               <NotificationBell
                 refreshKey={notifRefreshKey}
+                onRequests={setProducerRequests}
                 onOpen={(n) => {
                   if (n.target_type === 'department_request') {
                     setDiscussion({project: n.project_slug, requestId: Number(n.target_id)})
@@ -1515,6 +1529,26 @@ export default function App() {
           </div>
         </header>
 
+        {approvals.length > 0 && (
+          <div className="producer-notice" role="region" aria-label="Producer approvals">
+            <div role="status">
+              <strong>{approvals.length === 1 ? 'Producer approval needed' : approvals.length + ' producer requests'}</strong>
+              <span>{approvalGames.length === 1
+                ? gameName(approvalGames[0]) + (approvals.length === 1 ? ' · ' + producerLabel(approvals[0].client) + ' · #' + approvals[0].id : '')
+                : approvalGames.length + ' games awaiting your decision'}</span>
+            </div>
+            {approvalGames.length === 1 ? (
+              <button className="btn sm" onClick={() => openRequests(approvalGames[0])}>
+                Review <ArrowRight size={14} />
+              </button>
+            ) : (
+              <select aria-label="Review requests by game" value="" onChange={e => openRequests(e.target.value)}>
+                <option value="" disabled>Review by game</option>
+                {approvalGames.map(slug => <option key={slug} value={slug}>{gameName(slug)}</option>)}
+              </select>
+            )}
+          </div>
+        )}
         {connectionErr && (
           <div className="conn-banner">
             <AlertTriangle size={14} />
@@ -2241,6 +2275,8 @@ export default function App() {
 
             {(view === 'production' || view === 'board' || view === 'documents') && projectSlug && isActiveProjectTeam && (singleGame || projectSlug === 'all') && (
               <PlanningWorkspace key={projectSlug} reviews={reviews} focus={focus} clearFocus={() => setFocus(undefined)} shortcut={shortcut} clearShortcut={() => setShortcut(undefined)} project={projectSlug} open={openReview} isDirector={gameOwner}
+                requestIds={approvals.filter(r => r.project_slug === projectSlug).map(r => r.id).join(',')}
+                onDecision={() => setNotifRefreshKey(n => n + 1)}
                 view={view} refresh={boardRefreshKey} navigate={(target, order) => {
                   navigateView(target)
                   setFocus(order)

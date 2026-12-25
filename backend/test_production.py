@@ -297,6 +297,11 @@ def run() -> None:
         assert req["state"] == "pending" and req["authorized"] is False
         assert tool(codex, "request_production_session", project=GAME, startup_token=startup(codex), client="codex", scope=["wo-7"],
                     max_workers=2, duration_minutes=60, idempotency_key="req-codex-2")["request_id"] == req["request_id"]
+        notices = "/api/notifications?view=unread"
+        assert owner.get(notices).json()["producer_requests"] == [
+            {"id": req["request_id"], "project_slug": GAME, "client": "codex"}]
+        assert lee.get(notices).json()["producer_requests"] == []
+        assert owner_api.get(notices).status_code == 403
         decide = f"/api/projects/{GAME}/production/requests/{req['request_id']}/decide"
         assert codex.post(decide, json=dict(approve=True)).status_code == 403          # the model cannot approve
         assert owner_api.post(decide, json=dict(approve=True)).status_code == 403      # nor the owner's own API key
@@ -304,6 +309,7 @@ def run() -> None:
         assert tool(codex, "get_production_snapshot", project=GAME)["authorization"]["grants"] == []
         grant = owner.post(decide, json=dict(approve=True))
         assert grant.status_code == 200, grant.text
+        assert owner.get(notices).json()["producer_requests"] == []
         grant_a = grant.json()["grant_id"]
         assert owner.post(decide, json=dict(approve=True)).status_code == 409         # one decision per request
         assert tool(claude, "acquire_producer_session", expect_error=True, project=GAME, grant_id=grant_a,
@@ -409,6 +415,8 @@ def run() -> None:
                      reason="decline me")
         assert owner.post(f"/api/projects/{GAME}/production/requests/{req_d['request_id']}/decide",
                           json=dict(approve=False)).json()["state"] == "declined"
+
+        assert all(r["id"] != req_d["request_id"] for r in owner.get(notices).json()["producer_requests"])
 
         # Nothing in phases 1 and 2 queues or launches work.
         assert count("deliveries") == deliveries_before

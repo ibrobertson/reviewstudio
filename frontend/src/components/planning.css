@@ -1891,3 +1891,27 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+.production-view .producer-request {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  padding: 16px;
+  margin-bottom: 20px;
+  border: 1px solid #695330;
+  border-left: 3px solid #ffcf78;
+  border-radius: 10px;
+  background: #28251f;
+  overflow-wrap: anywhere;
+}
+.producer-request .request-heading, .producer-request .request-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+}
+.producer-request .request-heading { justify-content: space-between; }
+.producer-request .request-heading strong { color: #ffcf78; font-size: 16px; }
+.producer-request .request-heading span, .producer-request .request-reason { color: #c8c3ba; }
+.producer-request .request-actions { margin-top: 7px; }
+.producer-request .request-actions button { max-width: 100%; white-space: normal; height: auto; min-height: 36px; }

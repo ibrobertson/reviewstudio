@@ -18,12 +18,14 @@ type Props = {
   isDirector: boolean
   view: 'production' | 'board' | 'documents'
   refresh: number
+  requestIds: string
+  onDecision: () => void
   navigate: (view: 'production' | 'board' | 'documents', focus?: Focus) => void
   open: (id: string) => void
   children: ReactNode
 }
 
-export function PlanningWorkspace({ reviews, focus, clearFocus, shortcut, clearShortcut, project, isDirector, view, refresh, navigate, open, children }: Props) {
+export function PlanningWorkspace({ reviews, focus, clearFocus, shortcut, clearShortcut, project, isDirector, view, refresh, requestIds, onDecision, navigate, open, children }: Props) {
   const [data, setData] = useState<Plan>()
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
@@ -57,7 +59,7 @@ export function PlanningWorkspace({ reviews, focus, clearFocus, shortcut, clearS
       controller.abort()
       clearInterval(timer)
     }
-  }, [url, project, revision, refresh, view])
+  }, [url, project, revision, refresh, view, requestIds])
   const index = useMemo(() => data && indexPlan(data), [data])
   if (project === 'all') return view === 'board' ? <>{children}</> : <h1>Select a game to see production</h1>
   const common = { project, isDirector, open, reload }
@@ -127,6 +129,7 @@ export function PlanningWorkspace({ reviews, focus, clearFocus, shortcut, clearS
           </div>
           <div hidden={view !== 'production'}>
             <ProductionView
+              onDecision={onDecision}
               reviews={reviews}
               shortcut={shortcut}
               clearShortcut={clearShortcut}
