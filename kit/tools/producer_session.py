@@ -438,6 +438,32 @@ class Supervisor:
                       hold_notes={**self.state.get("hold_notes", {}), wo: note})
         self.report("quota", f"{wo} · {reason}. {note}")
 
+    def isolate(self, wo, observed, reason):
+        """Keep the checkout and its files. Only a stopped turn with free capacity gets here."""
+        self.stopped()
+        local = observed["local"]
+        # observe() already checked the session, worker slot and checkout owner.
+        # Record the location for the recovery card without authorizing a release.
+        for cid, version, branch, _ in observed["claims"]:
+            if not branch or branch != local["branch"]:
+                continue
+            row = team_git.my_claim(self.call, self.project, cid)
+            if (row.get("pool_managed") and row["state"] == "active" and not row.get("restore_revision")
+                    and row["assignment_version"] == version and row["branch"] == branch):
+                self.call("record_checkout_location", claim_id=cid, assignment_version=version,
+                          machine=self.profile["computer"], **local, stopped=False,
+                          remote_verified=observed["remote"] == local["revision"])
+        if observed["checkpoint"]:
+            reason += f" · Checkpoint #{observed['checkpoint']}"
+        # Neither department clearance nor a new creative question resolves local edits.
+        # Retain the interrupted task for inspection without replaying or acknowledging it.
+        entry = dict(task=self.state.get("task"), observed=observed, failure=self.state.get("failure"))
+        self.save(isolated={**self.state.get("isolated", {}), wo: entry},
+                  held={**self.state["held"], wo: []},
+                  hold_notes={**self.state.get("hold_notes", {}), wo: reason},
+                  task=None, failure=None, retry=None, attempt=0)
+        self.report("recovering", f"{wo} · {reason}. Checking independent work.")
+
     def reconcile(self):
         """Only an unchanged failed launch can be retried. An upload is durable before its reply."""
         self.stopped()
@@ -446,13 +472,18 @@ class Supervisor:
         if self.state.get("failure") == "quota" and self.state.get("retry"):
             return
         before, after = task["before"], self.observe(wo)
-        if after["publication"] and after["publication"] != before["publication"]:
-            require(not after["local"]["dirty"], f"Review saved. Inspect local edits on {wo}")
+        published = after["publication"] and after["publication"] != before["publication"]
+        if after["local"]["dirty"]:
+            require(self.state.get("failure") not in ("repair", "interactive"),
+                    f"Check runner access and local edits on {wo}")
+            note = "Review saved. Inspect local edits" if published else "Local edits preserved for inspection"
+            return self.isolate(wo, after, note)
+        if published:
             self.finish_turn(f"{wo} · Review saved · {after['publication']}"[:300])
             return
         changed = any(before[k] != after[k] for k in ("checkpoint", "results", "version", "rounds"))
         no_result = self.state.get("failure") == "complete" and not changed
-        if (self.state.get("failure") == "hold" or no_result) and not after["local"]["dirty"]:
+        if self.state.get("failure") == "hold" or no_result:
             # A department hold affects this order, not the lifetime of the session.
             # observe() has verified that no worker or delivery is still running.
             requests = self.call("list_department_requests", wo=wo)["requests"]
@@ -466,11 +497,13 @@ class Supervisor:
             self.report("blocked", f"{wo} · {reason}. Checking independent work.")
             return
         if self.state.get("failure") == "complete":
-            require(not after["local"]["dirty"], f"Inspect local edits on {wo}")
             result = f"Checkpoint #{after['checkpoint']}" if after["checkpoint"] else "Studio result recorded"
             self.finish_turn(f"{wo} · {result}")
             return
-        require(before == after and not after["local"]["dirty"], f"{wo} changed. Inspect the checkout before resuming")
+        if before != after:
+            require(self.state.get("failure") not in ("repair", "interactive"),
+                    f"Check runner access and changed checkout on {wo}")
+            return self.isolate(wo, after, "Interrupted turn changed the checkout. Inspect before retrying")
         if self.state.get("failure") == "interactive":
             require(not self.state["attempt"], "Interactive approval still required. Check the CLI configuration")
             self.report("recovering", f"{wo} · Verifying unattended access before retrying")
@@ -503,6 +536,7 @@ class Supervisor:
         flags = brief.get("startup", {}).get("handoff_flags", [])
         unsafe = {f["wo"] for f in flags if f.get("kind") == "stuck" or
                   f.get("code") in ("WORKER_UNCONFIRMED", "DEPENDENCY_RECHECK")}
+        unsafe.update(self.state.get("isolated", {}))
         needs = brief.get("needs", [])
         # Re-read the personal inbox for actual round routing, including approval notes.
         inbox = self.call("get_inbox", mine=True)
@@ -552,11 +586,12 @@ class Supervisor:
     def turn(self, wo, ids, question=None):
         self.beat()
         observed = self.observe(wo)
-        require(not observed["local"]["dirty"], f"{wo} has local edits. Inspect the worktree")
         task = self.state.get("task")
-        if task:
-            require(task["before"] == observed, "Work changed during retry")
-        else:
+        if observed["local"]["dirty"]:
+            return self.isolate(wo, observed, "Local edits preserved for inspection")
+        if task and task["before"] != observed:
+            return self.isolate(wo, observed, "Work changed during retry. Inspect the checkout")
+        if not task:
             task = dict(wo=wo, feedback=ids, before=observed)
         self.save(task=task, retry=None, failure=None)
         self.report("working", f"{wo} · "+("Routing feedback" if ids else "Producer turn started"))
@@ -586,6 +621,8 @@ class Supervisor:
             held = dict(self.state["held"])
             for order in snap["orders"]:
                 wo = order["wo"]
+                if wo in self.state.get("isolated", {}):
+                    continue
                 if wo in held and order["stage"] != "blocked" and not any(
                         r["wo"] == wo and r["required"] for r in snap["department_requests"]):
                     del held[wo]

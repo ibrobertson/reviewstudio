@@ -59,6 +59,9 @@ def worker():
             sys.exit(1)
         if not (root/"held").exists() and not (root/"quota").exists():
             (root/"held").write_text(wo)
+            if (root/"dirty").exists():
+                call("claim_next_work", target_type="wo", wo=wo, paths=[wo+".py"], branch=Path.cwd().name)
+                Path(wo+".py").write_text("# Preserved probe")
             out.write_text("PILOT_HOLD")
             return
         result = call("claim_next_work", target_type="wo", wo=wo, paths=[wo+".py"], branch=Path.cwd().name)
@@ -125,6 +128,9 @@ def run(root, owner, address, backlog=False):
     if backlog:
         (root/"backlog").touch()
         plan["backlog"] = dict(repo=str(repo), base="HEAD", remote="")
+        if "--dirty" in sys.argv:
+            (root/"dirty").touch()
+            owner.put(base+"/production/idle-pool", json={"enabled":True}).raise_for_status()
         if "--quota" in sys.argv:
             owner.put(base+"/production/idle-pool", json={"enabled":True}).raise_for_status()
             (root/"quota").touch()
@@ -141,7 +147,7 @@ def run(root, owner, address, backlog=False):
     (root/"crash.py").write_text("""import os, producer_session as s
 original = s.Supervisor.reconcile
 def crash(self):
-    if self.state.get('failure') == 'complete':
+    if self.state.get('failure') in ('complete', 'hold'):
         os._exit(44)
     original(self)
 s.Supervisor.reconcile = crash
@@ -162,7 +168,7 @@ s.main()
             print(path.name, path.read_text()[-700:])
         raise AssertionError((proc.poll(),snap["authorization"]))
 
-    program = TOOLS/"producer_session.py" if backlog else root/"crash.py"
+    program = TOOLS/"producer_session.py" if backlog and "--dirty" not in sys.argv else root/"crash.py"
     proc = subprocess.Popen([sys.executable,str(program),*args,"--start"], env=env)
     try:
         auth = wait(lambda s: s["authorization"]["pending_requests"])["authorization"]
@@ -188,6 +194,12 @@ s.main()
                 owner.post(production+f"/grants/{approval['grant_id']}/revoke").raise_for_status()
                 assert proc.wait(timeout=28) != 0
                 return
+            if (root/"dirty").exists():
+                # Simulate upgrading a stopped supervisor with a dirty turn in its journal.
+                assert proc.wait(timeout=30) == 44
+                old = state()["lease"]
+                assert state()["failure"] == "hold"
+                proc = subprocess.Popen([sys.executable, str(TOOLS/"producer_session.py"), *args], env=env)
             def resting(s):
                 lease = s["authorization"]["session"]
                 return lease and lease["recovery"]["phase"] == "blocked"
@@ -195,6 +207,16 @@ s.main()
             first = s["authorization"]["session"]
             assert first["scope"] == [] and len(state()["held"]) == 1
             assert len((root/"turns").read_text().splitlines()) == 2
+            if (root/"dirty").exists():
+                wo = (root/"held").read_text()
+                local = first["recovery"]["locations"][wo]
+                assert local["dirty"] and (Path(local["worktree"])/(wo+".py")).read_text() == "# Preserved probe"
+                assert first["id"] == old["lease_id"] and first["fence"] == old["fence"] + 1
+                assert first["expires_at"] == old["expires_at"] and not s["authorization"]["pending_requests"]
+                assert wo in state()["isolated"] and wo not in state()["done"]
+                assert next(o for o in s["orders"] if o["wo"] == wo)["claims"][0]["state"] == "active"
+                assert state()["isolated"][wo]["observed"]["local"] == local
+                print("PASS stopped dirty turn isolated, local probe and checkout preserved on original grant")
             time.sleep(2)
             started = time.monotonic()
             orders.append(dict(id="WO-444", title="New route", dept="engineering", status="ready", file="route.md"))
@@ -249,4 +271,4 @@ elif __name__ == "__main__":
         port = sock.getsockname()[1]
     address = f"http://127.0.0.1:{port}"
     with TemporaryDirectory() as td, server(Path(td), port), httpx.Client(base_url=address, trust_env=False) as owner:
-        run(Path(td),owner,address,backlog="--backlog" in sys.argv or "--quota" in sys.argv)
+        run(Path(td),owner,address,backlog=bool({"--backlog", "--quota", "--dirty"} & set(sys.argv)))

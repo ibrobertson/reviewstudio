@@ -51,8 +51,12 @@ class Recovery(unittest.TestCase):
         finally:
             child.terminate()
             child.wait()
-        with self.assertRaisesRegex(Hold, "Inspect the checkout"):
-            self.runner.reconcile()
+        self.runner.reconcile()
+        saved = Supervisor(self.plan, self.state, self.profile)
+        self.assertIsNone(saved.state["task"])
+        self.assertIn("WO-401", saved.state["isolated"])
+        self.assertIn("WO-401", saved.state["held"])
+        self.assertNotIn("WO-401", saved.state["done"])
         self.assertEqual((self.repo/"local").read_text(), "keep")
         self.assertTrue(self.runner.state["locations"]["WO-401"]["dirty"])
         self.assertEqual(self.runner.state["attempt"],0)
@@ -97,8 +101,57 @@ class Recovery(unittest.TestCase):
             r.reconcile()
         r.save(pid=None)
         with patch.object(r, "local",return_value=(r.local("WO-401")[0],"a"*40)):
-            with self.assertRaisesRegex(Hold,"changed"):
-                r.reconcile()
+            r.reconcile()
+        self.assertIn("WO-401", r.state["isolated"])
+        self.assertIsNone(r.state["retry"])
+        self.assertIsNone(r.state["task"])
+
+    def test_dirty_hold_cannot_be_reopened_by_new_question_or_feedback(self):
+        r = self.runner
+        (self.repo/"probe").write_text("preserve")
+        r.save(failure="hold")
+        r.reconcile()
+        r.call = Mock(return_value={"feedback":[dict(work_order="WO-401", round_live=True,
+                                                    next_action="revise", id=42)]})
+        r.orders["WO-376"] = r.plan["orders"]["WO-376"] = {}
+        brief = dict(needs=[dict(wo="WO-401", kind="creative_question", editor_result_id=12)])
+        self.assertEqual(r.answers(brief), ("WO-376", []))
+        self.assertEqual(r.state["seen"], [])
+        self.assertEqual((self.repo/"probe").read_text(), "preserve")
+
+    def test_published_review_with_edits_is_never_replayed(self):
+        r = self.runner
+        (self.repo/"probe").touch()
+        r.snapshot.return_value["authorization"]["session"]["recovery"]["publications"]["WO-401"] = "review-1"
+        r.save(failure="complete")
+        r.reconcile()
+        self.assertEqual(r.state["isolated"]["WO-401"]["observed"]["publication"], "review-1")
+        self.assertIsNone(r.state["task"])
+        self.assertIsNone(r.state["retry"])
+
+    def test_dirty_checkout_cannot_mask_occupied_slot_or_access_failure(self):
+        r = self.runner
+        (self.repo/"probe").touch()
+        lease = r.snapshot.return_value["authorization"]["session"]
+        lease["occupied_workers"] = 1
+        with self.assertRaisesRegex(Hold, "current worker"):
+            r.reconcile()
+        lease["occupied_workers"] = 0
+        r.save(failure="repair")
+        with self.assertRaisesRegex(Hold, "runner access"):
+            r.reconcile()
+        self.assertEqual(r.state["held"], {})
+        self.assertEqual(r.state["task"]["wo"], "WO-401")
+
+    def test_dirty_before_launch_or_retry_skips_only_that_order(self):
+        r = self.runner
+        r.beat, r.launch = Mock(), Mock()
+        r.save(failure="failed", retry=time.time()-1)
+        (self.repo/"probe").touch()
+        r.turn("WO-401", [])
+        self.assertIn("WO-401", r.state["isolated"])
+        self.assertIsNone(r.state["retry"])
+        r.launch.assert_not_called()
 
     def test_scope_and_work_needing_attention(self):
         r = self.runner
