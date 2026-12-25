@@ -40,6 +40,8 @@ Run `python3 "$HOME/reviewstudio/kit/tools/reviewstudio_mcp.py"` as the stdio co
 
 ## Background review delivery
 
+For event-driven revisions on selected Git work orders, see [Automatic revision of Git work orders](docs/REVIEW-REVISIONS.md). This opt-in mode can check out routed change requests and post code, image and video rounds after local checks.
+
 Open **All Reviews → Agent setup → Review delivery** for your default key. Each game and key has its own mode. Switching defaults leaves previous listeners configured. Pause a previous listener by selecting that key again and choosing Manual. Without a listener you can always use the MCP queue directly.
 
 1. Download the current kit. Connect your producer and set `REVIEW_STUDIO_REPO` to the local game clone. For notify or custom clients set `REVIEW_STUDIO_HARNESS` to the paired harness. Codex, Claude, OpenCode and Agy listeners select their own profiles. Use a trusted machine and game, a separate key per listener, and a private environment. Keep secrets out of commands, prompts and the repository.

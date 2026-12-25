@@ -2,6 +2,8 @@
 
 This pilot runs in an isolated ReviewStudio installation. The director enables **Return unused work to the shared pool** in Production session controls once per game. New agent work-order checkouts are enrolled. Existing checkouts, review rounds and merge reservations keep their existing rules.
 
+For a dedicated listener handling selected Git review threads outside a production session, see [Automatic revision of Git work orders](REVIEW-REVISIONS.md).
+
 ## What happens during production
 
 1. Use normal setup and authorization. Start one producer monitor for the paired game and harness. During a working session, route personal answers first. When a worker finishes, publish useful review material and fill free capacity with independent work inside the approved scope.

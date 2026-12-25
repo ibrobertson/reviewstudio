@@ -174,6 +174,9 @@ with open("tree.txt", "a") as f:
             current = poll()
             assert finish(current, "working").status_code == 200
             setting("manual")
+            late = agent.post("/api/reviews", data=dict(metadata=json.dumps(meta)),
+                              headers={"X-ReviewStudio-Delivery": current["token"]})
+            assert late.status_code == 409 and "delivery changed" in late.text
             assert finish(current, "working").status_code == 409
             assert not poll()
             # If the old machine goes offline during a handoff, a timeout alone

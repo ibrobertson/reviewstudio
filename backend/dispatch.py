@@ -312,6 +312,18 @@ def execution_window(conn, job, listener, *, starting):
     return lease
 
 
+def publication_claim(conn, actor, game, token):
+    """Recheck a listener upload under the same transaction that creates its round."""
+    job = conn.execute("""SELECT d.*,l.mode FROM deliveries d JOIN listeners l
+        ON l.game=d.game AND l.key_id=d.key_id WHERE d.game=? AND d.key_id=? AND d.token=?
+        AND d.state='working' AND d.updated>?""",
+        (game, actor.api_key_id, token, int(time.time()) - LEASE)).fetchone()
+    if not job or not executable(conn, actor, job, job["mode"]):
+        raise HTTPException(409, "Listener delivery changed before publication")
+    execution_window(conn, job, None, starting=False)
+    return job["claim_id"]
+
+
 @router.post("/{key}/poll")
 def poll(game: str, key: int, body: Poll, request: Request):
     with get_conn(immediate=True) as conn:
@@ -365,6 +377,10 @@ def poll(game: str, key: int, body: Poll, request: Request):
             if lease:
                 result["job"]["session_seconds"] = max(0, int(parse_utc(lease["expires_at"]).timestamp() - time.time()))
             return result
+        if "review_orders" in _features(listener):
+            result["can_check_out"] = delivery_mode == "automatic" and not conn.execute(
+                """SELECT 1 FROM deliveries WHERE game=? AND key_id=?
+                   AND state IN ('received','working','stopping') LIMIT 1""", (game, key)).fetchone()
         update = offer_kit_update(conn, listener, game, key, hub_commit, clean_commit, now)
         if update:
             result["kit_update"] = update

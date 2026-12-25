@@ -204,7 +204,7 @@ def build_diff(root, base_ref, sha, max_chars=60000):
     return diff_stat, diff_text
 
 
-def submit(call, root, project, cid, title, note, base="main", dept="", remote="", round_label=""):
+def submit(call, root, project, cid, title, note, base="main", dept="", remote="", round_label="", *, guard=None, upload=None):
     remote = validate_remote(root, remote)
     row = my_claim(call, project, cid)
     validate_branch(root, row["branch"], base)
@@ -227,11 +227,19 @@ def submit(call, root, project, cid, title, note, base="main", dept="", remote="
             if gate["revision"] != sha or title != package["order"]["title"]:
                 raise ValueError("Use the cleared commit and the exact work order title before pushing")
     diff_stat, diff_text = build_diff(root, base_ref, sha)
+    if guard:
+        guard()
     if remote:
         git(root, "push", "--", remote, f"refs/heads/{row['branch']}:refs/heads/{row['branch']}")
-    return call("submit_for_review", project=project, claim_id=cid, title=title, note=note,
-                commit_sha=sha, dept=dept, diff_stat=diff_stat, diff_text=diff_text,
-                **({"round_label": round_label} if round_label else {}))
+    fields = dict(project=project, claim_id=cid, title=title, note=note, commit_sha=sha,
+                  dept=dept, diff_stat=diff_stat, diff_text=diff_text)
+    if round_label:
+        fields["round_label"] = round_label
+    if guard:
+        guard()
+    if upload:
+        return upload(branch=row["branch"], **fields)
+    return call("submit_for_review", **fields)
 
 
 def merge_next(call, root, project, base="main", remote="", prune=False):
@@ -399,10 +407,10 @@ def cleanup(call, root, project, base="main", dry_run=False, force=False):
     }
 
 
-def client():
+def client(connection=None):
     from reviewstudio_mcp import _load_config, _post_remote_mcp
     def call(name, **args):
-        hub, key = _load_config(args.get("project", ""))
+        hub, key = connection or _load_config(args.get("project", ""))
         if not hub or not key:
             raise ValueError("Configure REVIEW_STUDIO_URL and REVIEW_STUDIO_API_KEY")
         response = _post_remote_mcp(hub, key, "tools/call", {"name": name, "arguments": args})

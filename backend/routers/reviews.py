@@ -400,13 +400,20 @@ async def publish_review(
                 if actor.kind == "share" or not can_contribute(permission_for_dept(actor, proj_slug, dept)):
                     raise HTTPException(403, "You no longer have contributor access to this department.")
                 check_submission(conn, actor, proj_slug, work_order, thread_key, dept)
+                bound_claim = expected_claim
+                if "X-ReviewStudio-Delivery" in request.headers:
+                    import dispatch
+                    bound_claim = dispatch.publication_claim(conn, actor, proj_slug,
+                                                             request.headers["X-ReviewStudio-Delivery"])
+                    if expected_claim is not None and expected_claim != bound_claim:
+                        raise HTTPException(409, "Listener checkout changed")
                 commit_wo = work_order
                 commit_thread = thread_key
-                if expected_claim is not None:
+                if bound_claim is not None:
                     claims.expire_stale_claims(conn, proj_slug)
                     held = conn.execute(
                         "SELECT * FROM claims WHERE id=? AND project_slug=? AND state IN ('active','in_review')",
-                        (expected_claim, proj_slug),
+                        (bound_claim, proj_slug),
                     ).fetchone()
                     if (not held or not claims.can_act_on_claim(conn, actor, held)[0]
                             or held["work_order"] != work_order):
@@ -415,7 +422,7 @@ async def publish_review(
                     if not work_order and not thread_key:
                         commit_wo, _ = claims.mint_next_wo(conn, proj_slug)
                         commit_thread = commit_wo
-                        conn.execute("UPDATE claims SET work_order=? WHERE id=?", (commit_wo, expected_claim))
+                        conn.execute("UPDATE claims SET work_order=? WHERE id=?", (commit_wo, bound_claim))
                         if held["target_type"] == "review":
                             conn.execute(
                                 "UPDATE reviews SET thread_key=? WHERE project_slug=? AND id=? AND thread_key=''",
@@ -427,7 +434,7 @@ async def publish_review(
                 if native:
                     if native["stage"] == "done":
                         raise HTTPException(409, "This work order is already integrated")
-                    if not meta.get("work_order") and expected_claim is None:
+                    if not meta.get("work_order") and bound_claim is None:
                         raise HTTPException(422, "Specify the native work order explicitly")
                     if title != native["title"] or dept != native["dept"]:
                         raise HTTPException(409, "Use the work order title and department. Describe changes in the review note.")
@@ -478,7 +485,7 @@ async def publish_review(
                     )
                 row = conn.execute("SELECT * FROM reviews WHERE id = ?", (review_id,)).fetchone()
                 u_claim = claims.on_review_uploaded(conn, row, actor, branch_name, pr_url)
-                if expected_claim is not None and (not u_claim or u_claim["id"] != expected_claim):
+                if bound_claim is not None and (not u_claim or u_claim["id"] != bound_claim):
                     raise HTTPException(409, "Review no longer matches your checkout")
                 if native:
                     if not u_claim or u_claim["work_order"] != commit_wo:
