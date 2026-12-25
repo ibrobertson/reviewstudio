@@ -4,7 +4,7 @@ This opt-in pilot runs on Linux with one paired Codex key, one supervisor and on
 
 ## Before the first run
 
-Use a matching Studio backend, frontend and kit. Pair the project-scoped producer with the computer in Game Setup. Configure the Codex server named `reviewstudio` to run this kit's stdio MCP adapter. Verify that Codex, Git and the configured remote work under the service account. The CLI must support unattended automatic tool review and native workers. Stop any other watch on this pairing. Leave existing production sessions alone.
+Use a matching Studio backend, frontend and kit. Pair the project-scoped producer with the computer in Game Setup. Configure the Codex server named `reviewstudio` to run this kit's stdio MCP adapter. Each CLI turn pins that adapter and project to this release without editing the global Codex configuration. The optional plan field `limits` supplies instructions for both initial and feedback turns. Verify that Codex, Git and the configured remote work under the service account. The CLI must support unattended automatic tool review and native workers. Stop any other watch on this pairing. Leave existing production sessions alone.
 
 Create one dedicated, clean Git worktree per order, outside the supervisor state directory. Use the assigned branch or checked revision. Set `remote` to the configured Git remote, normally `origin`. An empty remote is for a local-only fixture. A detached checkout has no remote branch to check.
 

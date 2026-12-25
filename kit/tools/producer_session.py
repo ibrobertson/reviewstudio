@@ -243,8 +243,16 @@ class Supervisor:
         self.save(serial=serial, pid=-1)
         base = self.folder / f"run-{serial}"
         last = base.with_suffix(".md")
+        # Use this release's stdio adapter without changing other producers' CLI configuration.
+        adapter = [str(Path(__file__).resolve().with_name("reviewstudio_mcp.py")), "--harness", "Codex",
+                   "--require-profile"]
         cmd = ["codex", "exec", "--sandbox", "workspace-write", "--ephemeral",
-               "-c", 'approvals_reviewer="auto_review"', "-o", str(last)]
+               "-c", 'approvals_reviewer="auto_review"',
+               "-c", "mcp_servers.reviewstudio.command=" + json.dumps(sys.executable),
+               "-c", "mcp_servers.reviewstudio.args=" + json.dumps(adapter),
+               "-c", "mcp_servers.reviewstudio.env.REVIEW_STUDIO_PROJECT=" + json.dumps(self.project),
+               "-c", "mcp_servers.reviewstudio.env.REVIEW_STUDIO_REPO=" + json.dumps(str(self.paths[wo])),
+               "-o", str(last)]
         env = dict(os.environ, REVIEW_STUDIO_PROJECT=self.project, REVIEW_STUDIO_HARNESS="Codex",
                    REVIEW_STUDIO_REPO=str(self.paths[wo]), REVIEW_STUDIO_REQUIRE_PROFILE="1")
         for key in ("REVIEW_STUDIO_API_KEY", "REVIEW_HUB_API_KEY", "REVIEW_STUDIO_SESSION"):
@@ -402,7 +410,10 @@ class Supervisor:
         self.report("working", f"{wo} · "+("Routing feedback" if ids else "Producer turn started"))
         context = dict(**self.ref(), project=self.project, expected_key_id=self.key, wo=wo,
                        expires_at=self.state["lease"]["expires_at"], feedback_ids=ids,
-                       assignment=self.orders[wo]["task"] if not ids else "Handle only these current feedback IDs")
+                       assignment=self.orders[wo]["task"], feedback_only=bool(ids),
+                       limits=self.plan.get("limits", ""))
+        if ids:
+            context["assignment"] = "Handle only these current feedback IDs. Do not repeat completed work."
         outcome = self.launch(wo, TASK+"\n"+json.dumps(context))
         self.save(failure=outcome)
         self.reconcile()

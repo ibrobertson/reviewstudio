@@ -340,6 +340,9 @@ def main() -> int:
         arguments = params.get("arguments") or {}
         try:
             project = arguments.get("project") or ""
+            if (os.getenv("REVIEW_STUDIO_SESSION") and project
+                    and project != os.getenv("REVIEW_STUDIO_PROJECT")):
+                raise ValueError("The managed session is limited to its paired game")
             saved = profile(project, discovery=method == "tools/list")
             if saved:
                 hub, hub_key = saved["url"], saved["key"]
