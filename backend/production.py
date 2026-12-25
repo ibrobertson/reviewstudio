@@ -1858,6 +1858,9 @@ def progress(conn: sqlite3.Connection, actor: Actor, body: Progress) -> dict:
     # A dependency can be added to an existing checkout. Still allow a worker to
     # record its checkpoint or interruption while the producer resolves the blocker.
     if body.state == "running":
+        if (actor.kind == "agent" and body.worker_run_id is None
+                and session_limits.compute_paused(conn, game, actor.api_key_id)):
+            raise HTTPException(409, "Compute paused. Wait for reset before dispatch")
         claims.require_clear_dependencies(conn, game, wo)
     paths = claims.normalize_paths(body.paths, validate=bool(body.paths))
     now = utc_now()
@@ -2245,6 +2248,7 @@ def report_producer_status(body: ProducerStatus, request: Request) -> dict:
 
 
 class Heartbeat(LeaseRef):
+    paused_standby: bool = False
     standby_client: str = Field("", max_length=80, description="Dedicated idle CLI only. Requires fresh contact and no active work.")
 
 
@@ -2265,7 +2269,7 @@ def heartbeat_producer_session(body: Heartbeat, request: Request) -> dict:
             # An idle supervisor must never reconnect a missing producer.
             if (lease["client"].lower() != body.standby_client.lower()
                     or session_limits.contact_lost(lease, now)
-                    or session_limits.compute_paused(conn, body.project, actor.api_key_id)):
+                    or session_limits.compute_paused(conn, body.project, actor.api_key_id) != body.paused_standby):
                 raise HTTPException(409, "Standby requires the same available client and fresh producer contact")
             active = session_limits.active(conn, body.project, now)
             renew = not (session_limits.occupied(conn, active) or conn.execute(

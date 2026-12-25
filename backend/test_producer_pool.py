@@ -123,6 +123,9 @@ def run():
         assert team_git.pause_worktree(cli(a),root,game,cid,"origin")["returned"]
         back = next(i for i in pool() if i["wo"]=="WO-005")
         assert back["worktree"]==str(wt) and back["verified_revision"]==git(wt,"rev-parse","HEAD")
+        items = call(b, "get_producer_brief")["needs"]
+        assert any(r["kind"]=="restore" and r["wo"]=="WO-005" and r["revision"]==back["verified_revision"]
+                   for r in items), items
         pickup = claim(b,5)
         assert pickup["paths"] == ["edit.txt"] and pickup["branch"] == info["branch"]
         assert a.post(f"/api/claims/{cid}/heartbeat",json={}).status_code == 409
@@ -145,6 +148,18 @@ def run():
         print("PASS mismatched remote rejected before restoration")
         resumed = team_git.prepare(cli(b),alternate,game,pickup["id"],remote="origin")
         assert (Path(resumed["worktree"])/"edit.txt").read_text()=="draft"
+        assert team_git.pause_worktree(cli(b),alternate,game,pickup["id"],"origin")["returned"]
+        from producer_session import Supervisor
+        journal = Path(td)/"journal"
+        journal.mkdir()
+        plan = dict(project=game, backlog=dict(repo=str(alternate), base="main", remote="origin"))
+        runner = Supervisor(plan,journal,dict(key_id=other, computer="fixture",url="http://fixture"),start=True)
+        runner.call = cli(b)
+        restore = next(i for i in call(b, "get_producer_brief")["needs"] if i["kind"]=="restore")
+        runner.restore(restore)
+        pickup = next(i for i in call(b,"get_my_work")["claims"] if i["work_order"]=="WO-005")
+        assert runner.paths["WO-005"] == Path(resumed["worktree"]) and not pickup.get("restore_revision")
+        print("PASS supervisor acquired exact returned branch and validated saved worktree")
         call(b,"record_worker_progress",wo="WO-005",claim_id=pickup["id"],
              next_step="Confirm",idempotency_key="verified")
         with db.get_conn(immediate=True) as c:
@@ -178,6 +193,7 @@ def run():
                       (game, kid, int(time.time())+3600))
         assert call(a, "get_producer_brief")["session"]["compute_paused"]
         call(a, "heartbeat_producer_session", "Standby", **standby)
+        assert call(a,"heartbeat_producer_session",paused_standby=True,**standby)["standby_renewed"]
         with db.get_conn(immediate=True) as c:
             c.execute("UPDATE listeners SET quota_until=0 WHERE key_id=?", (kid,))
         c6 = claim(a,6,branch="session-test",paths=["safe.gd"])

@@ -79,6 +79,22 @@ def run():
         old = headers(first)
         claim = dict(project_slug=game, target_type="wo", target_id="WO-401", paths=["game.py"])
         assert api.post("/api/claims", headers=key, json=claim).status_code == 409
+        import time
+        reset = int(time.time())+3600
+        fails(key, "report_compute_pause", client="codex", reset_at=reset)
+        fails(old, "report_compute_pause", client="agy", reset_at=reset)
+        fails(old, "report_compute_pause", client="codex", reset_at=reset+8*86400)
+        for stamp in (reset,reset-1):
+            assert call(old, "report_compute_pause", client="codex", reset_at=stamp)["quota_until"] == reset
+        brief = call(old, "get_producer_brief")
+        assert brief["compute_paused"] and not brief["needs"] and brief["session"]["compute_paused"]
+        assert api.post("/api/claims", headers=old, json=claim).status_code == 409
+        assert session()["expires_at"] == first["expires_at"]
+        with db.get_conn(immediate=True) as conn:
+            assert conn.execute("SELECT seen FROM listeners WHERE game=?", (game,)).fetchone()[0] == 0
+            conn.execute("UPDATE listeners SET quota_until=1 WHERE game=?", (game,))
+        assert not call(old,"get_producer_brief")["compute_paused"]
+        print("PASS scoped quota, stale writer denial, reset without a new grant or fake capacity")
         cid = api.post("/api/claims", headers=old, json=claim).raise_for_status().json()["claim"]["id"]
         call(old, "report_producer_status", **ref(first), phase="recovering", reason="Rechecking startup",
              locations={"WO-401": dict(worktree="/test/game", revision="a"*40, branch="wo-401", dirty=False)})

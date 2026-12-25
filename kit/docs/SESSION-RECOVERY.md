@@ -1,5 +1,7 @@
 # Recovering one approved Codex session
 
+See [quota pauses and pickup](PRODUCER-QUOTA.md) for automatic recovery after a compute limit.
+
 This opt-in pilot runs on Linux with one paired Codex key, one supervisor and one worker slot. Only a session acquired through this supervisor can reconnect. The approval covers the original producer, game, orders, capacity and deadline. Resuming cannot extend it. The service never requests a replacement grant.
 
 ## Before the first run

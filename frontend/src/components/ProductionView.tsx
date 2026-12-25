@@ -779,7 +779,7 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
                 : 'No automatic reply listener online.'}
             </p>
             <p className="muted">
-              Listener check-ins show connectivity. Agy reports quota pauses when its CLI provides a reset time.
+              Connected producers report confirmed quota pauses and reset times. Check-ins show connectivity.
             </p>
             {data.capacity.runners
               .filter((r) => r.quota_until)

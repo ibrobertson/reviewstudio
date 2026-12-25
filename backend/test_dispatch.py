@@ -147,6 +147,24 @@ with open("tree.txt","a") as f:
             assert owner.post(f"/api/reviews/{latest}/feedback",json=dict(decision="changes_requested",
                               general_comment="Third pass")).status_code == 200
             if os.name == "posix":
+                # A Claude SDK rejection leaves a pristine checkout queued with a fresh token on retry.
+                claude = Path(td)/"claude"
+                claude.write_text("#!" + sys.executable + "\n" + """import sys,time,json
+assert sys.argv[-3:] == ["--output-format","stream-json","--verbose"]
+assert "Third pass" in sys.stdin.read()
+print(json.dumps(dict(type="rate_limit_event",rate_limit_info=dict(status="rejected",resetsAt=int(time.time())+90))))
+sys.exit(1)
+""")
+                claude.chmod(0o700)
+                tick("claude")
+                paused = owner.get(route).json()
+                assert paused["client"] == "claude" and paused["quota_until"] > time.time()
+                assert paused["deliveries"][0]["state"]=="queued"
+                tick("claude")
+                assert owner.get(route).json()["deliveries"][0]["attempts"]==paused["deliveries"][0]["attempts"]
+                with db.get_conn() as conn:
+                    conn.execute("UPDATE listeners SET quota_until=1 WHERE key_id=?", (kid,))
+                print("PASS Claude rejection, queued receipt and automatic availability after reset")
                 opencode = Path(td)/"opencode"
                 opencode.write_text("#!" + sys.executable + "\n" + """import os, sys
 assert sys.argv[1:] == ["run", "--standalone", "--archived"]

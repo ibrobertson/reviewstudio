@@ -81,6 +81,8 @@ class KitUpdateResult(BaseModel):
 
 
 class Receipt(BaseModel):
+    quota_until: int = Field(default=0, ge=0)
+    retry_unchanged: bool = False
     token: str = Field(min_length=16, max_length=100)
     state: Literal["working", "submitted", "notified", "failed"]
     error_summary: str = Field(default="", max_length=300)
@@ -333,9 +335,9 @@ def poll(game: str, key: int, body: Poll, request: Request):
         clean_commit = _clean_commit(body.kit_commit)
         features = ",".join(sorted({f for f in body.features if re.fullmatch(r"[a-z_]{1,32}", f)}))
         # Preserve a known pause across log rotation and listener restarts.
-        until = 0
-        if body.client == "agy":
-            until = min(max(body.quota_until, listener["quota_until"]), now + 7*86400)
+        until = listener["quota_until"] if listener["quota_until"] > now else 0
+        if body.client in ("agy", "codex", "claude") and now < body.quota_until <= now + 7*86400 + 60:
+            until = max(until, body.quota_until)
         conn.execute("UPDATE listeners SET seen=?,client=?,kit_commit=?,features=?,quota_until=? WHERE game=? AND key_id=?",
                      (now, body.client, clean_commit, features, until, game, key))
         listener = conn.execute("SELECT * FROM listeners WHERE game=? AND key_id=?", (game, key)).fetchone()
@@ -352,6 +354,7 @@ def poll(game: str, key: int, body: Poll, request: Request):
         hub_commit = server_kit_commit()
         result = {
             "mode": mode,
+            "quota_until": until,
             "job": None,
             "server_kit_commit": hub_commit[:12] if hub_commit != "unknown" else "",
             "update_available": bool(clean_commit and not kit_commits_match(clean_commit, hub_commit)),
@@ -411,6 +414,14 @@ def receipt(game: str, key: int, delivery: int, body: Receipt, request: Request)
                 raise HTTPException(409, "Missing new review round")
         conn.execute("UPDATE listeners SET seen=? WHERE game=? AND key_id=?", (now,game,key))
         if body.state == "failed":
+            if (job["state"] == "working" and job["execution"] and listener["client"] in ("agy","claude","codex")
+                    and now < body.quota_until <= now + 7*86400 + 60):
+                conn.execute("UPDATE listeners SET quota_until=MAX(quota_until,?) WHERE game=? AND key_id=?",
+                             (body.quota_until, game, key))
+                if body.retry_unchanged and executable(conn, actor, job, listener["mode"]):
+                    conn.execute("""UPDATE deliveries SET state='queued',token=NULL,updated=?,execution=0,
+                        error_summary='',error_detail='' WHERE id=?""", (now, delivery))
+                    return {"state": "queued"}
             request.state.error_code = "DELIVERY_FAILED"
             request.state.claim = job["claim_id"]
             summary = scrub_log_text(body.error_summary, 300)

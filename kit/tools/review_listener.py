@@ -16,11 +16,19 @@ from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
+import producer_quota
 import team_git as git
 import review_orders as orders
 
 _SECRET_RE = re.compile(r"(rhk_[A-Za-z0-9_-]{8,}|Bearer\s+[A-Za-z0-9._-]{12,})")
 _WARNED_UPDATE = False
+
+
+class QuotaBlocked(RuntimeError):
+    def __init__(self, until):
+        self.until = until
+        self.unchanged = False
+        super().__init__("Producer quota reached. Recheck at reset.")
 
 
 class AgentRunError(RuntimeError):
@@ -108,9 +116,12 @@ def _read_tail(fileobj, max_bytes: int = 16384, max_lines: int = 35) -> str:
         return ""
 
 
-def run_agent(command, cwd, prompt, renew, *, session_deadline=None):
+def run_agent(command, cwd, prompt, renew, *, session_deadline=None, monitor=None):
     # Agent input is data on stdin. Never interpret server strings as commands.
     env = {k: v for k, v in os.environ.items() if k not in ("REVIEW_STUDIO_API_KEY", "REVIEW_HUB_API_KEY")}
+    sdk = monitor and monitor.client == "claude"
+    if sdk:
+        command = [*command, "--output-format", "stream-json", "--verbose"]
     with tempfile.TemporaryFile() as source, tempfile.TemporaryFile() as log:
         source.write(prompt.encode())
         source.seek(0)
@@ -119,19 +130,37 @@ def run_agent(command, cwd, prompt, renew, *, session_deadline=None):
             deadline = min(deadline, session_deadline)
         if time.monotonic() >= deadline:
             raise AgentRunError("Session expired before launch")
-        proc = subprocess.Popen(command, cwd=cwd, stdin=source, stdout=log, stderr=subprocess.STDOUT,
+        proc = subprocess.Popen(command, cwd=cwd, stdin=source, stdout=log,
+                                stderr=subprocess.DEVNULL if sdk else subprocess.STDOUT,
                                 env=env, start_new_session=True)
         try:
             while True:
                 try:
                     rc = proc.wait(timeout=max(0, min(5, deadline - time.monotonic())))
+                    if sdk:
+                        log.seek(0)
+                        until = producer_quota.claude_until(log, time.time())
+                        if until:
+                            monitor.until = until
+                            raise QuotaBlocked(until)
                     if rc:
+                        if monitor and (until := monitor.check(force=True)):
+                            raise QuotaBlocked(until)
+                        if sdk:
+                            raise AgentRunError(f"Claude exited unsuccessfully (code {rc})")
                         raise AgentRunError(f"Agent exited unsuccessfully (code {rc})", _read_tail(log))
                     return
                 except subprocess.TimeoutExpired:
                     if time.monotonic() >= deadline:
-                        raise AgentRunError("Session or one-hour agent deadline reached", _read_tail(log))
+                        raise AgentRunError("Session or one-hour agent deadline reached", "" if sdk else _read_tail(log))
                     renew()
+        except QuotaBlocked as exc:
+            if os.name == "posix":
+                try:
+                    os.killpg(proc.pid, 0)
+                except ProcessLookupError:
+                    exc.stopped = True
+            raise
         finally:
             if proc.poll() is None:
                 if os.name == "posix":
@@ -213,7 +242,15 @@ def execute(args, job, receipt, *, deadline=None, connection=None):
         # One structured turn on stdin. The empty print argument keeps review data out of argv.
         prompt = json.dumps({"event": "user", "message": {"role": "user", "content": prompt}}) + "\n"
     renew()
-    run_agent(commands[args.client], cwd, prompt, renew, session_deadline=deadline)
+    try:
+        run_agent(commands[args.client], cwd, prompt, renew, session_deadline=deadline, monitor=args.monitor)
+    except QuotaBlocked as exc:
+        # Never replay a delivery that edited the checkout or left a writer running.
+        exc.unchanged = (git.git(cwd, "rev-parse", "HEAD") == before
+                         and git.git(cwd, "branch", "--show-current") == info["branch"]
+                         and not git.git(cwd, "status", "--porcelain", "--untracked-files=all")
+                         and getattr(exc, "stopped", False))
+        raise
     renew()
     files = []
     if git.git(cwd, "rev-parse", "HEAD") != before or git.git(cwd, "branch", "--show-current") != info["branch"]:
@@ -335,8 +372,10 @@ def tick(args):
     commit = local_kit_commit()
     # Start the clock before the request. Network delay must never extend a grant.
     connection = studio_url, listener_key
+    if not hasattr(args, "monitor"):
+        args.monitor = producer_quota.Monitor(args.client)
     params = dict(client=args.client, key_id=args.key_id, kit_commit=commit, features=kit_features()+["session_deadline"],
-                  quota_until=agy_quota_until() if args.client == "agy" else 0)
+                  quota_until=args.monitor.check())
     if getattr(args, "orders", None):
         params["features"].append("review_orders")
     started = time.monotonic()
@@ -360,17 +399,19 @@ def tick(args):
     if not job:
         return
     deadline = started + int(job["session_seconds"]) if "session_seconds" in job else None
-    def receipt(state, error_summary="", error_detail=""):
+    def receipt(state, error_summary="", error_detail="", **extra):
         timeout = 15
         if state == "working" and deadline is not None:
             timeout = min(timeout, deadline - time.monotonic())
             if timeout <= 0:
                 raise AgentRunError("Session expired")
-        payload = {"state": state, "token": job["token"]}
+        payload = {"state": state, "token": job["token"], **extra}
         if state == "failed":
             payload["error_summary"] = scrub(error_summary, listener_key)[:300]
             payload["error_detail"] = scrub(error_detail, listener_key)[:8000]
         reply = post("/receipt/"+str(job["id"]), timeout=timeout, **payload)
+        if extra.get("retry_unchanged") and reply.get("state") == "queued":
+            return
         if reply.get("state", state) != state:
             raise ValueError("Delivery cancelled")
     print("ReviewStudio delivery", job["id"], job["review_id"] or "connection test", flush=True)
@@ -379,6 +420,9 @@ def tick(args):
         return True
     try:
         answer = execute(args, job, receipt, deadline=deadline, connection=connection)
+    except QuotaBlocked as exc:
+        receipt("failed", str(exc), quota_until=exc.until, retry_unchanged=exc.unchanged)
+        return True
     except Exception as exc:
         summary = f"{type(exc).__name__}: {exc}"
         detail = getattr(exc, "detail", "") or str(exc)

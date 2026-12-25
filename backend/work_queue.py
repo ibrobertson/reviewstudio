@@ -276,7 +276,8 @@ def producer_needs(startup, mine, feedback, available, session, own, departments
     unsafe = {f["wo"] for f in startup["handoff_flags"]
               if f["kind"] == "stuck" or f["code"] in ("DEPENDENCY_RECHECK", "WORKER_UNCONFIRMED")}
     protected = unsafe | {r["wo"] for r in departments if r["required"] or r["state"] == "escalated"}
-    protected.update(item["wo"] for item in (pool or {}).get("items", []))
+    returned = {i["wo"]: i for i in (pool or {}).get("items", []) if i["state"] == "returned"}
+    protected.update(item["wo"] for item in (pool or {}).get("items", []) if item["state"] != "returned")
     # Only a clean, unclaimed order is eligible for a newly provisioned worktree.
     protected.update(f["wo"] for f in startup["handoff_flags"])
     needs = []
@@ -293,7 +294,11 @@ def producer_needs(startup, mine, feedback, available, session, own, departments
     for item in available:
         wo = item["wo"]
         if wo not in protected and (not scope or wo in scope):
-            needs.append(dict(kind="ready", wo=wo, version=item["version"]))
+            if wo in returned:
+                needs.append(dict(kind="restore", wo=wo, version=item["version"],
+                                  revision=returned[wo]["verified_revision"], branch=returned[wo]["branch"]))
+            else:
+                needs.append(dict(kind="ready", wo=wo, version=item["version"]))
     return needs
 
 
@@ -347,8 +352,10 @@ def get_producer_brief(args, req):
             available.append(producer_brief.describe(plan, registry, live[wo]))
         departments = department_exchange.queue(conn, args.project, actor)
         needs = producer_needs(startup, mine, feedback, available, session, own, departments, snapshot["idle_pool"])
+        paused = session_limits.compute_paused(conn, args.project, actor.api_key_id)
         return {
-            "needs": needs,
+            "needs": [] if paused else needs,
+            "compute_paused": paused,
             "project": args.project, "agent": {"key_id": actor.api_key_id, "name": actor.api_key_name,
                 "profile": profile},
             "setup_tool": "get_game_setup", "startup": startup,
@@ -361,7 +368,7 @@ def get_producer_brief(args, req):
                         **({"lease_id": session["id"], "fence": session["fence"], "scope": session["scope"],
                             "max_workers": session["max_workers"], "occupied_workers": session["occupied_workers"],
                             "contact_lost": session["contact_lost"],
-                            "compute_paused": session_limits.compute_paused(conn, args.project, actor.api_key_id),
+                            "compute_paused": paused,
                             "expires_at": session["expires_at"]} if own else {})},
             "pending_feedback": feedback, "checkouts": mine, "available": page("orders", available, args),
             "handoff": producer_brief.handoff(conn, snapshot, mine, feedback, available),
@@ -620,6 +627,36 @@ class Workspace(Project):
     dirty: bool
     remote_verified: bool
     stopped: bool = False
+
+
+class ComputePause(Project):
+    client: Literal["agy", "claude", "codex"]
+    reset_at: int = Field(gt=0)
+
+
+@tool(ComputePause)
+def report_compute_pause(args, req):
+    """Report a confirmed limit for the calling pairing only. Does not renew, stop or transfer work."""
+    with get_conn(immediate=True) as conn:
+        actor = production._write_context(conn, req, args.project)
+        profile = db.producer_profile(conn, args.project, actor.api_key_id)
+        if not profile or profile["harness"].lower() != args.client or actor.scoped_project_slug != args.project:
+            raise HTTPException(403, "Use your own paired harness")
+        now = int(db.parse_utc(utc_now()).timestamp())
+        if not now < args.reset_at <= now + 7*86400 + 60:
+            raise HTTPException(422, "Expected a future reset within one week")
+        key = actor.api_key_id
+        row = conn.execute("SELECT quota_until FROM listeners WHERE game=? AND key_id=?",
+                           (args.project, key)).fetchone()
+        until = max(row[0] if row else 0, args.reset_at)
+        if not row or row[0] != until:
+            # No fake poll, no listener availability and no delivery claim.
+            conn.execute("""INSERT INTO listeners(game,key_id,client,quota_until) VALUES (?,?,?,?)
+                ON CONFLICT(game,key_id) DO UPDATE SET quota_until=excluded.quota_until""",
+                         (args.project, key, args.client, until))
+            production.record_event(conn, args.project, "compute_paused", "",
+                                    dict(client=args.client, key_id=key, reset_at=until), actor)
+        return {"quota_until": until}
 
 
 @tool(Workspace)

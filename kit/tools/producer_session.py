@@ -15,6 +15,8 @@ import time
 from urllib.error import HTTPError, URLError
 
 import producer_connection
+import producer_quota
+import team_git
 from reviewstudio_mcp import _post_remote_mcp
 
 RETRIES = (5, 15, 60)
@@ -98,6 +100,7 @@ class Supervisor:
         require(all(re.fullmatch(r"WO-[0-9]+", wo) for wo in self.orders), "Check order IDs")
         self.scope = [] if self.backlog else sorted(self.orders)
         self.file = folder / "session.json"
+        self.monitor = producer_quota.Monitor("codex")
         self.generation = ""
         self.deadline = float("inf")
         identity = dict(plan=plan, computer=profile["computer"], key=self.key, server=profile["url"])
@@ -119,6 +122,30 @@ class Supervisor:
             self.paths[""] = self.source  # Read-only startup check, never a production turn.
         require(len(set(self.paths.values())) == len(self.paths), "Each order needs its own worktree")
         require(all(not folder.is_relative_to(t) for t in self.paths.values()), "Keep state outside the game")
+
+    def restore(self, item):
+        """Only a game-wide supervisor can acquire a different producer's saved work."""
+        wo = item["wo"]
+        require(self.backlog and not self.scope and wo not in self.orders, "Check restore scope")
+        remote = team_git.validate_remote(self.source, self.backlog.get("remote", "origin"))
+        require(remote, "Recovery needs a verified remote")
+        branch = item["branch"]
+        team_git.validate_branch(self.source, branch, self.base)
+        team_git.fetch_ref(self.source, remote, branch)
+        require(team_git.git(self.source, "rev-parse", f"refs/remotes/{remote}/{branch}") == item["revision"],
+                "Remote does not match the saved checkpoint")
+        claim = self.call("claim_next_work", target_type="wo", wo=wo, branch=branch)["claim"]
+        require(claim and claim.get("pool_managed"), "Refresh the returned checkout")
+        row = team_git.my_claim(self.call, self.project, claim["id"])
+        require(row.get("restore_revision") == item["revision"], "Saved checkout changed")
+        info = team_git.prepare(self.call, self.source, self.project, claim["id"], self.base, remote)
+        tree = Path(info["worktree"]).resolve(strict=True)
+        require(tree not in self.paths.values() and not self.folder.is_relative_to(tree), "Check recovery tree")
+        spec = dict(worktree=str(tree), remote=remote,
+                    task=f"Resume restored checkout {claim['id']} for {wo}. Read get_assignment and its "
+                         "handoff and verify the branch, checkpoint and reserved paths. Continue from the next step.")
+        self.save(added={**self.state.get("added", {}), wo: spec})
+        self.orders[wo], self.paths[wo] = spec, tree
 
     def provision(self, wo):
         """Materialize one fresh order from an explicitly authorized backlog plan."""
@@ -205,6 +232,10 @@ class Supervisor:
             require(any(t["name"] == "reconnect_producer_session" for t in tools), "Install the matching Studio server")
             for wo in self.orders:
                 require(not self.local(wo)[0]["dirty"], "Inspect local edits before requesting work")
+            while (until := self.monitor.check()):
+                self.call("report_compute_pause", client="codex", reset_at=until)
+                time.sleep(max(1, until-time.time()))
+                self.startup()
             self.preflight()
             brief, inbox = self.startup()
             require(not brief["startup"]["active_session"], "An existing producer session is active")
@@ -361,11 +392,55 @@ class Supervisor:
         self.save(task=None, done=list(dict.fromkeys(done)), seen=seen, attempt=0, retry=None, failure=None, last_result=result)
         self.report("waiting", "Checking for assigned feedback", result=result)
 
+    def pause_task(self, until):
+        """Only a stopped child of this supervisor may return an eligible checkout."""
+        self.stopped()
+        task = self.state["task"]
+        wo = task["wo"]
+        self.call("report_compute_pause", client="codex", reset_at=until)
+        tree = self.paths[wo]
+        local, _ = tree_info(tree, "")
+        self.save(locations={**self.state.get("locations", {}), wo: local})
+        reason = f"Compute paused until {stamp(until)}"
+        self.report("quota", f"{wo} · {reason}. Checking the saved worktree.")
+        snap = self.snapshot()
+        session = self.current(snap)
+        order = next((o for o in snap["orders"] if o["wo"] == wo), None)
+        returned = False
+        if order and not session["occupied_workers"] and not task["feedback"] and not self.scope:
+            for c in order["claims"]:
+                if (c["claimed_by_key_id"] != self.key or c["branch"] != local["branch"]
+                        or c["state"] != "active" or c.get("error_code") not in (None, "")):
+                    continue
+                row = team_git.my_claim(self.call, self.project, c["id"])
+                if (row.get("pool_managed") and row["assignment_version"] == c["assignment_version"]
+                        and row["branch"] == local["branch"] and not row.get("restore_revision")):
+                    remote = team_git.validate_remote(tree, self.orders[wo].get("remote", "origin"))
+                    result = team_git.report_location(self.call, self.project, row, tree, local["branch"],
+                                                      remote, stopped=True)
+                    returned = result["returned"]
+        if returned:
+            self.save(task=None, failure=None, retry=None, attempt=0, done=self.state["done"]+[wo])
+            note = "Verified branch returned. Resume from the saved checkpoint."
+        elif (not session["occupied_workers"] and not local["dirty"] and order
+              and not any(c["claimed_by_key_id"] != self.key or c.get("error_code") for c in order["claims"])
+              and self.observe(wo) == task["before"]):
+            # Retry only an unchanged turn, without spending a crash retry or a new grant.
+            self.save(failure="quota", retry=until)
+            note = "Recheck assignment and feedback before resuming."
+        else:
+            note = "Inspect the saved worktree and last checkpoint before continuing."
+            self.save(task=None, failure=None, retry=None, attempt=0, held={**self.state["held"], wo: []},
+                      hold_notes={**self.state.get("hold_notes", {}), wo: note})
+        self.report("quota", f"{wo} · {reason}. {note}")
+
     def reconcile(self):
         """Only an unchanged failed launch can be retried. An upload is durable before its reply."""
         self.stopped()
         task = self.state["task"]
         wo = task["wo"]
+        if self.state.get("failure") == "quota" and self.state.get("retry"):
+            return
         before, after = task["before"], self.observe(wo)
         if after["publication"] and after["publication"] != before["publication"]:
             require(not after["local"]["dirty"], f"Review saved. Inspect local edits on {wo}")
@@ -446,7 +521,7 @@ class Supervisor:
         if self.backlog:
             for item in needs:
                 wo = item["wo"]
-                if item["kind"] == "ready" and wo not in unavailable:
+                if item["kind"] in ("ready", "restore") and wo not in unavailable:
                     return wo, []
         return None, []
 
@@ -454,8 +529,12 @@ class Supervisor:
         if wo not in self.orders:
             self.current(self.snapshot())
             try:
-                self.provision(wo)
-            except (Hold, OSError, subprocess.SubprocessError):
+                saved = next((n for n in brief["needs"] if n["wo"] == wo and n["kind"] == "restore"), None)
+                if saved:
+                    self.restore(saved)
+                else:
+                    self.provision(wo)
+            except (RuntimeError, ValueError, OSError, subprocess.SubprocessError):
                 self.save(held={**self.state["held"], wo: []})
                 self.report("blocked", f"{wo} · Inspect worktree setup. Preserving existing files.")
                 return
@@ -489,6 +568,9 @@ class Supervisor:
             context["assignment"] = "Handle only these current feedback IDs. Do not repeat completed work."
         outcome = self.launch(wo, TASK+"\n"+json.dumps(context))
         self.save(failure=outcome)
+        if outcome == "failed" and (until := self.monitor.check(force=True)):
+            self.pause_task(until)
+            return
         self.reconcile()
 
     def run(self, repair=False):
@@ -516,8 +598,12 @@ class Supervisor:
             session = brief["session"]
             require(session["state"] == "mine" and all(session.get(k) == v for k,v in self.ref().items()),
                     "Session was stopped or replaced")
-            if session.get("compute_paused"):
-                if waiting != "quota":
+            if not session.get("compute_paused") and (until := self.monitor.check()):
+                self.call("report_compute_pause", client="codex", reset_at=until)
+                self.report("quota", f"Compute paused until {stamp(until)}. Watching for reset.")
+                waiting = "quota"
+            elif session.get("compute_paused"):
+                if waiting != "quota" and not self.monitor.until and self.state.get("failure") != "quota":
                     self.report("quota", "Waiting for the reported compute limit to reset")
                 waiting = "quota"
             elif session.get("occupied_workers"):

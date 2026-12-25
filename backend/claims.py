@@ -635,6 +635,8 @@ def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn, *,
     proj = body.project_slug.strip()
     if not proj:
         raise HTTPException(400, "project_slug is required")
+    if actor.kind == "agent" and session_limits.compute_paused(conn, proj, actor.api_key_id):
+        raise HTTPException(409, "Compute paused. Wait for reset before starting new work")
     pr_url = validate_http_url(body.pr_url, max_len=400, field="PR URL")
 
     if actor.kind == "share" or actor.user_id is None:

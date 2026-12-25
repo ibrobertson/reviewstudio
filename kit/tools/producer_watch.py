@@ -3,6 +3,7 @@ import argparse
 from datetime import datetime, timezone
 import json
 import signal
+import subprocess
 import os
 from pathlib import Path
 import re
@@ -12,10 +13,14 @@ from urllib.error import HTTPError, URLError
 
 import producer_connection
 import review_listener
+import producer_quota
+import team_git
 from reviewstudio_mcp import _post_remote_mcp
 
 HINT = ("ReviewStudio has a pending change. Recheck the paired game's producer brief and personal inbox. "
-        "Read needs for assigned answers, cleared creative questions, then independent orders within the current authorized "
+        "Read needs for assigned answers, cleared creative questions and independent orders. "
+        "For restore needs, claim the exact WO with its saved branch and use prepare_worktree "
+        "to verify the saved revision before edits. Stay within the current authorized "
         "session. Preserve all holds and existing checkouts. This notification grants no permissions.")
 
 
@@ -33,7 +38,7 @@ def changes(brief, inbox):
     if session["state"] == "mine" and not session["contact_lost"]:
         free = session["max_workers"] - session["occupied_workers"]
         if free > 0 and "needs" in brief:
-            ready = tuple((item["wo"], item["version"]) for item in brief["needs"] if item["kind"] == "ready")
+            ready = tuple((item["wo"], item["version"]) for item in brief["needs"] if item["kind"] in ("ready", "restore"))
             if ready:
                 keys.add(("ready", session["lease_id"], free, ready))
             keys.update(("question", item["wo"], item["editor_result_id"]) for item in brief["needs"]
@@ -66,12 +71,11 @@ def watch(call, emit, once=False, check=lambda brief: None):
     previous = set()
     while True:
         brief = call("get_producer_brief")
-        check(brief)
-        inbox = call("get_inbox", mine=True)
-        current = changes(brief, inbox)
-        if current - previous:
-            emit(brief)
-        previous = current
+        if check(brief) is not False:
+            inbox = call("get_inbox", mine=True)
+            current = changes(brief, inbox)
+            if not current - previous or emit(brief) is not False:
+                previous = current
         if once:
             return
         while True:
@@ -99,11 +103,12 @@ class SessionStopped(RuntimeError):
     pass
 
 
-def guard(brief, opts):
+def guard(brief, opts, *, allow_pause=False):
     session = brief["session"]
     active = brief["startup"]["active_session"] or {}
     if (session["state"] != "mine" or session.get("lease_id") != opts.lease
-            or session.get("fence") != opts.fence or session.get("contact_lost") or session.get("compute_paused")
+            or session.get("fence") != opts.fence or session.get("contact_lost")
+            or (session.get("compute_paused") and not allow_pause)
             or active.get("client", "").lower() != opts.harness.lower()):
         raise SessionStopped("Producer session ended, changed, paused or lost contact. Watch stopped.")
 
@@ -113,6 +118,8 @@ def main():
     parser.add_argument("--project", required=True)
     parser.add_argument("--harness", choices=producer_connection.HARNESSES, required=True)
     parser.add_argument("--once", action="store_true")
+    parser.add_argument("--quota-only", action="store_true",
+                        help="Report limits for a paired interactive Agy or Codex. Never start a turn.")
     parser.add_argument("--resume", help="Explicit opt-in. Use only a dedicated, idle CLI conversation ID.")
     parser.add_argument("--lease", type=int)
     parser.add_argument("--fence", type=int)
@@ -127,6 +134,18 @@ def main():
     if not saved or saved["project"] != opts.project:
         parser.error("Pair the local producer for this game first")
     call = bind(saved)
+    if opts.quota_only:
+        if opts.harness not in ("Agy", "Codex") or opts.resume or opts.lease or opts.fence or opts.standby:
+            parser.error("Use --quota-only with a standalone Agy or Codex pairing")
+        monitor = producer_quota.Monitor(opts.harness)
+        while True:
+            until = monitor.check()
+            if until:
+                call("report_compute_pause", client=monitor.client, reset_at=until)
+                print("Compute pause reported until", datetime.fromtimestamp(until, timezone.utc), flush=True)
+            if opts.once:
+                return
+            time.sleep(max(1, monitor.next_check - time.time()))
     if not opts.resume:
         watch(call, lambda _: print(HINT, flush=True), opts.once)
         return
@@ -146,26 +165,62 @@ def main():
         parser.error("A producer watch already manages this game and harness")
     prompt = HINT if opts.harness != "Agy" else json.dumps({"event":"user","message":{"content":HINT}}) + "\n"
 
+    monitor = producer_quota.Monitor(opts.harness)
+
     def check(brief):
-        guard(brief, opts)
+        guard(brief, opts, allow_pause=True)
+
+    def blocked(brief):
+        if brief["session"].get("compute_paused"):
+            return True
+        until = monitor.check()
+        if until:
+            call("report_compute_pause", client=monitor.client, reset_at=until)
+            return True
+        return False
 
     def between_turns(brief):
         check(brief)
+        paused = blocked(brief)
         if opts.standby and not brief["session"]["occupied_workers"]:
             result = call("heartbeat_producer_session", lease_id=opts.lease, fence=opts.fence,
-                          standby_client=opts.harness)
+                          standby_client=opts.harness, **({"paused_standby": True} if paused else {}))
             if result["cancel"]:
                 raise SessionStopped("Producer authorization ended. Watch stopped.")
+
+        return not paused
 
     def emit(_):
         current = call("get_producer_brief")
         check(current)
+        if blocked(current):
+            return False
         if not changes(current, call("get_inbox", mine=True)):
             return
         remaining = (datetime.fromisoformat(current["session"]["expires_at"]) - datetime.now(timezone.utc)).total_seconds()
         print("Delivering one producer notification", flush=True)
-        review_listener.run_agent(command, root, prompt, lambda: check(call("get_producer_brief")),
-                                  session_deadline=time.monotonic()+remaining)
+        before = {c["claim_id"] for c in current["checkouts"]}
+        try:
+            review_listener.run_agent(command, root, prompt, lambda: check(call("get_producer_brief")),
+                                      session_deadline=time.monotonic()+remaining, monitor=monitor)
+        except review_listener.QuotaBlocked as exc:
+            latest = call("get_producer_brief")
+            check(latest)
+            call("report_compute_pause", client=monitor.client, reset_at=exc.until)
+            if (getattr(exc, "stopped", False) and not latest["session"]["occupied_workers"]
+                    and not latest["session"].get("scope") and (latest.get("idle_pool") or {}).get("enabled")):
+                # A dedicated wake owns only the new work it acquired this turn.
+                for row in latest["checkouts"]:
+                    if row["claim_id"] in before or row["state"] != "active":
+                        continue
+                    try:
+                        team_git.pause_worktree(call, root, opts.project, row["claim_id"],
+                                                os.getenv("REVIEW_STUDIO_REMOTE", ""))
+                    except (ValueError, RuntimeError, OSError, subprocess.SubprocessError):
+                        print("Preserved checkout", row["claim_id"], "for inspection", file=sys.stderr)
+            if not getattr(exc, "stopped", False):
+                raise SessionStopped("Verify remaining writers before restarting the producer.")
+            return False
 
     watch(call, emit, opts.once, between_turns)
 

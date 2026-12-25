@@ -14,6 +14,19 @@ from test_team_collaboration import PW
 
 
 def worker():
+    if "app-server" in sys.argv:
+        marker = Path.home()/"reset"
+        for line in sys.stdin:
+            msg = json.loads(line)
+            if msg.get("id") == 1:
+                print(json.dumps(dict(id=1, result={})), flush=True)
+            elif msg.get("id") == 2:
+                assert msg["method"] == "account/rateLimits/read"
+                reset = int(marker.read_text()) if marker.exists() else 0
+                allowed = time.time() >= reset
+                print(json.dumps(dict(id=2, result=dict(ordinaryUsageAllowed=allowed, rateLimits=dict(
+                    primary=dict(usedPercent=0 if allowed else 100, resetsAt=reset))))), flush=True)
+        return
     import producer_connection
     from reviewstudio_mcp import _post_remote_mcp
     p = producer_connection.profile("bend", "Codex")
@@ -39,7 +52,12 @@ def worker():
         print(wo, data["feedback_ids"], file=f)
     if (root/"backlog").exists():
         assert Path.cwd().name.endswith(wo.lower()) and wo in data["assignment"]
-        if not (root/"held").exists():
+        if (root/"quota").exists() and not (root/"reset").exists():
+            call("claim_next_work", target_type="wo", wo=wo, paths=[wo+".py"], branch=Path.cwd().name)
+            git.git(Path.cwd(), "push", "origin", "HEAD")
+            (root/"reset").write_text(str(int(time.time())+6))
+            sys.exit(1)
+        if not (root/"held").exists() and not (root/"quota").exists():
             (root/"held").write_text(wo)
             out.write_text("PILOT_HOLD")
             return
@@ -107,6 +125,11 @@ def run(root, owner, address, backlog=False):
     if backlog:
         (root/"backlog").touch()
         plan["backlog"] = dict(repo=str(repo), base="HEAD", remote="")
+        if "--quota" in sys.argv:
+            owner.put(base+"/production/idle-pool", json={"enabled":True}).raise_for_status()
+            (root/"quota").touch()
+            git.git(repo, "push", "origin", "main")
+            plan["backlog"].update(base="main", remote="origin")
     for order in ([] if backlog else orders):
         wo = order["id"]
         git.git(repo, "worktree", "add", "-b", wo.lower(), str(root/wo))
@@ -150,6 +173,21 @@ s.main()
         if backlog:
             def state():
                 return json.loads((root/"state/session.json").read_text())
+            if (root/"quota").exists():
+                s = wait(lambda s: any(i["state"]=="returned" for i in s["idle_pool"]["items"]))
+                first = s["authorization"]["session"]
+                returned = next(i for i in s["idle_pool"]["items"] if i["state"]=="returned")
+                assert returned["verified_revision"] == git.git(repo, "rev-parse","HEAD")
+                assert len((root/"turns").read_text().splitlines()) == 1
+                assert first["recovery"]["locations"][returned["wo"]]["worktree"] == returned["worktree"]
+                s = wait(lambda s: len(state()["done"])==2, 50)
+                assert s["authorization"]["session"]["id"] == first["id"]
+                assert not s["authorization"]["pending_requests"]
+                assert len((root/"turns").read_text().splitlines()) == 2
+                print("PASS confirmed block, verified return, reset, independent work and same grant")
+                owner.post(production+f"/grants/{approval['grant_id']}/revoke").raise_for_status()
+                assert proc.wait(timeout=28) != 0
+                return
             def resting(s):
                 lease = s["authorization"]["session"]
                 return lease and lease["recovery"]["phase"] == "blocked"
@@ -211,4 +249,4 @@ elif __name__ == "__main__":
         port = sock.getsockname()[1]
     address = f"http://127.0.0.1:{port}"
     with TemporaryDirectory() as td, server(Path(td), port), httpx.Client(base_url=address, trust_env=False) as owner:
-        run(Path(td),owner,address,backlog="--backlog" in sys.argv)
+        run(Path(td),owner,address,backlog="--backlog" in sys.argv or "--quota" in sys.argv)
