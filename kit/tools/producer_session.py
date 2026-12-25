@@ -20,6 +20,7 @@ import team_git
 from reviewstudio_mcp import _post_remote_mcp
 
 RETRIES = (5, 15, 60)
+TURN_TIMEOUT_SECONDS = 3600
 CHECK = """Read-only startup check. Use only ReviewStudio MCP. Call get_game_setup and
 get_producer_brief with the supplied project and expected_key_id, then get_inbox with mine=true
 and startup_revision from that brief. No shell, writes or workers. Return PREFLIGHT_PASS
@@ -321,7 +322,8 @@ class Supervisor:
         if self.generation:
             env["REVIEW_STUDIO_SESSION"] = self.generation
             cmd += ["-c", f'mcp_servers.reviewstudio.env.REVIEW_STUDIO_SESSION="{self.generation}"']
-        limit = min(time.monotonic() + (150 if check else 3600), self.deadline-20)
+        limit = min(time.monotonic() + (150 if check else TURN_TIMEOUT_SECONDS), self.deadline-20)
+        timed_out = False
         require(time.monotonic() < limit, "No time for a new turn")
         with tempfile.TemporaryFile() as src, base.with_suffix(".log").open("xb") as log:
             src.write(prompt.encode())
@@ -338,7 +340,13 @@ class Supervisor:
                     try:
                         proc.wait(timeout=max(0, min(8, limit-time.monotonic())))
                     except subprocess.TimeoutExpired:
-                        require(time.monotonic() < limit, "Producer turn timed out")
+                        if time.monotonic() >= limit:
+                            require(not check, "Unattended startup check timed out")
+                            # Preserve both the timeout and the group ID before signalling.
+                            # A restart must never replay this as an unchanged failed launch.
+                            self.save(failure="timeout")
+                            timed_out = True
+                            break
                         if self.generation:
                             self.beat()
             finally:
@@ -349,6 +357,12 @@ class Supervisor:
                     except subprocess.TimeoutExpired:
                         os.killpg(proc.pid, signal.SIGKILL)
                         proc.wait()
+        if timed_out:
+            # The group leader can exit before its MCP helpers finish shutting down.
+            for _ in range(20):
+                if not live_group(proc.pid):
+                    break
+                time.sleep(.1)
         self.stopped()
         self.save(pid=None)
         response = last.read_text().strip() if last.is_file() else ""
@@ -360,11 +374,18 @@ class Supervisor:
                 f"mcp: reviewstudio/{name} (completed)" in tail
                 for name in ("get_game_setup", "get_producer_brief", "get_inbox")), "Unattended startup check failed")
             return
-        if proc.returncode == 0 and response.endswith("TURN_COMPLETE") and "PILOT_HOLD" not in response:
+        if not timed_out and proc.returncode == 0 and response.endswith("TURN_COMPLETE") and "PILOT_HOLD" not in response:
             return "complete"
-        if any(t in tail.lower() for t in ("interactive approval is unavailable", "approval request failed")):
+        interactive = any(t in tail.lower() for t in ("interactive approval is unavailable", "approval request failed"))
+        denied = any(t in tail.lower() for t in ("unauthorized", "permission denied", "invalid or revoked"))
+        if timed_out:
+            if interactive or denied:
+                self.save(failure="repair")
+                raise Hold(f"{wo} timed out with an access error. Check the runner before resuming")
+            return "timeout"
+        if interactive:
             return "interactive"
-        if any(t in tail.lower() for t in ("unauthorized", "permission denied", "invalid or revoked")):
+        if denied:
             return "repair"
         if "PILOT_HOLD" in response:
             return "hold"
@@ -473,6 +494,9 @@ class Supervisor:
             return
         before, after = task["before"], self.observe(wo)
         published = after["publication"] and after["publication"] != before["publication"]
+        if self.state.get("failure") == "timeout" and (not published or after["local"]["dirty"]):
+            note = "Review saved. Inspect local edits" if published else "Inspect saved work before resuming"
+            return self.isolate(wo, after, "Turn timed out. " + note)
         if after["local"]["dirty"]:
             require(self.state.get("failure") not in ("repair", "interactive"),
                     f"Check runner access and local edits on {wo}")
@@ -628,7 +652,7 @@ class Supervisor:
                     del held[wo]
             self.save(held=held)
         if self.state.get("task"):
-            if repair:
+            if repair and self.state.get("failure") != "timeout":
                 self.preflight()
                 self.save(failure=None, attempt=0, retry=None)
             self.reconcile()

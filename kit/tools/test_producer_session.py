@@ -1,5 +1,6 @@
 """Local recovery boundaries. All worktrees, processes and state are disposable."""
 from pathlib import Path
+import json
 import signal
 import subprocess
 import sys
@@ -178,27 +179,107 @@ class Recovery(unittest.TestCase):
         self.assertIn("No recorded result", r.state["hold_notes"]["WO-401"])
         self.assertIsNone(r.state["task"])
 
-    def test_turn_timeout_stops_before_reconciliation(self):
-        # A hard timeout bypasses the normal return path, including per-order isolation.
+    def expire_child(self, *, check=False, alive=False, tail="", kill=False):
         r = self.runner
         r.deadline = 5000
         r.orders["WO-401"]["task"] = "Inspect the fixture"
         r.beat = Mock()
         r.observe = Mock(return_value=r.state["task"]["before"])
-        r.reconcile = Mock()
         child = Mock(pid=1234)
         child.poll.return_value = None
-        child.wait.side_effect = [subprocess.TimeoutExpired("codex", 8), 0]
-        with (patch("producer_session.subprocess.Popen", return_value=child),
-              patch("producer_session.os.killpg") as terminate,
+        child.wait.side_effect = [subprocess.TimeoutExpired("codex", 8)] + (
+            [subprocess.TimeoutExpired("codex", 5), -9] if kill else [-15])
+
+        def spawn(*args, **kwargs):
+            kwargs["stdout"].write(tail.encode())
+            return child
+
+        def signal_group(pid, sig):
+            self.assertEqual(pid, child.pid)
+            journal = json.loads(r.file.read_text())
+            self.assertEqual(journal["pid"], pid)
+            if not check:
+                self.assertEqual(journal["failure"], "timeout")
+            self.signals.append(sig)
+
+        self.signals = []
+        with (patch("producer_session.subprocess.Popen", side_effect=spawn),
+              patch("producer_session.os.killpg", side_effect=signal_group),
+              patch("producer_session.live_group", return_value=alive, side_effect=None if isinstance(alive, bool) else alive),
+              patch("producer_session.time.sleep"),
               patch("producer_session.time.monotonic", side_effect=[0, 0, 0, 3601])):
-            with self.assertRaisesRegex(Hold, "Producer turn timed out"):
+            if check:
+                r.launch("WO-401", "check", check=True)
+            else:
                 r.turn("WO-401", [])
-        terminate.assert_called_once_with(child.pid, signal.SIGTERM)
-        r.reconcile.assert_not_called()
-        self.assertEqual(r.state["task"]["wo"], "WO-401")
+
+    def test_timeout_preserves_unconfirmed_turn_even_without_edits(self):
+        r = self.runner
+        r.state["task"]["feedback"] = [7]
+        self.expire_child(kill=True)
+        self.assertEqual(self.signals, [signal.SIGTERM, signal.SIGKILL])
+        saved = Supervisor(self.plan, self.state, self.profile).state
+        self.assertEqual(saved["isolated"]["WO-401"]["failure"], "timeout")
+        self.assertEqual(saved["isolated"]["WO-401"]["task"]["feedback"], [7])
+        self.assertFalse(saved["seen"] or saved["done"] or saved["task"] or saved["retry"])
+        r.call = Mock(return_value={"feedback":[]})
+        r.orders["WO-376"] = r.plan["orders"]["WO-376"] = {}
+        self.assertEqual(r.answers(), ("WO-376", []))
+
+    def test_timeout_allows_helpers_to_finish_stopping(self):
+        self.expire_child(alive=[True, True, False, False])
+        self.assertIn("WO-401", self.runner.state["isolated"])
+
+    def test_timeout_requires_confirmed_shutdown_and_free_slot(self):
+        r = self.runner
+        with self.assertRaisesRegex(Hold, "process group"):
+            self.expire_child(alive=True)
+        self.assertEqual(r.state["pid"], 1234)
+        self.assertEqual(r.state["failure"], "timeout")
+        r.observe = Supervisor.observe.__get__(r)
+        lease = r.snapshot.return_value["authorization"]["session"]
+        lease["occupied_workers"] = 1
+        with patch("producer_session.live_group", return_value=False):
+            with self.assertRaisesRegex(Hold, "current worker"):
+                r.reconcile()
+            lease["occupied_workers"] = 0
+            lease["fence"] += 1
+            with self.assertRaisesRegex(Hold, "stopped or replaced"):
+                r.reconcile()
         self.assertFalse(r.state["held"])
-        self.assertFalse(r.state.get("retry"))
+        self.assertEqual(r.state["task"]["wo"], "WO-401")
+
+    def test_timeout_with_saved_review_does_not_republish(self):
+        r = self.runner
+        r.snapshot.return_value["authorization"]["session"]["recovery"]["publications"]["WO-401"] = "saved"
+        r.save(failure="timeout")
+        r.reconcile()
+        self.assertEqual(r.state["done"], ["WO-401"])
+        self.assertIsNone(r.state["retry"])
+        self.assertIn("Review saved", r.state["last_result"])
+        self.assertFalse(r.state["held"])
+
+    def test_timeout_with_access_error_stops(self):
+        with self.assertRaisesRegex(Hold, "access error"):
+            self.expire_child(tail="interactive approval is unavailable")
+        self.assertEqual(self.runner.state["failure"], "repair")
+        self.assertFalse(self.runner.state["held"])
+
+    def test_startup_timeout_stops(self):
+        with self.assertRaisesRegex(Hold, "startup check timed out"):
+            self.expire_child(check=True)
+        self.assertEqual(self.signals, [signal.SIGTERM])
+        self.assertFalse(self.runner.state.get("failure"))
+
+    def test_repair_does_not_clear_unreconciled_timeout(self):
+        r = self.runner
+        r.save(failure="timeout")
+        r.connect, r.preflight = Mock(), Mock()
+        r.deadline = time.monotonic() + 15
+        r.run(repair=True)
+        r.preflight.assert_not_called()
+        self.assertIn("WO-401", r.state["isolated"])
+        self.assertFalse(r.state["retry"])
 
     def test_persistent_denial_and_expiry(self):
         r = self.runner

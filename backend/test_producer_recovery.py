@@ -63,6 +63,10 @@ def worker():
             if (root/"dirty").exists():
                 call("claim_next_work", target_type="wo", wo=wo, paths=[wo+".py"], branch=Path.cwd().name)
                 Path(wo+".py").write_text("# Preserved probe")
+                if (root/"timeout").exists():
+                    (root/"hung-pid").write_text(str(os.getpid()))
+                    time.sleep(90)
+                    raise AssertionError("Supervisor did not terminate the timed-out process")
             out.write_text("PILOT_HOLD")
             return
         replies = data["feedback_ids"]
@@ -140,9 +144,11 @@ def run(root, owner, address, backlog=False):
     if backlog:
         (root/"backlog").touch()
         plan["backlog"] = dict(repo=str(repo), base="HEAD", remote="")
-        if "--flow" in sys.argv:
+        if "--timeout" in sys.argv:
+            (root/"timeout").touch()
+        if "--flow" in sys.argv or "--timeout" in sys.argv:
             (root/"flow").touch()
-        if "--dirty" in sys.argv or "--flow" in sys.argv:
+        if "--dirty" in sys.argv or (root/"flow").exists():
             (root/"dirty").touch()
             owner.put(base+"/production/idle-pool", json={"enabled":True}).raise_for_status()
         if "--quota" in sys.argv:
@@ -183,6 +189,17 @@ s.main()
         raise AssertionError((proc.poll(),snap["authorization"]))
 
     program = TOOLS/"producer_session.py" if backlog and "--dirty" not in sys.argv else root/"crash.py"
+    if (root/"timeout").exists():
+        # Shorten only the disposable runner's turn clock, never its approval.
+        program = root/"short_turn.py"
+        program.write_text("""import producer_session as s
+s.TURN_TIMEOUT_SECONDS = 5
+try:
+    s.main()
+except s.Hold as exc:
+    print("Stopped", exc)
+    raise SystemExit(78)
+""")
     proc = subprocess.Popen([sys.executable,str(program),*args,"--start"], env=env)
     try:
         auth = wait(lambda s: s["authorization"]["pending_requests"])["authorization"]
@@ -208,6 +225,9 @@ s.main()
                 owner.post(production+f"/grants/{approval['grant_id']}/revoke").raise_for_status()
                 assert proc.wait(timeout=28) != 0
                 return
+            if (root/"timeout").exists():
+                running = wait(lambda s: (root/"hung-pid").exists())["authorization"]["session"]
+                assert running["id"] == state()["lease"]["lease_id"]
             if "--dirty" in sys.argv:
                 # Simulate upgrading a stopped supervisor with a dirty turn in its journal.
                 assert proc.wait(timeout=30) == 44
@@ -231,6 +251,18 @@ s.main()
                 assert wo in state()["isolated"] and wo not in state()["done"]
                 assert next(o for o in s["orders"] if o["wo"] == wo)["claims"][0]["state"] == "active"
                 assert state()["isolated"][wo]["observed"]["local"] == local
+                if (root/"timeout").exists():
+                    assert state()["isolated"][wo]["failure"] == "timeout"
+                    assert "timed out" in state()["hold_notes"][wo]
+                    assert all(first[k] == running[k] for k in ("id", "grant_id", "fence", "expires_at"))
+                    assert first["grant_id"] == approval["grant_id"]
+                    try:
+                        os.killpg(int((root/"hung-pid").read_text()), 0)
+                    except ProcessLookupError:
+                        pass
+                    else:
+                        raise AssertionError("Timed-out group is still alive")
+                    print("PASS hard timeout terminated the group and preserved the first checkout")
                 print("PASS stopped dirty turn isolated, local probe and checkout preserved on original grant")
             if (root/"flow").exists():
                 reviewed, = state()["done"]
@@ -262,7 +294,8 @@ s.main()
             assert len({v["worktree"] for v in state()["added"].values()}) == 3
             print(f"PASS backlog skipped hold, filled next slot, woke for newly ready WO-444 and finished in {elapsed:.1f}s")
             owner.post(production+f"/grants/{approval['grant_id']}/revoke").raise_for_status()
-            assert proc.wait(timeout=28) != 0
+            assert proc.wait(timeout=28) == 78
+            assert (root/"turns").read_text().splitlines() == turns
             return
         s = wait(lambda s: (s["authorization"]["session"] or {}).get("recovery",{}).get("retry_at"))
         first = s["authorization"]["session"]
@@ -304,4 +337,4 @@ elif __name__ == "__main__":
         port = sock.getsockname()[1]
     address = f"http://127.0.0.1:{port}"
     with TemporaryDirectory() as td, server(Path(td), port), httpx.Client(base_url=address, trust_env=False) as owner:
-        run(Path(td),owner,address,backlog=bool({"--backlog", "--quota", "--dirty", "--flow"} & set(sys.argv)))
+        run(Path(td),owner,address,backlog=bool({"--backlog", "--quota", "--dirty", "--flow", "--timeout"} & set(sys.argv)))
