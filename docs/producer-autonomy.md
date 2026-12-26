@@ -1,4 +1,4 @@
-# Producer autonomy in ReviewStudio 1.49
+# Producer autonomy in ReviewStudio 1.50
 
 26 December 2026 · Server, browser and producer kit
 
@@ -8,7 +8,7 @@ For example, WO-041 asks for an easier route to the river. The producer can ask 
 
 ## Everyday workflow
 
-1. Verify the game, key and computer with `get_game_setup`. For a direct request, use [Interactive work](interactive-work.md) if enabled for that registration. Unattended production uses [supervised startup](../kit/TEAM.md#mandatory-producer-startup) and an owner grant.
+1. Verify the game, key and computer with `get_game_setup`. For a person’s request, start with [Direct requests](interactive-work.md) by default. Unattended production uses [supervised startup](../kit/TEAM.md#supervised-startup) and an owner grant.
 2. Read `get_producer_brief(compact=true)`. Handle assigned answers first. Resume an existing safe checkout or choose an eligible order. Reserve the branch and paths, read `get_assignment` and prepare the worktree. If another producer wins the checkout, choose another eligible order.
 3. Record checkpoints with `record_worker_progress` and return evidence with `submit_department_result`. A reporting reminder, routine technical choice or completed check needs no director review. Keep the order current as work happens.
 4. Ask the director when a choice changes the intended outcome or remains unresolved. Use the exact WO number and title. State what the person will see or hear, the tradeoff and the recommendation. Continue independent work while waiting.
@@ -49,7 +49,7 @@ The owner can enable **Return unused work to the shared pool** in Production. En
 ## Listeners, compute and simultaneous runs
 
 - The producer watch signals new answers, cleared questions, ready work and safe continuations. A notification-only watch prints a hint. It starts no model. The review listener delivers an answer on a nested question as a notification, even when configured for automatic execution.
-- Use one execution owner per pairing. Production shows the effective delivery mode. Interactive work and the paired supervisor turn Automatic into Notify while they own execution. The saved preference remains available afterward.
+- Use one execution owner per pairing. Production shows the effective delivery mode. Automatic delivery stays active unless the owner prioritizes direct requests or a paired supervisor owns execution. In those cases the listener only notifies. The saved preference remains available afterward.
 - Codex and Agy can report confirmed exhaustion through their local monitors. Claude reports a qualifying rejection during a managed turn. OpenCode and custom clients have no equivalent proactive probe here. A failed probe or silence proves neither exhaustion nor shutdown. Interactive Codex and Agy can use [the separate quota observer](../kit/docs/PRODUCER-QUOTA.md).
 - A confirmed pause prevents fresh work and browser assignments to that key until reset. It never extends a grant or proves files are safe to release. A producer on a different key can keep working.
 - Simultaneous supervised sessions require separately approved, disjoint named orders and different holder and runner keys. A whole-game session excludes other supervised runs. Each session keeps its own worker limit, deadline and Stop control. Scope and conflicts are rechecked at acquisition. An unrelated checkout alone no longer invalidates startup.
@@ -59,7 +59,7 @@ The owner can enable **Return unused work to the shared pool** in Production. En
 
 1. Stop dispatch, confirm workers have stopped and save any outstanding worktrees. Back up the SQLite database and matching media using the server backup procedure. Rehearse the upgrade on a copy. Keep the prior server, frontend and kit together for rollback.
 2. Upgrade all three components together. Startup attaches legacy unparented reviews and their referenced checkouts to the same game order in a transaction. Conflicting order numbers stop the migration. Inspect the reported review and reservations before retrying. The normal restriction on moving referenced reviews stays in force after startup.
-3. Start twice on the copy. Check that the review parent, checkout holder, history and approved revision survive. Run `PRAGMA foreign_key_check` and expect no rows. Check the effective listener mode, owner settings, scopes and worktrees before restarting the paired tools. No interactive or shared-pool setting is enabled by this upgrade.
+3. Start twice on the copy. Check that the review parent, checkout holder, history and approved revision survive. Run `PRAGMA foreign_key_check` and expect no rows. Check the effective listener mode, owner settings, scopes and worktrees before restarting the paired tools. Direct requests become the default on game-specific registrations. Existing owner choices, Automatic delivery and the shared-pool setting are preserved.
 4. If rollback is necessary, stop the new processes and preserve any newer work and records. Restore the matching pre-upgrade backup and versions. Older servers expect a single active lease per game. Reconcile changes made since backup before restarting production.
 
 Run these checks from the repository root with the backend and kit test dependencies available. The tests use temporary databases, local Git repositories and simulated producers.

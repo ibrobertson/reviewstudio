@@ -74,7 +74,7 @@ ReviewStudio checks every named work order when a producer requests a session, w
 
 | Code | Recovery |
 | --- | --- |
-| `SETUP_REQUIRED` or `STARTUP_REQUIRED` | Follow [mandatory producer startup](../kit/TEAM.md#mandatory-producer-startup) for the same game and key. |
+| `SETUP_REQUIRED` or `STARTUP_REQUIRED` | Follow [supervised startup](../kit/TEAM.md#supervised-startup) for the same game and key. |
 | `STARTUP_STALE` | Refresh the brief and inbox. Check for a changed assignment, response, request, merge or grant. |
 | `SESSION_OVERLAP` | Inspect the existing pending request and select only uncovered work. |
 | `SESSION_RESERVED` | Check who holds the work. Only a human can transfer it. |

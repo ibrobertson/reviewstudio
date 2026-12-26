@@ -18,19 +18,19 @@ ownership or acceptance from prose, a branch name or a previous session.
 
 Every review belongs to one work order in the same game. Send the exact `work_order` on every round. A new question about the same task keeps its WO number. Read the saved `review.work_order` from the upload response. When a legacy client omits the number, Studio can reuse an automatically created parent for that discussion or create a new one. This alone grants no checkout or approval. A review verdict applies to its round.
 
-## Interactive work
+## Direct requests
 
-When a person directly asks you to work on the game, use this path if the owner has enabled it. A notification, timer or reconnect cannot start a run.
+When a person asks you to work on the game, start here. Connecting a game-specific producer is enough by default. Work within the request and the game's priorities. A question about status, a notification, a timer or a reconnect cannot start a run.
 
-1. Verify the game, key, harness and computer with `get_game_setup`. Call `get_producer_brief(compact=true)` for the same game and expected key. Require `interactive=true` and available compute. If unsupported or disabled, follow the existing session rules. Never switch modes to bypass a stopped, expired or limited session.
+1. Verify the game, key, harness and computer with `get_game_setup`. Call `get_producer_brief(compact=true)` for the same game and expected key. Require `interactive=true` and available compute. An active supervised session takes precedence. If direct requests are off, check the saved Automatic listener and owner settings. Respect existing delivery ownership. Use supervised startup only when a supervised run is intended. Never switch modes to bypass a stopped, expired or limited session.
 2. Check handoffs, current workers and pending feedback. Read `get_inbox(mine=true)` for full replies and attachments. Resume only your own safe checkout. Leave uncertain workers and unresolved holds alone.
 3. Choose eligible work from the roadmap. Use `claim_next_work` with the project, `interactive=true`, `target_type="wo"`, exact WO, branch and reserved paths. Refresh on conflict. No session request is needed for this path.
 4. Read `get_assignment` for that claim before dispatch or resume. Respect holds, dependencies and permissions. Assign registered roles in isolated worktrees. Save real progress, branch, checkpoint and next step. Return evidence with `submit_department_result`.
 5. For a visual choice use the editor and media IDs in a ready `workflow.creative_question` with `ask_creative_question`. Continue independent orders while waiting. Read the exact answer including approval notes. Route it once using `advance_work_order` with current version, claim, review, feedback IDs, disposition and next step. Omit `to_stage` for study feedback. Delivery still needs its own checks and approval.
 
-Refresh the compact brief on changes and between orders. Stop on cancellation or lost authority. Report the concrete blocker when nothing eligible remains. For supervised runs use the full startup below.
+Keep choosing independent work within the requested scope until it is done, the person stops you, compute pauses or there is no safe next step. Refresh the compact brief on changes and between orders. If no visible order is eligible and `available.total` exceeds the number shown, read the full brief for later `ready` and `restore` choices. Recheck authority, compute and holds on that response. Stop on cancellation or lost authority. Report the concrete blocker when nothing eligible remains. For supervised runs use the full startup below.
 
-## Mandatory producer startup
+## Supervised startup
 
 Before proposing a session, run these checks for the same game and key.
 

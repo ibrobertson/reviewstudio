@@ -1,31 +1,28 @@
-# Interactive work pilot
+# Start work with a direct request
 
-See [Producer autonomy](producer-autonomy.md) for question routing, idle timeouts, compute pauses and upgrade checks.
+In ReviewStudio 1.50, connect a producer in **Game Setup → Producers**, then tell it what to work on in its chat. For example, “Make the walk to the river easier to follow. Keep going on independent orders while I decide which bank to show.”
 
-A person tells a producer to work on a game. The producer chooses a ready order from the roadmap, reserves its branch and paths through MCP and directs its own workers. ReviewStudio records who has the checkout and what needs attention. A listener can signal a change. It does not need to run another model to deliver the signal.
+The producer checks its game, computer, personal inbox and available work. It reserves one order and its paths before editing. A competing producer refreshes and takes another eligible order. Each question stays on the order it concerns. Feedback about a choice settles that choice. Delivery and integration still require their usual checks.
 
-## Choose the right control
+Connecting, opening the dashboard and receiving a notification start no model. Stop direct work in the producer’s chat. Use [supervised startup](../kit/TEAM.md#supervised-startup) for an unattended run with an approved scope, deadline, worker limit and Stop control.
 
-| Situation | What to use |
+## Who handles execution
+
+| Situation | Result |
 | --- | --- |
-| Direct work in an open harness | A game owner can enable **Game Setup → Producers → Interactive work** for a registered game key. The producer follows [the interactive steps](../kit/TEAM.md#interactive-work). |
-| Unattended runs and restart | Keep the [supervised startup](../kit/TEAM.md#mandatory-producer-startup), approved scope, worker cap, lease and Stop control. An active managed session for this key takes precedence. |
-| A visual choice | Use the cleared media from the assignment. The checkout stays owned. An open study waits for an answer while other orders can proceed. Approval notes remain actionable until routed. |
-| Delivering work | The producer submits a checked commit for its own review. A lead verifies integration on main. A study never approves delivery. |
+| Game-specific producer, no listener or Manual or Notify delivery | A direct request starts work without a session request. Manual still pauses review delivery. |
+| Automatic delivery selected | The existing automatic listener keeps execution. Change delivery to Manual or Notify to return to direct work. |
+| Owner explicitly allows direct requests | Direct requests take priority. A saved Automatic listener only notifies while the override applies. |
+| Owner turns off direct requests | The direct procedure is unavailable. The saved delivery preference still applies. |
+| Existing supervised session | The session’s scope and limits take precedence. A paired supervisor keeps Automatic delivery in notification mode. |
+| Shared key, missing registration, expired or revoked key | No direct start. Verify the pairing and project access. |
 
-The switch starts off for each registration. It records the owner's direction to a cooperating producer. The server checks the switch again on an interactive reservation. It cannot tell who typed a prompt. The switch neither gives new project permissions nor disables older direct checkout APIs. It does not convert an expired session into independent work.
+The game owner can change the exceptions under **Game Setup → Producers → Advanced → Direct requests**. Choose **Default** to follow the saved delivery mode again. Check the delivery setting first if Automatic should stay paused. An owner choice never grants project access, cancels a running process, renews a checkout or releases unfinished work.
 
-## Trial on one isolated game
+## Upgrade and verification
 
-1. Use matching server, frontend and kit versions. Check the game and machine identities. Use two distinct game keys with no active runs. Check the saved listener modes before enabling interactive work. Registration repair or a machine change can clear the setting.
-2. Enable the two test producers. Give each a direct work request. Check that one wins a contested checkout, overlapping paths fail and separate work proceeds with zero new session requests, grants or leases. Verify the actual branch and worktree before editing.
-3. Ask a visual question and continue an independent order. Approve with notes, reconnect and route the exact answer once. Verify the original checkout, any genuine blocker, and an unchanged merge queue. Test a separate checked delivery through integration. Leave historical reviews and old holds intact.
-4. Exercise supervised recovery separately. Check lost contact, quota, a dirty worktree, Stop and a handoff. Confirm that the successor can locate and verify saved work. Compare human prompts, time to first review, duplicate launches and time from answer to resumed work against the same workload on the prior release. Compact response size alone cannot establish a speedup.
+The upgrade distinguishes untouched 1.49 defaults from deliberate owner choices. It preserves enabled registrations and the latest recorded owner opt-out. Repairing the same pairing retains its policy. Moving a key to a different machine or harness drops any forced allowance and keeps an explicit opt-out. The migration runs once. Back up the database and media before upgrading and preserve newer work before rollback.
 
-A saved automatic listener delivers notifications while interactive work is enabled or an active paired supervisor handles that key. Manual stays manual. Existing running processes need to finish or stop before switching responsibility. A notification already received cannot turn into an executable job.
+The [producer procedure](../kit/TEAM.md#direct-requests) retains the existing MCP field `interactive` for compatibility. The producer verifies `get_game_setup`, reads `get_producer_brief` and `get_inbox`, then supplies `interactive=true` and the exact WO to `claim_next_work`. The server rechecks the setting at reservation time. Older independent checkout APIs retain their existing permissions. The server cannot establish who typed a prompt.
 
-## Back out
-
-Stop interactive work in the harness and verify that its workers have stopped. Choose Manual first if the saved automatic listener should stay idle. Clear Interactive work for the test producers. Keep current checkouts, checkpoints and review history. Use Stop for a supervised run and confirm shutdown before transferring work. Disabling the setting does not kill a process or release a checkout.
-
-The study change applies to new creative questions on an upgraded server independently of the interactive switch. Keep the purpose-aware reader and the two additive columns when backing out. Do not reinterpret historical reviews or delete data.
+For an isolated trial, pair two producers without changing Advanced. Verify a contested checkout has one holder, overlapping paths fail and independent orders proceed without session requests. Ask a question, continue other work, route the answer once and confirm that the delivery remains separate. Check a paused producer, an interrupted checkout and a supervised Stop. See [Producer autonomy](producer-autonomy.md) for recovery details.

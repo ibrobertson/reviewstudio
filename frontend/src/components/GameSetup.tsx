@@ -92,7 +92,7 @@ type Overview = {
   github: { repository: string | null; checked_at: string | null }
   harnesses: string[]
   keys: AgentKey[]
-  producers: { policy_key?: number | null; interactive?: boolean; own_id: number | null; connection_id: string | null; scoped: boolean; user: string; harness: string; computer: string; last_setup_at: string | null }[]
+  producers: { policy_key?: number | null; interactive: boolean; direct_override: boolean | null; own_id: number | null; connection_id: string | null; scoped: boolean; user: string; harness: string; computer: string; last_setup_at: string | null }[]
   departments: { id: string; name: string; roles: string[]; checks: string[]; guides: string[]
     can_checkout: boolean; can_decide_review: boolean }[]
   skills: Record<string, string[]>
@@ -200,9 +200,9 @@ function Registration({ data, project, url, update, openKeys, session }: {
           {adding ? 'Cancel' : '+ Connect producer'}
         </button>
       </header>
-      <p>Supervised run · {session === undefined ? 'Checking' : session ? 'Active' : 'Off'}</p>
-      {data.permissions.accept && <p>Interactive work lets a person direct this producer without a separate session approval.
-        It keeps normal checkout permissions. Stop interactive work in the harness. Automatic listeners only notify while this is on. Unattended runs still need approval.</p>}
+      <p>Connect a producer, then tell it what to work on in its chat. It can choose ready orders and reserve them immediately.
+        Connecting alone starts nothing.</p>
+      {session && <p role="status">Supervised run active. Its scope and limits still apply.</p>}
       {adding && <form className="gs-form" onSubmit={e => {
         e.preventDefault()
         const fields = new FormData(e.currentTarget)
@@ -236,21 +236,7 @@ function Registration({ data, project, url, update, openKeys, session }: {
         <div><strong>{p.harness} on {p.computer}</strong>
           <p>{p.user}{p.own_id && ` · Key #${p.own_id}`}{data.keys.some(k => k.default && k.id === p.own_id) && ' · Default'}</p></div>
         <span>{p.last_setup_at ? 'Verified · ' + new Date(p.last_setup_at).toLocaleString() : 'Awaiting verification'}</span>
-        {p.policy_key && data.permissions.accept ? <label className="gs-interactive">
-          <input type="checkbox" checked={!!p.interactive} disabled={busy || !!pending}
-            aria-label={`Interactive work for ${p.user}, ${p.harness} on ${p.computer}`}
-            onChange={async event => {
-              const enabled = event.currentTarget.checked
-              setBusy(true); setError(''); setMessage('')
-              try {
-                update(await req<Overview>(url + '/producers/' + p.policy_key + '/interactive', {
-                  method: 'PUT', body: JSON.stringify({ enabled, harness: p.harness, computer: p.computer }),
-                }))
-                setMessage(enabled ? 'Interactive work enabled. No process was started.' : 'Interactive starts disabled. Existing checkouts are preserved.')
-              } catch (e) { setError(errorMessage(e, 'Could not change interactive work')) }
-              finally { setBusy(false) }
-            }} /> Interactive work
-        </label> : p.interactive && <span>Interactive work enabled</span>}
+        {p.scoped && !p.interactive && <span>{p.direct_override === false ? 'Direct requests off' : 'Automatic delivery'}</span>}
         {p.own_id && p.scoped && <div className="gs-actions">
           <button className="btn sm" disabled={busy || !!pending} onClick={() => void connect(p.harness, p.computer, p.own_id!)}>Repair</button>
           <button className="btn ghost sm" disabled={busy || !!pending} onClick={async () => {
@@ -267,7 +253,34 @@ function Registration({ data, project, url, update, openKeys, session }: {
       </div>)}
       <p>Verification shows the last successful setup check. A producer may be offline now.</p>
     </div>
-    <details className="panel"><summary>Advanced · API keys and registrations</summary>
+    <details className="panel"><summary>Advanced · Producer settings and API keys</summary>
+      {data.permissions.accept && data.producers.some(p => p.policy_key) && <>
+        <header><h2>Direct requests</h2></header>
+        <p>By default, producers take requests in chat unless you choose Automatic delivery.
+          Allowing direct requests on an automatic listener changes it to notifications only.
+          Turning them off leaves the saved delivery mode in effect. Stop a running producer in its chat.</p>
+        {data.producers.filter(p => p.policy_key).map(p => <label key={p.policy_key} className="gs-row">
+          {p.user} · {p.harness} on {p.computer}
+          <select disabled={busy || !!pending} aria-label={`Direct requests for ${p.user}, ${p.harness} on ${p.computer}`}
+            value={p.direct_override == null ? 'default' : p.direct_override ? 'allow' : 'off'}
+            onChange={async event => {
+              const choice = event.currentTarget.value
+              const enabled = choice === 'default' ? null : choice === 'allow'
+              setBusy(true); setError(''); setMessage('')
+              try {
+                update(await req<Overview>(url + '/producers/' + p.policy_key + '/interactive', {
+                  method: 'PUT', body: JSON.stringify({ enabled, harness: p.harness, computer: p.computer }),
+                }))
+                setMessage('Producer settings saved. Existing checkouts are unchanged.')
+              } catch (e) { setError(errorMessage(e, 'Could not save producer settings')) }
+              finally { setBusy(false) }
+            }}>
+            <option value="default">Default · Follow delivery mode</option>
+            <option value="allow">Always allow direct requests</option>
+            <option value="off">Turn off direct requests</option>
+          </select>
+        </label>)}
+      </>}
       <header><h2>Your producer</h2><button className="btn sm" onClick={openKeys}>Manage keys &amp; default</button></header>
       <p>Use a separate key for each harness and computer. Registration labels new checkouts and transfers for this game. Your default agent controls who receives new work.</p>
       {selected ? <>

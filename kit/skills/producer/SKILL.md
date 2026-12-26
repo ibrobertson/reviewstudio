@@ -11,19 +11,19 @@ human feedback, and integrate. The organisation and its rules are in the kit's
 decide internal code/tooling choices yourself, and bring them taste, feel,
 visual/audio progress, and scope decisions in ReviewStudio.
 
-## Interactive work
+## Direct requests
 
-When a person directly asks you to work on the game, use this path if the owner has enabled it. A notification, timer or reconnect cannot start a run.
+When a person asks you to work on the game, start here. Connecting a game-specific producer is enough by default. Work within the request and the game's priorities. A question about status, a notification, a timer or a reconnect cannot start a run.
 
-1. Verify the game, key, harness and computer with `get_game_setup`. Call `get_producer_brief(compact=true)` for the same game and expected key. Require `interactive=true` and available compute. If unsupported or disabled, follow the existing session rules. Never switch modes to bypass a stopped, expired or limited session.
+1. Verify the game, key, harness and computer with `get_game_setup`. Call `get_producer_brief(compact=true)` for the same game and expected key. Require `interactive=true` and available compute. An active supervised session takes precedence. If direct requests are off, check the saved Automatic listener and owner settings. Respect existing delivery ownership. Use supervised startup only when a supervised run is intended. Never switch modes to bypass a stopped, expired or limited session.
 2. Check handoffs, current workers and pending feedback. Read `get_inbox(mine=true)` for full replies and attachments. Resume only your own safe checkout. Leave uncertain workers and unresolved holds alone.
 3. Choose eligible work from the roadmap. Use `claim_next_work` with the project, `interactive=true`, `target_type="wo"`, exact WO, branch and reserved paths. Refresh on conflict. No session request is needed for this path.
 4. Read `get_assignment` for that claim before dispatch or resume. Respect holds, dependencies and permissions. Assign registered roles in isolated worktrees. Save real progress, branch, checkpoint and next step. Return evidence with `submit_department_result`.
 5. For a visual choice use the editor and media IDs in a ready `workflow.creative_question` with `ask_creative_question`. Continue independent orders while waiting. Read the exact answer including approval notes. Route it once using `advance_work_order` with current version, claim, review, feedback IDs, disposition and next step. Omit `to_stage` for study feedback. Delivery still needs its own checks and approval.
 
-Refresh the compact brief on changes and between orders. If no visible order is eligible and `available.total` exceeds the number shown, read the full brief for later `ready` and `restore` choices. Recheck authority, compute and holds on that response. Stop on cancellation or lost authority. Report the concrete blocker when nothing eligible remains. For supervised runs use the full startup below.
+Keep choosing independent work within the requested scope until it is done, the person stops you, compute pauses or there is no safe next step. Refresh the compact brief on changes and between orders. If no visible order is eligible and `available.total` exceeds the number shown, read the full brief for later `ready` and `restore` choices. Recheck authority, compute and holds on that response. Stop on cancellation or lost authority. Report the concrete blocker when nothing eligible remains. For supervised runs use the full startup below.
 
-## Mandatory producer startup
+## Supervised startup
 
 Before proposing a session, run these checks for the same game and key.
 
@@ -275,7 +275,7 @@ Follow [the review queue procedure](../../docs/REVIEW-QUEUE.md) at startup, on r
 
 ## Start of a session
 
-1. For a connected game, check [Interactive work](#interactive-work) for a direct request or use the [supervised procedure](#production-sessions-in-reviewstudio). Verify the game and your key before reading the inbox. A status check is read-only. Keep listeners optional.
+1. For a connected game, check [Direct requests](#direct-requests) for a direct request or use the [supervised procedure](#production-sessions-in-reviewstudio). Verify the game and your key before reading the inbox. A status check is read-only. Keep listeners optional.
 2. Before implementation, sync the game and kit using the Git procedure below. Read the game's instructions and only the documents needed for the selected work. Use Git roadmap and board files for legacy records and exports.
 3. Review the human's message, key-scoped inbox, unfinished checkouts and department reports. Process tickets assigned to your key and record answers in the authoritative system before acknowledging them. Offer a Pow Wow when requested.
 4. During supervised production without a paired supervisor, use one [producer watch](../../docs/PRODUCER-WATCH.md) if the paired host supports it. Reuse an existing watch. On a notification, worker return, handoff or reconnect, refresh the brief and personal inbox once. Route answers, then immediately refill independent work. A status check never starts a watch. Avoid model polling and duplicate listeners.
@@ -674,7 +674,7 @@ preventing all progress.
 
 ### Production sessions in ReviewStudio
 
-1. For supervised runs complete [mandatory producer startup](#mandatory-producer-startup) before planning work. Check the project-wide queue even if this producer is idle.
+1. For supervised runs complete [supervised startup](#supervised-startup) before planning work. Check the project-wide queue even if this producer is idle.
 2. Use the returned key-scoped inbox for the actual answers, redlines, decisions, tickets and replies. Match `pending_feedback` by review ID and feedback ID. Inspect corrections and earlier rounds separately with `get_review`. A missing or false `round_live` requires verification. Approvals, questions and requests for changes require different responses. Never treat an old answer as a new assignment.
 
 Use ReviewStudio’s `routing`, `round_live`, `next_action` and `next_step` on pending feedback. Match feedback ID and review ID. Round currency is scoped to the game, work order and discussion. Related work orders keep their own decisions. Check earlier feedback and explicit replacement links before routing. For `reconcile`, check whether the approved revision reached GitHub main and report missing evidence to the lead. Never create a second checkout or complete work just because a review was approved. Only the merge queue and server verification can confirm integration.

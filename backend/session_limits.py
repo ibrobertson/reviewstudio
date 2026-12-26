@@ -21,12 +21,15 @@ def compute_paused(conn, game, key):
 
 
 def interactive(conn, game, key):
-    """Owner's standing direction for human-led work on this registration only.
-    This cannot grant permissions, launch a tool, or reauthorize a bound checkout.
+    """Direct requests are the default unless the listener owns automatic execution.
+    An explicit owner choice takes precedence. This never starts a process.
     """
     return bool(conn.execute("""SELECT 1 FROM producer_profiles p JOIN api_keys k ON k.id=p.key_id
-        WHERE p.project_slug=? AND p.key_id=? AND p.interactive=1 AND k.project_slug=p.project_slug
-        AND k.revoked=0""", (game, key)).fetchone())
+        LEFT JOIN listeners l ON l.game=p.project_slug AND l.key_id=p.key_id
+        WHERE p.project_slug=? AND p.key_id=? AND k.project_slug=p.project_slug
+        AND k.revoked=0 AND (COALESCE(k.expires_at,'')='' OR k.expires_at>?)
+        AND CASE WHEN p.policy_explicit THEN p.interactive=1
+                 ELSE COALESCE(l.mode,'manual')<>'automatic' END""", (game, key, utc_now())).fetchone())
 
 
 def supervised(conn, game, key):

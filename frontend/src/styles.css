@@ -1942,5 +1942,4 @@ a.order-link:focus-visible { outline: 2px solid var(--orange); outline-offset: 2
   .producer-notice strong { overflow: hidden; text-overflow: ellipsis; }
 }
 
-.gs-interactive { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
-.gs-interactive input[type="checkbox"] { width: auto; margin: 0; }
+.game-setup .gs-row select { width: auto; max-width: 100%; margin-top: 0; }

@@ -6,11 +6,11 @@ Any AI agent (Claude Code, Antigravity, OpenCode, or custom scripts) can upload 
 
 ## Studio architecture
 
-- [Producer autonomy in 1.49](docs/producer-autonomy.md) explains when to ask a question, how an answer resumes work, when a checkout can return, and how to upgrade.
+- [Producer autonomy](docs/producer-autonomy.md) explains when to ask a question, how an answer resumes work, when a checkout can return, and how to upgrade.
 
 - [Inside ReviewStudio](docs/architecture/README.md) traces the code, database records and verification steps. Open the [offline guide](docs/architecture/index.html) from a local checkout for interactive diagrams and a searchable source index.
-- [Interactive work](docs/interactive-work.md) covers owner setup, a two-producer trial and rollback.
-- [Producer startup](kit/TEAM.md#mandatory-producer-startup) explains how producers reconcile the shared queue before requesting a session.
+- [Direct requests](docs/interactive-work.md) are the default in 1.50. Connect a producer to a game and give it an objective in chat. Automatic listeners and supervised runs keep their own execution rules.
+- [Producer startup](kit/TEAM.md#supervised-startup) explains how producers reconcile the shared queue before requesting a session.
 - [Shared work order cards and state history](docs/architecture/README.md#statehistory) follows a database change through verification, display and the administrator’s audit trail.
 - [Tracing a failure](docs/diagnostics.md) covers request IDs, game filters, Stuck checkouts and recovery.
 

@@ -496,6 +496,24 @@ def _ensure_column(conn: sqlite3.Connection, table: str, column: str, definition
         conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
+def _producer_defaults(conn: sqlite3.Connection) -> None:
+    """Distinguish a saved owner decision from the old unchecked default."""
+    if any(row["name"] == "policy_explicit" for row in conn.execute("PRAGMA table_info(producer_profiles)")):
+        return
+    conn.execute("SAVEPOINT producer_defaults")
+    conn.execute("ALTER TABLE producer_profiles ADD COLUMN policy_explicit INTEGER NOT NULL DEFAULT 0")
+    # Only the owner endpoint wrote these events. A missing event and a zero
+    # meant the old default. Keep explicit opt-outs even across a repair.
+    conn.execute("""UPDATE producer_profiles AS p SET policy_explicit=1
+        WHERE p.interactive=1 OR (
+          SELECT json_extract(payload_json,'$.enabled') FROM production_events
+          WHERE project_slug=p.project_slug AND kind='interactive_policy'
+            AND subject=CAST(p.key_id AS TEXT)
+          ORDER BY seq DESC LIMIT 1
+        )=0""")
+    conn.execute("RELEASE producer_defaults")
+
+
 def init_db() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
@@ -603,6 +621,7 @@ def init_db() -> None:
         # Production sessions (docs/production-sessions.md): orders, events, grants, leases, runs.
         import production
         production.init_schema(conn)
+        _producer_defaults(conn)
         import department_exchange
         department_exchange.init_schema(conn)
         for table in ("claims", "deliveries", "merge_locks"):

@@ -56,7 +56,7 @@ surprises go in the game's `docs/LEARNINGS.md`, general ones in the kit's
 ## Ground rules (everyone)
 
 Follow [the shared assignment](TEAM.md#one-assignment-per-checkout) in all
-connected games. Follow [mandatory producer startup](TEAM.md#mandatory-producer-startup) first. Use
+connected games. Start with [direct requests](TEAM.md#direct-requests). Use [supervised startup](TEAM.md#supervised-startup) for a managed session. Use
 `get_assignment` after checkout and for every handoff or resume. Migrated
 paths below identify library documents. File procedures, including
 collection, apply only to Git-owned records.

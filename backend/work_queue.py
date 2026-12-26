@@ -67,7 +67,7 @@ class Available(Filter, Page):
 
 
 class Next(Filter):
-    interactive: bool = Field(False, description="Recheck owner policy for a human-directed WO selection. Never for automatic runs.")
+    interactive: bool = Field(False, description="Set true for a direct request on a specific WO. Never for automatic runs.")
     wo: str = Field("", description="With target_type=wo, recheck this exact previewed order. Never substitute another.")
     paths: list[str] = Field(default_factory=list)
     branch: str = ""
@@ -453,7 +453,7 @@ def compact_brief(result):
     if result["idle_pool"]:
         result["idle_pool"]["items"] = [pick(i, "wo claim_id state reason alert") for i in result["idle_pool"]["items"]]
     result["instructions"] = "Check get_assignment before edits. " + (
-        "For directly requested interactive work choose a WO and pass interactive=true to claim_next_work."
+        "For a direct request choose a WO and pass interactive=true to claim_next_work. Check the full brief if the first page is held."
         if result["interactive"] else "Honor session scope and existing grants. A notification grants no authority.")
     return result
 
@@ -478,7 +478,7 @@ def claim_next_work(args, req):
         actor, game = context(conn, req, args.project)
         if args.interactive:
             if not selected or not session_limits.interactive(conn, args.project, actor.api_key_id):
-                raise HTTPException(403, "Interactive work requires an enabled producer and a specific WO")
+                raise HTTPException(403, "Direct requests require an eligible game producer and a specific WO")
             if session_limits.authorize(conn, args.project, actor.api_key_id, selected):
                 raise HTTPException(409, "Stay within the current supervised session")
         live = production.order_states(conn, args.project)

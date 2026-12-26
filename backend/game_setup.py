@@ -100,7 +100,7 @@ def browser_data(conn, project, actor):
     members = project_team_user_ids(conn, project) if owner else {actor.user_id}
     default = default_agents(conn, actor.user_id).get(project)
     keys, producers = [], []
-    for row in conn.execute("""SELECT k.id,k.name,k.created_by,k.project_slug,p.harness,p.computer,p.last_setup_at,p.connection_id,p.interactive,
+    for row in conn.execute("""SELECT k.id,k.name,k.created_by,k.project_slug,p.harness,p.computer,p.last_setup_at,p.connection_id,p.interactive,p.policy_explicit,
                 COALESCE(NULLIF(u.display_name,''),u.username) AS person
             FROM api_keys k JOIN users u ON u.id=k.created_by AND u.active=1
             LEFT JOIN producer_profiles p ON p.key_id=k.id AND p.project_slug=?
@@ -117,7 +117,8 @@ def browser_data(conn, project, actor):
             producers.append(dict(own_id=row["id"] if row["created_by"] == actor.user_id else None,
                                   connection_id=row["connection_id"] if row["created_by"] == actor.user_id else None,
                                   policy_key=row["id"] if owner and row["project_slug"] == project else None,
-                                  interactive=bool(row["interactive"]),
+                                  interactive=session_limits.interactive(conn, project, row["id"]),
+                                  direct_override=bool(row["interactive"]) if row["policy_explicit"] else None,
                                   scoped=row["project_slug"] == project, user=row["person"], harness=row["harness"], computer=row["computer"],
                                   last_setup_at=row["last_setup_at"]))
     return dict(data, keys=keys, producers=producers, harnesses=get_args(Harness))
@@ -138,29 +139,30 @@ def register(project: str, key_id: int, body: Registration, request: Request):
         active_agent_key(conn, actor.user_id, project, key_id)
         conn.execute("""INSERT INTO producer_profiles(project_slug,key_id,harness,computer,updated_at)
             VALUES(?,?,?,?,?) ON CONFLICT(project_slug,key_id) DO UPDATE SET harness=excluded.harness,
-            computer=excluded.computer,updated_at=excluded.updated_at,last_setup_at=NULL,connection_id=NULL,interactive=0
+            computer=excluded.computer,updated_at=excluded.updated_at,last_setup_at=NULL,connection_id=NULL,
+            policy_explicit=policy_explicit AND NOT interactive,interactive=0
             WHERE harness<>excluded.harness OR computer<>excluded.computer""",
             (project, key_id, body.harness, body.computer, db.utc_now()))
         return browser_data(conn, project, actor)
 
 
 class InteractivePolicy(Registration):
-    enabled: bool
+    enabled: bool | None  # null restores the default for this delivery mode
 
 
 @router.put(ROUTE + "/producers/{key_id}/interactive")
 def set_interactive(project: str, key_id: int, body: InteractivePolicy, request: Request):
     with db.get_conn(immediate=True) as conn:
         actor = production._write_context(conn, request, project)
-        require_browser_user(actor, "setting interactive work policy")
+        require_browser_user(actor, "changing direct requests")
         current = browser_data(conn, project, actor)
         if not current["permissions"]["accept"]:
             raise HTTPException(403, "Only the game owner can set producer policy")
         if not any(p["policy_key"] == key_id for p in current["producers"]):
             raise HTTPException(404, "Register a game-specific producer first")
-        if not conn.execute("""UPDATE producer_profiles SET interactive=?
+        if not conn.execute("""UPDATE producer_profiles SET interactive=?,policy_explicit=?
             WHERE project_slug=? AND key_id=? AND harness=? AND computer=?""",
-            (body.enabled, project, key_id, body.harness, body.computer)).rowcount:
+            (bool(body.enabled), body.enabled is not None, project, key_id, body.harness, body.computer)).rowcount:
             raise HTTPException(409, "Registration changed. Refresh Game Setup.")
         production.record_event(conn, project, "interactive_policy", str(key_id), {"enabled": body.enabled}, actor)
         return browser_data(conn, project, actor)
@@ -238,7 +240,7 @@ def redeem(project: str, body: Redemption, response: Response):
             key_id = repair
             conn.execute("UPDATE api_keys SET key_hash=?,key_prefix=?,last_used_at='' WHERE id=?",
                          (sha256_hex(raw), raw[:12], key_id))
-            conn.execute("UPDATE producer_profiles SET interactive=0,last_setup_at=NULL,updated_at=? WHERE key_id=? AND project_slug=?",
+            conn.execute("UPDATE producer_profiles SET last_setup_at=NULL,updated_at=? WHERE key_id=? AND project_slug=?",
                          (db.utc_now(), key_id, project))
         else:
             raw, key = create_api_key(conn, f"{body.harness} on {body.computer}", user["id"], project)

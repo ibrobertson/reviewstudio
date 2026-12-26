@@ -24,7 +24,7 @@ Run `backend/test_session_limits.py`, `backend/test_dispatch.py` and `kit/tools/
 
 ## Implemented startup checks in 1.42
 
-Follow [mandatory producer startup](../kit/TEAM.md#mandatory-producer-startup) before requesting a session. The [startup diagram](architecture/README.md#startup) traces the checks. A setup fetch replaces the per-game, per-key startup record. The context expires after 24 hours or a profile change. A new setup invalidates earlier receipts for that key. Unregistered computers stay unknown.
+Follow [supervised startup](../kit/TEAM.md#supervised-startup) before requesting a session. The [startup diagram](architecture/README.md#startup) traces the checks. A setup fetch replaces the per-game, per-key startup record. The context expires after 24 hours or a profile change. A new setup invalidates earlier receipts for that key. Unregistered computers stay unknown.
 
 The brief reads visible project work across producers before returning individual assignments. It also lists overlaps among existing pending requests. Only current replies on unfinished work or unlinked reviews enter `startup.pending_feedback`. Replies retained from completed orders and earlier rounds appear under `startup.feedback_history` with a reason. They cannot trigger the suggested next action. Personal feedback remains available for follow-up.
 

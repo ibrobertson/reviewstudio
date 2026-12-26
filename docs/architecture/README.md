@@ -142,7 +142,7 @@ A request carries an actor. A registered MCP name selects a server handler. The 
 
 **4. Read or change records**<br>
 Domain handlers enforce scope and validate input. Multi-record writes commonly use an immediate SQLite transaction. The game project slug scopes records. The event stream can tell a browser to reload. Exceptions roll back the transaction. Media and Git operations need separate cleanup.<br>
-[`db.get_conn`](../../backend/db.py#L669) [`production.record_event`](../../backend/production.py#L496) [`events.broadcast_event`](../../backend/events.py#L56)
+[`db.get_conn`](../../backend/db.py#L688) [`production.record_event`](../../backend/production.py#L496) [`events.broadcast_event`](../../backend/events.py#L56)
 
 **5. Return and refresh**<br>
 A successful MCP call includes structuredContent. Application errors may be carried inside a successful HTTP response. The page renders API data and listens for server-sent events. Use the request ID when an operation fails. See Diagnostics.<br>
@@ -188,7 +188,7 @@ flowchart TD
   N8 -->|"Call · Resolve the actor for this request"| N9
   N8 -->|"Call · Check relevant session-bound writes"| N10
   N11 -->|"Call · Require signed-in game owner"| N12
-  N13 -.->|"Write · Game owner sets interactive work for this key, harness and computer"| N14
+  N13 -.->|"Write · Game owner overrides or restores the default for this producer"| N14
   N9 -.->|"Stop · Reject a revoked or expired API key or disabled account"| N15
 ```
 
@@ -196,13 +196,13 @@ flowchart TD
 
 - **Call** · `auth_admin.auth_login` → `security.check_login_rate_limit` · Check the login attempt · [auth_admin.py L139](../../backend/routers/auth_admin.py#L139) [security.py L172](../../backend/security.py#L172)
 - **Call** · `auth_admin.auth_login` → `auth.create_session` · Issue a browser session after successful authentication · [auth_admin.py L158](../../backend/routers/auth_admin.py#L158) [auth.py L157](../../backend/auth.py#L157)
-- **Write** · `game_setup.pair` → `producer_pairings` · Issue a pairing record · [game_setup.py L211](../../backend/game_setup.py#L211)
-- **Call** · `game_setup.redeem` → `auth.create_api_key` · New pairing only • issue the key · [game_setup.py L244](../../backend/game_setup.py#L244) [auth.py L213](../../backend/auth.py#L213)
-- **Write** · `game_setup.redeem` → `api_keys` · Repair only • rotate credentials on the existing key · [game_setup.py L239](../../backend/game_setup.py#L239)
+- **Write** · `game_setup.pair` → `producer_pairings` · Issue a pairing record · [game_setup.py L213](../../backend/game_setup.py#L213)
+- **Call** · `game_setup.redeem` → `auth.create_api_key` · New pairing only • issue the key · [game_setup.py L246](../../backend/game_setup.py#L246) [auth.py L213](../../backend/auth.py#L213)
+- **Write** · `game_setup.redeem` → `api_keys` · Repair only • rotate credentials on the existing key · [game_setup.py L241](../../backend/game_setup.py#L241)
 - **Call** · `auth.resolve_actor` → `auth._resolve_actor` · Resolve the actor for this request · [auth.py L304](../../backend/auth.py#L304) [auth.py L314](../../backend/auth.py#L314)
 - **Call** · `auth.resolve_actor` → `producer_recovery.check_write` · Check relevant session-bound writes · [auth.py L310](../../backend/auth.py#L310) [producer_recovery.py L69](../../backend/producer_recovery.py#L69)
 - **Call** · `production.decide_request` → `production._require_director` · Require signed-in game owner · [production.py L2074](../../backend/production.py#L2074) [production.py L477](../../backend/production.py#L477)
-- **Write** · `game_setup.set_interactive` → `producer_profiles` · Game owner sets interactive work for this key, harness and computer · [game_setup.py L161](../../backend/game_setup.py#L161)
+- **Write** · `game_setup.set_interactive` → `producer_profiles` · Game owner overrides or restores the default for this producer · [game_setup.py L163](../../backend/game_setup.py#L163)
 - **Stop** · `auth._resolve_actor` → `HTTP 401` · Reject a revoked or expired API key or disabled account · [auth.py L329](../../backend/auth.py#L329) [auth.py L331](../../backend/auth.py#L331) [auth.py L335](../../backend/auth.py#L335) [auth.py L338](../../backend/auth.py#L338)
 
 </details>
@@ -213,7 +213,7 @@ Login checks channel policy, failure limits and the supplied password against th
 
 **2. Pair a machine**<br>
 A signed-in contributor chooses a game, harness and computer. The pairing command has a five-minute lifetime. Redemption checks the active account, identity and expiry, then consumes the pairing. Repair rotates the credential while preserving the existing game key ID.<br>
-[`game_setup.pair`](../../backend/game_setup.py#L203) [`game_setup.redeem`](../../backend/game_setup.py#L220) [`producer_connection.connect`](../../kit/tools/producer_connection.py#L87)
+[`game_setup.pair`](../../backend/game_setup.py#L205) [`game_setup.redeem`](../../backend/game_setup.py#L222) [`producer_connection.connect`](../../kit/tools/producer_connection.py#L87)
 
 **3. Resolve each request**<br>
 Authentication considers an agent API key, browser session, then scoped share access. A game-specific key limits accessible projects. A key uses the creator’s eligible grants and carries its own numeric ID. An expired or revoked key is rejected. A visible machine label alone proves no ownership.<br>
@@ -260,7 +260,7 @@ flowchart TD
   N18["Resume changed work"]
   N19["Cleared question"]
   N20["Named order or backlog"]
-  N0 -->|"Call · Read the standing interactive policy outside the holder’s managed run"| N1
+  N0 -->|"Call · Resolve the direct request default, saved delivery and owner override"| N1
   N0 -->|"Call · Optional summary of the same visible choices"| N2
   N3 -->|"MCP · Check project and paired key"| N4
   N3 -->|"MCP · Read startup state and queue"| N0
@@ -283,7 +283,7 @@ flowchart TD
 
 <details><summary>Connection evidence</summary>
 
-- **Call** · `work_queue.get_producer_brief` → `session_limits.interactive` · Read the standing interactive policy outside the holder’s managed run · [work_queue.py L396](../../backend/work_queue.py#L396) [session_limits.py L23](../../backend/session_limits.py#L23)
+- **Call** · `work_queue.get_producer_brief` → `session_limits.interactive` · Resolve the direct request default, saved delivery and owner override · [work_queue.py L396](../../backend/work_queue.py#L396) [session_limits.py L23](../../backend/session_limits.py#L23)
 - **Call** · `work_queue.get_producer_brief` → `work_queue.compact_brief` · Optional summary of the same visible choices · [work_queue.py L431](../../backend/work_queue.py#L431) [work_queue.py L436](../../backend/work_queue.py#L436)
 - **MCP** · `producer_session.startup` → `work_queue.get_game_setup` · Check project and paired key · [producer_session.py L200](../../kit/tools/producer_session.py#L200) [producer_session.py L189](../../kit/tools/producer_session.py#L189) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L325](../../backend/app.py#L325) [work_queue.py L38](../../backend/work_queue.py#L38) [work_queue.py L257](../../backend/work_queue.py#L257) [work_queue.py L258](../../backend/work_queue.py#L258)
 - **MCP** · `producer_session.startup` → `work_queue.get_producer_brief` · Read startup state and queue · [producer_session.py L205](../../kit/tools/producer_session.py#L205) [producer_session.py L189](../../kit/tools/producer_session.py#L189) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L325](../../backend/app.py#L325) [work_queue.py L38](../../backend/work_queue.py#L38) [work_queue.py L336](../../backend/work_queue.py#L336) [work_queue.py L337](../../backend/work_queue.py#L337)
@@ -322,8 +322,8 @@ personal selects this user and key’s claims and answers. A separate dispatch p
 [`producer_brief.personal`](../../backend/producer_brief.py#L124) [`producer_brief.DispatchPlan`](../../backend/producer_brief.py#L14) [`producer_brief.handoff`](../../backend/producer_brief.py#L162)
 
 **5. Choose the operating mode**<br>
-The owner can enable human-directed interactive work for a registered game key. The compact brief pages ready orders while retaining personal answers and safe continuations. The checkout write rechecks policy when interactive is requested. Older clients retain the full brief and existing independent operations. A wake never starts an interactive run. Supervised work uses the full startup receipt, lease and capacity checks.<br>
-[`game_setup.set_interactive`](../../backend/game_setup.py#L152) [`session_limits.interactive`](../../backend/session_limits.py#L23) [`work_queue.compact_brief`](../../backend/work_queue.py#L436) [`work_queue.claim_next_work`](../../backend/work_queue.py#L470)
+A direct request uses the registered game key by default. An Automatic listener retains execution unless the owner explicitly prioritizes direct requests. The compact brief pages ready orders while retaining personal answers and safe continuations. The checkout write rechecks policy on a direct request. Older clients retain the full brief and existing independent operations. A wake never starts a direct run. Supervised work uses the full startup receipt, lease and capacity checks.<br>
+[`game_setup.set_interactive`](../../backend/game_setup.py#L154) [`session_limits.interactive`](../../backend/session_limits.py#L23) [`work_queue.compact_brief`](../../backend/work_queue.py#L436) [`work_queue.claim_next_work`](../../backend/work_queue.py#L470)
 
 **6. Check the inbox**<br>
 For a supervised request, pass startup.revision as startup_revision to get_inbox for that game with mine enabled. The server includes the routed inbox state in startup_token. Detailed feedback and attachments stay in the inbox. SETUP_REQUIRED means the setup is missing, expired or no longer matches the profile.<br>
@@ -408,7 +408,7 @@ flowchart TD
 - **MCP** · `producer_session.connect` → `production.acquire_producer_session` · Approved grant and no saved lease · [producer_session.py L279](../../kit/tools/producer_session.py#L279) [producer_session.py L189](../../kit/tools/producer_session.py#L189) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2420](../../backend/production.py#L2420) [production.py L2408](../../backend/production.py#L2408) [production.py L2197](../../backend/production.py#L2197)
 - **MCP** · `producer_session.connect` → `production.reconnect_producer_session` · Existing lease • same identity and deadline, fresh fence · [producer_session.py L288](../../kit/tools/producer_session.py#L288) [producer_session.py L189](../../kit/tools/producer_session.py#L189) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2423](../../backend/production.py#L2423) [production.py L2408](../../backend/production.py#L2408) [production.py L2226](../../backend/production.py#L2226)
 - **Call** · `production.reconnect_producer_session` → `producer_recovery.verify` · Check the original supervisor and generation · [production.py L2232](../../backend/production.py#L2232) [producer_recovery.py L57](../../backend/producer_recovery.py#L57)
-- **Call** · `production.reconnect_producer_session` → `session_limits.occupied` · Refuse reconnect while capacity is occupied · [production.py L2239](../../backend/production.py#L2239) [session_limits.py L107](../../backend/session_limits.py#L107)
+- **Call** · `production.reconnect_producer_session` → `session_limits.occupied` · Refuse reconnect while capacity is occupied · [production.py L2239](../../backend/production.py#L2239) [session_limits.py L110](../../backend/session_limits.py#L110)
 - **Write** · `production.reconnect_producer_session` → `production_leases` · Increment the fence on a live lease · [production.py L2243](../../backend/production.py#L2243)
 - **MCP** · `producer_session.beat` → `production.heartbeat_producer_session` · Check cancellation without extending expiry · [producer_session.py L311](../../kit/tools/producer_session.py#L311) [producer_session.py L189](../../kit/tools/producer_session.py#L189) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2427](../../backend/production.py#L2427) [production.py L2408](../../backend/production.py#L2408) [production.py L2302](../../backend/production.py#L2302)
 - **MCP** · `producer_session.run` → `production.end_production_session` · Time threshold reached with no unfinished holds or task · [producer_session.py L795](../../kit/tools/producer_session.py#L795) [producer_session.py L189](../../kit/tools/producer_session.py#L189) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2437](../../backend/production.py#L2437) [production.py L2408](../../backend/production.py#L2408) [production.py L2372](../../backend/production.py#L2372)
@@ -548,7 +548,7 @@ flowchart TD
   N15["codex exec"]
   N16["producer_session.turn"]
   N17["Codex instructions"]
-  N0 -->|"Call · Recheck policy for interactive WO selection"| N1
+  N0 -->|"Call · Recheck direct request policy for WO selection"| N1
   N2 -->|"Call · Compute available work"| N3
   N0 -->|"Call · Re-evaluate eligible candidates"| N3
   N0 -->|"Call · Reserve selected work under the write lock"| N4
@@ -565,13 +565,13 @@ flowchart TD
 
 <details><summary>Connection evidence</summary>
 
-- **Call** · `work_queue.claim_next_work` → `session_limits.interactive` · Recheck policy for interactive WO selection · [work_queue.py L480](../../backend/work_queue.py#L480) [session_limits.py L23](../../backend/session_limits.py#L23)
+- **Call** · `work_queue.claim_next_work` → `session_limits.interactive` · Recheck direct request policy for WO selection · [work_queue.py L480](../../backend/work_queue.py#L480) [session_limits.py L23](../../backend/session_limits.py#L23)
 - **Call** · `work_queue.list_available_work` → `work_queue.candidates` · Compute available work · [work_queue.py L466](../../backend/work_queue.py#L466) [work_queue.py L138](../../backend/work_queue.py#L138)
 - **Call** · `work_queue.claim_next_work` → `work_queue.candidates` · Re-evaluate eligible candidates · [work_queue.py L488](../../backend/work_queue.py#L488) [work_queue.py L138](../../backend/work_queue.py#L138)
 - **Call** · `work_queue.claim_next_work` → `claims.insert_claim` · Reserve selected work under the write lock · [work_queue.py L495](../../backend/work_queue.py#L495) [claims.py L642](../../backend/claims.py#L642)
 - **Call** · `work_queue.claim_next_work` → `claims.publish_claim` · Publish the resulting claim · [work_queue.py L498](../../backend/work_queue.py#L498) [claims.py L552](../../backend/claims.py#L552)
 - **Call** · `claims.insert_claim` → `claims.find_path_warnings` · Look for overlapping paths · [claims.py L736](../../backend/claims.py#L736) [claims.py L174](../../backend/claims.py#L174)
-- **Call** · `claims.insert_claim` → `session_limits.authorize` · Check applicable session restrictions · [claims.py L761](../../backend/claims.py#L761) [session_limits.py L85](../../backend/session_limits.py#L85)
+- **Call** · `claims.insert_claim` → `session_limits.authorize` · Check applicable session restrictions · [claims.py L761](../../backend/claims.py#L761) [session_limits.py L88](../../backend/session_limits.py#L88)
 - **Write** · `claims.insert_claim` → `claims` · Write the reservation · [claims.py L767](../../backend/claims.py#L767)
 - **Call** · `claims.heartbeat_claim` → `claims.can_act_on_claim` · Verify the current holder · [claims.py L837](../../backend/claims.py#L837) [claims.py L455](../../backend/claims.py#L455)
 - **Call** · `claims.heartbeat_claim` → `claims.reserve_branch` · If a branch is supplied, reserve it · [claims.py L848](../../backend/claims.py#L848) [claims.py L315](../../backend/claims.py#L315)
@@ -600,7 +600,7 @@ A human transfer checks recipient permissions, unfinished worker IDs and version
 > After a transfer the new producer requests the same checkout ID with its own key and reads the checkpoint. A new worker run keeps the former holder’s evidence intact.
 
 **Records**<br>
-[`claims`](../../backend/db.py#L401) [`production_worker_runs`](../../backend/production.py#L237) [`production_checkpoints`](../../backend/production.py#L265) [`merge_locks`](../../backend/db.py#L598)
+[`claims`](../../backend/db.py#L401) [`production_worker_runs`](../../backend/production.py#L237) [`production_checkpoints`](../../backend/production.py#L265) [`merge_locks`](../../backend/db.py#L616)
 
 **Tests**<br>
 [`test_checkout_departments`](../../backend/test_checkout_departments.py#L1) [`test_producer_ownership`](../../backend/test_producer_ownership.py#L1) [`test_multi_machine`](../../backend/test_multi_machine.py#L1) [`test_producer_workflow`](../../backend/test_producer_workflow.py#L1)
@@ -688,9 +688,9 @@ flowchart TD
 
 <details><summary>Connection evidence</summary>
 
-- **Call** · `db.init_db` → `state_tracking.install` · Install tracking during initialization · [db.py L620](../../backend/db.py#L620) [state_tracking.py L140](../../backend/state_tracking.py#L140)
+- **Call** · `db.init_db` → `state_tracking.install` · Install tracking during initialization · [db.py L639](../../backend/db.py#L639) [state_tracking.py L140](../../backend/state_tracking.py#L140)
 - **Call** · `state_tracking.install` → `state_tracking.install_stream` · Build per-stream tracking · [state_tracking.py L154](../../backend/state_tracking.py#L154) [state_tracking.py L103](../../backend/state_tracking.py#L103)
-- **Call** · `db.get_conn` → `state_tracking.attach_origin` · Bind the request origin · [db.py L675](../../backend/db.py#L675) [state_tracking.py L19](../../backend/state_tracking.py#L19)
+- **Call** · `db.get_conn` → `state_tracking.attach_origin` · Bind the request origin · [db.py L694](../../backend/db.py#L694) [state_tracking.py L19](../../backend/state_tracking.py#L19)
 - **Call** · `diagnostics.state_history` → `state_tracking.history` · Load state transitions · [diagnostics.py L342](../../backend/diagnostics.py#L342) [state_tracking.py L198](../../backend/state_tracking.py#L198)
 - **Call** · `state_tracking.history` → `state_tracking.audit` · Include integrity findings · [state_tracking.py L219](../../backend/state_tracking.py#L219) [state_tracking.py L163](../../backend/state_tracking.py#L163)
 - **Call** · `production._build_snapshot` → `workflow.order_card` · Project an order into its card · [production.py L1068](../../backend/production.py#L1068) [workflow.py L374](../../backend/workflow.py#L374)
@@ -699,11 +699,11 @@ flowchart TD
 
 **1. Install the journal**<br>
 Startup installs the rules, stream triggers and an initial inventory in one SQLite transaction. Each stream identifies the game, record, state and any version or work order. The inventory uses the observation time. Restarting does not duplicate the inventory or invent earlier transitions.<br>
-[`db.init_db`](../../backend/db.py#L499) [`state_tracking.install`](../../backend/state_tracking.py#L140) [`state_tracking.streams`](../../backend/state_tracking.py#L48)
+[`db.init_db`](../../backend/db.py#L517) [`state_tracking.install`](../../backend/state_tracking.py#L140) [`state_tracking.streams`](../../backend/state_tracking.py#L48)
 
 **2. Verify the write**<br>
 A heartbeat cannot submit a review. SQLite checks the actual submission link, protected reviews, merge proof, versions and roadmap parent relationships. The service also checks current rounds, permissions and remote Git evidence. A rejected write rolls back. The request log can still record the failure code.<br>
-[`claims.heartbeat_claim`](../../backend/claims.py#L822) [`state_checkout_issues`](../../backend/state_rules.sql#L46) [`state_integration_issues`](../../backend/state_rules.sql#L123) [`db.get_conn`](../../backend/db.py#L669)
+[`claims.heartbeat_claim`](../../backend/claims.py#L822) [`state_checkout_issues`](../../backend/state_rules.sql#L46) [`state_integration_issues`](../../backend/state_rules.sql#L123) [`db.get_conn`](../../backend/db.py#L688)
 
 **3. Record the change**<br>
 A trigger on each tracked table writes the old and new values alongside the change. A temporary trigger links the request, user and key when available. Direct SQLite writers can record changes without a web request. A rolled-back change leaves no history entry. Sequence numbers order committed entries.<br>
@@ -877,7 +877,7 @@ flowchart TD
 - **Call** · `workflow.review` → `workflow.creative_question` · Check the selected visual results independently of delivery · [workflow.py L132](../../backend/workflow.py#L132) [workflow.py L137](../../backend/workflow.py#L137)
 - **Call** · `reviews.publish_review` → `department_results.cleared_study` · Recheck the editor, media result and evidence IDs before committing a study · [reviews.py L465](../../backend/routers/reviews.py#L465) [department_results.py L396](../../backend/department_results.py#L396)
 - **Branch** · `claims.on_review_uploaded` → `Preserve checkout` · A cleared study leaves the assignment active and preserves the delivery field · [claims.py L348](../../backend/claims.py#L348) [claims.py L349](../../backend/claims.py#L349)
-- **Call** · `db.init_db` → `review_parents.install` · Check legacy reviews and install same-game parent constraints · [db.py L622](../../backend/db.py#L622) [review_parents.py L77](../../backend/review_parents.py#L77)
+- **Call** · `db.init_db` → `review_parents.install` · Check legacy reviews and install same-game parent constraints · [db.py L641](../../backend/db.py#L641) [review_parents.py L77](../../backend/review_parents.py#L77)
 - **Call** · `reviews.publish_review` → `review_parents.discussion_parent` · Check for an unambiguous discussion parent · [reviews.py L412](../../backend/routers/reviews.py#L412) [review_parents.py L36](../../backend/review_parents.py#L36)
 - **Call** · `reviews.publish_review` → `review_parents.ensure_order` · Resolve the order inside the upload transaction · [reviews.py L442](../../backend/routers/reviews.py#L442) [review_parents.py L50](../../backend/review_parents.py#L50)
 - **Call** · `review_parents.ensure_order` → `review_parents.create` · Create a parent only when missing · [review_parents.py L60](../../backend/review_parents.py#L60) [review_parents.py L61](../../backend/review_parents.py#L61) [review_parents.py L16](../../backend/review_parents.py#L16)
@@ -1111,7 +1111,7 @@ The final transaction rechecks attempt, actor, queue entry, commit and repositor
 > If an approval appears stuck, inspect integration_holds, then the lock and queue position. A merge commit can differ from the approved SHA because the server checks ancestry, not equality with the tip.
 
 **Records**<br>
-[`merge_locks`](../../backend/db.py#L598) [`claims`](../../backend/db.py#L401) [`game_github`](../../backend/db.py#L568) [`delivery_reviews`](../../backend/production.py#L207) [`production_orders`](../../backend/production.py#L74) [`production_events`](../../backend/production.py#L110)
+[`merge_locks`](../../backend/db.py#L616) [`claims`](../../backend/db.py#L401) [`game_github`](../../backend/db.py#L586) [`delivery_reviews`](../../backend/production.py#L207) [`production_orders`](../../backend/production.py#L74) [`production_events`](../../backend/production.py#L110)
 
 **Tests**<br>
 [`test_team_delivery`](../../backend/test_team_delivery.py#L1) [`test_multi_machine`](../../backend/test_multi_machine.py#L1) [`test_producer_workflow`](../../backend/test_producer_workflow.py#L1)
@@ -1141,7 +1141,7 @@ flowchart TD
   N14["work_queue.wait_for_producer_change"]
   N0 -->|"Call · Apply the producer’s actual delivery mode"| N1
   N1 -->|"Call · A paired supervisor keeps automatic delivery in notification mode"| N2
-  N1 -->|"Call · Interactive producers receive notifications only"| N3
+  N1 -->|"Call · An explicit direct request override reduces Automatic delivery to notifications"| N3
   N4 -->|"HTTP · Poll the configured game and key"| N0
   N0 -->|"Call · Find relevant review replies"| N5
   N0 -->|"Call · Check execution eligibility"| N6
@@ -1156,9 +1156,9 @@ flowchart TD
 
 <details><summary>Connection evidence</summary>
 
-- **Call** · `dispatch.poll` → `session_limits.delivery_mode` · Apply the producer’s actual delivery mode · [dispatch.py L375](../../backend/dispatch.py#L375) [session_limits.py L38](../../backend/session_limits.py#L38)
-- **Call** · `session_limits.delivery_mode` → `session_limits.supervised` · A paired supervisor keeps automatic delivery in notification mode · [session_limits.py L40](../../backend/session_limits.py#L40) [session_limits.py L32](../../backend/session_limits.py#L32)
-- **Call** · `session_limits.delivery_mode` → `session_limits.interactive` · Interactive producers receive notifications only · [session_limits.py L40](../../backend/session_limits.py#L40) [session_limits.py L23](../../backend/session_limits.py#L23)
+- **Call** · `dispatch.poll` → `session_limits.delivery_mode` · Apply the producer’s actual delivery mode · [dispatch.py L375](../../backend/dispatch.py#L375) [session_limits.py L41](../../backend/session_limits.py#L41)
+- **Call** · `session_limits.delivery_mode` → `session_limits.supervised` · A paired supervisor keeps automatic delivery in notification mode · [session_limits.py L43](../../backend/session_limits.py#L43) [session_limits.py L35](../../backend/session_limits.py#L35)
+- **Call** · `session_limits.delivery_mode` → `session_limits.interactive` · An explicit direct request override reduces Automatic delivery to notifications · [session_limits.py L43](../../backend/session_limits.py#L43) [session_limits.py L23](../../backend/session_limits.py#L23)
 - **HTTP** · `review_listener.tick` → `dispatch.poll` · Poll the configured game and key · [review_listener.py L366](../../kit/tools/review_listener.py#L366) [review_listener.py L382](../../kit/tools/review_listener.py#L382) [dispatch.py L360](../../backend/dispatch.py#L360)
 - **Call** · `dispatch.poll` → `dispatch.discover` · Find relevant review replies · [dispatch.py L377](../../backend/dispatch.py#L377) [dispatch.py L142](../../backend/dispatch.py#L142)
 - **Call** · `dispatch.poll` → `dispatch.executable` · Check execution eligibility · [dispatch.py L395](../../backend/dispatch.py#L395) [dispatch.py L304](../../backend/dispatch.py#L304)
@@ -1166,9 +1166,9 @@ flowchart TD
 - **Call** · `review_listener.tick` → `review_listener.execute` · Run only on an execution path · [review_listener.py L422](../../kit/tools/review_listener.py#L422) [review_listener.py L180](../../kit/tools/review_listener.py#L180)
 - **Call** · `review_listener.execute` → `review_listener.run_agent` · Invoke the selected harness under supervision · [review_listener.py L246](../../kit/tools/review_listener.py#L246) [review_listener.py L269](../../kit/tools/review_listener.py#L269) [review_listener.py L119](../../kit/tools/review_listener.py#L119)
 - **HTTP** · `review_listener.tick` → `dispatch.receipt` · Return delivery receipts · [review_listener.py L412](../../kit/tools/review_listener.py#L412) [dispatch.py L425](../../backend/dispatch.py#L425)
-- **Call** · `producer_watch.watch` → `producer_watch.changes` · Separate watcher • compare brief and inbox signals · [producer_watch.py L86](../../kit/tools/producer_watch.py#L86) [producer_watch.py L27](../../kit/tools/producer_watch.py#L27)
-- **Branch** · `producer_watch.main` → `review_listener.run_agent` · Resume path only • recheck work and guard the lease · [producer_watch.py L161](../../kit/tools/producer_watch.py#L161) [producer_watch.py L210](../../kit/tools/producer_watch.py#L210) [producer_watch.py L216](../../kit/tools/producer_watch.py#L216)
-- **Wait** · `producer_watch.watch` → `work_queue.wait_for_producer_change` · Watch the revision and refresh on change or timed conditions · [producer_watch.py L92](../../kit/tools/producer_watch.py#L92) [producer_watch.py L93](../../kit/tools/producer_watch.py#L93) [work_queue.py L689](../../backend/work_queue.py#L689)
+- **Call** · `producer_watch.watch` → `producer_watch.changes` · Separate watcher • compare brief and inbox signals · [producer_watch.py L99](../../kit/tools/producer_watch.py#L99) [producer_watch.py L27](../../kit/tools/producer_watch.py#L27)
+- **Branch** · `producer_watch.main` → `review_listener.run_agent` · Resume path only • recheck work and guard the lease · [producer_watch.py L174](../../kit/tools/producer_watch.py#L174) [producer_watch.py L223](../../kit/tools/producer_watch.py#L223) [producer_watch.py L229](../../kit/tools/producer_watch.py#L229)
+- **Wait** · `producer_watch.watch` → `work_queue.wait_for_producer_change` · Watch the revision and refresh on change or timed conditions · [producer_watch.py L105](../../kit/tools/producer_watch.py#L105) [producer_watch.py L106](../../kit/tools/producer_watch.py#L106) [work_queue.py L689](../../backend/work_queue.py#L689)
 
 </details>
 
@@ -1314,7 +1314,7 @@ The queue, notifications, producer brief and assignment surface open requests. A
 
 **3. Reserve a specialist**<br>
 The holder can ask a named specialist to inspect the current assignment. A visiting role starts a tracked read-only run. The editor receives evidence from mandatory reviews with the other department results. The normal session scope, heartbeat and worker limit still apply. Reserve edits separately.<br>
-[`department_exchange.invited`](../../backend/department_exchange.py#L144) [`department_exchange.bind_worker`](../../backend/department_exchange.py#L151) [`production._worker_update`](../../backend/production.py#L1822) [`session_limits.check_worker`](../../backend/session_limits.py#L120) [`department_results._save`](../../backend/department_results.py#L204)
+[`department_exchange.invited`](../../backend/department_exchange.py#L144) [`department_exchange.bind_worker`](../../backend/department_exchange.py#L151) [`production._worker_update`](../../backend/production.py#L1822) [`session_limits.check_worker`](../../backend/session_limits.py#L123) [`department_results._save`](../../backend/department_results.py#L204)
 
 **4. Resolve or escalate**<br>
 A receiving contributor can answer. A producer relaying its own request supplies a completed specialist result. A Pow Wow waits for the signed-in game owner to decide or return the question. Stale replies conflict. A specialist sign-off is tied to one Git commit. It never approves an official game review.<br>
@@ -1395,7 +1395,7 @@ Notifications use recipients and preferences. A live event can wake the browser.
 > For migrated games the historical archive and departmental backlog preserve context. Dispatch eligibility comes from live orders, confirmed roadmap links and prerequisites.
 
 **Records**<br>
-[`production_settings`](../../backend/production.py#L103) [`production_conflicts`](../../backend/production.py#L310) [`production_events`](../../backend/production.py#L110) [`notifications`](../../backend/db.py#L302) [`notification_prefs`](../../backend/db.py#L317) [`project_visits`](../../backend/db.py#L580) [`studio_archive`](../../backend/production.py#L325) [`backlog_revisions`](../../backend/production.py#L332)
+[`production_settings`](../../backend/production.py#L103) [`production_conflicts`](../../backend/production.py#L310) [`production_events`](../../backend/production.py#L110) [`notifications`](../../backend/db.py#L302) [`notification_prefs`](../../backend/db.py#L317) [`project_visits`](../../backend/db.py#L598) [`studio_archive`](../../backend/production.py#L325) [`backlog_revisions`](../../backend/production.py#L332)
 
 **Tests**<br>
 [`test_status_owner`](../../backend/test_status_owner.py#L1) [`test_production`](../../backend/test_production.py#L1) [`test_notifications`](../../backend/test_notifications.py#L1) [`test_catchup`](../../backend/test_catchup.py#L1) [`test_rehearse_orders`](../../backend/test_rehearse_orders.py#L1)
@@ -1438,11 +1438,11 @@ flowchart TD
 
 <details><summary>Connection evidence</summary>
 
-- **Call** · `db.init_db` → `production.init_schema` · Create production objects · [db.py L605](../../backend/db.py#L605) [production.py L354](../../backend/production.py#L354)
-- **Call** · `db.init_db` → `producer_pool.install` · Install pool and wake triggers · [db.py L616](../../backend/db.py#L616) [producer_pool.py L13](../../backend/producer_pool.py#L13)
+- **Call** · `db.init_db` → `production.init_schema` · Create production objects · [db.py L623](../../backend/db.py#L623) [production.py L354](../../backend/production.py#L354)
+- **Call** · `db.init_db` → `producer_pool.install` · Install pool and wake triggers · [db.py L635](../../backend/db.py#L635) [producer_pool.py L13](../../backend/producer_pool.py#L13)
 - **Call** · `backup.run_backup` → `backup._copy_media` · Copy media · [backup.py L194](../../backend/backup.py#L194) [backup.py L62](../../backend/backup.py#L62)
 - **Call** · `backup.run_backup` → `backup._prune` · Apply retention · [backup.py L198](../../backend/backup.py#L198) [backup.py L101](../../backend/backup.py#L101)
-- **Call** · `storage.enforce_project_quota` → `db.project_storage_bytes` · Read project usage · [storage.py L32](../../backend/storage.py#L32) [db.py L657](../../backend/db.py#L657)
+- **Call** · `storage.enforce_project_quota` → `db.project_storage_bytes` · Read project usage · [storage.py L32](../../backend/storage.py#L32) [db.py L676](../../backend/db.py#L676)
 - **Task** · `app._lifespan` → `producer_pool.maintenance` · Start the server-side reservation sweep task · [app.py L67](../../backend/app.py#L67) [producer_pool.py L221](../../backend/producer_pool.py#L221)
 - **Call** · `producer_pool.sweep_all` → `producer_pool.sweep` · Sweep each enabled project · [producer_pool.py L215](../../backend/producer_pool.py#L215) [producer_pool.py L189](../../backend/producer_pool.py#L189)
 - **Call** · `producer_pool.sweep` → `producer_pool.inspect_pool` · Evaluate reservation age and protective conditions · [producer_pool.py L198](../../backend/producer_pool.py#L198) [producer_pool.py L110](../../backend/producer_pool.py#L110)
@@ -1454,7 +1454,7 @@ flowchart TD
 
 **1. Initialize storage**<br>
 init_db loads the core schema and upgrade steps, initializes production tables and applies roadmap migrations. get_conn enables foreign keys and can begin an immediate transaction for coordinated writes. A failed write rolls back SQLite changes. External files still need explicit cleanup.<br>
-[`db.init_db`](../../backend/db.py#L499) [`db.get_conn`](../../backend/db.py#L669) [`production.init_schema`](../../backend/production.py#L354) [`roadmap.init_schema`](../../backend/roadmap.py#L21)
+[`db.init_db`](../../backend/db.py#L517) [`db.get_conn`](../../backend/db.py#L688) [`production.init_schema`](../../backend/production.py#L354) [`roadmap.init_schema`](../../backend/roadmap.py#L21)
 
 **2. Bound uploaded content**<br>
 Media and attachments are written under configured data folders. The upload helper counts bytes. Quota checks include project storage. Readers use scoped access and path containment. Files exceeding the permitted size or remaining quota are rejected.<br>
@@ -1471,7 +1471,7 @@ The backup overview reports snapshots and the last outcome. Scheduled backups ru
 > When restoring, verify the database and its media together. Follow the deployment’s separate recovery procedures for repository access and keys. No production data is required to run the referenced tests.
 
 **Records**<br>
-[`projects`](../../backend/db.py#L71) [`reviews`](../../backend/db.py#L84) [`media_items`](../../backend/db.py#L166) [`redlines`](../../backend/db.py#L193) [`tickets`](../../backend/db.py#L234) [`game_github`](../../backend/db.py#L568) [`logs`](../../backend/diagnostics.py#L32)
+[`projects`](../../backend/db.py#L71) [`reviews`](../../backend/db.py#L84) [`media_items`](../../backend/db.py#L166) [`redlines`](../../backend/db.py#L193) [`tickets`](../../backend/db.py#L234) [`game_github`](../../backend/db.py#L586) [`logs`](../../backend/diagnostics.py#L32)
 
 **Tests**<br>
 [`test_security_backup`](../../backend/test_security_backup.py#L1) [`test_speed`](../../backend/test_speed.py#L1) [`test_starter_kit`](../../backend/test_starter_kit.py#L1)

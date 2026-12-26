@@ -90,6 +90,8 @@ def run():
         register = base + f"/game-setup/producers/{kid}"
         machine = dict(harness="Codex", computer="Studio-01")
         owner.put(register, json=machine).raise_for_status()
+        assert owner.get(route).json()["effective_mode"] == "automatic"
+        assert not call(a, "get_game_setup")["interactive"]
         def interactive(enabled):
             owner.put(register + "/interactive", json=dict(machine, enabled=enabled)).raise_for_status()
         interactive(True)

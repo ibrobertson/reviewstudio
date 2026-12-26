@@ -324,7 +324,7 @@ def execution_window(conn, job, listener, *, starting):
     lease = session_limits.authorize(conn, job["game"], job["key_id"], claim["work_order"],
                                      bound=claim["production_lease_id"])
     if starting and session_limits.delivery_mode(conn, job["game"], job["key_id"], "automatic") != "automatic":
-        raise HTTPException(409, "Interactive producer handles this checkout. Use notification mode.")
+        raise HTTPException(409, "A direct producer or paired supervisor handles this checkout. Use notification mode.")
     if starting:
         import producer_pool
         producer_pool.require_current(conn, job["game"], claim["id"])

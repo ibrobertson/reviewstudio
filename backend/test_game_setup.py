@@ -8,7 +8,42 @@ from test_multi_creator import make_client
 from test_team_collaboration import PW, login, mcp_call
 
 
+def test_direct_upgrade():
+    """Rehearse upgrading old defaults and recorded choices, then starting again."""
+    import sqlite3
+    import db
+    import session_limits
+    c = sqlite3.connect(":memory:")
+    c.row_factory = sqlite3.Row
+    c.executescript("""
+        CREATE TABLE producer_profiles(project_slug, key_id, interactive);
+        CREATE TABLE api_keys(id, project_slug, revoked, expires_at);
+        CREATE TABLE listeners(game, key_id, mode);
+        CREATE TABLE producer_recovery(lease_id);
+        CREATE TABLE production_leases(id,project_slug,holder_key_id,state,expires_at);
+        CREATE TABLE production_events(seq INTEGER PRIMARY KEY, project_slug, kind, subject, payload_json);
+        INSERT INTO listeners VALUES ('stream',2,'automatic'), ('stream',4,'automatic');
+        INSERT INTO production_events VALUES
+          (1,'stream','interactive_policy','3','{"enabled":true}'),
+          (2,'stream','interactive_policy','3','{"enabled":false}'),
+          (3,'other','interactive_policy','1','{"enabled":false}');
+    """)
+    for kid in range(1,8):
+        c.execute("INSERT INTO producer_profiles VALUES ('stream',?,?)", (kid, int(kid==4)))
+        c.execute("INSERT INTO api_keys VALUES (?,?,?,?)", (kid, "" if kid==5 else "stream",
+                  int(kid==6), '2000-01-01T00:00:00Z' if kid==7 else ''))
+    for _ in range(2):
+        db._producer_defaults(c)
+        assert [session_limits.interactive(c, "stream", k) for k in range(1,8)] == [
+            True, False, False, True, False, False, False]
+        assert session_limits.delivery_mode(c, "stream", 2, "automatic") == "automatic"
+        assert session_limits.delivery_mode(c, "stream", 4, "automatic") == "notify"
+    c.close()
+    print("PASS old defaults, explicit owner choices, shared, revoked and expired keys across restart")
+
+
 def run():
+    test_direct_upgrade()
     with TemporaryDirectory() as td:
         owner = make_client(Path(td))
         game = "stream"
@@ -72,9 +107,11 @@ def run():
         assert view["producers"][0]["user"] == "Robin"
         policy = register + "/interactive"
         enable = dict(machine, enabled=True)
-        assert not setup_b["interactive"]
+        assert setup_b["interactive"] and view["producers"][0]["direct_override"] is None
+        assert tool(b, "get_producer_brief", compact=True)["interactive"]
         assert robin.put(policy, json=enable).status_code == b.put(policy, json=enable).status_code == 403
         assert owner.put(policy, json=dict(enable, computer="Wrong")).status_code == 409
+        assert owner.put(policy, json=dict(enable, enabled=False)).json()["producers"][0]["direct_override"] is False
         tool(b, "claim_next_work", 403, target_type="wo", wo="WO-001", interactive=True)
         assert owner.put(policy, json=enable).json()["producers"][0]["interactive"]
         assert tool(b, "get_game_setup")["interactive"]
@@ -82,7 +119,15 @@ def run():
         assert not tool(c, "get_producer_brief", compact=True)["interactive"]
         assert not owner.put(policy, json=dict(enable, enabled=False)).json()["producers"][0]["interactive"]
         assert not tool(b, "get_producer_brief")["interactive"]
-        owner.put(policy, json=enable).raise_for_status()
+        default = owner.put(policy, json=dict(enable, enabled=None)).raise_for_status().json()["producers"][0]
+        assert default["interactive"] and default["direct_override"] is None
+        route = f"/api/projects/{game}/dispatch/{bid}"
+        for action in ("automatic", "notify", "automatic", "manual"):
+            result = robin.put(route, json=dict(action=action)).raise_for_status().json()
+            assert result["mode"] == result["effective_mode"] == action
+            assert tool(b, "get_producer_brief")["interactive"] == (action != "automatic")
+            assert owner.get(setup).json()["producers"][0]["interactive"] == (action != "automatic")
+        print("PASS direct by default, owner override and reset, automatic delivery retains execution")
         assert "Producer B" not in json.dumps(view)
         for k in ["workflow", "skills", "departments", "github", "common_checks"]:
             assert setup_b[k] == data[k], k
@@ -115,6 +160,7 @@ def run():
         assert robin.put(f"/api/projects/{game}/default-agent", json=dict(key_id=bid)).is_success
         automatic = post(robin, "/api/claims", project_slug=game, target_type="wo", target_id="WO-002")
         assert automatic["claim"]["agent_name"] == "Codex on Studio-01"
+        owner.put(policy, json=dict(enable, enabled=False)).raise_for_status()
         assert robin.put(register, json=dict(machine, computer="Studio-03")).is_success
         assert not tool(b, "get_producer_brief")["interactive"]
         assert not any(p["last_setup_at"] for p in owner.get(setup).json()["producers"])

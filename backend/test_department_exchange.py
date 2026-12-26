@@ -102,7 +102,6 @@ def run(study=False, clips=None, interactive=False, questions=False):
                 kid = call("get_game_setup", caller=client)["agent"]["key_id"]
                 url = f"/api/projects/{game}/game-setup/producers/{kid}"
                 owner.put(url, json=profile).raise_for_status()
-                owner.put(url+"/interactive", json=dict(profile, enabled=True)).raise_for_status()
                 assert call("get_game_setup", caller=client)["interactive"]
             owner.put(base+"/idle-pool", json=dict(enabled=True)).raise_for_status()
             enable(agent, "One")
@@ -304,6 +303,9 @@ def run(study=False, clips=None, interactive=False, questions=False):
                     conn.execute("UPDATE claims SET heartbeat_at=? WHERE id=?", (db.utc_offset(hours=-26), cid))
                 kid = call("get_game_setup")["agent"]["key_id"]
                 endpoint = f"/api/projects/{game}/dispatch/{kid}"
+                # A deliberate owner override still takes priority over Automatic.
+                owner.put(f"/api/projects/{game}/game-setup/producers/{kid}/interactive",
+                          json=dict(harness="Claude", computer="One", enabled=True)).raise_for_status()
                 mode = owner.put(endpoint, json=dict(action="automatic")).raise_for_status().json()
                 assert mode["effective_mode"] == "notify"
             view = owner.get(f"/api/reviews/{review_id}").raise_for_status().json()

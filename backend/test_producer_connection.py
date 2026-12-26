@@ -62,6 +62,7 @@ def run():
         assert anon.post(redeem, json=dict(machine, token=old)).status_code == 400
         assert anon.post(redeem, json=dict(machine, token=token, computer="Elsewhere")).status_code == 400
         codex = install(token)
+        assert browser.get(base + "/overview").json()["producers"][0]["interactive"]
         assert anon.post(redeem, json=dict(machine, token=token)).status_code == 400
         assert browser.post(pair, json=machine).status_code == 409
         assert browser.get(base + "/overview").json()["producers"][0]["last_setup_at"]
@@ -87,7 +88,10 @@ def run():
                         pass
                     else:
                         raise AssertionError("Unexpected credential fallback")
+        browser.put(base + f"/producers/{codex['key_id']}/interactive", json=dict(machine, enabled=False)).raise_for_status()
         fixed = install(issue(repair_id=codex["key_id"]))
+        rows = browser.get(base + "/overview").json()["producers"]
+        assert all(p["interactive"] == (p["own_id"] != fixed["key_id"]) for p in rows)
         assert fixed["key_id"] == codex["key_id"] and fixed["key"] != codex["key"]
         assert agent.post("/mcp", json=dict(jsonrpc="2.0", id=1, method="tools/list")).status_code in (401, 403)
         pending = issue(repair_id=fixed["key_id"])

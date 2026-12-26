@@ -194,7 +194,7 @@ export function AgentDispatch({game, keyId, origin}: {game:string; keyId:number;
     </div>
     {checked && <p role="status">{checked}</p>}
     {!!data?.quota_until && <p role="status">This producer reached its quota. Automatic work is paused until {new Date(data.quota_until * 1000).toLocaleString()}. Your delivery mode stays unchanged.</p>}
-    {data?.mode==='automatic' && data.effective_mode==='notify' && <p role="status">Notifications only while interactive work is enabled or a paired supervisor handles this producer. Automatic delivery resumes when both are off.</p>}
+    {data?.mode==='automatic' && data.effective_mode==='notify' && <p role="status">Notifications only while the owner prioritizes direct requests or a paired supervisor handles this producer. Automatic delivery resumes when both are off.</p>}
     {data?.mode==='automatic' && data.effective_mode!=='notify' && data.online && data.client==='notify' && <p role="alert">This listener can only notify. Restart it with an execution client to pick up queued work.</p>}
     <p className="muted">A test never edits files. Look for “notified” within 30 seconds. Check the worktree before retrying a failed run.</p>
     {error && <p role="alert">{error}</p>}

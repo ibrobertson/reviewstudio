@@ -729,7 +729,7 @@
     "evidence": [
       {
         "file": "backend/game_setup.py",
-        "line": 211,
+        "line": 213,
         "excerpt": "conn.execute(\"\"\"INSERT OR REPLACE INTO producer_pairings"
       }
     ]
@@ -744,7 +744,7 @@
     "evidence": [
       {
         "file": "backend/game_setup.py",
-        "line": 244,
+        "line": 246,
         "excerpt": "raw, key = create_api_key(conn, f\"{body.harness} on {body.computer}\", user[\"id\"], project)"
       },
       {
@@ -764,7 +764,7 @@
     "evidence": [
       {
         "file": "backend/game_setup.py",
-        "line": 239,
+        "line": 241,
         "excerpt": "conn.execute(\"UPDATE api_keys SET key_hash=?,key_prefix=?,last_used_at='' WHERE id=?\","
       }
     ]
@@ -835,12 +835,12 @@
     "kind": "Write",
     "source": "game_setup.set_interactive",
     "target": "producer_profiles",
-    "action": "Game owner sets interactive work for this key, harness and computer",
+    "action": "Game owner overrides or restores the default for this producer",
     "evidence": [
       {
         "file": "backend/game_setup.py",
-        "line": 161,
-        "excerpt": "if not conn.execute(\"\"\"UPDATE producer_profiles SET interactive=?"
+        "line": 163,
+        "excerpt": "if not conn.execute(\"\"\"UPDATE producer_profiles SET interactive=?,policy_explicit=?"
       }
     ]
   },
@@ -880,7 +880,7 @@
     "kind": "Call",
     "source": "work_queue.get_producer_brief",
     "target": "session_limits.interactive",
-    "action": "Read the standing interactive policy outside the holder’s managed run",
+    "action": "Resolve the direct request default, saved delivery and owner override",
     "evidence": [
       {
         "file": "backend/work_queue.py",
@@ -1440,7 +1440,7 @@
     "kind": "Call",
     "source": "work_queue.claim_next_work",
     "target": "session_limits.interactive",
-    "action": "Recheck policy for interactive WO selection",
+    "action": "Recheck direct request policy for WO selection",
     "evidence": [
       {
         "file": "backend/work_queue.py",
@@ -1569,7 +1569,7 @@
       },
       {
         "file": "backend/session_limits.py",
-        "line": 85,
+        "line": 88,
         "excerpt": "def authorize(conn, game, key, wo, *, bound=None):"
       }
     ]
@@ -1714,7 +1714,7 @@
       },
       {
         "file": "backend/session_limits.py",
-        "line": 38,
+        "line": 41,
         "excerpt": "def delivery_mode(conn, game, key, configured):"
       }
     ]
@@ -1729,12 +1729,12 @@
     "evidence": [
       {
         "file": "backend/session_limits.py",
-        "line": 40,
+        "line": 43,
         "excerpt": "if configured == \"automatic\" and (interactive(conn, game, key) or supervised(conn, game, key)):"
       },
       {
         "file": "backend/session_limits.py",
-        "line": 32,
+        "line": 35,
         "excerpt": "def supervised(conn, game, key):"
       }
     ]
@@ -1745,11 +1745,11 @@
     "kind": "Call",
     "source": "session_limits.delivery_mode",
     "target": "session_limits.interactive",
-    "action": "Interactive producers receive notifications only",
+    "action": "An explicit direct request override reduces Automatic delivery to notifications",
     "evidence": [
       {
         "file": "backend/session_limits.py",
-        "line": 40,
+        "line": 43,
         "excerpt": "if configured == \"automatic\" and (interactive(conn, game, key) or supervised(conn, game, key)):"
       },
       {
@@ -1919,13 +1919,13 @@
     "evidence": [
       {
         "file": "kit/tools/producer_watch.py",
-        "line": 86,
-        "excerpt": "current = changes(brief, inbox)"
+        "line": 99,
+        "excerpt": "current = changes(brief, inbox, ready_elsewhere=has_ready)"
       },
       {
         "file": "kit/tools/producer_watch.py",
         "line": 27,
-        "excerpt": "def changes(brief, inbox):"
+        "excerpt": "def changes(brief, inbox, *, ready_elsewhere=False):"
       }
     ]
   },
@@ -1939,17 +1939,17 @@
     "evidence": [
       {
         "file": "kit/tools/producer_watch.py",
-        "line": 161,
+        "line": 174,
         "excerpt": "if not opts.resume:"
       },
       {
         "file": "kit/tools/producer_watch.py",
-        "line": 210,
+        "line": 223,
         "excerpt": "if not changes(current, call(\"get_inbox\", mine=True)):"
       },
       {
         "file": "kit/tools/producer_watch.py",
-        "line": 216,
+        "line": 229,
         "excerpt": "review_listener.run_agent(command, root, prompt, lambda: check(call(\"get_producer_brief\")),"
       }
     ]
@@ -1964,12 +1964,12 @@
     "evidence": [
       {
         "file": "kit/tools/producer_watch.py",
-        "line": 92,
+        "line": 105,
         "excerpt": "result = call(\"wait_for_producer_change\", after=brief[\"wake_revision\"])"
       },
       {
         "file": "kit/tools/producer_watch.py",
-        "line": 93,
+        "line": 106,
         "excerpt": "if result[\"changed\"]:"
       },
       {
@@ -2339,7 +2339,7 @@
       },
       {
         "file": "backend/session_limits.py",
-        "line": 107,
+        "line": 110,
         "excerpt": "def occupied(conn, lease, *, exclude_run=None):"
       }
     ]
@@ -3039,7 +3039,7 @@
     "evidence": [
       {
         "file": "backend/db.py",
-        "line": 620,
+        "line": 639,
         "excerpt": "state_tracking.install(conn)"
       },
       {
@@ -3079,7 +3079,7 @@
     "evidence": [
       {
         "file": "backend/db.py",
-        "line": 675,
+        "line": 694,
         "excerpt": "state_tracking.attach_origin(conn)"
       },
       {
@@ -3644,7 +3644,7 @@
     "evidence": [
       {
         "file": "backend/db.py",
-        "line": 622,
+        "line": 641,
         "excerpt": "review_parents.install(conn)"
       },
       {
@@ -5089,7 +5089,7 @@
     "evidence": [
       {
         "file": "backend/db.py",
-        "line": 605,
+        "line": 623,
         "excerpt": "production.init_schema(conn)"
       },
       {
@@ -5109,7 +5109,7 @@
     "evidence": [
       {
         "file": "backend/db.py",
-        "line": 616,
+        "line": 635,
         "excerpt": "producer_pool.install(conn)"
       },
       {
@@ -5174,7 +5174,7 @@
       },
       {
         "file": "backend/db.py",
-        "line": 657,
+        "line": 676,
         "excerpt": "def project_storage_bytes(slug: str) -> int:"
       }
     ]

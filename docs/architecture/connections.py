@@ -196,14 +196,14 @@ calls("identity","auth.resolve_actor",("auth._resolve_actor","Resolve the actor 
 calls("identity","production.decide_request",("production._require_director","Require signed-in game owner"))
 
 # Startup is different from a reconnect and from a feedback poll.
-sql("identity","game_setup.set_interactive","UPDATE","producer_profiles","Game owner sets interactive work for this key, harness and computer")
+sql("identity","game_setup.set_interactive","UPDATE","producer_profiles","Game owner overrides or restores the default for this producer")
 calls("startup","work_queue.get_producer_brief",
-      ("session_limits.interactive","Read the standing interactive policy outside the holder’s managed run"),
+      ("session_limits.interactive","Resolve the direct request default, saved delivery and owner override"),
       ("work_queue.compact_brief","Optional summary of the same visible choices"))
-calls("checkout","work_queue.claim_next_work",("session_limits.interactive","Recheck policy for interactive WO selection"))
+calls("checkout","work_queue.claim_next_work",("session_limits.interactive","Recheck direct request policy for WO selection"))
 calls("listener","dispatch.poll",("session_limits.delivery_mode","Apply the producer’s actual delivery mode"))
 calls("listener","session_limits.delivery_mode",("session_limits.supervised","A paired supervisor keeps automatic delivery in notification mode"),
-      ("session_limits.interactive","Interactive producers receive notifications only"))
+      ("session_limits.interactive","An explicit direct request override reduces Automatic delivery to notifications"))
 tool("startup","startup","get_game_setup","Check project and paired key")
 tool("startup","startup","get_producer_brief","Read startup state and queue")
 tool("startup","startup","get_inbox","Request personal inbox with the startup revision")
