@@ -42,7 +42,10 @@ edition with `get_document` and send the ID, revision, approval status and
 relevant sections to the department. Save changes to migrated documents
 only with `save_document`. Leave Git originals as historical references.
 Use Git for documents still managed there. If access fails, restore access
-before relying on an old file. Only the game owner decides an edition.
+before relying on an old file. Carry settled director instructions into the
+affected documents directly. The paired producer’s edition is in effect
+immediately and credits that producer. Ask only about unresolved creative
+decisions. Only the director can record an owner decision.
 
 ## Cast
 

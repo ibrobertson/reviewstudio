@@ -11,9 +11,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 import db
 import production
-from auth import Actor, can_contribute, can_decide, permission_for_project
+from auth import Actor, can_contribute, can_decide, permission_for_project, project_owner_id
 
-_MIGRATIONS = ("001_roadmap.sql", "002_native_orders.sql", "003_order_sources.sql", "004_supporting_work.sql")
+_MIGRATIONS = ("001_roadmap.sql", "002_native_orders.sql", "003_order_sources.sql", "004_supporting_work.sql",
+               "005_document_publication.sql")
 _HISTORY = ("roadmap_items", "roadmap_targets", "roadmap_revisions", "roadmap_priorities", "studio_documents",
             "studio_document_revisions", "studio_document_links", "studio_decisions")
 
@@ -220,7 +221,7 @@ def _priority(conn, project: str, cmd: Priority, author: tuple) -> dict:
     return {"current_milestone": cmd.current_milestone, "revision": version}
 
 
-def _document(conn, project: str, cmd: Document, author: tuple) -> dict:
+def _document(conn, project: str, cmd: Document, author: tuple, *, producer_label=None) -> dict:
     head = conn.execute("""SELECT kind,revision,decision_version FROM studio_current_documents
                            WHERE project_slug=? AND document_id=?""", (project, cmd.document_id)).fetchone()
     version = _expect(head["revision"] if head else 0, cmd)
@@ -238,8 +239,9 @@ def _document(conn, project: str, cmd: Document, author: tuple) -> dict:
     if not head:
         conn.execute("INSERT INTO studio_documents VALUES (?,?,?)", (project, cmd.document_id, cmd.kind))
     key = (project, cmd.document_id, version)
-    conn.execute("INSERT INTO studio_document_revisions VALUES (?,?,?,?,?,?,?,?)",
-                 (*key, cmd.title, cmd.body_md, *author))
+    conn.execute("""INSERT INTO studio_document_revisions
+        (project_slug,document_id,revision,title,body_md,author_user_id,author_key_id,created_at,producer_label)
+        VALUES (?,?,?,?,?,?,?,?,?)""", (*key, cmd.title, cmd.body_md, *author, producer_label))
     conn.executemany("INSERT INTO studio_document_links VALUES (?,?,?,?,?)",
                      [(*key, item, None) for item in cmd.item_ids] +
                      [(*key, None, wo) for wo in cmd.work_orders])
@@ -247,6 +249,27 @@ def _document(conn, project: str, cmd: Document, author: tuple) -> dict:
     if isinstance(cmd, LibraryEdition) and cmd.source_commit:
         result["source_commit"] = cmd.source_commit
     return result
+
+
+def _publish_edition(conn, project, actor, cmd: LibraryEdition, author):
+    # Resolve attribution from the authenticated connection. Neither a label
+    # supplied by the caller nor possession of an owner's key is a decision.
+    producer = None
+    if not cmd.source_commit and actor.kind == "agent" and actor.scoped_project_slug == project:
+        producer = db.producer_profile(conn, project, actor.api_key_id)
+    label = producer["label"] if producer else None
+    result = _document(conn, project, cmd, author, producer_label=label)
+    if (not cmd.source_commit and actor.kind in ("owner", "friend")
+            and actor.api_key_id is None and actor.user_id == project_owner_id(conn, project)):
+        accepted = _decision(conn, project, Decision(
+            target="document", target_id=cmd.document_id, revision=result["revision"],
+            expected_version=0, idempotency_key=cmd.idempotency_key, decision="accepted",
+            evidence_md="Saved by the game director."), author)
+        result["decision_id"] = accepted["decision_id"]
+    edition = conn.execute("""SELECT approval_status,decision_version,producer_label
+        FROM studio_current_documents WHERE project_slug=? AND document_id=?""",
+        (project, cmd.document_id)).fetchone()
+    return dict(result, **edition)
 
 
 def require_target(conn, project, feature_id, milestone_id):
@@ -346,6 +369,8 @@ def apply_change(conn: sqlite3.Connection, project: str, actor: Actor, cmd: Comm
             result = _item(conn, project, cmd, author)
         elif isinstance(cmd, Priority):
             result = _priority(conn, project, cmd, author)
+        elif isinstance(cmd, LibraryEdition):
+            result = _publish_edition(conn, project, actor, cmd, author)
         elif isinstance(cmd, Document):
             result = _document(conn, project, cmd, author)
         elif isinstance(cmd, Decision):

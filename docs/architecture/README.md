@@ -464,9 +464,11 @@ flowchart TD
   N6["planning.decide"]
   N7["roadmap.apply_change"]
   N8["roadmap._require_access"]
-  N9["roadmap._decision"]
-  N10["roadmap._link"]
-  N11["roadmap_dependencies"]
+  N9["roadmap._publish_edition"]
+  N10["roadmap._decision"]
+  N11["roadmap._link"]
+  N12["roadmap._document"]
+  N13["roadmap_dependencies"]
   N0 -->|"Call · Validate the selected roadmap target"| N1
   N0 -->|"Call · Allocate the work order ID"| N2
   N0 -->|"Call · Store the first brief"| N3
@@ -474,29 +476,35 @@ flowchart TD
   N4 -->|"Call · Save the revision"| N3
   N6 -->|"Call · Apply the requested decision"| N7
   N7 -->|"Call · Check actor and operation"| N8
-  N7 -->|"Call · Decision case"| N9
-  N7 -->|"Call · Order or dependency link case"| N10
-  N10 -.->|"Write · Add dependency on the matching operation"| N11
+  N7 -->|"Call · Save library content and resolve the author from the connection"| N9
+  N7 -->|"Call · Decision case"| N10
+  N7 -->|"Call · Order or dependency link case"| N11
+  N9 -->|"Call · Append text, producer credit and links"| N12
+  N9 -->|"Call · Accept a human director’s own edit"| N10
+  N11 -.->|"Write · Add dependency on the matching operation"| N13
 ```
 
 <details><summary>Connection evidence</summary>
 
-- **Call** · `native_orders.create_work_order` → `roadmap.require_target` · Validate the selected roadmap target · [native_orders.py L121](../../backend/native_orders.py#L121) [roadmap.py L252](../../backend/roadmap.py#L252)
+- **Call** · `native_orders.create_work_order` → `roadmap.require_target` · Validate the selected roadmap target · [native_orders.py L121](../../backend/native_orders.py#L121) [roadmap.py L275](../../backend/roadmap.py#L275)
 - **Call** · `native_orders.create_work_order` → `claims.mint_next_wo` · Allocate the work order ID · [native_orders.py L122](../../backend/native_orders.py#L122) [claims.py L408](../../backend/claims.py#L408)
 - **Call** · `native_orders.create_work_order` → `native_orders._save` · Store the first brief · [native_orders.py L131](../../backend/native_orders.py#L131) [native_orders.py L93](../../backend/native_orders.py#L93)
 - **Call** · `native_orders.edit_work_order` → `native_orders._locked` · Check edit locks · [native_orders.py L143](../../backend/native_orders.py#L143) [native_orders.py L77](../../backend/native_orders.py#L77)
 - **Call** · `native_orders.edit_work_order` → `native_orders._save` · Save the revision · [native_orders.py L151](../../backend/native_orders.py#L151) [native_orders.py L93](../../backend/native_orders.py#L93)
-- **Call** · `planning.decide` → `roadmap.apply_change` · Apply the requested decision · [planning.py L218](../../backend/planning.py#L218) [roadmap.py L327](../../backend/roadmap.py#L327)
-- **Call** · `roadmap.apply_change` → `roadmap._require_access` · Check actor and operation · [roadmap.py L331](../../backend/roadmap.py#L331) [roadmap.py L122](../../backend/roadmap.py#L122)
-- **Call** · `roadmap.apply_change` → `roadmap._decision` · Decision case · [roadmap.py L352](../../backend/roadmap.py#L352) [roadmap.py L291](../../backend/roadmap.py#L291)
-- **Call** · `roadmap.apply_change` → `roadmap._link` · Order or dependency link case · [roadmap.py L354](../../backend/roadmap.py#L354) [roadmap.py L260](../../backend/roadmap.py#L260)
-- **Write** · `roadmap._link` → `roadmap_dependencies` · Add dependency on the matching operation · [roadmap.py L283](../../backend/roadmap.py#L283)
+- **Call** · `planning.decide` → `roadmap.apply_change` · Apply the requested decision · [planning.py L218](../../backend/planning.py#L218) [roadmap.py L350](../../backend/roadmap.py#L350)
+- **Call** · `roadmap.apply_change` → `roadmap._require_access` · Check actor and operation · [roadmap.py L354](../../backend/roadmap.py#L354) [roadmap.py L123](../../backend/roadmap.py#L123)
+- **Call** · `roadmap.apply_change` → `roadmap._publish_edition` · Save library content and resolve the author from the connection · [roadmap.py L373](../../backend/roadmap.py#L373) [roadmap.py L254](../../backend/roadmap.py#L254)
+- **Call** · `roadmap.apply_change` → `roadmap._decision` · Decision case · [roadmap.py L377](../../backend/roadmap.py#L377) [roadmap.py L314](../../backend/roadmap.py#L314)
+- **Call** · `roadmap.apply_change` → `roadmap._link` · Order or dependency link case · [roadmap.py L379](../../backend/roadmap.py#L379) [roadmap.py L283](../../backend/roadmap.py#L283)
+- **Call** · `roadmap._publish_edition` → `roadmap._document` · Append text, producer credit and links · [roadmap.py L261](../../backend/roadmap.py#L261) [roadmap.py L224](../../backend/roadmap.py#L224)
+- **Call** · `roadmap._publish_edition` → `roadmap._decision` · Accept a human director’s own edit · [roadmap.py L264](../../backend/roadmap.py#L264) [roadmap.py L314](../../backend/roadmap.py#L314)
+- **Write** · `roadmap._link` → `roadmap_dependencies` · Add dependency on the matching operation · [roadmap.py L306](../../backend/roadmap.py#L306)
 
 </details>
 
 **1. Define a target**<br>
 The roadmap connects stable items to milestones. Each revision carries the outcome, criteria, state and position. Project contributors may propose new items or links. Leads control plan changes beyond these proposals. Expected versions protect a newer edit from a stale client.<br>
-[`planning.read_plan`](../../backend/planning.py#L58) [`roadmap.apply_change`](../../backend/roadmap.py#L327) [`roadmap._require_access`](../../backend/roadmap.py#L122) [`roadmap._expect`](../../backend/roadmap.py#L138)
+[`planning.read_plan`](../../backend/planning.py#L58) [`roadmap.apply_change`](../../backend/roadmap.py#L350) [`roadmap._require_access`](../../backend/roadmap.py#L123) [`roadmap._expect`](../../backend/roadmap.py#L139)
 
 **2. Create a work order**<br>
 create_work_order requires a registered department and confirmed milestone-feature pair. One transaction mints the number, writes the ready order, links the target and saves the first Markdown brief. A new order remains unclaimed. Editing preserves its identity and requires the current brief revision.<br>
@@ -504,15 +512,15 @@ create_work_order requires a registered department and confirmed milestone-featu
 
 **3. Resolve dependencies**<br>
 Confirmed edges feed roadmap_active_blockers. SQL triggers reject cycles. DispatchPlan reads confirmed targets and blockers, ranks the current milestone first and favors work that unblocks other orders within that group. The dependency record must be resolved or removed. A note about completion does not change the edge.<br>
-[`producer_brief.DispatchPlan`](../../backend/producer_brief.py#L14) [`claims.require_clear_dependencies`](../../backend/claims.py#L556) [`roadmap._link`](../../backend/roadmap.py#L260)
+[`producer_brief.DispatchPlan`](../../backend/producer_brief.py#L14) [`claims.require_clear_dependencies`](../../backend/claims.py#L556) [`roadmap._link`](../../backend/roadmap.py#L283)
 
 **4. Version the design**<br>
-The document catalog resolves current editions and links. A saved library edition records its own title, Markdown and relationships. Assignment packages reference the edition and its decision version. A changed edition or decision can require a fresh check before delivery.<br>
-[`document_library.catalog`](../../backend/document_library.py#L49) [`document_library.save_document`](../../backend/document_library.py#L134) [`assignments._edition_changes`](../../backend/assignments.py#L47)
+The document catalog resolves current editions and links. A director save accepts its edition. A paired producer publishes immediately with a saved byline. Other contributors and imports submit pending editions. Assignment packages reference the edition and its decision version. A changed edition or decision can require a fresh check before delivery.<br>
+[`document_library.catalog`](../../backend/document_library.py#L49) [`document_library.save_document`](../../backend/document_library.py#L130) [`assignments._edition_changes`](../../backend/assignments.py#L47)
 
 **5. Accept an edition**<br>
 The director records evidence for a specific current revision. The decision writer checks version and criterion references. The studio_check_decision trigger independently enforces project ownership, revision and decision sequence. Supporting features have a separate count. A merged WO does not automatically accept the target.<br>
-[`roadmap._decision`](../../backend/roadmap.py#L291) [`planning.decide`](../../backend/planning.py#L214) [`document_library.decide`](../../backend/document_library.py#L141)
+[`roadmap._decision`](../../backend/roadmap.py#L314) [`planning.decide`](../../backend/planning.py#L214) [`document_library.decide`](../../backend/document_library.py#L137)
 
 > A WO can contribute to several features. Check each confirmed link and its milestone. Progress counts and owner acceptance answer different questions.
 
@@ -1106,7 +1114,7 @@ finish_merge reads the reserved commit and configured repository. Outside the wr
 
 **5. Recheck and close**<br>
 The final transaction rechecks attempt, actor, queue entry, commit and repository settings. It records the approved commit separately from verified_main, completes the claim and marks the managed order done. The roadmap still needs its own owner decision. Git ancestry alone cannot prove the tests passed.<br>
-[`team._record_merge`](../../backend/team.py#L182) [`production.record_event`](../../backend/production.py#L496) [`roadmap._decision`](../../backend/roadmap.py#L291)
+[`team._record_merge`](../../backend/team.py#L182) [`production.record_event`](../../backend/production.py#L496) [`roadmap._decision`](../../backend/roadmap.py#L314)
 
 > If an approval appears stuck, inspect integration_holds, then the lock and queue position. A merge commit can differ from the approved SHA because the server checks ancestry, not equality with the tip.
 
@@ -1454,7 +1462,7 @@ flowchart TD
 
 **1. Initialize storage**<br>
 init_db loads the core schema and upgrade steps, initializes production tables and applies roadmap migrations. get_conn enables foreign keys and can begin an immediate transaction for coordinated writes. A failed write rolls back SQLite changes. External files still need explicit cleanup.<br>
-[`db.init_db`](../../backend/db.py#L517) [`db.get_conn`](../../backend/db.py#L688) [`production.init_schema`](../../backend/production.py#L354) [`roadmap.init_schema`](../../backend/roadmap.py#L21)
+[`db.init_db`](../../backend/db.py#L517) [`db.get_conn`](../../backend/db.py#L688) [`production.init_schema`](../../backend/production.py#L354) [`roadmap.init_schema`](../../backend/roadmap.py#L22)
 
 **2. Bound uploaded content**<br>
 Media and attachments are written under configured data folders. The upload helper counts bytes. Quota checks include project storage. Readers use scoped access and path containment. Files exceeding the permitted size or remaining quota are rejected.<br>

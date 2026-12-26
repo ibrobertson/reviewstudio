@@ -6,6 +6,7 @@ Any AI agent (Claude Code, Antigravity, OpenCode, or custom scripts) can upload 
 
 ## Studio architecture
 
+- [Game documents](docs/roadmap-storage.md#document-library) take effect when the director or a paired game producer saves them. Edition history preserves the producer credit and any director decisions.
 - [Producer autonomy](docs/producer-autonomy.md) explains when to ask a question, how an answer resumes work, when a checkout can return, and how to upgrade.
 
 - [Inside ReviewStudio](docs/architecture/README.md) traces the code, database records and verification steps. Open the [offline guide](docs/architecture/index.html) from a local checkout for interactive diagrams and a searchable source index.

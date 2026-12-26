@@ -20,8 +20,8 @@ def run():
         owner.post("/api/auth/setup", json=dict(username="director", password=password)).raise_for_status()
         for slug in ("game", "other"):
             owner.post("/api/projects", json=dict(slug=slug, name=slug)).raise_for_status()
-        key = owner.post("/api/admin/api-keys", json=dict(name="Test producer", project_slug="game")).json()["key"]
-        agent = TestClient(owner.app, headers={"X-API-Key": key})
+        pairing = owner.post("/api/admin/api-keys", json=dict(name="Test producer", project_slug="game")).json()
+        agent = TestClient(owner.app, headers={"X-API-Key": pairing["key"]})
         uid = owner.post("/api/admin/users", json=dict(username="lead", password=password)).json()["user"]["id"]
         owner.post(f"/api/admin/users/{uid}/grants", json=dict(
             scope_type="project", scope_value="game", project_slug="game", permission="lead")).raise_for_status()
@@ -137,6 +137,64 @@ def run():
         assert old["decisions"][0]["evidence_md"] == choice["evidence_md"]
         assert old["approval_status"] == "accepted" and old["body_md"] == doc["body_md"]
         assert old["item_ids"] == ["F-001"] and len(old["history"]) == 2
+        # The human director edits a contributor's edition. Saving twice must
+        # produce one revision and one decision, immediately visible via MCP.
+        direct = dict(update, expected_version=2, expected_decision_version=0, idempotency_key=uuid4().hex,
+                      body_md="Keep the near bank shaded.", work_orders=[native["wo"]])
+        saved = owner.post(url, json=direct).raise_for_status().json()
+        assert (saved["revision"], saved["approval_status"], saved["decision_version"]) == (3, "accepted", 1)
+        retry = owner.post(url, json=direct).raise_for_status().json()
+        assert retry["replayed"] and retry["decision_id"] == saved["decision_id"]
+        current = mcp("get_document", **key)
+        assert current["approval_status"] == "accepted" and not current["via_agent"]
+        assert len(current["decisions"]) == 1 and current["decisions"][0]["author"] == current["author"]
+        assert [e["approval_status"] for e in current["history"]] == ["accepted", "pending_approval", "accepted"]
+        assert assignment()["documents"][0]["approval_status"] == "accepted"
+        assert assignment()["document_changes"] == [dict(key, at_start=[1,0], now=[3,1])]
+        reopen = dict(choice, revision=3, expected_version=1, decision="reopened", idempotency_key=uuid4().hex)
+        owner.post(url+"/decisions", json=reopen).raise_for_status()
+        assert mcp("get_document", **key)["approval_status"] == "reopened"
+        stale = dict(direct, expected_version=3, expected_decision_version=1, idempotency_key=uuid4().hex)
+        assert owner.post(url, json=stale).status_code == 409
+        create = dict(direct, document_id="brief", expected_version=0, idempotency_key=uuid4().hex)
+        assert owner.post(url, json=create).raise_for_status().json()["approval_status"] == "accepted"
+        imported = dict(doc, document_id="imported.md", idempotency_key=uuid4().hex)
+        assert owner.post(url, json=imported).raise_for_status().json()["approval_status"] == "pending_approval"
+        print("PASS director saves, replay, assignment, history, reopen, stale edits and Git imports")
+        register = base + "/game-setup/producers/" + str(pairing["api_key"]["id"])
+        owner.put(register, json=dict(harness="Codex", computer="Studio")).raise_for_status()
+        revision = dict(create, expected_version=1, expected_decision_version=1, idempotency_key=uuid4().hex,
+                        body_md="Keep the near bank shaded. Use the left bank for the approach.")
+        assert agent.post(url, json=dict(revision, producer_label="Director")).status_code == 422
+        published = mcp("save_document", **revision)
+        assert published["approval_status"] == "published" and published["decision_version"] == 0
+        assert published["producer_label"] == "Codex on Studio"
+        assert mcp("save_document", **revision)["replayed"]
+        assert mcp("list_documents", approval_status="published")["total"] == 1
+        current = mcp("get_document", document_id="brief")
+        assert current["body_md"] == revision["body_md"] and current["author"] == "Codex on Studio"
+        assert current["via_agent"] and not current["decisions"]
+        assert [h["approval_status"] for h in current["history"]] == ["published", "accepted"]
+        linked = next(d for d in assignment()["documents"] if d["document_id"] == "brief")
+        assert linked["approval_status"] == "published" and linked["producer_label"] == current["author"]
+        assert agent.post(url, json=dict(revision, idempotency_key=uuid4().hex)).status_code == 409
+        action = dict(choice, target_id="brief", revision=2, decision="changes_requested", idempotency_key=uuid4().hex)
+        assert agent.post(url+"/decisions", json=action).status_code == 403
+        owner.post(url+"/decisions", json=action).raise_for_status()
+        assert mcp("get_document", document_id="brief")["approval_status"] == "changes_requested"
+        owner.put(register, json=dict(harness="Agy", computer="Elsewhere")).raise_for_status()
+        revised = mcp("save_document", **dict(revision, expected_version=2, idempotency_key=uuid4().hex,
+                                             body_md="Keep the near bank shaded. Use the right bank."))
+        assert revised["producer_label"] == "Agy on Elsewhere" and revised["approval_status"] == "published"
+        previous = mcp("get_document", document_id="brief", revision=2)
+        assert previous["author"] == "Codex on Studio" and previous["approval_status"] == "changes_requested"
+        assert mcp("get_document", **key, revision=1)["approval_status"] == "accepted"
+        owner.delete(register).raise_for_status()
+        assert mcp("get_document", document_id="brief")["author"] == "Agy on Elsewhere"
+        pending = mcp("save_document", **dict(revision, document_id="draft", expected_version=0,
+                       expected_decision_version=0, idempotency_key=uuid4().hex))
+        assert pending["approval_status"] == "pending_approval" and not pending["producer_label"]
+        print("PASS immediate producer edits, attribution, history, stale saves and owner-only decisions")
         print("Document library tests passed")
 
 

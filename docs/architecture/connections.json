@@ -2749,7 +2749,7 @@
       },
       {
         "file": "backend/roadmap.py",
-        "line": 252,
+        "line": 275,
         "excerpt": "def require_target(conn, project, feature_id, milestone_id):"
       }
     ]
@@ -2849,7 +2849,7 @@
       },
       {
         "file": "backend/roadmap.py",
-        "line": 327,
+        "line": 350,
         "excerpt": "def apply_change(conn: sqlite3.Connection, project: str, actor: Actor, cmd: Command) -> dict:"
       }
     ]
@@ -2864,12 +2864,12 @@
     "evidence": [
       {
         "file": "backend/roadmap.py",
-        "line": 331,
+        "line": 354,
         "excerpt": "_require_access(conn, project, actor, cmd)"
       },
       {
         "file": "backend/roadmap.py",
-        "line": 122,
+        "line": 123,
         "excerpt": "def _require_access(conn, project: str, actor: Actor, cmd: Command) -> None:"
       }
     ]
@@ -2879,18 +2879,18 @@
     "chapter": "planning",
     "kind": "Call",
     "source": "roadmap.apply_change",
-    "target": "roadmap._decision",
-    "action": "Decision case",
+    "target": "roadmap._publish_edition",
+    "action": "Save library content and resolve the author from the connection",
     "evidence": [
       {
         "file": "backend/roadmap.py",
-        "line": 352,
-        "excerpt": "result = _decision(conn, project, cmd, author)"
+        "line": 373,
+        "excerpt": "result = _publish_edition(conn, project, actor, cmd, author)"
       },
       {
         "file": "backend/roadmap.py",
-        "line": 291,
-        "excerpt": "def _decision(conn, project: str, cmd: Decision, author: tuple) -> dict:"
+        "line": 254,
+        "excerpt": "def _publish_edition(conn, project, actor, cmd: LibraryEdition, author):"
       }
     ]
   },
@@ -2899,23 +2899,83 @@
     "chapter": "planning",
     "kind": "Call",
     "source": "roadmap.apply_change",
-    "target": "roadmap._link",
-    "action": "Order or dependency link case",
+    "target": "roadmap._decision",
+    "action": "Decision case",
     "evidence": [
       {
         "file": "backend/roadmap.py",
-        "line": 354,
-        "excerpt": "result = _link(conn, project, cmd)"
+        "line": 377,
+        "excerpt": "result = _decision(conn, project, cmd, author)"
       },
       {
         "file": "backend/roadmap.py",
-        "line": 260,
-        "excerpt": "def _link(conn, project: str, cmd: FeatureOrder | Dependency) -> dict:"
+        "line": 314,
+        "excerpt": "def _decision(conn, project: str, cmd: Decision, author: tuple) -> dict:"
       }
     ]
   },
   {
     "id": "planning-edge-10",
+    "chapter": "planning",
+    "kind": "Call",
+    "source": "roadmap.apply_change",
+    "target": "roadmap._link",
+    "action": "Order or dependency link case",
+    "evidence": [
+      {
+        "file": "backend/roadmap.py",
+        "line": 379,
+        "excerpt": "result = _link(conn, project, cmd)"
+      },
+      {
+        "file": "backend/roadmap.py",
+        "line": 283,
+        "excerpt": "def _link(conn, project: str, cmd: FeatureOrder | Dependency) -> dict:"
+      }
+    ]
+  },
+  {
+    "id": "planning-edge-11",
+    "chapter": "planning",
+    "kind": "Call",
+    "source": "roadmap._publish_edition",
+    "target": "roadmap._document",
+    "action": "Append text, producer credit and links",
+    "evidence": [
+      {
+        "file": "backend/roadmap.py",
+        "line": 261,
+        "excerpt": "result = _document(conn, project, cmd, author, producer_label=label)"
+      },
+      {
+        "file": "backend/roadmap.py",
+        "line": 224,
+        "excerpt": "def _document(conn, project: str, cmd: Document, author: tuple, *, producer_label=None) -> dict:"
+      }
+    ]
+  },
+  {
+    "id": "planning-edge-12",
+    "chapter": "planning",
+    "kind": "Call",
+    "source": "roadmap._publish_edition",
+    "target": "roadmap._decision",
+    "action": "Accept a human director’s own edit",
+    "evidence": [
+      {
+        "file": "backend/roadmap.py",
+        "line": 264,
+        "excerpt": "accepted = _decision(conn, project, Decision("
+      },
+      {
+        "file": "backend/roadmap.py",
+        "line": 314,
+        "excerpt": "def _decision(conn, project: str, cmd: Decision, author: tuple) -> dict:"
+      }
+    ]
+  },
+  {
+    "id": "planning-edge-13",
     "chapter": "planning",
     "kind": "Write",
     "source": "roadmap._link",
@@ -2924,7 +2984,7 @@
     "evidence": [
       {
         "file": "backend/roadmap.py",
-        "line": 283,
+        "line": 306,
         "excerpt": "conn.execute(\"\"\"INSERT INTO roadmap_dependencies VALUES (?,?,?,?,?,?)"
       }
     ]

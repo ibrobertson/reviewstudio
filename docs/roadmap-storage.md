@@ -67,13 +67,23 @@ A milestone uses its own ID as its target. A feature uses the pair of feature ID
 
 ### Document Library
 
-Open **Roadmap & Board → Documents** for a game. Search the current text, title, ID or linked records, filter by category or decision, and open an edition to see its Markdown, links and decision notes. Use **Edit document** to publish a complete replacement edition. **Review edition** records the game owner's decision and evidence. The edition picker preserves earlier text and links.
+Open **Documents** for a game. Search the current text, title, ID or linked records, filter by category or decision, and open an edition to see its Markdown, links and decision notes. Use **Edit document** to publish a complete replacement edition. **Review edition** records the game owner's decision and evidence. The edition picker preserves earlier text and links.
 
 Under `/api/projects/{game}/documents`, GET lists metadata (offset and limit, up to 200), GET `/detail?document_id=…` reads one document with optional revision, POST appends an edition and POST `/decisions` records a browser decision. MCP exposes `list_documents`, `get_document` and `save_document`. Both clients require contributor access to this game and the same edition and decision versions on edits. For initial imports only, a lead can supply the original Git commit as `source_commit` and the relative path as the ID. The event stores the supplied commit. Verify it and compare the original with revision 1 after import. No automatic Git synchronization runs.
 
 A feature link applies across its milestone targets. Attach a milestone ID explicitly for milestone-wide guidance. Production and producer briefings include references from the WO and its confirmed targets. These are reading references only. They never add to milestone scope, unblock dependencies or grant approval. Native and archived WO briefs remain separate.
 
-A document edit immediately becomes the current edition with `pending_approval`. Its previous body and decision remain in history. Use the latest revision number when joining document links. A document may reference several features, milestones and work orders, or stand alone as a game-wide brief. Store Markdown verbatim and sanitize it when rendering. No approval can carry over to a different edition.
+Every save creates a new edition. For example, if the director says to keep the near bank shaded, the producer updates the lighting guide directly. Ask a new question only when the intended result still needs a creative choice.
+
+| Saved by | What happens in 1.51 |
+| --- | --- |
+| Game director signed into the browser | Saving accepts the exact new edition in the same transaction. It can be reopened. |
+| Producer paired to this game with a game-specific key | The edition is **In effect** (`published`). The library records the producer and computer as they were at save time. No owner decision is fabricated. |
+| Other contributor or unpaired key, or an initial Git import | The edition is visible with `pending_approval`. |
+
+An owner can record a subsequent decision on a published edition. A producer cannot approve on the human’s behalf. The producer is responsible for distinguishing settled instructions from a new creative choice. No chat transcript or linked review is required for a routine edit. Project permissions and existing work order, delivery and checkout rules still apply.
+
+Earlier editions retain their text, authorship and decisions. The migration leaves historical statuses alone. Use the latest revision number when joining document links. A document may reference several features, milestones and work orders, or stand alone as a game-wide brief. Store Markdown verbatim and sanitize it when rendering. No approval can carry over to a different edition.
 
 ## Writing records
 

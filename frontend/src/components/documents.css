@@ -120,7 +120,8 @@
   border-radius: 6px;
   width: fit-content;
 }
-.doc-status.accepted {
+.doc-status.accepted,
+.doc-status.published {
   color: #94dfb7;
   background: #1e382c;
 }

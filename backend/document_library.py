@@ -52,7 +52,7 @@ def catalog(conn, game, search=""):
                 OR instr(lower(d.body_md),lower(?)))""" if search else ""
     docs = {}
     for row in conn.execute(f"""SELECT d.document_id,d.title,d.kind,d.revision,d.created_at,
-            d.approval_status,d.decision_version,l.item_id,l.wo
+            d.approval_status,d.decision_version,d.producer_label,l.item_id,l.wo
             FROM studio_current_documents d LEFT JOIN studio_document_links l
             USING(project_slug,document_id,revision)
             WHERE d.project_slug=? AND {_VISIBLE} {match}
@@ -100,15 +100,11 @@ def get_document(game: str, request: Request, document_id: str, revision: int | 
     key = (game, document_id)
     with production.read_only_conn() as conn:
         conn.execute("BEGIN")
-        history = [dict(r) for r in conn.execute(f"""SELECT d.kind,r.revision,r.title,r.created_at,
-            u.display_name AS author,r.author_key_id IS NOT NULL AS via_agent,
-            coalesce(a.decision,'pending_approval') AS approval_status,coalesce(a.version,0) AS decision_version
-            FROM studio_documents d JOIN studio_document_revisions r USING(project_slug,document_id)
-            LEFT JOIN users u ON u.id=r.author_user_id
-            LEFT JOIN studio_decisions a ON a.decision_id=(SELECT decision_id FROM studio_decisions
-                WHERE project_slug=r.project_slug AND document_id=r.document_id AND revision=r.revision
-                ORDER BY version DESC LIMIT 1)
-            WHERE d.project_slug=? AND d.document_id=? AND {_VISIBLE} ORDER BY r.revision DESC""", key)]
+        history = [dict(r) for r in conn.execute(f"""SELECT d.kind,d.revision,d.title,d.created_at,
+            coalesce(d.producer_label,u.display_name) AS author,d.author_key_id IS NOT NULL AS via_agent,
+            d.producer_label,d.approval_status,d.decision_version
+            FROM studio_document_editions d LEFT JOIN users u ON u.id=d.author_user_id
+            WHERE d.project_slug=? AND d.document_id=? AND {_VISIBLE} ORDER BY d.revision DESC""", key)]
         current = next((h for h in history if revision is None or h["revision"] == revision), None)
         if current is None:
             raise HTTPException(404, "Document or edition not found")
@@ -162,7 +158,9 @@ TOOLS = [
      "description": "Read the latest Markdown, links, decisions and edition history. For long documents use "
                     "length and next_offset in characters, pinning revision for subsequent reads."},
     {"name": "save_document", "inputSchema": Write.model_json_schema(),
-     "description": "Publish a complete new Markdown edition pending owner approval. Supply all item_ids and "
+     "description": "Save a complete Markdown edition. Paired game producers publish existing direction immediately "
+                    "under their own name. Resolve new creative choices with the director before saving. "
+                    "Imports and other contributor edits await owner review. Supply all item_ids and "
                     "work_orders. Use current revision as expected_version and current decision_version as "
                     "expected_decision_version (both zero on create). Reuse idempotency_key on retry."},
 ]

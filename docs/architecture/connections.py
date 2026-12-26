@@ -237,7 +237,10 @@ calls("planning","native_orders.create_work_order",("roadmap.require_target","Va
 calls("planning","native_orders.edit_work_order",("native_orders._locked","Check edit locks"),("native_orders._save","Save the revision"))
 calls("planning","planning.decide",("roadmap.apply_change","Apply the requested decision"))
 calls("planning","roadmap.apply_change",("roadmap._require_access","Check actor and operation"),
+      ("roadmap._publish_edition","Save library content and resolve the author from the connection"),
       ("roadmap._decision","Decision case"),("roadmap._link","Order or dependency link case"))
+calls("planning","roadmap._publish_edition",("roadmap._document","Append text, producer credit and links"),
+      ("roadmap._decision","Accept a human director’s own edit"))
 sql("planning","roadmap._link","INSERT INTO","roadmap_dependencies","Add dependency on the matching operation")
 calls("checkout","work_queue.list_available_work",("work_queue.candidates","Compute available work"))
 calls("checkout","work_queue.claim_next_work",("work_queue.candidates","Re-evaluate eligible candidates"),

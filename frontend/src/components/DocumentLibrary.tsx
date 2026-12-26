@@ -9,6 +9,7 @@ import { MarkdownView, extractMarkdownHeadings } from './MarkdownView'
 import './documents.css'
 
 const labels = {
+  published: 'In effect',
   pending_approval: 'Pending approval',
   accepted: 'Accepted',
   changes_requested: 'Changes requested',
@@ -30,6 +31,7 @@ const kinds = new Map(
 const kindName = (k: string) => kinds.get(k) || k
 const newKey = () => Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
 type Edition = {
+  producer_label?: string | null
   revision: number
   title: string
   created_at: string
@@ -238,6 +240,7 @@ export function DocumentLibrary(props: Props) {
                             <strong>{d.title}</strong>
                             <small>
                               Edition {d.revision} · {stamp(d.created_at)}
+                              {d.producer_label && ' · ' + d.producer_label}
                               {d.item_ids.length ? ' · ' + d.item_ids.join(', ') : ''}
                               {d.work_orders.length
                                 ? ' · ' + d.work_orders.length + ' WO' + (d.work_orders.length > 1 ? 's' : '')
@@ -264,7 +267,7 @@ export function DocumentLibrary(props: Props) {
         </>
       )}
       {editor !== undefined && (
-        <Editor url={url} index={index} initial={editor} close={() => edit(undefined)} saved={saved} />
+        <Editor url={url} index={index} isDirector={props.isDirector} initial={editor} close={() => edit(undefined)} saved={saved} />
       )}
     </section>
   )
@@ -321,6 +324,7 @@ function Reader({
             {doc.history.map((h, i) => (
               <option key={h.revision} value={i ? h.revision : 0}>
                 {i ? '' : 'Latest · '}Edition {h.revision} · {labels[h.approval_status]}
+                {h.producer_label && ' · ' + h.producer_label}
               </option>
             ))}
           </select>
@@ -343,7 +347,7 @@ function Reader({
           </div>
           <p className="muted">
             {kindName(doc.kind)} · Edition {doc.revision} · {stamp(doc.created_at)} · {doc.author || 'Former member'}
-            {doc.via_agent ? ' via agent' : ''}
+            {doc.producer_label ? ' · Producer' : doc.via_agent ? ' via agent' : ''}
           </p>
           <p className="muted mono">
             {id}
@@ -368,8 +372,9 @@ function Reader({
                   Edit document
                 </button>
                 {isDirector && (
-                  <button className="btn primary" onClick={() => decide(doc)}>
-                    {doc.approval_status === 'accepted' ? 'Reopen edition' : 'Review edition'}
+                  <button className={doc.approval_status === 'pending_approval' ? 'btn primary' : 'btn'} onClick={() => decide(doc)}>
+                    {doc.approval_status === 'accepted' ? 'Reopen edition' :
+                      doc.approval_status === 'published' ? 'Record decision' : 'Review edition'}
                   </button>
                 )}
               </>
@@ -506,7 +511,7 @@ function useSubmission({ url, saved }: FormProps) {
   }
 }
 
-function Editor({ index, initial, ...props }: FormProps & { index: Index; initial: Detail | null }) {
+function Editor({ index, initial, isDirector, ...props }: FormProps & { index: Index; initial: Detail | null; isDirector: boolean }) {
   const [id] = useState(() => initial?.document_id || 'document/' + newKey())
   const [kind, select] = useState(initial?.kind || 'design')
   const [title, rename] = useState(initial?.title || '')
@@ -605,7 +610,10 @@ function Editor({ index, initial, ...props }: FormProps & { index: Index; initia
             <textarea aria-label="Markdown" value={body} required onChange={(e) => write(e.target.value)} />
           )}
           <p className="muted">
-            The new edition will appear immediately as pending approval. Previous editions keep their decisions.
+            {isDirector
+              ? 'Your edition takes effect as soon as you save. You can reopen it later.'
+              : 'The new edition will appear immediately, pending the director’s approval.'}
+            {' '}Previous editions keep their decisions.
           </p>
           {error && <p role="alert">{error}</p>}
           <div className="doc-flex">

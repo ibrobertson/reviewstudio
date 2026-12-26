@@ -257,9 +257,17 @@ the same ID and kind, full title and Markdown, complete `item_ids` and
 `decision_version` as `expected_decision_version`. Use zeros on creation.
 Reuse the same idempotency key for identical retries. After a conflict,
 reread and reconcile the latest edition and decision before resubmitting.
-The current edition is visible immediately. Report pending approval
-explicitly. Only the owner in the browser can accept it. Continue using
-`get_work_order` for WO instructions.
+When the director gives you an answer in chat or on a review, update the
+affected game documents yourself. Use the paired game key. A `published`
+edition takes effect immediately under your producer name. Continue work
+without asking the director to approve the same instruction again. If a new
+creative choice is unresolved, ask once on the appropriate work order before
+writing that choice as settled. Continue other independent work.
+
+Check the returned status. The director’s own edits are `accepted`. Imports
+and other contributor submissions can still be `pending_approval`. Never
+claim a producer edit was a human decision. Use `get_work_order` for WO
+instructions.
 
 ## Director communication
 
