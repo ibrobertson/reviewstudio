@@ -9,7 +9,7 @@ from test_multi_creator import make_client
 from test_team_collaboration import login, mcp_call, PW
 
 
-def run(study=False, clips=None):
+def run(study=False, clips=None, interactive=False):
     with TemporaryDirectory() as td:
         owner = make_client(Path(td), quota_mb=300, max_file_mb=90)
         owner.post("/api/auth/setup", json=dict(username="director", password=PW)).raise_for_status()
@@ -93,15 +93,50 @@ def run(study=False, clips=None):
         assert sound.get(url, params=dict(request_id=collab["request_id"])).json()["requests"][0]["messages"][0]["related_wo"] == follow
         print("PASS private routing, history, linked orders, retries and concurrent replies")
 
-        call("get_game_setup")
-        startup = call("get_producer_brief")["startup"]
-        token = call("get_inbox", mine=True, startup_revision=startup["revision"])["startup_token"]
-        req = call("request_production_session", client="codex", scope=[wo], max_workers=1, startup_token=token,
-                   idempotency_key="request-producer")
-        granted = owner.post(base + f"/requests/{req['request_id']}/decide", json=dict(approve=True)).json()
-        call("acquire_producer_session", client="codex", grant_id=granted["grant_id"], idempotency_key="grant-producer")
-        post(agent, "open", 403, **dict(ask, wo=follow))
-        cid = call("claim_next_work", target_type="wo", wo=wo, paths=["src/walk"], branch="" if study else "walk")["claim"]["id"]
+        if interactive:
+            import json
+            from unittest.mock import patch
+            import production
+            def enable(client, machine):
+                profile = dict(harness="Claude", computer=machine)
+                kid = call("get_game_setup", caller=client)["agent"]["key_id"]
+                url = f"/api/projects/{game}/game-setup/producers/{kid}"
+                owner.put(url, json=profile).raise_for_status()
+                owner.put(url+"/interactive", json=dict(profile, enabled=True)).raise_for_status()
+                assert call("get_game_setup", caller=client)["interactive"]
+            enable(agent, "One")
+            peer_key = owner.post("/api/admin/api-keys", json=dict(name="Second", project_slug=game)).json()["key"]
+            peer = TestClient(owner.app, headers={"X-API-Key": peer_key})
+            enable(peer, "Two")
+            full = call("get_producer_brief")
+            compact = call("get_producer_brief", compact=True)
+            assert compact["interactive"] and compact["needs"] == full["needs"]
+            assert len(json.dumps(compact)) < len(json.dumps(full)) and "revision" not in compact["startup"]
+            print("PASS interactive brief bytes", len(json.dumps(full)), "to", len(json.dumps(compact)))
+        else:
+            call("get_game_setup")
+            startup = call("get_producer_brief")["startup"]
+            token = call("get_inbox", mine=True, startup_revision=startup["revision"])["startup_token"]
+            req = call("request_production_session", client="codex", scope=[wo], max_workers=1, startup_token=token,
+                       idempotency_key="request-producer")
+            granted = owner.post(base + f"/requests/{req['request_id']}/decide", json=dict(approve=True)).json()
+            call("acquire_producer_session", client="codex", grant_id=granted["grant_id"], idempotency_key="grant-producer")
+            post(agent, "open", 403, **dict(ask, wo=follow))
+        def take():
+            return call("claim_next_work", target_type="wo", wo=wo, paths=["src/walk"],
+                        interactive=interactive, branch="" if study else "walk")["claim"]["id"]
+
+        if interactive:
+            with patch.object(production, "_build_snapshot", wraps=production._build_snapshot) as builds:
+                cid = take()
+                assert builds.call_count == 1
+            def reserve(target, path, error=None):
+                return call("claim_next_work", error, caller=peer, target_type="wo", wo=target, interactive=True, paths=[path])
+            assert reserve(wo, "sound")["claim"] is None
+            reserve(follow, "src/walk/nested", 409)
+            call("get_assignment", 403, caller=peer, claim_id=cid)
+        else:
+            cid = take()
 
         def package():
             return call("get_assignment", claim_id=cid)
@@ -143,8 +178,11 @@ def run(study=False, clips=None):
                                     for k in ("current", "patch")])
             assert res.status_code == 200, res.text
             media = res.json()["result_id"]
-            call("advance_work_order", wo=wo, claim_id=cid, expected_version=first["order"]["version"],
-                 to_stage="blocked", next_step="Playthrough still required", idempotency_key=uuid4().hex)
+            if not interactive:
+                call("advance_work_order", wo=wo, claim_id=cid, expected_version=first["order"]["version"],
+                     to_stage="blocked", next_step="Playthrough still required", idempotency_key=uuid4().hex)
+                assert package()["assignment_revision"] != first["assignment_revision"]
+                assert package()["evidence_revision"] == first["evidence_revision"]
             first = package()
             t = first["result_template"]
         else:
@@ -164,13 +202,16 @@ def run(study=False, clips=None):
         start("art-director", 422)
         start("art-director", 409, department_request_id=qid)
         specialist = start("art-director", department_request_id=rid)
-        start("code-reviewer", 409)
+        if not interactive:
+            start("code-reviewer", 409)
         report("art-director", specialist, t, ["src/walk/step.gd"], 422)
         report("art-director", None, t, [], 422)
         result = report("art-director", specialist, dict(t, checks_and_results=[]), [])
         assert not result["gaps"]
         editor = package()["editor_template"]
         assert result["result_id"] in editor["reviewed_result_ids"]
+        if study:
+            assert media in editor["reviewed_result_ids"]
         clearance = report("review-editor", start("review-editor"), editor, [], editor_decision="READY",
                            remaining_risks=["Implementation playthrough pending"] if study else [])
         if study:
@@ -190,14 +231,29 @@ def run(study=False, clips=None):
             assert checks["creative_question"]["state"] == "ready", checks
             needs = call("get_producer_brief")["needs"]
             assert any(i["kind"] == "creative_question" and i["wo"] == wo for i in needs)
-            assert all(i["wo"] == wo for i in needs)
+            if not interactive:
+                assert all(i["wo"] == wo for i in needs)
+            assert checks["creative_question"]["media"] == [dict(result_id=media, evidence_ids=["current", "patch"])]
+            call("ask_creative_question", 409, **dict(args,media_result_id=result["result_id"]))
             call("ask_creative_question", 409, **dict(args,editor_result_id=1))
             call("ask_creative_question", 422, **dict(args,captions={"other":"Missing"}))
             saved = call("ask_creative_question", **args)
             assert call("ask_creative_question", **args)["replayed"]
             call("ask_creative_question", 409, **dict(args,idempotency_key=uuid4().hex))
             review_id = saved["review"]["id"]
+            waiting = call("get_producer_brief", compact=True)
+            assert any(c.get("waiting_study") == review_id for c in waiting["checkouts"])
+            assert not any(n["wo"] == wo and n["kind"] in ("resume", "creative_question") for n in waiting["needs"])
+            if interactive:
+                assert any(n["wo"] == follow and n["kind"] == "ready" for n in waiting["needs"])
+                assert reserve(follow, "sound")["claim"]
+            assert saved["review"]["is_study"] and saved["review"]["thread_key"] != wo
+            assert package()["checkout"]["state"] == "active"
+            import db
+            with db.get_conn() as conn:
+                assert not conn.execute("SELECT submitted_review FROM claims WHERE id=?", (cid,)).fetchone()[0]
             view = owner.get(f"/api/reviews/{review_id}").raise_for_status().json()
+            assert owner.patch(f"/api/reviews/{review_id}", json={"thread_key":wo}).status_code == 409
             assert not saved["review"].get("commit_sha") and len(view["media"]) == 2, view.keys()
             owner.post(f"/api/reviews/{review_id}/feedback", json={"decision":"approved",
                        "general_comment":"Keep the smaller cue"}).raise_for_status()
@@ -217,18 +273,30 @@ def run(study=False, clips=None):
             assert package()["pending_feedback"][0]["comment"] == "Keep the smaller cue"
             routed = call("advance_work_order", **route)
             assert routed["acked"] == routed["dispositions"] == [fid]
-            assert routed["stage"] == "blocked" and routed["version"] == version+1, routed
+            assert routed["version"] == version+1, routed
             assert call("advance_work_order", **route)["replayed"]
             call("advance_work_order", 409, **dict(route, expected_version=version+1, idempotency_key=uuid4().hex))
             after = package()
             assert not after["pending_feedback"] and not call("get_producer_brief")["pending_feedback"]
             assert not call("get_inbox", mine=True)["feedback"]
-            assert after["order"]["stage"] == "blocked" and after["order"]["next_step"] == "Playthrough still required"
+            assert after["checkout"]["state"] == "active" and "in_review" not in after["edit_holds"]
+            if interactive:
+                import db
+                assert after["order"]["stage"] == "claimed" and not after["edit_holds"]
+                choices = call("get_producer_brief", compact=True)["needs"]
+                assert any(n["kind"] == "resume" and n["claim_id"] == cid for n in choices), choices
+                with db.get_conn() as conn:
+                    for table in ("production_session_requests", "production_grants", "production_leases"):
+                        assert not conn.execute("SELECT 1 FROM "+table).fetchone()
+            else:
+                assert after["order"]["stage"] == "blocked" and after["order"]["next_step"] == "Playthrough still required"
             assert after["workflow"]["integration"]["state"] == "blocked"
             assert not call("list_merge_queue")["queue"]
-            print("PASS approval notes routed once without moving the blocked study or enabling integration")
+            print("PASS study notes routed once, checkout active, no integration", "interactive" if interactive else "blocked")
             return
         assert package()["workflow"]["review"]["state"] == "ready"
+        assert package()["workflow"]["creative_question"]["state"] == "blocked"
+        assert not any(n["kind"] == "creative_question" for n in call("get_producer_brief")["needs"])
         start("art-director", 422)
         advice = post(agent, "open", **ask, role="art-director")["request_id"]
         post(agent, "resolve", 409, request_id=advice, expected_version=1, result_id=result["result_id"])
@@ -319,3 +387,4 @@ def run(study=False, clips=None):
 if __name__ == "__main__":
     run()
     run(study=True)
+    run(study=True, interactive=True)

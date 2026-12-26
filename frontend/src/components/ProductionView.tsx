@@ -150,6 +150,11 @@ type Props = {
 }
 
 function nextStep(o: Order) {
+  const study = o.review.live.find(r => r.is_study)
+  if (study && o.pending_replies.some(f => f.review_id === study.id)) {
+    return study.status === 'pow_wow' ? 'Discuss the study with the director' : 'Study answered · Record the feedback'
+  }
+  if (study?.status === 'needs_review') return 'Waiting for a creative choice'
   if (o.card.status === 'awaiting_review') return 'Waiting for the director’s review'
   if (o.card.status === 'merge_queue') return 'Waiting for verification on the main branch'
   if (o.card.status === 'ready') return 'Ready for assignment'
@@ -683,10 +688,24 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
             if (shortcut === 'session') clearShortcut()
             setControls(!controls)
           }}>
-            {session ? <Play size={15} /> : <CirclePause size={15} />} Producer session ·{' '}
-            {session?.recovery ? phases[session.recovery.phase] : session ? (session.contact_lost ? 'Heartbeat overdue' : 'Active') : 'Paused'}
+            {session ? <Play size={15} /> : <CirclePause size={15} />} Supervised run ·{' '}
+            {session?.recovery ? phases[session.recovery.phase] : session ? (session.contact_lost ? 'Heartbeat overdue' : 'Active') : 'Off'}
             <ChevronDown size={15} />
           </button>
+          {session && isDirector && (
+            <button
+              disabled={busy}
+              className="btn sm"
+              onClick={() => {
+                if (
+                  confirm('Stop this production session? The producer is told to stop at its next heartbeat.')
+                )
+                  revoke(session.grant_id)
+              }}
+            >
+              <Square size={12} /> Stop
+            </button>
+          )}
           <button className="button" aria-expanded={pending} onClick={() => setPending(!pending)}>
             {data.director_queue.length} awaiting review
             <ChevronDown size={15} />
@@ -817,20 +836,6 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
                 <span>Last contact {when(session.heartbeat_at)}</span>
                 {session.contact_lost && !session.recovery && <strong role="alert" style={{ color: 'var(--amber)' }}>Heartbeat overdue. Check the runner before restarting work.</strong>}
                 {session.scope.length > 0 && <span>Scope: {session.scope.join(', ')}</span>}
-                {isDirector && (
-                  <button
-                    disabled={busy}
-                    className="btn sm"
-                    onClick={() => {
-                      if (
-                        confirm('Stop this production session? The producer is told to stop at its next heartbeat.')
-                      )
-                        revoke(session.grant_id)
-                    }}
-                  >
-                    <Square size={12} /> Stop
-                  </button>
-                )}
               </div>
             )}
             <p className="muted">

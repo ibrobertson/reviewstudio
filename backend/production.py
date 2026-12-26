@@ -629,7 +629,7 @@ def _round_view(r: sqlite3.Row) -> dict:
     return {"id": r["id"], "title": r["title"], "thread": r["thread_key"] or r["id"],
             "round_label": r["round_label"], "status": r["status"], "created_at": r["created_at"],
             "commit_sha": r["commit_sha"], "branch": r["branch"], "dept": r["dept"],
-            "questions": len(_loads(r["questions_json"], [])), "work_order": claims.normalize_wo(r["work_order"])}
+            "is_study": bool(r["study_json"]), "questions": len(_loads(r["questions_json"], [])), "work_order": claims.normalize_wo(r["work_order"])}
 
 
 # A correction replaces the earlier official answer even if a client already collected it.
@@ -770,7 +770,7 @@ def _build_snapshot(conn, game, actor, include_done, now):
     review_rows = {}
     rounds: dict[str, dict] = {}
     for r in conn.execute("""SELECT id,project_slug,thread_key,round_label,title,dept,work_order,status,
-                             created_by_user_id,created_by_key_id,questions_json,created_at,commit_sha,branch FROM reviews WHERE project_slug=?
+                             created_by_user_id,created_by_key_id,questions_json,created_at,commit_sha,branch,study_json FROM reviews WHERE project_slug=?
                              ORDER BY created_at DESC, rowid DESC""", (game,)):
         if not visible_review(r):
             continue
@@ -801,7 +801,8 @@ def _build_snapshot(conn, game, actor, include_done, now):
            WHERE l.game=?""", (game,))]
     for listener in listeners:
         listener["online"] = (now - (listener["seen"] or 0)) < LISTENER_LEASE
-    automatic_keys = {x["key_id"] for x in listeners if x["online"] and x["mode"] == "automatic"
+        listener["effective_mode"] = session_limits.delivery_mode(conn, game, listener["key_id"], listener["mode"])
+    automatic_keys = {x["key_id"] for x in listeners if x["online"] and x["effective_mode"] == "automatic"
                       and x["client"] not in ("", "notify") and x["quota_until"] <= now}
     deliveries = [dict(r) for r in conn.execute(
         """SELECT id,key_id,claim_id,review_id,feedback_id,state,updated,attempts,error_summary,production_lease_id FROM deliveries
@@ -1047,7 +1048,7 @@ def _build_snapshot(conn, game, actor, include_done, now):
             "gate": (op["gate"] if op and op["gate"] else "") or git.get("gate", ""),
             "reviewer": reviewer, "merged": merged, "findings": findings,
             "review": {"linked": linked, "live": [{k: x[k] for k in ("id", "status", "round_label", "created_at",
-                                                                      "commit_sha", "questions")} for x in live],
+                                                                      "commit_sha", "questions", "is_study")} for x in live],
                        "rounds": len(my_rounds), "stale_link": stale_link},
             "result_count": result_counts.get(wo, 0), "integration_holds": hold,
             "pending_replies": pending, "later_answers": later,

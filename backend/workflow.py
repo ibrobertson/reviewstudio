@@ -73,6 +73,10 @@ def review(conn, package):
         reasons.append("Reserve the delivery branch and changed paths.")
     if any(f["round_live"] for f in package["pending_feedback"]):
         reasons.append("Route current feedback before delivery.")
+    waiting_study = next((r["id"] for r in package["reviews"]
+                          if r.get("is_study") and r["status"] in ("needs_review", "pow_wow")), None)
+    if waiting_study:
+        reasons.append("Resolve the open study before delivery.")
     if handoff(conn, claim["id"])["workers"]:
         reasons.append("Finish the active worker runs.")
     if order["stage"] in ("blocked", "done"):
@@ -82,13 +86,14 @@ def review(conn, package):
     rows = conn.execute("""SELECT d.id,d.role,d.record_json,l.request_id FROM department_results d
         LEFT JOIN department_worker_links l ON l.worker_run_id=d.worker_run_id
         LEFT JOIN department_requests r ON r.id=l.request_id
-        WHERE d.project_slug=? AND d.wo=? AND d.claim_id=? AND d.assignment_revision=?
+        WHERE d.project_slug=? AND d.wo=? AND d.claim_id=?
+        AND (d.assignment_revision=? OR json_extract(d.record_json,'$.evidence_revision')=?)
         AND d.producer_user_id=? AND d.producer_key_id=?
         AND (l.request_id IS NULL OR (r.kind='review' AND r.required=1 AND r.state!='cancelled'
             AND NOT EXISTS (SELECT 1 FROM department_messages m WHERE m.request_id=r.id
                 AND m.version>l.request_version AND m.action IN ('reopen','return'))))
         ORDER BY d.id DESC""",
-        (game, order["wo"], claim["id"], package["assignment_revision"],
+        (game, order["wo"], claim["id"], package["assignment_revision"], package.get("evidence_revision"),
          claim["claimed_by_user_id"], claim["claimed_by_key_id"]))
     latest = {}
     for row in rows:
@@ -123,7 +128,8 @@ def review(conn, package):
         reasons.append("Get review-editor clearance for the latest results.")
     state = "ready" if not reasons else "needs_editor" if needs_editor and len(reasons) == 1 else "blocked"
     # A director question has a different purpose from the Git delivery checked above.
-    question = creative_question(conn, package, latest, needs_editor)
+    question = ({"state": "waiting", "review_id": waiting_study, "next_step": "Continue independent work."}
+                if waiting_study else creative_question(conn, package, latest, needs_editor))
     return {"state": state, "reasons": reasons, "revision": commit, "creative_question": question,
             "reviewed_result_ids": reviewed_ids, "result_ids": sorted(r["id"] for r in latest.values())}
 
@@ -146,15 +152,30 @@ def creative_question(conn, package, latest, needs_editor):
         reasons.append("Handle the existing round first.")
     if handoff(conn, claim["id"])["state"] != "ready":
         reasons.append("Finish the worker or integration first.")
+    media = []
     for role, result in latest.items():
-        if result["revision"].lower() != revision or result["status"] != "done" or result["gaps"]:
+        ids = []
+        if result["id"] in editor["reviewed_result_ids"] and result.get("storage_key"):
+            folder = db.UPLOADS_DIR / game / ".department-results" / result["storage_key"]
+            ids = [e["id"] for e in result["evidence"] if e["kind"] in ("screenshot", "video")
+                   and e.get("sha256") and (folder / e["id"]).is_file()]
+            if ids:
+                media.append(dict(result_id=result["id"], evidence_ids=ids))
+        # A visual-only return can precede gameplay checks. No changed files,
+        # failed checks or incomplete specialist reviews qualify for this exception.
+        visual_only = (ids and result["status"] == "partial" and not result["changed_paths"]
+                       and not result.get("department_request_id") and result.get("study_only"))
+        if result["revision"].lower() != revision or (
+                not visual_only and (result["status"] != "done" or result["gaps"])):
             reasons.append(f"Recheck {role} against the study revision.")
         if result.get("department_request_id") and result["remaining_risks"]:
             reasons.append(f"Resolve the specialist concerns for {role}.")
+    if not media:
+        reasons.append("Provide editor-reviewed screenshots or video for this study.")
     if reasons:
         return {"state": "blocked", "reasons": reasons, "next_step": reasons[0]}
     return {"state": "ready", "editor_result_id": editor["id"], "revision": revision,
-            "limitations": editor["remaining_risks"],
+            "media": media, "limitations": editor["remaining_risks"],
             "next_step": "Use ask_creative_question with the cleared study media. Keep the current WO stage and delivery checks."}
 
 

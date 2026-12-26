@@ -29,9 +29,13 @@ def changes(brief, inbox):
     keys = {(name, row["id"]) for name in ("feedback", "redlines", "decisions", "tickets", "replies")
             for row in inbox.get(name, []) if "id" in row}
     start = brief["startup"]
-    for row in start["pending_feedback"]:
-        if row["assigned_key_id"] == brief["agent"]["key_id"]:
-            keys.add(("feedback", row["feedback_id"]))
+    if "pending_feedback" in brief:
+        keys.update(("feedback", f["feedback_id"]) for f in brief["pending_feedback"]
+                    if f["round_live"] and f["next_action"] != "history")
+    else:
+        for row in start["pending_feedback"]:
+            if row["assigned_key_id"] == brief["agent"]["key_id"]:
+                keys.add(("feedback", row["feedback_id"]))
     for entry in start["merge_queue"] or []:
         keys.add(("merge", entry["claim_id"], entry["commit_sha"]))
     session = brief["session"]
@@ -69,8 +73,11 @@ def bind(profile):
 
 def watch(call, emit, once=False, check=lambda brief: None):
     previous = set()
+    options = {}
     while True:
-        brief = call("get_producer_brief")
+        brief = call("get_producer_brief", **options)
+        if "interactive" in brief:
+            options = {"compact": True}
         if check(brief) is not False:
             inbox = call("get_inbox", mine=True)
             current = changes(brief, inbox)
@@ -106,6 +113,8 @@ class SessionStopped(RuntimeError):
 def guard(brief, opts, *, allow_pause=False):
     session = brief["session"]
     active = brief["startup"]["active_session"] or {}
+    if brief.get("supervised"):
+        raise SessionStopped("The paired supervisor already owns this run.")
     if (session["state"] != "mine" or session.get("lease_id") != opts.lease
             or session.get("fence") != opts.fence or session.get("contact_lost")
             or (session.get("compute_paused") and not allow_pause)

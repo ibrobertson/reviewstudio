@@ -504,6 +504,7 @@ def init_db() -> None:
     with get_conn() as conn:
         conn.executescript(SCHEMA)
         _ensure_column(conn, "producer_profiles", "connection_id", "TEXT")
+        _ensure_column(conn, "producer_profiles", "interactive", "INTEGER NOT NULL DEFAULT 0")
         _ensure_column(conn, "redlines", "base_frame_path", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "tickets", "attachment_path", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "media_items", "size_bytes", "INTEGER NOT NULL DEFAULT 0")
@@ -555,6 +556,8 @@ def init_db() -> None:
         _ensure_column(conn, "tickets", "author_key_id", "INTEGER")
         conn.execute("""UPDATE tickets SET author_name=(SELECT display_name || ' (@' || username || ')' FROM users WHERE id=tickets.author_user_id)
                         WHERE author_name='' AND author_user_id IN (SELECT id FROM users)""")
+        # Only the cleared-study publisher sets this. Legacy unpinned reviews retain their semantics.
+        _ensure_column(conn, "reviews", "study_json", "TEXT")
         _ensure_column(conn, "reviews", "commit_sha", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "reviews", "diff_stat", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "reviews", "diff_text", "TEXT NOT NULL DEFAULT ''")

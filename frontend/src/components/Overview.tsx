@@ -82,7 +82,7 @@ function ActivityDetails({ data, navigate, open }: Pick<Props, 'navigate' | 'ope
   const linked = new Set(data.feedback.map(f => f.wo).filter(Boolean)).size
   return <>
     <div className="ov-metrics">
-      <button className="ov-card" onClick={() => navigate('production', 'session')}>Producer session <ArrowUpRight size={15}/><b>{data.session_active ? 'Active' : 'Paused'}</b></button>
+      <button className="ov-card" onClick={() => navigate('production', 'session')}>Supervised run <ArrowUpRight size={15}/><b>{data.session_active ? 'Active' : 'Off'}</b></button>
       <div className="ov-card">WOs with live workers<b>{data.workers.filter(w => w.state === 'live').length}</b></div>
       <div className="ov-card">WOs without a recent signal<b>{unconfirmed.length}</b></div>
       <button className="ov-card" onClick={() => navigate('team')}>Open checkouts <ArrowUpRight size={15}/><b>{data.checkouts}</b></button>
@@ -215,8 +215,8 @@ export function Overview({ project, refresh, inbox, activity, navigate, open, ga
             <button className="ov-link" onClick={showActivity}>Activity <ArrowRight size={15} /></button>
           </h2>
           <div className="ov-card ov-producer">
-            <button className="ov-row" onClick={() => navigate('production', 'session')}>Session
-              <span className={'ov-state' + (data.session_active ? ' active' : '')}>{data.session_active ? 'Active' : 'Paused'}</span>
+            <button className="ov-row" onClick={() => navigate('production', 'session')}>Supervised run
+              <span className={'ov-state' + (data.session_active ? ' active' : '')}>{data.session_active ? 'Active' : 'Off'}</span>
             </button>
             <button className="ov-row" onClick={showActivity}>WOs with live workers <b>{data.workers.filter(w => w.state === 'live').length}</b></button>
             <button className="ov-row" onClick={showActivity}>Pending feedback <b>{data.feedback.length}</b></button>

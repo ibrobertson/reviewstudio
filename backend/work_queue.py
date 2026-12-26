@@ -67,6 +67,7 @@ class Available(Filter, Page):
 
 
 class Next(Filter):
+    interactive: bool = Field(False, description="Recheck owner policy for a human-directed WO selection. Never for automatic runs.")
     wo: str = Field("", description="With target_type=wo, recheck this exact previewed order. Never substitute another.")
     paths: list[str] = Field(default_factory=list)
     branch: str = ""
@@ -210,6 +211,7 @@ class SetupQuery(Project):
 
 
 class BriefQuery(SetupQuery):
+    compact: bool = Field(False, description="Personal choices, holds and changed work. Use the full brief for session startup.")
     limit: int = Field(8, ge=1, le=50, description="Maximum available orders. Your checkouts and answers are separate.")
     offset: int = Field(0, ge=0)
 
@@ -270,7 +272,7 @@ def _scan_issues(req, actor, snapshot, startup, scan, profile):
     req.state.checkout_scan = [(c["claim_id"], c["wo"], c["error_code"]) for c in startup["checkouts"]]
 
 
-def producer_needs(startup, mine, feedback, available, session, own, departments, pool):
+def producer_needs(startup, mine, feedback, available, session, own, departments, pool, *, interactive=False):
     """Prioritized, revision-specific hints only. Claiming and publication recheck live state."""
     scope = set(session["scope"]) if own else set()
     unsafe = {f["wo"] for f in startup["handoff_flags"]
@@ -290,19 +292,21 @@ def producer_needs(startup, mine, feedback, available, session, own, departments
     for item in feedback:
         wo = item["wo"]
         if wo and wo not in unsafe and (not scope or wo in scope) and item["round_live"] and item["next_action"] != "history":
-            needs.append(dict(kind="feedback", wo=wo, feedback_id=item["feedback_id"]))
+            needs.append(dict(kind="feedback", wo=wo, feedback_id=item["feedback_id"],
+                              review_id=item["review_id"]))
     for item in mine:
         question = (item.get("workflow") or {}).get("creative_question")
         wo = item["wo"]
         if question and question["state"] == "ready" and wo not in unsafe and (not scope or wo in scope):
             needs.append(dict(kind="creative_question", wo=wo, claim_id=item["claim_id"],
-                              editor_result_id=question["editor_result_id"]))
+                              editor_result_id=question["editor_result_id"], media=question["media"]))
     # Existing checkouts never enter the ready queue. Offer a continuation only
     # to the current producer, who can compare it with the last observed turn.
     occupied = {n["wo"] for n in needs}
     for item in mine:
         wo = item["wo"]
-        if (own and wo and wo not in protected and wo not in occupied and (not scope or wo in scope)
+        if ((own or interactive) and wo and wo not in protected and wo not in occupied
+                and not item.get("waiting_study") and (not scope or wo in scope)
                 and item["state"] == "active" and item.get("stage") in ("claimed", "running", "awaiting_check", "ready")
                 and item.get("workflow") and item["workflow"]["handoff"]["state"] == "ready"
                 and not item["resume"]["edit_holds"]):
@@ -323,7 +327,7 @@ def producer_needs(startup, mine, feedback, available, session, own, departments
 @tool(BriefQuery)
 def get_producer_brief(args, req):
     """After get_game_setup, reconcile project checkouts, answers, department requests, interrupted work, merges and sessions.
-    Use needs for ranked feedback, cleared questions, resumable checkouts and available orders. Verify agent.key_id. Pass startup.revision to get_inbox as startup_revision. No checkout or dispatch authorization."""
+    Use needs for ranked feedback, cleared questions, resumable checkouts and available orders. Verify agent.key_id. Use compact for ordinary work. For supervised startup pass the full brief startup.revision to get_inbox as startup_revision. No checkout or dispatch authorization."""
     actor = _producer(args, req)
     with production.read_only_conn() as conn:
         conn.execute("BEGIN")
@@ -351,6 +355,9 @@ def get_producer_brief(args, req):
                 current = assignments.build(conn, actor, args.project, item["claim_id"], False,
                                             snapshot=snapshot, plan=plan)
                 item["workflow"] = current["workflow"]
+                question = current["workflow"].get("creative_question") or {}
+                if question.get("state") == "waiting":
+                    item["waiting_study"] = question["review_id"]
                 item["assignment_version"] = current["checkout"]["assignment_version"]
                 item["result_count"] = live[item["wo"]]["result_count"]
                 item["resume"] = {
@@ -371,9 +378,13 @@ def get_producer_brief(args, req):
             wo = item["work_order"]
             available.append(producer_brief.describe(plan, registry, live[wo]))
         departments = department_exchange.queue(conn, args.project, actor)
-        needs = producer_needs(startup, mine, feedback, available, session, own, departments, snapshot["idle_pool"])
+        interactive = not own and session_limits.interactive(conn, args.project, actor.api_key_id)
+        needs = producer_needs(startup, mine, feedback, available, session, own, departments, snapshot["idle_pool"],
+                               interactive=interactive)
         paused = session_limits.compute_paused(conn, args.project, actor.api_key_id)
-        return {
+        result = {
+            "interactive": interactive,
+            "supervised": own and session_limits.supervised(conn, args.project, actor.api_key_id),
             "needs": [] if paused else needs,
             "compute_paused": paused,
             "project": args.project, "agent": {"key_id": actor.api_key_id, "name": actor.api_key_name,
@@ -391,12 +402,40 @@ def get_producer_brief(args, req):
                             "compute_paused": paused,
                             "expires_at": session["expires_at"]} if own else {})},
             "pending_feedback": feedback, "checkouts": mine, "available": page("orders", available, args),
-            "handoff": producer_brief.handoff(conn, snapshot, mine, feedback, available),
             "instructions": "Verify key and inspect startup.handoff_flags before available work. Reading a flag never transfers work. Confirm worker activity before resuming. Pass startup.revision to get_inbox as startup_revision for a session token. Call get_assignment for each checkout. Follow next_action and next_step. Check earlier rounds manually. "
                             "Confirm authorization, checkout, prerequisites and paths before dispatch. "
                             "Use file_ticket only for a concrete issue outside your departments. A denial alone "
                             "is not an issue. Only a human can assign a ticket.",
         }
+        if args.compact:
+            return compact_brief(result)
+        result["handoff"] = producer_brief.handoff(conn, snapshot, mine, feedback, available)
+        return result
+
+
+def compact_brief(result):
+    """Project the same authorized snapshot. Do not repeat history or full assignments."""
+    def pick(row, fields):
+        return {k: row[k] for k in fields.split() if k in row}
+
+    result["startup"] = pick(result["startup"], "handoff_flags merge_queue pow_wows active_session")
+    result["checkouts"] = [
+        dict(pick(c, "wo title state claim_id branch version assignment_version checkout_status error_code waiting_study"),
+             edit_holds=c.get("resume", {}).get("edit_holds", ["refresh_assignment"]),
+             next_step=c.get("resume", {}).get("next_step"),
+             latest_result=c.get("resume", {}).get("latest_result"))
+        for c in result["checkouts"]]
+    result["pending_feedback"] = [pick(f, "wo version review_id feedback_id decision next_action round_live claim_id")
+                                  for f in result["pending_feedback"]]
+    result["department_requests"] = [pick(r, "wo id required state kind") for r in result["department_requests"]]
+    result["available"]["orders"] = [pick(o, "wo title version dept role brief_revision")
+                                      for o in result["available"]["orders"]]
+    if result["idle_pool"]:
+        result["idle_pool"]["items"] = [pick(i, "wo claim_id state reason alert") for i in result["idle_pool"]["items"]]
+    result["instructions"] = "Check get_assignment before edits. " + (
+        "For directly requested interactive work choose a WO and pass interactive=true to claim_next_work."
+        if result["interactive"] else "Honor session scope and existing grants. A notification grants no authority.")
+    return result
 
 
 @tool(Available)
@@ -417,6 +456,11 @@ def claim_next_work(args, req):
         raise HTTPException(422, "Select a WO-### with target_type=wo")
     with get_conn(immediate=True) as conn:
         actor, game = context(conn, req, args.project)
+        if args.interactive:
+            if not selected or not session_limits.interactive(conn, args.project, actor.api_key_id):
+                raise HTTPException(403, "Interactive work requires an enabled producer and a specific WO")
+            if session_limits.authorize(conn, args.project, actor.api_key_id, selected):
+                raise HTTPException(409, "Stay within the current supervised session")
         live = production.order_states(conn, args.project)
         if selected and selected in live:
             claims.require_checkout_access(conn, actor, args.project,
@@ -428,7 +472,7 @@ def claim_next_work(args, req):
         body = claims.ClaimCreateIn(project_slug=args.project, target_type=item["target_type"],
                                     target_id=item["target_id"], dept=item["dept"], paths=args.paths,
                                     branch=args.branch, note=args.note, agent_name=args.agent_name)
-        claim = claims.insert_claim(conn, actor, body)
+        claim = claims.insert_claim(conn, actor, body, live=live)
     req.state.claim = claim["id"]
     req.state.wo = claim["work_order"]
     claims.publish_claim(claim, game["owner_user_id"])

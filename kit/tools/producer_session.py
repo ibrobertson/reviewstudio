@@ -107,6 +107,7 @@ class Supervisor:
         self.file = folder / "session.json"
         self.monitor = producer_quota.Monitor("codex")
         self.generation = ""
+        self.brief_options = {}
         self.deadline = float("inf")
         identity = dict(plan=plan, computer=profile["computer"], key=self.key, server=profile["url"])
         if self.file.exists():
@@ -203,6 +204,7 @@ class Supervisor:
                 and actor["profile"]["harness"] == "Codex", "Repair producer pairing")
         brief = self.call("get_producer_brief")
         require(brief["agent"]["key_id"] == self.key, "Wrong key")
+        self.brief_options = {"compact": True} if "interactive" in brief else {}
         if self.backlog:
             require("needs" in brief, "Install the matching Studio queue before requesting game-wide work")
         inbox = self.call("get_inbox", mine=True, startup_revision=brief["startup"]["revision"])
@@ -593,8 +595,10 @@ class Supervisor:
         # The personal brief includes official answers still awaiting a disposition,
         # even after a file collector has acknowledged the inbox entry.
         attempts = self.state.get("feedback_attempts", {})
+        routed = {n["feedback_id"] for n in needs if n["kind"] == "feedback"}
         rows = [f for f in brief.get("pending_feedback", []) if f["wo"] in self.orders
                 and f["wo"] not in unsafe and f["round_live"] and f["next_action"] != "history"
+                and ("interactive" not in brief or f["feedback_id"] in routed)
                 and (str(f["feedback_id"]) not in attempts or
                      f.get("version", 0) > attempts[str(f["feedback_id"])])]
         if rows:
@@ -716,7 +720,7 @@ class Supervisor:
         waiting = None
         while self.deadline-time.monotonic() > 25:
             self.beat()
-            brief = self.call("get_producer_brief")
+            brief = self.call("get_producer_brief", **self.brief_options)
             session = brief["session"]
             require(session["state"] == "mine" and all(session.get(k) == v for k,v in self.ref().items()),
                     "Session was stopped or replaced")
@@ -748,7 +752,7 @@ class Supervisor:
                     waiting = None
                     self.dispatch(brief, wo, ids)
                     continue
-                pending_review = any(o.get("state") == "in_review" and o["wo"] in self.orders
+                pending_review = any((o.get("state") == "in_review" or o.get("waiting_study")) and o["wo"] in self.orders
                                      for o in brief.get("checkouts", []))
                 idle = "feedback" if pending_review else "idle"
                 if waiting != idle:

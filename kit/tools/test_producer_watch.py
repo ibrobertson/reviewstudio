@@ -66,6 +66,8 @@ class TestWatch(unittest.TestCase):
         options = SimpleNamespace(lease=5, fence=2, harness="Codex")
         b = brief()
         watch.guard(b, options)
+        with self.assertRaises(watch.SessionStopped):
+            watch.guard(dict(b, supervised=True), options)
         for changes in (dict(lease_id=6), dict(fence=3), dict(contact_lost=True), dict(compute_paused=True), dict(state="paused")):
             with self.assertRaises(RuntimeError):
                 watch.guard(dict(b, session={**b["session"], **changes}), options)

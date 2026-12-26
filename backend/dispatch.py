@@ -206,6 +206,7 @@ def offer_kit_update(conn, listener, game, key, hub_commit, kit_commit, now):
 def snapshot(conn, game, key, now):
     row = conn.execute("SELECT * FROM listeners WHERE game=? AND key_id=?", (game,key)).fetchone()
     info = {k: row[k] for k in ("mode", "seen", "client", "kit_commit")}
+    info["effective_mode"] = session_limits.delivery_mode(conn, game, key, row["mode"])
     info["quota_until"] = row["quota_until"] if row["quota_until"] > now else 0
     info["online"] = now-info["seen"] < LEASE
     hub_commit = server_kit_commit()
@@ -294,6 +295,8 @@ def execution_window(conn, job, listener, *, starting):
     claim = conn.execute("SELECT * FROM claims WHERE id=?", (job["claim_id"],)).fetchone()
     lease = session_limits.authorize(conn, job["game"], job["key_id"], claim["work_order"],
                                      bound=claim["production_lease_id"])
+    if starting and session_limits.delivery_mode(conn, job["game"], job["key_id"], "automatic") != "automatic":
+        raise HTTPException(409, "Interactive producer handles this checkout. Use notification mode.")
     if starting:
         import producer_pool
         producer_pool.require_current(conn, job["game"], claim["id"])
@@ -341,7 +344,7 @@ def poll(game: str, key: int, body: Poll, request: Request):
         conn.execute("UPDATE listeners SET seen=?,client=?,kit_commit=?,features=?,quota_until=? WHERE game=? AND key_id=?",
                      (now, body.client, clean_commit, features, until, game, key))
         listener = conn.execute("SELECT * FROM listeners WHERE game=? AND key_id=?", (game, key)).fetchone()
-        mode = listener["mode"]
+        mode = session_limits.delivery_mode(conn, game, key, listener["mode"])
         if mode != "manual":
             discover(conn, actor, game, key, now)
         # Keep automatic work queued. Connection tests and notifications still work.

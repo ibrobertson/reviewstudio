@@ -44,7 +44,7 @@ export type Order = {
   findings: string[]
   review: {
     linked: string
-    live: { id: string; status: string; round_label: string }[]
+    live: { id: string; status: string; round_label: string; is_study?: boolean }[]
     rounds: number
     stale_link: boolean
   }

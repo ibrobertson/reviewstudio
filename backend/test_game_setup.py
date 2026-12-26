@@ -70,6 +70,19 @@ def run():
         view = owner.get(setup).json()
         assert view["permissions"]["accept"] and view["producers"][0]["last_setup_at"]
         assert view["producers"][0]["user"] == "Robin"
+        policy = register + "/interactive"
+        enable = dict(machine, enabled=True)
+        assert not setup_b["interactive"]
+        assert robin.put(policy, json=enable).status_code == b.put(policy, json=enable).status_code == 403
+        assert owner.put(policy, json=dict(enable, computer="Wrong")).status_code == 409
+        tool(b, "claim_next_work", 403, target_type="wo", wo="WO-001", interactive=True)
+        assert owner.put(policy, json=enable).json()["producers"][0]["interactive"]
+        assert tool(b, "get_game_setup")["interactive"]
+        assert tool(b, "get_producer_brief", compact=True)["interactive"]
+        assert not tool(c, "get_producer_brief", compact=True)["interactive"]
+        assert not owner.put(policy, json=dict(enable, enabled=False)).json()["producers"][0]["interactive"]
+        assert not tool(b, "get_producer_brief")["interactive"]
+        owner.put(policy, json=enable).raise_for_status()
         assert "Producer B" not in json.dumps(view)
         for k in ["workflow", "skills", "departments", "github", "common_checks"]:
             assert setup_b[k] == data[k], k
@@ -103,6 +116,7 @@ def run():
         automatic = post(robin, "/api/claims", project_slug=game, target_type="wo", target_id="WO-002")
         assert automatic["claim"]["agent_name"] == "Codex on Studio-01"
         assert robin.put(register, json=dict(machine, computer="Studio-03")).is_success
+        assert not tool(b, "get_producer_brief")["interactive"]
         assert not any(p["last_setup_at"] for p in owner.get(setup).json()["producers"])
         assert robin.delete(register).is_success
         assert not tool(b, "get_game_setup")["agent"]["profile"]

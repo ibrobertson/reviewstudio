@@ -87,6 +87,22 @@ def run():
         assert receipt(notice, "working").status_code == 409
         receipt(notice, "notified").raise_for_status()
         owner.put(route, json=dict(action="retry", delivery_id=notice["id"])).raise_for_status()
+        register = base + f"/game-setup/producers/{kid}"
+        machine = dict(harness="Codex", computer="Studio-01")
+        owner.put(register, json=machine).raise_for_status()
+        def interactive(enabled):
+            owner.put(register + "/interactive", json=dict(machine, enabled=enabled)).raise_for_status()
+        interactive(True)
+        assert not call(a, "get_producer_brief", compact=True)["interactive"]
+        call(a, "claim_next_work", "supervised", target_type="wo", wo="WO-003", interactive=True)
+        info = owner.get(route).raise_for_status().json()
+        assert info["mode"] == "automatic" and info["effective_mode"] == "notify"
+        notice = poll()
+        assert notice and not notice["execute"]
+        interactive(False)
+        assert receipt(notice, "working").status_code == 409
+        receipt(notice, "notified").raise_for_status()
+        owner.put(route, json=dict(action="retry", delivery_id=notice["id"])).raise_for_status()
         assert not poll("notify") and not poll("claude") and not poll(features=())
         print("PASS notify receipt cannot turn into execution on a mode change or wrong client")
 

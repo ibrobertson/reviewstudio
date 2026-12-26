@@ -3,7 +3,7 @@
 This repo uses the **ReviewStudio** game dev kit (`http://your-hub:8085`). Any AI model or harness (Claude, Gemini/Antigravity, OpenCode, Codex) should start here:
 
 ## Start-of-Session Checklist (Producer)
-1. Read game rules and the kit producer skill. Read `get_game_setup` and check your registered machine. Verify your key with `get_producer_brief` and read `get_inbox`.
+1. Read game rules and the kit producer skill. Read `get_game_setup` and check your registered machine. Follow TEAM.md under Interactive work for direct requests when enabled. Use the compact `get_producer_brief` for these, full startup for supervised runs and `get_inbox` for replies.
 2. Check authorization, roadmap dependencies and live workers. Reserve the checkout, branch and paths.
 3. Call `get_assignment(project, claim_id, expected_key_id)` at checkout, resume and handoff. Use ReviewStudio briefs, editions and decisions wherever migrated. Local copies are archives.
 4. Dispatch using the shared kit protocol in `TEAM.md`.

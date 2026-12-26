@@ -250,7 +250,11 @@ def _save(conn, actor, args, package, attached, folder):
                   checks=package["checks"], reserved_paths=claim["paths"], branch=claim["branch"],
                   feedback_ids=[f["id"] for f in package["pending_feedback"]],
                   gaps=gaps, review_draft=_draft(result, package, gaps))
-    saved = dict(record, storage_key=folder.name if attached else "")
+    # Only unrun implementation checks may remain on a visual-only partial.
+    deferred = {"Department work is partial", *(f"Not run · {c.name}" for c in result.checks_and_results
+                                                if c.outcome == "not_run")}
+    saved = dict(record, storage_key=folder.name if attached else "", evidence_revision=package.get("evidence_revision"),
+                 study_only=result.status == "partial" and set(gaps) <= deferred)
     cur = conn.execute("""INSERT INTO department_results(project_slug,wo,dept,claim_id,worker_run_id,
         assignment_revision,producer_user_id,producer_key_id,created_at,record_json)
         VALUES (?,?,?,?,?,?,?,?,?,?)""", (args.project, result.wo, package["dept"], args.claim_id,
@@ -394,6 +398,11 @@ def cleared_study(conn, actor, args):
     gate = package["workflow"]["creative_question"] or {}
     if gate.get("state") != "ready" or gate["editor_result_id"] != args.editor_result_id:
         raise HTTPException(409, {"error": "creative_question_not_ready", "current": gate})
+    eligible = next((r for r in gate["media"] if r["result_id"] == args.media_result_id), None)
+    if not eligible:
+        raise HTTPException(409, "Use the media result listed in workflow.creative_question.media")
+    if not args.captions.keys() <= set(eligible["evidence_ids"]):
+        raise HTTPException(422, "Choose the listed screenshot or video evidence IDs")
     return package, gate
 
 

@@ -74,7 +74,7 @@ def _reviews(conn, actor, snapshot, claim, rid):
     project = snapshot["project"]
     reviews = {}
     for row in conn.execute("""SELECT r.id,r.project_slug,r.thread_key,r.dept,r.title,r.work_order,r.status,
-            r.note,r.round_label,r.created_at,r.commit_sha,b.revision AS brief_revision
+            r.note,r.round_label,r.created_at,r.commit_sha,r.study_json IS NOT NULL AS is_study,b.revision AS brief_revision
             FROM reviews r LEFT JOIN native_review_briefs b ON b.project_slug=r.project_slug AND b.review_id=r.id
             WHERE r.project_slug=? AND (r.id=? OR (?<>'' AND r.work_order=?)
             OR (r.thread_key<>'' AND r.thread_key=(SELECT thread_key FROM reviews WHERE project_slug=? AND id=?)))
@@ -115,6 +115,12 @@ def _return_template(package, assigned_at):
     scope["rounds"] = [(r["id"], r["status"], r["commit_sha"]) for r in package["reviews"]]
     scope["feedback"] = sorted(f["id"] for f in package["pending_feedback"])
     revision = hashlib.sha256(json.dumps(scope, sort_keys=True).encode()).hexdigest()
+    # Keep the full assignment for stale writes. Completed results can survive a
+    # stage-only change on a native brief, never a different revision or scope.
+    if order["source"] == "reviewstudio":
+        del scope["order"]["version"]
+        scope["order"]["revision"] = order["revision"]
+        package["evidence_revision"] = hashlib.sha256(json.dumps(scope, sort_keys=True).encode()).hexdigest()
     return {"wo": order["wo"], "assignment_revision": revision, "role": package["role"],
             "status": "partial", "summary": "", "revision": "", "changed_paths": [],
             "checks_and_results": [

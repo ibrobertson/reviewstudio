@@ -30,7 +30,7 @@ Every producer passes the assignment’s `result_template` to the worker and
 records its return through `submit_department_result`. Follow
 [Returning department results](TEAM.md#returning-department-results).
 
-Read [TEAM.md](TEAM.md) before dispatching. Use a distinct key per agent. At startup read `get_game_setup` for the selected game and key, check the registered harness and computer, and use its /kit roles and checks. Stop on mismatches. Complete [mandatory producer startup](TEAM.md#mandatory-producer-startup) before requesting a session and use `get_assignment` for every checkout, transfer and resume, and reserve paths before editing. Use `prepare_worktree` and `submit_worktree` in the local MCP adapter. The producer integrates approved commits with `team_git.py --project <slug> merge-next`.
+Read [TEAM.md](TEAM.md) before dispatching. Use a distinct key per agent. At startup read `get_game_setup` for the selected game and key, check the registered harness and computer, and use its /kit roles and checks. Stop on mismatches. For directly requested work check [interactive work](TEAM.md#interactive-work) first. Complete [mandatory producer startup](TEAM.md#mandatory-producer-startup) before requesting a session and use `get_assignment` for every checkout, transfer and resume, and reserve paths before editing. Use `prepare_worktree` and `submit_worktree` in the local MCP adapter. The producer integrates approved commits with `team_git.py --project <slug> merge-next`.
 
 ## ReviewStudio (Human ↔ Agent Interface)
 - For every linked review, [reuse the exact work order title](REVIEW-SITE.md#work-order-titles-and-review-rounds). Keep the WO number separate. Identify the iteration in `round_label` and explain what changed and what to evaluate in `note`.

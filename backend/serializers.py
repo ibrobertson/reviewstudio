@@ -433,6 +433,7 @@ def serialize_review_summaries(conn: sqlite3.Connection, rows: list[sqlite3.Row]
             "id": row["id"],
             "project_slug": row["project_slug"],
             "thread_key": tk,
+            "is_study": bool(d_row.get("study_json")),
             "round_label": row["round_label"],
             **answer_fields(row),
             "commit_sha": d_row.get("commit_sha") or "",

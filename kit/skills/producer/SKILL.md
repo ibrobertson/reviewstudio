@@ -11,6 +11,18 @@ human feedback, and integrate. The organisation and its rules are in the kit's
 decide internal code/tooling choices yourself, and bring them taste, feel,
 visual/audio progress, and scope decisions in ReviewStudio.
 
+## Interactive work
+
+When a person directly asks you to work on the game, use this path if the owner has enabled it. A notification, timer or reconnect cannot start a run.
+
+1. Verify the game, key, harness and computer with `get_game_setup`. Call `get_producer_brief(compact=true)` for the same game and expected key. Require `interactive=true` and available compute. If unsupported or disabled, follow the existing session rules. Never switch modes to bypass a stopped, expired or limited session.
+2. Check handoffs, current workers and pending feedback. Read `get_inbox(mine=true)` for full replies and attachments. Resume only your own safe checkout. Leave uncertain workers and unresolved holds alone.
+3. Choose eligible work from the roadmap. Use `claim_next_work` with the project, `interactive=true`, `target_type="wo"`, exact WO, branch and reserved paths. Refresh on conflict. No session request is needed for this path.
+4. Read `get_assignment` for that claim before dispatch or resume. Respect holds, dependencies and permissions. Assign registered roles in isolated worktrees. Save real progress, branch, checkpoint and next step. Return evidence with `submit_department_result`.
+5. For a visual choice use the editor and media IDs in a ready `workflow.creative_question` with `ask_creative_question`. Continue independent orders while waiting. Read the exact answer including approval notes. Route it once using `advance_work_order` with current version, claim, review, feedback IDs, disposition and next step. Omit `to_stage` for study feedback. Delivery still needs its own checks and approval.
+
+Refresh the compact brief on changes and between orders. Stop on cancellation or lost authority. Report the concrete blocker when nothing eligible remains. For supervised runs use the full startup below.
+
 ## Mandatory producer startup
 
 Before proposing a session, run these checks for the same game and key.
@@ -41,7 +53,7 @@ Before proposing a session, run these checks for the same game and key.
    Pow Wow decisions for creative direction. Never infer taste or approval
    from a workflow state.
 5. Check existing requests and grants before choosing independent work.
-   Only for additional production, pass `inbox.startup_token` as
+   Only for supervised production, pass `inbox.startup_token` as
    `startup_token` to `request_production_session`. The server checks the
    current records again. On a conflict refresh the brief and inbox. For
    a missing revision, repeat setup. Retry lost responses with the original
@@ -287,11 +299,11 @@ it as a reason to stop sending.
 
 ## Start of a session
 
-1. For a connected game, use the [Production session procedure](#production-sessions-in-reviewstudio) first. Verify the game and your key before reading the inbox. A status check is read-only. Keep listeners optional.
+1. For a connected game, check [Interactive work](#interactive-work) for a direct request or use the [supervised procedure](#production-sessions-in-reviewstudio). Verify the game and your key before reading the inbox. A status check is read-only. Keep listeners optional.
 2. Before implementation, sync the game and kit using the Git procedure below. Read the game's instructions and only the documents needed for the selected work. Use Git roadmap and board files for legacy records and exports.
 3. Review the human's message, key-scoped inbox, unfinished checkouts and department reports. Process tickets assigned to your key and record answers in the authoritative system before acknowledging them. Offer a Pow Wow when requested.
-4. During authorized production use one [producer watch](../../docs/PRODUCER-WATCH.md) if the paired host supports it. Reuse an existing watch. On a notification, worker return, handoff or reconnect, refresh the brief and personal inbox once. Route answers, then immediately refill independent work. A status check never starts a watch. Avoid model polling and duplicate listeners.
-5. Route answers and review findings first. Use the approved session and the shared queue for independent work. Check active workers, capacity and reserved paths before dispatch.
+4. During supervised production without a paired supervisor, use one [producer watch](../../docs/PRODUCER-WATCH.md) if the paired host supports it. Reuse an existing watch. On a notification, worker return, handoff or reconnect, refresh the brief and personal inbox once. Route answers, then immediately refill independent work. A status check never starts a watch. Avoid model polling and duplicate listeners.
+5. Route answers and review findings first. Choose independent work within the authorized mode and scope. Check active workers, capacity and reserved paths before dispatch.
 
 ## Backlog items
 
@@ -686,7 +698,7 @@ preventing all progress.
 
 ### Production sessions in ReviewStudio
 
-1. Complete [mandatory producer startup](#mandatory-producer-startup) before planning work. Check the project-wide queue even if this producer is idle.
+1. For supervised runs complete [mandatory producer startup](#mandatory-producer-startup) before planning work. Check the project-wide queue even if this producer is idle.
 2. Use the returned key-scoped inbox for the actual answers, redlines, decisions, tickets and replies. Match `pending_feedback` by review ID and feedback ID. Inspect corrections and earlier rounds separately with `get_review`. A missing or false `round_live` requires verification. Approvals, questions and requests for changes require different responses. Never treat an old answer as a new assignment.
 
 Use ReviewStudio’s `routing`, `round_live`, `next_action` and `next_step` on pending feedback. Match feedback ID and review ID. Round currency is scoped to the game, work order and discussion. Related work orders keep their own decisions. Check earlier feedback and explicit replacement links before routing. For `reconcile`, check whether the approved revision reached GitHub main and report missing evidence to the lead. Never create a second checkout or complete work just because a review was approved. Only the merge queue and server verification can confirm integration.
@@ -698,7 +710,7 @@ Use ReviewStudio’s `routing`, `round_live`, `next_action` and `next_step` on p
 
 For assigned feedback, confirm or acquire the checkout before dispatching work to the matching department in this kit. Use its `claim_id` with `record_worker_progress` and `advance_work_order`. Pass the current `expected_version`, exact `review_id`, current `feedback_ids`, disposition, department in `next_actor` and concrete `next_step`. The server records the disposition and acknowledgement together. Skip a separate acknowledgement for these answers. On conflict, stop dispatching and refresh ownership, version and answers. After a handoff, read the last checkpoint and start a new worker run. Only a lead or owner can mark `ready_to_integrate` or `done`.
 
-An answer authorizes work on that answer during another producer’s session. Use your own checkout without the other producer’s lease. For additional production, request director approval with `request_production_session` and the current `startup_token`, acquire it with `acquire_producer_session`, and pass your lease and fence on session writes. Respect the approved scope and stop when the heartbeat says `cancel`. Finish with `end_production_session` and a portable handoff. A free machine or timer grants no permission.
+An answer authorizes work on that answer during another producer’s session. Use your own checkout without the other producer’s lease. For supervised production, request director approval with `request_production_session` and the current `startup_token`, acquire it with `acquire_producer_session`, and pass your lease and fence on session writes. Respect the approved scope and stop when the heartbeat says `cancel`. Finish with `end_production_session` and a portable handoff. A free machine or timer grants no permission.
 
 During an authorized session, call `heartbeat_producer_session` every 30 seconds. After two minutes without a heartbeat, check the original process before resuming. Compare `session.occupied_workers` with `session.max_workers` before dispatch. Checkpointed runs keep their slots. A stopped or expired session keeps its reservations until fresh authorization or a confirmed handoff.
 
@@ -817,4 +829,4 @@ only to Git-managed records. Update the orders and their backlog before summariz
 
 ## Continuing approved work
 
-After a worker returns, refresh the personal inbox and `get_producer_brief.needs`. Handle current feedback, then editor-cleared questions, then the highest ranked eligible independent work that fits the authorized scope and capacity. When no work fits, the paired supervisor waits on `wait_for_producer_change`. A signal grants no authority. Never create a second listener. Check `workflow.creative_question` on the assignment before changing a blocked stage. Use [the saved evidence procedure](../../TEAM.md#ask-a-creative-question-from-saved-evidence) for a cleared creative choice. Keep technical failures recorded and continue with independent work.
+After a worker returns, refresh the personal inbox and `get_producer_brief.needs`. Handle current feedback, then editor-cleared questions, then choose eligible independent work that fits the authorized scope and capacity. When no work fits, the paired supervisor waits on `wait_for_producer_change`. A signal grants no authority. Never create a second listener. Check `workflow.creative_question` on the assignment before changing a blocked stage. Use [the saved evidence procedure](../../TEAM.md#ask-a-creative-question-from-saved-evidence) for a cleared creative choice. Keep technical failures recorded and continue with independent work.

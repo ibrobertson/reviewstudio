@@ -440,10 +440,16 @@ async def publish_review(
                     if title != native["title"] or dept != native["dept"]:
                         raise HTTPException(409, "Use the work order title and department. Describe changes in the review note.")
                     commit_wo = commit_thread = native["wo"]
+                study_json = None
                 if study is not None:
                     import department_results
+                    commit_thread = "studio-study/" + claims.normalize_wo(commit_wo)
+                    study_json = json.dumps(dict(editor_result_id=study.editor_result_id,
+                            media_result_id=study.media_result_id, evidence_ids=list(study.captions)))
                     # Recheck the assignment, required requests and editor after media processing.
                     department_results.cleared_study(conn, actor, study)
+                elif commit_thread.startswith("studio-study/"):
+                    raise HTTPException(409, "Use ask_creative_question for the study discussion")
                 binding = workflow.before_publish(conn, actor, proj_slug, commit_wo, commit_thread,
                                                   title, dept, branch_name, commit_sha)
                 if supersede_previous and commit_thread:
@@ -451,8 +457,8 @@ async def publish_review(
                 conn.execute(
                     """INSERT INTO reviews
                        (id, project_slug, thread_key, round_label, title, dept, agent, work_order, note, status,
-                        questions_json, created_by_user_id, created_by_key_id, branch, pr_url, created_at, updated_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        questions_json, created_by_user_id, created_by_key_id, branch, pr_url, created_at, updated_at, study_json)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
                         review_id,
                         proj_slug,
@@ -471,6 +477,7 @@ async def publish_review(
                         pr_url,
                         created_at,
                         created_at,
+                        study_json,
                     ),
                 )
                 if commit_sha or diff_stat or diff_text:
@@ -723,6 +730,10 @@ def update_review(review_id: str, body: ReviewUpdate, request: Request) -> dict[
                 raise HTTPException(403, "Contributor or higher permission required to link a branch/PR")
         elif not can_decide(perm):
             raise HTTPException(403, "Lead or owner permission required to update this review")
+        if row["study_json"] and any(k in updates and updates[k] != row[k] for k in ("dept", "work_order", "thread_key")):
+            raise HTTPException(409, "Keep a study with its original assignment and discussion")
+        if not row["study_json"] and updates.get("thread_key", "").startswith("studio-study/"):
+            raise HTTPException(409, "Use ask_creative_question for the study discussion")
         if updates and (actor.kind == "agent" or {"dept", "work_order", "thread_key"}.intersection(updates)):
             if actor.kind == "agent" and any(k in updates and updates[k] != row[k]
                                               for k in ("dept", "work_order", "thread_key")):

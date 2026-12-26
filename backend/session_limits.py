@@ -20,6 +20,28 @@ def compute_paused(conn, game, key):
                              (game, key, parse_utc(utc_now()).timestamp())).fetchone())
 
 
+def interactive(conn, game, key):
+    """Owner's standing direction for human-led work on this registration only.
+    This cannot grant permissions, launch a tool, or reauthorize a bound checkout.
+    """
+    return bool(conn.execute("""SELECT 1 FROM producer_profiles p JOIN api_keys k ON k.id=p.key_id
+        WHERE p.project_slug=? AND p.key_id=? AND p.interactive=1 AND k.project_slug=p.project_slug
+        AND k.revoked=0""", (game, key)).fetchone())
+
+
+def supervised(conn, game, key):
+    return bool(conn.execute("""SELECT 1 FROM producer_recovery r JOIN production_leases l ON l.id=r.lease_id
+        WHERE l.project_slug=? AND l.holder_key_id=? AND l.state='active' AND l.expires_at>?""",
+        (game, key, utc_now())).fetchone())
+
+
+def delivery_mode(conn, game, key, configured):
+    """One execution owner per producer. Preserve the saved listener preference."""
+    if configured == "automatic" and (interactive(conn, game, key) or supervised(conn, game, key)):
+        return "notify"
+    return configured
+
+
 def worker_current(lease_id, session):
     return lease_id is None or bool(session and session["id"] == lease_id and not session["contact_lost"])
 

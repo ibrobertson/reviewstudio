@@ -196,6 +196,14 @@ calls("identity","auth.resolve_actor",("auth._resolve_actor","Resolve the actor 
 calls("identity","production.decide_request",("production._require_director","Require signed-in game owner"))
 
 # Startup is different from a reconnect and from a feedback poll.
+sql("identity","game_setup.set_interactive","UPDATE","producer_profiles","Game owner sets interactive work for this key, harness and computer")
+calls("startup","work_queue.get_producer_brief",
+      ("session_limits.interactive","Read the standing interactive policy outside the holder’s managed run"),
+      ("work_queue.compact_brief","Optional summary of the same visible choices"))
+calls("checkout","work_queue.claim_next_work",("session_limits.interactive","Recheck policy for interactive WO selection"))
+calls("listener","dispatch.poll",("session_limits.delivery_mode","Apply the producer’s actual delivery mode"))
+calls("listener","session_limits.delivery_mode",("session_limits.supervised","A paired supervisor keeps automatic delivery in notification mode"),
+      ("session_limits.interactive","Interactive producers receive notifications only"))
 tool("startup","startup","get_game_setup","Check project and paired key")
 tool("startup","startup","get_producer_brief","Read startup state and queue")
 tool("startup","startup","get_inbox","Request personal inbox with the startup revision")
@@ -267,6 +275,10 @@ calls("delivery","reviews.publish_review",("reviews.check_submission","Validate 
       ("workflow.before_publish","Apply relevant workflow gates"),("claims.on_review_uploaded","Update linked checkout"),
       ("workflow.pin","Bind relevant delivery evidence"),("producer_recovery.record_publication","Save a session receipt when applicable"),
       ("reviews._notify_new_review","Notify relevant viewers"))
+calls("delivery","workflow.review",("workflow.creative_question","Check the selected visual results independently of delivery"))
+calls("delivery","reviews.publish_review",("department_results.cleared_study","Recheck the editor, media result and evidence IDs before committing a study"))
+trace("delivery","Branch","claims.on_review_uploaded","Preserve checkout","A cleared study leaves the assignment active and preserves the delivery field",
+      ("claims.on_review_uploaded",'if review_row["study_json"]'), ("claims.on_review_uploaded",'return serialize_claim(cand)'))
 sql("delivery","reviews.publish_review","INSERT INTO","reviews","Create the review record")
 sql("answer","reviews.submit_feedback","INSERT INTO","feedback_entries","Record the answer")
 sql("answer","reviews.submit_feedback","UPDATE","reviews","Update review state when applicable")
@@ -274,7 +286,7 @@ sql("answer","reviews.submit_feedback","UPDATE","claims","Update the checkout on
 calls("answer","tickets_inbox.build_inbox",("production.FeedbackPlan","Build per-game routing"),("replies.inbox_replies","Include eligible replies"))
 calls("answer","production.FeedbackPlan",("review_flow.next_action","Determine the action"),("claims.review_assignment","Resolve the recipient"))
 trace("answer","Data","work_queue.get_producer_brief","producer_session.answers","Select one live review from the personal brief, including replies on ordinary holds",
-      ("work_queue.get_producer_brief",'"pending_feedback": feedback'),("producer_session.run",'brief = self.call("get_producer_brief")'),
+      ("work_queue.get_producer_brief",'"pending_feedback": feedback'),("producer_session.run",'brief = self.call("get_producer_brief", **self.brief_options)'),
       ("producer_session.run",'self.check_departments()\n                wo, ids = self.answers(brief)'),
       ("producer_session.answers",'brief.get("pending_feedback"'),("producer_session.answers",'f["wo"] not in unsafe'),
       ("producer_session.answers",'not in attempts'),("producer_session.answers",'f["review_id"] == first["review_id"]'))
@@ -410,7 +422,7 @@ trace("startup","Branch","work_queue.producer_needs","Ready or restore hints","E
       ("work_queue.producer_needs","protected.update("),("work_queue.producer_needs",'if wo not in protected'),
       ("work_queue.producer_needs",'dict(kind="restore"'),("work_queue.producer_needs",'dict(kind="ready"'))
 trace("startup","Branch","work_queue.producer_needs","Owned checkout","Offer an active checkout in scope when worker, department, handoff and edit checks permit",
-      ("work_queue.producer_needs","if (own and wo"),("work_queue.producer_needs",'not item["resume"]["edit_holds"]'),
+      ("work_queue.producer_needs","if ((own or interactive) and wo"),("work_queue.producer_needs",'not item["resume"]["edit_holds"]'),
       ("work_queue.producer_needs",'dict(kind="resume"'))
 trace("startup","Branch","producer_session.answers","Resume changed work","Match the last checkout and assignment, then require a resolution, newer version or additional result",
       ("producer_session.answers",'if item["kind"] == "resume"'),("producer_session.answers","claims[0][:3]"),

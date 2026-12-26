@@ -14,6 +14,18 @@ snapshot's `status_owner` before editing live work order fields. Keep using
 the existing source for documents and fields awaiting migration. Never infer
 ownership or acceptance from prose, a branch name or a previous session.
 
+## Interactive work
+
+When a person directly asks you to work on the game, use this path if the owner has enabled it. A notification, timer or reconnect cannot start a run.
+
+1. Verify the game, key, harness and computer with `get_game_setup`. Call `get_producer_brief(compact=true)` for the same game and expected key. Require `interactive=true` and available compute. If unsupported or disabled, follow the existing session rules. Never switch modes to bypass a stopped, expired or limited session.
+2. Check handoffs, current workers and pending feedback. Read `get_inbox(mine=true)` for full replies and attachments. Resume only your own safe checkout. Leave uncertain workers and unresolved holds alone.
+3. Choose eligible work from the roadmap. Use `claim_next_work` with the project, `interactive=true`, `target_type="wo"`, exact WO, branch and reserved paths. Refresh on conflict. No session request is needed for this path.
+4. Read `get_assignment` for that claim before dispatch or resume. Respect holds, dependencies and permissions. Assign registered roles in isolated worktrees. Save real progress, branch, checkpoint and next step. Return evidence with `submit_department_result`.
+5. For a visual choice use the editor and media IDs in a ready `workflow.creative_question` with `ask_creative_question`. Continue independent orders while waiting. Read the exact answer including approval notes. Route it once using `advance_work_order` with current version, claim, review, feedback IDs, disposition and next step. Omit `to_stage` for study feedback. Delivery still needs its own checks and approval.
+
+Refresh the compact brief on changes and between orders. Stop on cancellation or lost authority. Report the concrete blocker when nothing eligible remains. For supervised runs use the full startup below.
+
 ## Mandatory producer startup
 
 Before proposing a session, run these checks for the same game and key.
@@ -39,7 +51,7 @@ Before proposing a session, run these checks for the same game and key.
    Pow Wow decisions for creative direction. Never infer taste or approval
    from a workflow state.
 5. Check existing requests and grants before choosing independent work.
-   Only for additional production, pass `inbox.startup_token` as
+   Only for supervised production, pass `inbox.startup_token` as
    `startup_token` to `request_production_session`. The server checks the
    current records again. On a conflict refresh the brief and inbox. For
    a missing revision, repeat setup. Retry lost responses with the original
@@ -412,7 +424,7 @@ Use ReviewStudio’s `routing`, `round_live`, `next_action` and `next_step` on p
 The director decides when production runs. These tools are the same for Codex, Claude Code, Agy, OpenCode and custom clients (see `docs/production-sessions.md`).
 
 1. For team-wide details beyond the personal briefing, use the read-only `get_production_snapshot`. It lists each order's stage, next actor and next step, the director's queue (each live round once), outstanding answers, checkouts, runners, the current session and the last handoff, and a `cursor`. After a disconnect, `get_production_events` replays events after that cursor.
-2. To run production, call `request_production_session` with `startup_token`, `client`, optional `scope`, `max_workers` and `duration_minutes`. This never authorizes anything. Only the game's owner approves it, signed in to ReviewStudio in a browser. Then call `acquire_producer_session` with the returned `grant_id` and the same `client` to receive a `lease_id` and `fence`.
+2. To start supervised production, call `request_production_session` with `startup_token`, `client`, optional `scope`, `max_workers` and `duration_minutes`. This never authorizes anything. Only the game's owner approves it, signed in to ReviewStudio in a browser. Then call `acquire_producer_session` with the returned `grant_id` and the same `client` to receive a `lease_id` and `fence`.
 3. Pass `lease_id` and `fence` on writes for your approved session and stay within its scope. `heartbeat_producer_session` reports `cancel: true` once the director stops the session or it expires; stop issuing work then. A heartbeat never extends the authorization.
 4. Before dispatch, call `record_worker_progress` with the claim, a role from `get_assignment.result_roles` and your client (`codex`, `claude`, `agy`, `opencode` or `custom`). Use the checkout branch and reserved paths. Each role can have one unfinished worker. On conflict, refresh the assignment and check with the existing worker. Use `worker_run_id` and `expected_version` for updates. After a transfer, start a fresh run from the saved handoff.
    Omitted notes, evidence and incomplete checks survive partial updates. Send an empty list to clear evidence or incomplete checks. Record each worker checkpoint with `record_worker_progress`: branch, revision, gate, next step, incomplete checks, evidence and any interruption. A native resume id is optional; another client must be able to continue from the record alone.

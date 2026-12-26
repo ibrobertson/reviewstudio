@@ -15,6 +15,7 @@ type Delivery = {
 
 type Status = {
   mode: string
+  effective_mode?: string
   seen: number
   quota_until?: number
   online: boolean
@@ -193,7 +194,8 @@ export function AgentDispatch({game, keyId, origin}: {game:string; keyId:number;
     </div>
     {checked && <p role="status">{checked}</p>}
     {!!data?.quota_until && <p role="status">This producer reached its quota. Automatic work is paused until {new Date(data.quota_until * 1000).toLocaleString()}. Your delivery mode stays unchanged.</p>}
-    {data?.mode==='automatic' && data.online && data.client==='notify' && <p role="alert">This listener can only notify. Restart it with an execution client to pick up queued work.</p>}
+    {data?.mode==='automatic' && data.effective_mode==='notify' && <p role="status">Notifications only while interactive work is enabled or a paired supervisor handles this producer. Automatic delivery resumes when both are off.</p>}
+    {data?.mode==='automatic' && data.effective_mode!=='notify' && data.online && data.client==='notify' && <p role="alert">This listener can only notify. Restart it with an execution client to pick up queued work.</p>}
     <p className="muted">A test never edits files. Look for “notified” within 30 seconds. Check the worktree before retrying a failed run.</p>
     {error && <p role="alert">{error}</p>}
     {data?.deliveries.map(d=><div key={d.id} className="delivery-row">
@@ -201,7 +203,7 @@ export function AgentDispatch({game, keyId, origin}: {game:string; keyId:number;
         <strong>{d.state}</strong>
         <span>{d.claim_id ? `#${d.claim_id} · ${d.feedback_id?'Feedback':'Review'} · ${d.review_id}` : 'Connection test'}</span>
         <small className="muted">{new Date(d.updated*1000).toLocaleString()} · {d.attempts} attempts</small>
-        {(d.state==='failed'||(d.state==='notified' && d.claim_id && data.mode==='automatic')) &&
+        {(d.state==='failed'||(d.state==='notified' && d.claim_id && (data.effective_mode ?? data.mode)==='automatic')) &&
           <button className="btn sm" disabled={busy} onClick={()=>change('retry',d.id)}>Retry</button>}
       </div>
       {(d.error_summary || d.error_detail) && (

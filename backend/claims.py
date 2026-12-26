@@ -327,7 +327,7 @@ def on_review_uploaded(
     branch: str = "",
     pr_url: str = "",
 ) -> dict[str, Any] | None:
-    """When a contributor/owner uploads a new round matching an active claim, renew its lease and mark it in_review."""
+    """Only a submission takes the checkout into review. A study keeps its current owner and state."""
     cand = active_claim_for_review(conn, review_row)
     if not cand:
         return None
@@ -336,6 +336,8 @@ def on_review_uploaded(
     if not (holder or lead):
         raise HTTPException(409, "Another checkout holds this review. Request a handoff before uploading.")
     now = utc_now()
+    if review_row["study_json"]:
+        return serialize_claim(cand)
     new_branch = reserve_branch(conn, cand["project_slug"], branch or cand["branch"], cand["id"])
     new_pr = (pr_url or "").strip() or cand["pr_url"]
     conn.execute(
@@ -624,7 +626,7 @@ def can_assign_ticket(actor, project, departments):
 TICKET_ASSIGNMENT_REQUIRED = "Tickets require manual assignment by a human lead or owner in Tickets & Ideas."
 
 
-def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn, *, ticket_assigner=None) -> dict:
+def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn, *, ticket_assigner=None, live=None) -> dict:
     """Caller holds BEGIN IMMEDIATE through selection and insertion, publishes after commit."""
     ttype = body.target_type.strip().lower()
     if ttype not in TARGET_TYPES:
@@ -684,7 +686,7 @@ def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn, *,
     order = None
     if wo:
         from production import order_states, status_owner
-        order = order_states(conn, proj).get(wo)
+        order = (live if live is not None else order_states(conn, proj)).get(wo)
     order_dept = (order or {}).get("dept", "")
     review_dept = rev["dept"] if rev else ""
     departments = checkout_departments(dept, review_dept, order_dept)

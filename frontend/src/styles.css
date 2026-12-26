@@ -1997,3 +1997,6 @@ a.order-link:focus-visible { outline: 2px solid var(--orange); outline-offset: 2
   .producer-notice [role="status"] { display: grid; gap: 0; }
   .producer-notice strong { overflow: hidden; text-overflow: ellipsis; }
 }
+
+.gs-interactive { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.gs-interactive input[type="checkbox"] { width: auto; margin: 0; }

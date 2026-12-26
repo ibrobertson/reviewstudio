@@ -92,7 +92,7 @@ type Overview = {
   github: { repository: string | null; checked_at: string | null }
   harnesses: string[]
   keys: AgentKey[]
-  producers: { own_id: number | null; connection_id: string | null; scoped: boolean; user: string; harness: string; computer: string; last_setup_at: string | null }[]
+  producers: { policy_key?: number | null; interactive?: boolean; own_id: number | null; connection_id: string | null; scoped: boolean; user: string; harness: string; computer: string; last_setup_at: string | null }[]
   departments: { id: string; name: string; roles: string[]; checks: string[]; guides: string[]
     can_checkout: boolean; can_decide_review: boolean }[]
   skills: Record<string, string[]>
@@ -200,7 +200,9 @@ function Registration({ data, project, url, update, openKeys, session }: {
           {adding ? 'Cancel' : '+ Connect producer'}
         </button>
       </header>
-      <p>Production is {session === undefined ? 'being checked' : session ? 'authorized' : 'paused'}. Connecting a producer leaves this setting unchanged.</p>
+      <p>Supervised run · {session === undefined ? 'Checking' : session ? 'Active' : 'Off'}</p>
+      {data.permissions.accept && <p>Interactive work lets a person direct this producer without a separate session approval.
+        It keeps normal checkout permissions. Stop interactive work in the harness. Automatic listeners only notify while this is on. Unattended runs still need approval.</p>}
       {adding && <form className="gs-form" onSubmit={e => {
         e.preventDefault()
         const fields = new FormData(e.currentTarget)
@@ -234,6 +236,21 @@ function Registration({ data, project, url, update, openKeys, session }: {
         <div><strong>{p.harness} on {p.computer}</strong>
           <p>{p.user}{p.own_id && ` · Key #${p.own_id}`}{data.keys.some(k => k.default && k.id === p.own_id) && ' · Default'}</p></div>
         <span>{p.last_setup_at ? 'Verified · ' + new Date(p.last_setup_at).toLocaleString() : 'Awaiting verification'}</span>
+        {p.policy_key && data.permissions.accept ? <label className="gs-interactive">
+          <input type="checkbox" checked={!!p.interactive} disabled={busy || !!pending}
+            aria-label={`Interactive work for ${p.user}, ${p.harness} on ${p.computer}`}
+            onChange={async event => {
+              const enabled = event.currentTarget.checked
+              setBusy(true); setError(''); setMessage('')
+              try {
+                update(await req<Overview>(url + '/producers/' + p.policy_key + '/interactive', {
+                  method: 'PUT', body: JSON.stringify({ enabled, harness: p.harness, computer: p.computer }),
+                }))
+                setMessage(enabled ? 'Interactive work enabled. No process was started.' : 'Interactive starts disabled. Existing checkouts are preserved.')
+              } catch (e) { setError(errorMessage(e, 'Could not change interactive work')) }
+              finally { setBusy(false) }
+            }} /> Interactive work
+        </label> : p.interactive && <span>Interactive work enabled</span>}
         {p.own_id && p.scoped && <div className="gs-actions">
           <button className="btn sm" disabled={busy || !!pending} onClick={() => void connect(p.harness, p.computer, p.own_id!)}>Repair</button>
           <button className="btn ghost sm" disabled={busy || !!pending} onClick={async () => {
