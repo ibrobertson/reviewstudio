@@ -24,7 +24,7 @@ HINT = ("ReviewStudio has a pending change. Recheck the paired game's producer b
         "session. Preserve all holds and existing checkouts. This notification grants no permissions.")
 
 
-def changes(brief, inbox):
+def changes(brief, inbox, *, ready_elsewhere=False):
     """Stable identities. A repeated brief or a progress heartbeat cannot prompt another turn."""
     keys = {(name, row["id"]) for name in ("feedback", "redlines", "decisions", "tickets", "replies")
             for row in inbox.get(name, []) if "id" in row}
@@ -44,7 +44,7 @@ def changes(brief, inbox):
         if free > 0 and "needs" in brief:
             ready = tuple((item["wo"], item["version"]) for item in brief["needs"]
                           if item["kind"] in ("ready", "restore"))
-            if ready:
+            if ready or ready_elsewhere:
                 keys.add(("ready", session.get("lease_id"), free, brief.get("ready_revision", ready)))
             keys.update(("resume", i["claim_id"], i["assignment_version"], i["version"], i["results"])
                         for i in brief["needs"] if i["kind"] == "resume")
@@ -77,13 +77,26 @@ def bind(profile):
 def watch(call, emit, once=False, check=lambda brief: None):
     previous = set()
     options = {}
+    known_revision, has_ready = None, False
     while True:
         brief = call("get_producer_brief", **options)
+        # Compact needs cover only the visible orders. The revision covers every
+        # eligible order, so one full read per changed, ambiguous page suffices.
+        enabled = brief.get("interactive") or brief["session"]["state"] == "mine"
+        if not enabled or brief.get("compute_paused"):
+            known_revision, has_ready = None, False
+        elif brief.get("ready_revision") != known_revision:
+            page = brief.get("available", {})
+            has_ready = any(n["kind"] in ("ready", "restore") for n in brief.get("needs", []))
+            if options and not has_ready and page.get("total", 0) > len(page.get("orders", [])):
+                brief = call("get_producer_brief")
+                has_ready = any(n["kind"] in ("ready", "restore") for n in brief["needs"])
+            known_revision = None if brief.get("compute_paused") else brief.get("ready_revision")
         if "interactive" in brief:
             options = {"compact": True}
         if check(brief) is not False:
             inbox = call("get_inbox", mine=True)
-            current = changes(brief, inbox)
+            current = changes(brief, inbox, ready_elsewhere=has_ready)
             if not current - previous or emit(brief) is not False:
                 previous = current
         if once:

@@ -16,6 +16,36 @@ def brief(n=1, occupied=1):
 
 
 class TestWatch(unittest.TestCase):
+    def test_later_pages_wake_once_even_when_first_page_is_held(self):
+        reads, notices = [], []
+        tick = 0
+
+        def call(tool, **args):
+            nonlocal tick
+            if tool == "get_producer_brief":
+                data = brief(tick, occupied=0)
+                data.update(interactive=True, session={"state": "paused"}, needs=[],
+                            ready_revision=("empty", "new", "new", "paused", "back", "back", "empty")[tick],
+                            compute_paused=tick == 3)
+                data["available"]["total"] = 51
+                if not args.get("compact"):
+                    reads.append(tick)
+                    if tick in (1, 2, 4, 5):
+                        data["needs"] = [dict(kind="ready" if tick < 3 else "restore", wo="WO-366", version=2)]
+                return data
+            if tool == "get_inbox":
+                return {}
+            self.assertEqual(tool, "wait_for_producer_change")
+            tick += 1
+            if tick == 7:
+                raise InterruptedError
+            return {"changed": True}
+
+        with self.assertRaises(InterruptedError):
+            watch.watch(call, lambda data: notices.append(data["wake_revision"]))
+        self.assertEqual(reads, [0, 1, 4, 6])
+        self.assertEqual(notices, [1, 4])
+
     def test_use_filtered_needs_over_raw_availability(self):
         b = brief(occupied=0)
         b["needs"] = []

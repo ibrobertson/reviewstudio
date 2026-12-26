@@ -21,6 +21,8 @@ In 1.49 the watch reports new ready and resumable work, including interactive ch
 
 Use the game's already paired producer profile. A notification-only monitor emits a fixed hint for the active harness to consume. Without a host monitor its output is a terminal notice.
 
+An interrupted order can appear in the list of available orders while its handoff still needs inspection. If the first page contains no eligible choices, the watch checks the full brief for later ready orders and verified recoveries. It remembers whether any exist until the ready list changes or production pauses. Producers checking manually can use `get_producer_brief(compact=false)` before reporting an empty queue.
+
     python3 kit/tools/producer_watch.py --project example --harness Codex
 
 The lead-only MCP tool `wait_for_producer_change` takes the brief's `wake_revision` as `after`, the project and `expected_key_id`. It returns a change flag and revision after a change or a bounded wait. The helper waits outside the model, refreshes its brief and personal inbox, and coalesces repeated items. Reconnect by re-reading authoritative state. A disconnected client may see a pending item again. Use the original idempotency key on retries.
