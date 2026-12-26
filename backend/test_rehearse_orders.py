@@ -131,7 +131,7 @@ class RehearsalTests(unittest.TestCase):
             board = json.dumps(dict(depts=dict(art=dict(orders=[dict(id="WO-002")]))))
             c.execute("UPDATE projects SET board_json=?,board_updated_at='2026-01-01T00:00:00Z'", (board,))
             c.execute("""INSERT INTO reviews(id,project_slug,title,work_order,status,created_at,updated_at)
-                         VALUES ('historic','river','Study','ART-012','answered','','')""")
+                         VALUES ('historic','river','Study','WO-001','answered','','')""")
             batch = migration.prepare("river", migration.manifest(c, "river"), self.repo, head)
         with self.assertRaises(ValueError), db.get_conn(immediate=True) as c:
             c.execute("UPDATE production_orders SET version=2 WHERE wo='WO-001'")

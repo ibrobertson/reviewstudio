@@ -142,7 +142,7 @@ A request carries an actor. A registered MCP name selects a server handler. The 
 
 **4. Read or change records**<br>
 Domain handlers enforce scope and validate input. Multi-record writes commonly use an immediate SQLite transaction. The game project slug scopes records. The event stream can tell a browser to reload. Exceptions roll back the transaction. Media and Git operations need separate cleanup.<br>
-[`db.get_conn`](../../backend/db.py#L667) [`production.record_event`](../../backend/production.py#L495) [`events.broadcast_event`](../../backend/events.py#L56)
+[`db.get_conn`](../../backend/db.py#L669) [`production.record_event`](../../backend/production.py#L495) [`events.broadcast_event`](../../backend/events.py#L56)
 
 **5. Return and refresh**<br>
 A successful MCP call includes structuredContent. Application errors may be carried inside a successful HTTP response. The page renders API data and listens for server-sent events. Use the request ID when an operation fails. See Diagnostics.<br>
@@ -201,7 +201,7 @@ flowchart TD
 - **Write** · `game_setup.redeem` → `api_keys` · Repair only • rotate credentials on the existing key · [game_setup.py L239](../../backend/game_setup.py#L239)
 - **Call** · `auth.resolve_actor` → `auth._resolve_actor` · Resolve the actor for this request · [auth.py L304](../../backend/auth.py#L304) [auth.py L314](../../backend/auth.py#L314)
 - **Call** · `auth.resolve_actor` → `producer_recovery.check_write` · Check relevant session-bound writes · [auth.py L310](../../backend/auth.py#L310) [producer_recovery.py L69](../../backend/producer_recovery.py#L69)
-- **Call** · `production.decide_request` → `production._require_director` · Require signed-in game owner · [production.py L2057](../../backend/production.py#L2057) [production.py L476](../../backend/production.py#L476)
+- **Call** · `production.decide_request` → `production._require_director` · Require signed-in game owner · [production.py L2063](../../backend/production.py#L2063) [production.py L476](../../backend/production.py#L476)
 - **Write** · `game_setup.set_interactive` → `producer_profiles` · Game owner sets interactive work for this key, harness and computer · [game_setup.py L161](../../backend/game_setup.py#L161)
 - **Stop** · `auth._resolve_actor` → `HTTP 401` · Reject a revoked or expired API key or disabled account · [auth.py L329](../../backend/auth.py#L329) [auth.py L331](../../backend/auth.py#L331) [auth.py L335](../../backend/auth.py#L335) [auth.py L338](../../backend/auth.py#L338)
 
@@ -294,7 +294,7 @@ flowchart TD
 - **Call** · `work_queue.get_producer_brief` → `producer_startup.reconcile` · Recompute startup revision · [work_queue.py L342](../../backend/work_queue.py#L342) [producer_startup.py L124](../../backend/producer_startup.py#L124)
 - **Call** · `work_queue.get_producer_brief` → `work_queue.producer_needs` · Rank filtered hints for this producer · [work_queue.py L382](../../backend/work_queue.py#L382) [work_queue.py L275](../../backend/work_queue.py#L275)
 - **Call** · `tickets_inbox.get_inbox` → `producer_startup.inbox_token` · Issue a token on the startup path · [tickets_inbox.py L539](../../backend/routers/tickets_inbox.py#L539) [producer_startup.py L237](../../backend/producer_startup.py#L237)
-- **Call** · `production.request_session` → `producer_startup.verify` · Validate a new request before insert · [production.py L2004](../../backend/production.py#L2004) [producer_startup.py L247](../../backend/producer_startup.py#L247)
+- **Call** · `production.request_session` → `producer_startup.verify` · Validate a new request before insert · [production.py L2010](../../backend/production.py#L2010) [producer_startup.py L247](../../backend/producer_startup.py#L247)
 - **Call** · `work_queue.get_producer_brief` → `work_queue.candidates` · Collect available orders · [work_queue.py L376](../../backend/work_queue.py#L376) [work_queue.py L138](../../backend/work_queue.py#L138)
 - **Call** · `work_queue.get_producer_brief` → `producer_pool.revision` · Read the game revision in the same snapshot · [work_queue.py L393](../../backend/work_queue.py#L393) [producer_pool.py L69](../../backend/producer_pool.py#L69)
 - **Branch** · `work_queue.producer_needs` → `Ready or restore hints` · Exclude protected orders and enforce scope before offering new work · [work_queue.py L282](../../backend/work_queue.py#L282) [work_queue.py L318](../../backend/work_queue.py#L318) [work_queue.py L320](../../backend/work_queue.py#L320) [work_queue.py L323](../../backend/work_queue.py#L323)
@@ -331,7 +331,7 @@ For a supervised request, pass startup.revision as startup_revision to get_inbox
 
 **7. Recheck before insertion**<br>
 A new request carries startup_token. The writer recomputes the brief inputs and inbox under the write lock. It rejects conflicting pending scopes (SESSION_OVERLAP), another holder (SESSION_RESERVED) and a stuck checkout (SESSION_STUCK). Exact retries can reuse an existing request. STARTUP_REQUIRED or STARTUP_STALE returns 409. Recheck setup, brief and inbox.<br>
-[`producer_startup.verify`](../../backend/producer_startup.py#L247) [`production.request_session`](../../backend/production.py#L1993) [`production.request_production_session`](../../backend/production.py#L2019)
+[`producer_startup.verify`](../../backend/producer_startup.py#L247) [`production.request_session`](../../backend/production.py#L1999) [`production.request_production_session`](../../backend/production.py#L2025)
 
 > Example with two keys. Key B holds a trout study, and Key A sees no personal checkout. A can still see the visible study under startup.checkouts with mine false. The gate verifies that the data was fetched and remains current. It cannot prove that a model understood the answer or resolved a creative question.
 
@@ -398,24 +398,24 @@ flowchart TD
 
 <details><summary>Connection evidence</summary>
 
-- **MCP** · `producer_session.connect` → `production.request_production_session` · No saved request • submit once · [producer_session.py L253](../../kit/tools/producer_session.py#L253) [producer_session.py L189](../../kit/tools/producer_session.py#L189) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2397](../../backend/production.py#L2397) [production.py L2388](../../backend/production.py#L2388) [production.py L2019](../../backend/production.py#L2019)
-- **Call** · `production.request_production_session` → `production.request_session` · Replay check precedes creation · [production.py L2026](../../backend/production.py#L2026) [production.py L1993](../../backend/production.py#L1993)
-- **Call** · `production.request_production_session` → `events.push_notification_ping` · After commit, wake the owner for a new pending request · [production.py L2030](../../backend/production.py#L2030) [events.py L104](../../backend/events.py#L104)
-- **Write** · `production.request_session` → `production_session_requests` · Store a request only · [production.py L2005](../../backend/production.py#L2005)
-- **Human** · `ProductionView.decide` → `production.decide_request` · Owner clicks Approve or Decline in Production · [ProductionView.tsx L263](../../frontend/src/components/ProductionView.tsx#L263) [production.py L2051](../../backend/production.py#L2051) [production.py L2057](../../backend/production.py#L2057)
-- **Write** · `production.decide_request` → `production_session_requests` · Close pending request on either verdict · [production.py L2066](../../backend/production.py#L2066) [production.py L2084](../../backend/production.py#L2084)
-- **Write** · `production.decide_request` → `production_grants` · Approval only • bind holder, scope and deadline · [production.py L2086](../../backend/production.py#L2086)
-- **MCP** · `producer_session.connect` → `production.acquire_producer_session` · Approved grant and no saved lease · [producer_session.py L272](../../kit/tools/producer_session.py#L272) [producer_session.py L189](../../kit/tools/producer_session.py#L189) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2400](../../backend/production.py#L2400) [production.py L2388](../../backend/production.py#L2388) [production.py L2177](../../backend/production.py#L2177)
-- **MCP** · `producer_session.connect` → `production.reconnect_producer_session` · Existing lease • same identity and deadline, fresh fence · [producer_session.py L281](../../kit/tools/producer_session.py#L281) [producer_session.py L189](../../kit/tools/producer_session.py#L189) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2403](../../backend/production.py#L2403) [production.py L2388](../../backend/production.py#L2388) [production.py L2206](../../backend/production.py#L2206)
-- **Call** · `production.reconnect_producer_session` → `producer_recovery.verify` · Check the original supervisor and generation · [production.py L2212](../../backend/production.py#L2212) [producer_recovery.py L57](../../backend/producer_recovery.py#L57)
-- **Call** · `production.reconnect_producer_session` → `session_limits.occupied` · Refuse reconnect while capacity is occupied · [production.py L2219](../../backend/production.py#L2219) [session_limits.py L91](../../backend/session_limits.py#L91)
-- **Write** · `production.reconnect_producer_session` → `production_leases` · Increment the fence on a live lease · [production.py L2223](../../backend/production.py#L2223)
-- **MCP** · `producer_session.beat` → `production.heartbeat_producer_session` · Check cancellation without extending expiry · [producer_session.py L304](../../kit/tools/producer_session.py#L304) [producer_session.py L189](../../kit/tools/producer_session.py#L189) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2407](../../backend/production.py#L2407) [production.py L2388](../../backend/production.py#L2388) [production.py L2282](../../backend/production.py#L2282)
-- **MCP** · `producer_session.run` → `production.end_production_session` · Time threshold reached with no unfinished holds or task · [producer_session.py L777](../../kit/tools/producer_session.py#L777) [producer_session.py L189](../../kit/tools/producer_session.py#L189) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2417](../../backend/production.py#L2417) [production.py L2388](../../backend/production.py#L2388) [production.py L2352](../../backend/production.py#L2352)
-- **Call** · `production.decide_request` → `events.push_notification_ping` · Wake owner tabs after approval or decline · [production.py L2096](../../backend/production.py#L2096) [events.py L104](../../backend/events.py#L104)
-- **Call** · `production.acquire_producer_session` → `production.acquire` · Recheck identity and consume the approved grant · [production.py L2187](../../backend/production.py#L2187) [production.py L2137](../../backend/production.py#L2137)
-- **Write** · `production.acquire` → `production_leases` · Create a bounded producer lease · [production.py L2162](../../backend/production.py#L2162)
-- **Write** · `production.revoke_grant` → `production_grants` · Owner revokes a grant · [production.py L2119](../../backend/production.py#L2119)
+- **MCP** · `producer_session.connect` → `production.request_production_session` · No saved request • submit once · [producer_session.py L253](../../kit/tools/producer_session.py#L253) [producer_session.py L189](../../kit/tools/producer_session.py#L189) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2403](../../backend/production.py#L2403) [production.py L2394](../../backend/production.py#L2394) [production.py L2025](../../backend/production.py#L2025)
+- **Call** · `production.request_production_session` → `production.request_session` · Replay check precedes creation · [production.py L2032](../../backend/production.py#L2032) [production.py L1999](../../backend/production.py#L1999)
+- **Call** · `production.request_production_session` → `events.push_notification_ping` · After commit, wake the owner for a new pending request · [production.py L2036](../../backend/production.py#L2036) [events.py L104](../../backend/events.py#L104)
+- **Write** · `production.request_session` → `production_session_requests` · Store a request only · [production.py L2011](../../backend/production.py#L2011)
+- **Human** · `ProductionView.decide` → `production.decide_request` · Owner clicks Approve or Decline in Production · [ProductionView.tsx L263](../../frontend/src/components/ProductionView.tsx#L263) [production.py L2057](../../backend/production.py#L2057) [production.py L2063](../../backend/production.py#L2063)
+- **Write** · `production.decide_request` → `production_session_requests` · Close pending request on either verdict · [production.py L2072](../../backend/production.py#L2072) [production.py L2090](../../backend/production.py#L2090)
+- **Write** · `production.decide_request` → `production_grants` · Approval only • bind holder, scope and deadline · [production.py L2092](../../backend/production.py#L2092)
+- **MCP** · `producer_session.connect` → `production.acquire_producer_session` · Approved grant and no saved lease · [producer_session.py L272](../../kit/tools/producer_session.py#L272) [producer_session.py L189](../../kit/tools/producer_session.py#L189) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2406](../../backend/production.py#L2406) [production.py L2394](../../backend/production.py#L2394) [production.py L2183](../../backend/production.py#L2183)
+- **MCP** · `producer_session.connect` → `production.reconnect_producer_session` · Existing lease • same identity and deadline, fresh fence · [producer_session.py L281](../../kit/tools/producer_session.py#L281) [producer_session.py L189](../../kit/tools/producer_session.py#L189) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2409](../../backend/production.py#L2409) [production.py L2394](../../backend/production.py#L2394) [production.py L2212](../../backend/production.py#L2212)
+- **Call** · `production.reconnect_producer_session` → `producer_recovery.verify` · Check the original supervisor and generation · [production.py L2218](../../backend/production.py#L2218) [producer_recovery.py L57](../../backend/producer_recovery.py#L57)
+- **Call** · `production.reconnect_producer_session` → `session_limits.occupied` · Refuse reconnect while capacity is occupied · [production.py L2225](../../backend/production.py#L2225) [session_limits.py L91](../../backend/session_limits.py#L91)
+- **Write** · `production.reconnect_producer_session` → `production_leases` · Increment the fence on a live lease · [production.py L2229](../../backend/production.py#L2229)
+- **MCP** · `producer_session.beat` → `production.heartbeat_producer_session` · Check cancellation without extending expiry · [producer_session.py L304](../../kit/tools/producer_session.py#L304) [producer_session.py L189](../../kit/tools/producer_session.py#L189) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2413](../../backend/production.py#L2413) [production.py L2394](../../backend/production.py#L2394) [production.py L2288](../../backend/production.py#L2288)
+- **MCP** · `producer_session.run` → `production.end_production_session` · Time threshold reached with no unfinished holds or task · [producer_session.py L777](../../kit/tools/producer_session.py#L777) [producer_session.py L189](../../kit/tools/producer_session.py#L189) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2423](../../backend/production.py#L2423) [production.py L2394](../../backend/production.py#L2394) [production.py L2358](../../backend/production.py#L2358)
+- **Call** · `production.decide_request` → `events.push_notification_ping` · Wake owner tabs after approval or decline · [production.py L2102](../../backend/production.py#L2102) [events.py L104](../../backend/events.py#L104)
+- **Call** · `production.acquire_producer_session` → `production.acquire` · Recheck identity and consume the approved grant · [production.py L2193](../../backend/production.py#L2193) [production.py L2143](../../backend/production.py#L2143)
+- **Write** · `production.acquire` → `production_leases` · Create a bounded producer lease · [production.py L2168](../../backend/production.py#L2168)
+- **Write** · `production.revoke_grant` → `production_grants` · Owner revokes a grant · [production.py L2125](../../backend/production.py#L2125)
 - **Call** · `producer_session.connect` → `producer_session.startup` · Recheck startup before a request, acquisition or reconnect · [producer_session.py L241](../../kit/tools/producer_session.py#L241) [producer_session.py L249](../../kit/tools/producer_session.py#L249) [producer_session.py L251](../../kit/tools/producer_session.py#L251) [producer_session.py L269](../../kit/tools/producer_session.py#L269) [producer_session.py L275](../../kit/tools/producer_session.py#L275) [producer_session.py L199](../../kit/tools/producer_session.py#L199)
 - **Call** · `producer_session.connect` → `producer_session.snapshot` · While waiting, check the request and the associated grant · [producer_session.py L261](../../kit/tools/producer_session.py#L261) [producer_session.py L287](../../kit/tools/producer_session.py#L287) [producer_session.py L216](../../kit/tools/producer_session.py#L216)
 - **MCP** · `producer_session.connect` → `work_queue.wait_for_producer_change` · Still pending • wait up to 20 seconds before checking again · [producer_session.py L265](../../kit/tools/producer_session.py#L265) [producer_session.py L189](../../kit/tools/producer_session.py#L189) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L325](../../backend/app.py#L325) [work_queue.py L38](../../backend/work_queue.py#L38) [work_queue.py L657](../../backend/work_queue.py#L657) [work_queue.py L658](../../backend/work_queue.py#L658)
@@ -425,19 +425,19 @@ flowchart TD
 
 **1. Ask for a window**<br>
 A request describes client, scope, worker limit and duration. Retrying the same operation can return its recorded receipt. A request is pending until the owner acts. A request cannot start workers.<br>
-[`production.request_session`](../../backend/production.py#L1993) [`production.replay`](../../backend/production.py#L536) [`production.remember`](../../backend/production.py#L550)
+[`production.request_session`](../../backend/production.py#L1999) [`production.replay`](../../backend/production.py#L536) [`production.remember`](../../backend/production.py#L550)
 
 **2. Owner decides**<br>
 decide_request checks the signed-in game owner and pending state. Approval validates that the selected key belongs to an eligible lead. The writer checks every named order against that user and key before creating the grant. Decline closes the request. A conflicting holder or Stuck order leaves the request pending. The owner can decline it.<br>
-[`production.decide_request`](../../backend/production.py#L2052) [`production._key_owner_actor`](../../backend/production.py#L2100) [`producer_startup.verify_scope`](../../backend/producer_startup.py#L265)
+[`production.decide_request`](../../backend/production.py#L2058) [`production._key_owner_actor`](../../backend/production.py#L2106) [`producer_startup.verify_scope`](../../backend/producer_startup.py#L265)
 
 **3. Acquire once**<br>
 acquire checks the holder user, key, client, unused grant and expiry. It rejects a competing live lease. Under the write lock it checks all named orders again before consuming the grant and assigning a new fence number. A conflict leaves the grant unused. Retry after the handoff if the grant is still valid.<br>
-[`production.acquire`](../../backend/production.py#L2137) [`producer_startup.recheck_scope`](../../backend/producer_startup.py#L286) [`production.acquire_producer_session`](../../backend/production.py#L2177)
+[`production.acquire`](../../backend/production.py#L2143) [`producer_startup.recheck_scope`](../../backend/producer_startup.py#L286) [`production.acquire_producer_session`](../../backend/production.py#L2183)
 
 **4. Coordinate and stop**<br>
 Lease-bound order writes check the live lease, identity, fence and approved scope. Heartbeats report cancellation. The owner can revoke. End collects open worker information in a handoff. A heartbeat does not extend authorization. The supervisor must stop its local processes.<br>
-[`production._order_writer`](../../backend/production.py#L566) [`production.heartbeat_producer_session`](../../backend/production.py#L2282) [`production.revoke_grant`](../../backend/production.py#L2109) [`production.end`](../../backend/production.py#L2325)
+[`production._order_writer`](../../backend/production.py#L566) [`production.heartbeat_producer_session`](../../backend/production.py#L2288) [`production.revoke_grant`](../../backend/production.py#L2115) [`production.end`](../../backend/production.py#L2331)
 
 > A session coordinates broader production. Assigned checkout work has its own authorization path. The lease is not a universal middleware check on every tool. It also does not grant merge approval.
 
@@ -690,10 +690,10 @@ flowchart TD
 
 - **Call** · `db.init_db` → `state_tracking.install` · Install tracking during initialization · [db.py L620](../../backend/db.py#L620) [state_tracking.py L140](../../backend/state_tracking.py#L140)
 - **Call** · `state_tracking.install` → `state_tracking.install_stream` · Build per-stream tracking · [state_tracking.py L154](../../backend/state_tracking.py#L154) [state_tracking.py L103](../../backend/state_tracking.py#L103)
-- **Call** · `db.get_conn` → `state_tracking.attach_origin` · Bind the request origin · [db.py L673](../../backend/db.py#L673) [state_tracking.py L19](../../backend/state_tracking.py#L19)
+- **Call** · `db.get_conn` → `state_tracking.attach_origin` · Bind the request origin · [db.py L675](../../backend/db.py#L675) [state_tracking.py L19](../../backend/state_tracking.py#L19)
 - **Call** · `diagnostics.state_history` → `state_tracking.history` · Load state transitions · [diagnostics.py L342](../../backend/diagnostics.py#L342) [state_tracking.py L198](../../backend/state_tracking.py#L198)
 - **Call** · `state_tracking.history` → `state_tracking.audit` · Include integrity findings · [state_tracking.py L219](../../backend/state_tracking.py#L219) [state_tracking.py L163](../../backend/state_tracking.py#L163)
-- **Call** · `production._build_snapshot` → `workflow.order_card` · Project an order into its card · [production.py L1060](../../backend/production.py#L1060) [workflow.py L374](../../backend/workflow.py#L374)
+- **Call** · `production._build_snapshot` → `workflow.order_card` · Project an order into its card · [production.py L1065](../../backend/production.py#L1065) [workflow.py L374](../../backend/workflow.py#L374)
 
 </details>
 
@@ -703,7 +703,7 @@ Startup installs the rules, stream triggers and an initial inventory in one SQLi
 
 **2. Verify the write**<br>
 A heartbeat cannot submit a review. SQLite checks the actual submission link, protected reviews, merge proof, versions and roadmap parent relationships. The service also checks current rounds, permissions and remote Git evidence. A rejected write rolls back. The request log can still record the failure code.<br>
-[`claims.heartbeat_claim`](../../backend/claims.py#L809) [`state_checkout_issues`](../../backend/state_rules.sql#L46) [`state_integration_issues`](../../backend/state_rules.sql#L122) [`db.get_conn`](../../backend/db.py#L667)
+[`claims.heartbeat_claim`](../../backend/claims.py#L809) [`state_checkout_issues`](../../backend/state_rules.sql#L46) [`state_integration_issues`](../../backend/state_rules.sql#L122) [`db.get_conn`](../../backend/db.py#L669)
 
 **3. Record the change**<br>
 A trigger on each tracked table writes the old and new values alongside the change. A temporary trigger links the request, user and key when available. Direct SQLite writers can record changes without a web request. A rolled-back change leaves no history entry. Sequence numbers order committed entries.<br>
@@ -767,13 +767,13 @@ flowchart TD
 - **Call** · `assignments.build` → `assignments._brief` · Read the order brief · [assignments.py L173](../../backend/assignments.py#L173) [assignments.py L18](../../backend/assignments.py#L18)
 - **Call** · `assignments.build` → `assignments._documents` · Resolve documents · [assignments.py L179](../../backend/assignments.py#L179) [assignments.py L60](../../backend/assignments.py#L60)
 - **Call** · `assignments.build` → `assignments._return_template` · Build the expected return · [assignments.py L223](../../backend/assignments.py#L223) [assignments.py L102](../../backend/assignments.py#L102)
-- **Call** · `production.progress` → `production._order_writer` · Check order write access · [production.py L1865](../../backend/production.py#L1865) [production.py L566](../../backend/production.py#L566)
-- **Call** · `production.progress` → `production._worker_update` · Validate the worker update · [production.py L1891](../../backend/production.py#L1891) [production.py L1924](../../backend/production.py#L1924) [production.py L1809](../../backend/production.py#L1809)
+- **Call** · `production.progress` → `production._order_writer` · Check order write access · [production.py L1871](../../backend/production.py#L1871) [production.py L566](../../backend/production.py#L566)
+- **Call** · `production.progress` → `production._worker_update` · Validate the worker update · [production.py L1897](../../backend/production.py#L1897) [production.py L1930](../../backend/production.py#L1930) [production.py L1815](../../backend/production.py#L1815)
 - **Call** · `department_results._submit` → `assignments.build` · Reconstruct current assignment · [department_results.py L291](../../backend/department_results.py#L291) [assignments.py L133](../../backend/assignments.py#L133)
 - **Call** · `department_results._submit` → `department_results._save` · Record a non-replayed result · [department_results.py L300](../../backend/department_results.py#L300) [department_results.py L204](../../backend/department_results.py#L204)
 - **Call** · `department_results._save` → `department_results._validate_assignment` · Check assignment · [department_results.py L207](../../backend/department_results.py#L207) [department_results.py L101](../../backend/department_results.py#L101)
 - **Call** · `department_results._save` → `department_results._validate` · Check evidence · [department_results.py L221](../../backend/department_results.py#L221) [department_results.py L110](../../backend/department_results.py#L110)
-- **Call** · `department_results._save` → `production.progress` · Record corresponding progress · [department_results.py L224](../../backend/department_results.py#L224) [production.py L1861](../../backend/production.py#L1861)
+- **Call** · `department_results._save` → `production.progress` · Record corresponding progress · [department_results.py L224](../../backend/department_results.py#L224) [production.py L1867](../../backend/production.py#L1867)
 - **Write** · `department_results._save` → `department_results` · Persist the department result · [department_results.py L258](../../backend/department_results.py#L258)
 
 </details>
@@ -788,7 +788,7 @@ The return template fingerprints scope, holder, checkout version, branch, paths,
 
 **3. Record the worker**<br>
 Progress validates the actor, claim, role and reservation. A first update creates the worker run. Later updates compare run ID and version. Every update appends a checkpoint with the next step, evidence and remaining checks. An unfinished run in the same role blocks a duplicate. A stale run version returns 409.<br>
-[`production.progress`](../../backend/production.py#L1861) [`production._worker_update`](../../backend/production.py#L1809) [`production._run_matches_claim`](../../backend/production.py#L649)
+[`production.progress`](../../backend/production.py#L1867) [`production._worker_update`](../../backend/production.py#L1815) [`production._run_matches_claim`](../../backend/production.py#L649)
 
 **4. Validate the return**<br>
 The producer submits a result against the current assignment. Validation checks allowed role, changed paths, full revision format, unique evidence IDs, criterion names, references and file types. The server computes attachment hashes for retries. Out-of-scope paths or invented criteria are rejected. Missing proof and failed checks are recorded as gaps.<br>
@@ -829,7 +829,15 @@ flowchart TD
   N12["workflow.creative_question"]
   N13["department_results.cleared_study"]
   N14["Preserve checkout"]
-  N15["reviews"]
+  N15["db.init_db"]
+  N16["review_parents.install"]
+  N17["review_parents.resolve"]
+  N18["review_parents.create"]
+  N19["claims.mint_next_wo"]
+  N20["reviews.update_review"]
+  N21["review_parents.require"]
+  N22["production_orders"]
+  N23["reviews"]
   N0 -->|"Call · Text-only checkout submission"| N1
   N2 -->|"Call · Question with saved evidence and a study receipt"| N1
   N3 -->|"HTTP · Multipart media upload"| N4
@@ -843,7 +851,13 @@ flowchart TD
   N11 -->|"Call · Check the selected visual results independently of delivery"| N12
   N1 -->|"Call · Recheck the editor, media result and evidence IDs before committing a study"| N13
   N7 -.->|"Branch · A cleared study leaves the assignment active and preserves the delivery field"| N14
-  N1 -.->|"Write · Create the review record"| N15
+  N15 -->|"Call · Check legacy reviews and install same-game parent constraints"| N16
+  N1 -->|"Call · Resolve the order inside the upload transaction"| N17
+  N17 -->|"Call · Create a parent only when missing"| N18
+  N18 -->|"Call · Allocate a project number for an unnamed order"| N19
+  N20 -->|"Call · Validate an explicit reassignment"| N21
+  N18 -.->|"Write · Store the parent before inserting its review"| N22
+  N1 -.->|"Write · Create the review record"| N23
 ```
 
 <details><summary>Connection evidence</summary>
@@ -852,16 +866,22 @@ flowchart TD
 - **Call** · `department_results.ask_creative_question` → `reviews.publish_review` · Question with saved evidence and a study receipt · [department_results.py L467](../../backend/department_results.py#L467) [reviews.py L230](../../backend/routers/reviews.py#L230)
 - **HTTP** · `reviewstudio_mcp._handle_local_create_review` → `reviews.create_review` · Multipart media upload · [reviewstudio_mcp.py L259](../../kit/tools/reviewstudio_mcp.py#L259) [reviews.py L219](../../backend/routers/reviews.py#L219)
 - **Call** · `reviews.create_review` → `reviews.publish_review` · Pass metadata and uploaded files · [reviews.py L227](../../backend/routers/reviews.py#L227) [reviews.py L230](../../backend/routers/reviews.py#L230)
-- **Call** · `reviews.publish_review` → `reviews.check_submission` · Validate submission access · [reviews.py L403](../../backend/routers/reviews.py#L403) [reviews.py L187](../../backend/routers/reviews.py#L187)
-- **Call** · `reviews.publish_review` → `workflow.before_publish` · Apply relevant workflow gates · [reviews.py L453](../../backend/routers/reviews.py#L453) [workflow.py L182](../../backend/workflow.py#L182)
-- **Call** · `reviews.publish_review` → `claims.on_review_uploaded` · Update linked checkout · [reviews.py L499](../../backend/routers/reviews.py#L499) [claims.py L323](../../backend/claims.py#L323)
-- **Call** · `reviews.publish_review` → `workflow.pin` · Bind relevant delivery evidence · [reviews.py L508](../../backend/routers/reviews.py#L508) [workflow.py L207](../../backend/workflow.py#L207)
-- **Call** · `reviews.publish_review` → `producer_recovery.record_publication` · Save a session receipt when applicable · [reviews.py L509](../../backend/routers/reviews.py#L509) [producer_recovery.py L108](../../backend/producer_recovery.py#L108)
-- **Call** · `reviews.publish_review` → `reviews._notify_new_review` · Notify relevant viewers · [reviews.py L517](../../backend/routers/reviews.py#L517) [reviews.py L151](../../backend/routers/reviews.py#L151)
+- **Call** · `reviews.publish_review` → `reviews.check_submission` · Validate submission access · [reviews.py L403](../../backend/routers/reviews.py#L403) [reviews.py L435](../../backend/routers/reviews.py#L435) [reviews.py L187](../../backend/routers/reviews.py#L187)
+- **Call** · `reviews.publish_review` → `workflow.before_publish` · Apply relevant workflow gates · [reviews.py L458](../../backend/routers/reviews.py#L458) [workflow.py L182](../../backend/workflow.py#L182)
+- **Call** · `reviews.publish_review` → `claims.on_review_uploaded` · Update linked checkout · [reviews.py L504](../../backend/routers/reviews.py#L504) [claims.py L323](../../backend/claims.py#L323)
+- **Call** · `reviews.publish_review` → `workflow.pin` · Bind relevant delivery evidence · [reviews.py L513](../../backend/routers/reviews.py#L513) [workflow.py L207](../../backend/workflow.py#L207)
+- **Call** · `reviews.publish_review` → `producer_recovery.record_publication` · Save a session receipt when applicable · [reviews.py L514](../../backend/routers/reviews.py#L514) [producer_recovery.py L108](../../backend/producer_recovery.py#L108)
+- **Call** · `reviews.publish_review` → `reviews._notify_new_review` · Notify relevant viewers · [reviews.py L522](../../backend/routers/reviews.py#L522) [reviews.py L151](../../backend/routers/reviews.py#L151)
 - **Call** · `workflow.review` → `workflow.creative_question` · Check the selected visual results independently of delivery · [workflow.py L132](../../backend/workflow.py#L132) [workflow.py L137](../../backend/workflow.py#L137)
-- **Call** · `reviews.publish_review` → `department_results.cleared_study` · Recheck the editor, media result and evidence IDs before committing a study · [reviews.py L450](../../backend/routers/reviews.py#L450) [department_results.py L396](../../backend/department_results.py#L396)
+- **Call** · `reviews.publish_review` → `department_results.cleared_study` · Recheck the editor, media result and evidence IDs before committing a study · [reviews.py L455](../../backend/routers/reviews.py#L455) [department_results.py L396](../../backend/department_results.py#L396)
 - **Branch** · `claims.on_review_uploaded` → `Preserve checkout` · A cleared study leaves the assignment active and preserves the delivery field · [claims.py L339](../../backend/claims.py#L339) [claims.py L340](../../backend/claims.py#L340)
-- **Write** · `reviews.publish_review` → `reviews` · Create the review record · [reviews.py L458](../../backend/routers/reviews.py#L458)
+- **Call** · `db.init_db` → `review_parents.install` · Check legacy reviews and install same-game parent constraints · [db.py L622](../../backend/db.py#L622) [review_parents.py L72](../../backend/review_parents.py#L72)
+- **Call** · `reviews.publish_review` → `review_parents.resolve` · Resolve the order inside the upload transaction · [reviews.py L433](../../backend/routers/reviews.py#L433) [review_parents.py L36](../../backend/review_parents.py#L36)
+- **Call** · `review_parents.resolve` → `review_parents.create` · Create a parent only when missing · [review_parents.py L47](../../backend/review_parents.py#L47) [review_parents.py L56](../../backend/review_parents.py#L56) [review_parents.py L16](../../backend/review_parents.py#L16)
+- **Call** · `review_parents.create` → `claims.mint_next_wo` · Allocate a project number for an unnamed order · [review_parents.py L20](../../backend/review_parents.py#L20) [claims.py L399](../../backend/claims.py#L399)
+- **Call** · `reviews.update_review` → `review_parents.require` · Validate an explicit reassignment · [reviews.py L748](../../backend/routers/reviews.py#L748) [review_parents.py L28](../../backend/review_parents.py#L28)
+- **Write** · `review_parents.create` → `production_orders` · Store the parent before inserting its review · [review_parents.py L21](../../backend/review_parents.py#L21)
+- **Write** · `reviews.publish_review` → `reviews` · Create the review record · [reviews.py L463](../../backend/routers/reviews.py#L463)
 
 </details>
 
@@ -877,15 +897,19 @@ The editor template names the exact non-editor result IDs. A READY return must r
 submit_for_review and uploaded reviews share publication logic. Preflight checks the game and quota. The server streams bounded files and inspects media. Under the write lock, it checks department access again. Upload failure cleans the new review folder. A mismatched department cannot be used to dodge scope.<br>
 [`work_queue.submit_for_review`](../../backend/work_queue.py#L616) [`reviews.publish_review`](../../backend/routers/reviews.py#L230) [`reviews.check_submission`](../../backend/routers/reviews.py#L187) [`storage.write_upload_limited`](../../backend/storage.py#L56)
 
-**4. Ask a visual question**<br>
+**4. Bind the review to its work order**<br>
+Every round needs an order in the same game. Under the upload lock, Studio checks the order or creates a parent for older producers. An unnumbered follow-up can reuse the same automatically created order by discussion. The parent and review commit together. The database rejects missing parents and detaching edits. A new parent alone does not schedule work, approve delivery or grant a checkout.<br>
+[`review_parents.resolve`](../../backend/review_parents.py#L36) [`review_parents.create`](../../backend/review_parents.py#L16) [`review_parents.install`](../../backend/review_parents.py#L72) [`review_parents.require`](../../backend/review_parents.py#L28)
+
+**5. Ask a visual question**<br>
 A cleared study needs a current media result named by its editor. A partial visual-only result can defer unrun implementation checks. The publisher verifies the files, saves the selected IDs and uses a separate thread. The checkout retains its owner, state and delivery reference. The brief marks an open study as waiting and skips its resume hint. Independent orders remain available. Text alone cannot offer a visual question. A study approval cannot integrate a commit.<br>
 [`work_queue.producer_needs`](../../backend/work_queue.py#L275) [`workflow.review`](../../backend/workflow.py#L61) [`workflow.creative_question`](../../backend/workflow.py#L137) [`department_results.cleared_study`](../../backend/department_results.py#L396) [`department_results.ask_creative_question`](../../backend/department_results.py#L410) [`claims.on_review_uploaded`](../../backend/claims.py#L323)
 
-**5. Pin the exact delivery**<br>
+**6. Pin the exact delivery**<br>
 before_publish rebuilds the managed assignment and checks ready state, title, department, branch and commit. The transaction saves the review and media, binds the checkout, and pins the assignment, results, paths and target scope. A question or preview with no commit skips this commit gate and cannot qualify for integration.<br>
 [`workflow.before_publish`](../../backend/workflow.py#L182) [`claims.on_review_uploaded`](../../backend/claims.py#L323) [`workflow.pin`](../../backend/workflow.py#L207)
 
-**6. Notify the audience**<br>
+**7. Notify the audience**<br>
 Publication creates eligible notifications and emits review and claim events after committing. The browser can reload the visible round and its media. A delivered notification proves neither review nor approval.<br>
 [`reviews._notify_new_review`](../../backend/routers/reviews.py#L151) [`notifications.notify`](../../backend/notifications.py#L103) [`events.broadcast_event`](../../backend/events.py#L56)
 
@@ -958,18 +982,18 @@ flowchart TD
 
 <details><summary>Connection evidence</summary>
 
-- **Write** · `reviews.submit_feedback` → `feedback_entries` · Record the answer · [reviews.py L813](../../backend/routers/reviews.py#L813) [reviews.py L862](../../backend/routers/reviews.py#L862)
-- **Write** · `reviews.submit_feedback` → `reviews` · Update review state when applicable · [reviews.py L876](../../backend/routers/reviews.py#L876)
-- **Write** · `reviews.submit_feedback` → `claims` · Update the checkout on applicable decisions · [reviews.py L890](../../backend/routers/reviews.py#L890) [reviews.py L892](../../backend/routers/reviews.py#L892)
+- **Write** · `reviews.submit_feedback` → `feedback_entries` · Record the answer · [reviews.py L821](../../backend/routers/reviews.py#L821) [reviews.py L870](../../backend/routers/reviews.py#L870)
+- **Write** · `reviews.submit_feedback` → `reviews` · Update review state when applicable · [reviews.py L884](../../backend/routers/reviews.py#L884)
+- **Write** · `reviews.submit_feedback` → `claims` · Update the checkout on applicable decisions · [reviews.py L898](../../backend/routers/reviews.py#L898) [reviews.py L900](../../backend/routers/reviews.py#L900)
 - **Call** · `tickets_inbox.build_inbox` → `production.FeedbackPlan` · Build per-game routing · [tickets_inbox.py L598](../../backend/routers/tickets_inbox.py#L598) [production.py L662](../../backend/production.py#L662)
 - **Call** · `tickets_inbox.build_inbox` → `replies.inbox_replies` · Include eligible replies · [tickets_inbox.py L715](../../backend/routers/tickets_inbox.py#L715) [replies.py L454](../../backend/replies.py#L454)
 - **Call** · `production.FeedbackPlan` → `review_flow.next_action` · Determine the action · [production.py L712](../../backend/production.py#L712) [review_flow.py L43](../../backend/review_flow.py#L43)
 - **Call** · `production.FeedbackPlan` → `claims.review_assignment` · Resolve the recipient · [production.py L683](../../backend/production.py#L683) [claims.py L240](../../backend/claims.py#L240)
 - **Data** · `work_queue.get_producer_brief` → `producer_session.answers` · Select one live review from the personal brief, including replies on ordinary holds · [work_queue.py L404](../../backend/work_queue.py#L404) [producer_session.py L723](../../kit/tools/producer_session.py#L723) [producer_session.py L749](../../kit/tools/producer_session.py#L749) [producer_session.py L599](../../kit/tools/producer_session.py#L599) [producer_session.py L600](../../kit/tools/producer_session.py#L600) [producer_session.py L602](../../kit/tools/producer_session.py#L602) [producer_session.py L606](../../kit/tools/producer_session.py#L606)
-- **Branch** · `production.advance` → `Route without moving` · Require current linked feedback, keep the order fields and advance the version · [production.py L1635](../../backend/production.py#L1635) [production.py L1637](../../backend/production.py#L1637) [production.py L1695](../../backend/production.py#L1695) [production.py L1737](../../backend/production.py#L1737)
-- **Call** · `production.advance_work_order` → `production.advance` · Apply the requested disposition · [production.py L1768](../../backend/production.py#L1768) [production.py L1604](../../backend/production.py#L1604)
-- **Write** · `production.advance` → `feedback_entries` · Acknowledge the handled entries in the write · [production.py L1726](../../backend/production.py#L1726)
-- **Human** · `ReviewDetail` → `reviews.submit_feedback` · Send the review decision and any notes · [ReviewDetail.tsx L523](../../frontend/src/components/ReviewDetail.tsx#L523) [api.ts L342](../../frontend/src/api.ts#L342) [reviews.py L784](../../backend/routers/reviews.py#L784)
+- **Branch** · `production.advance` → `Route without moving` · Require current linked feedback, keep the order fields and advance the version · [production.py L1641](../../backend/production.py#L1641) [production.py L1643](../../backend/production.py#L1643) [production.py L1701](../../backend/production.py#L1701) [production.py L1743](../../backend/production.py#L1743)
+- **Call** · `production.advance_work_order` → `production.advance` · Apply the requested disposition · [production.py L1774](../../backend/production.py#L1774) [production.py L1609](../../backend/production.py#L1609)
+- **Write** · `production.advance` → `feedback_entries` · Acknowledge the handled entries in the write · [production.py L1732](../../backend/production.py#L1732)
+- **Human** · `ReviewDetail` → `reviews.submit_feedback` · Send the review decision and any notes · [ReviewDetail.tsx L523](../../frontend/src/components/ReviewDetail.tsx#L523) [api.ts L342](../../frontend/src/api.ts#L342) [reviews.py L792](../../backend/routers/reviews.py#L792)
 - **Call** · `tickets_inbox.get_inbox` → `tickets_inbox.build_inbox` · Build the requested inbox under the resolved identity · [tickets_inbox.py L534](../../backend/routers/tickets_inbox.py#L534) [tickets_inbox.py L543](../../backend/routers/tickets_inbox.py#L543)
 - **Branch** · `review_flow.next_action` → `discuss` · Discussion request or applicable discussion state · [review_flow.py L44](../../backend/review_flow.py#L44) [review_flow.py L54](../../backend/review_flow.py#L54)
 - **Branch** · `review_flow.next_action` → `wait` · Dependencies block action · [review_flow.py L44](../../backend/review_flow.py#L44) [review_flow.py L56](../../backend/review_flow.py#L56)
@@ -979,18 +1003,18 @@ flowchart TD
 - **Branch** · `review_flow.next_action` → `reconcile` · Approved commit without an active checkout · [review_flow.py L44](../../backend/review_flow.py#L44) [review_flow.py L68](../../backend/review_flow.py#L68)
 - **Branch** · `review_flow.next_action` → `resolve_hold` · Integration has outstanding reasons · [review_flow.py L44](../../backend/review_flow.py#L44) [review_flow.py L72](../../backend/review_flow.py#L72)
 - **Branch** · `review_flow.next_action` → `merge_queue` · Eligible and queued • still needs separate integration · [review_flow.py L44](../../backend/review_flow.py#L44) [review_flow.py L74](../../backend/review_flow.py#L74)
-- **Branch** · `reviews.submit_feedback` → `Official decision and notes` · A Pow Wow answer overrides the submitted decision. Otherwise an approval can retain comments · [reviews.py L852](../../backend/routers/reviews.py#L852) [reviews.py L853](../../backend/routers/reviews.py#L853) [reviews.py L865](../../backend/routers/reviews.py#L865) [reviews.py L870](../../backend/routers/reviews.py#L870)
-- **Branch** · `reviews.submit_feedback` → `Advisory response` · A commenter without decision permission goes down the advisory path · [reviews.py L799](../../backend/routers/reviews.py#L799) [reviews.py L811](../../backend/routers/reviews.py#L811)
+- **Branch** · `reviews.submit_feedback` → `Official decision and notes` · A Pow Wow answer overrides the submitted decision. Otherwise an approval can retain comments · [reviews.py L860](../../backend/routers/reviews.py#L860) [reviews.py L861](../../backend/routers/reviews.py#L861) [reviews.py L873](../../backend/routers/reviews.py#L873) [reviews.py L878](../../backend/routers/reviews.py#L878)
+- **Branch** · `reviews.submit_feedback` → `Advisory response` · A commenter without decision permission goes down the advisory path · [reviews.py L807](../../backend/routers/reviews.py#L807) [reviews.py L819](../../backend/routers/reviews.py#L819)
 
 </details>
 
 **1. Read the live discussion**<br>
 ReviewDetail presents media, questions and prior rounds. The server groups round currency by game, normalized WO and discussion. A repeated title on another order cannot give it this answer. Explicit replacements retire a source round. A new order keeps its own decisions.<br>
-[`ReviewDetail.ReviewDetail`](../../frontend/src/components/ReviewDetail.tsx#L174) [`reviews.get_review`](../../backend/routers/reviews.py#L562) [`review_flow.current_rounds`](../../backend/review_flow.py#L11) [`production.replace_round`](../../backend/production.py#L1202)
+[`ReviewDetail.ReviewDetail`](../../frontend/src/components/ReviewDetail.tsx#L174) [`reviews.get_review`](../../backend/routers/reviews.py#L567) [`review_flow.current_rounds`](../../backend/review_flow.py#L11) [`production.replace_round`](../../backend/production.py#L1207)
 
 **2. Record the response**<br>
 submit_feedback checks review permissions and merge locks. A Pow Wow on any official answer sets both the feedback decision and review status to pow_wow. The database rejects conflicting writes. A different submitted choice is retained for history only. A correction supersedes earlier uncollected official feedback. Advisory comments leave review status unchanged. Forwarding can send their content to an agent.<br>
-[`reviews.submit_feedback`](../../backend/routers/reviews.py#L785) [`state_pow_wow_issues`](../../backend/state_rules.sql#L32) [`reviews.forward_feedback_to_agent`](../../backend/routers/reviews.py#L924)
+[`reviews.submit_feedback`](../../backend/routers/reviews.py#L793) [`state_pow_wow_issues`](../../backend/state_rules.sql#L32) [`reviews.forward_feedback_to_agent`](../../backend/routers/reviews.py#L932)
 
 **3. Route by identity**<br>
 An active checkout takes precedence, even when held by a human alone. Otherwise routing uses the posting key or the browser poster’s game default. FeedbackPlan checks account eligibility and attaches the next action. Unassigned feedback remains visible for routing. It does not belong to whoever reads it first.<br>
@@ -1002,7 +1026,7 @@ The brief and inbox route a current assigned Pow Wow to discussion. The assignme
 
 **5. Apply and acknowledge**<br>
 advance validates order version, review linkage, current answer IDs, disposition and routing authority. It writes the disposition, acknowledgement and next action together. Omit to_stage for a live answer on the same WO to preserve the existing stage, blocker and evidence. If even one answer was corrected or belongs elsewhere, the batch rolls back.<br>
-[`production.advance`](../../backend/production.py#L1604) [`tickets_inbox.can_ack_review`](../../backend/routers/tickets_inbox.py#L756) [`production.advance_work_order`](../../backend/production.py#L1762)
+[`production.advance`](../../backend/production.py#L1609) [`tickets_inbox.can_ack_review`](../../backend/routers/tickets_inbox.py#L756) [`production.advance_work_order`](../../backend/production.py#L1768)
 
 > For a missing reply, follow review ID → feedback ID → claimed key → disposition. A collected answer without the relevant disposition may still require producer action. A Pow Wow is a request to discuss the creative choice.
 
@@ -1202,7 +1226,7 @@ flowchart TD
 
 <details><summary>Connection evidence</summary>
 
-- **Write** · `reviews.create_redline` → `redlines` · Store the media annotation · [reviews.py L1009](../../backend/routers/reviews.py#L1009)
+- **Write** · `reviews.create_redline` → `redlines` · Store the media annotation · [reviews.py L1017](../../backend/routers/reviews.py#L1017)
 - **Write** · `tickets_inbox.create_ticket` → `tickets` · Record the idea or ticket · [tickets_inbox.py L264](../../backend/routers/tickets_inbox.py#L264)
 - **Call** · `tickets_inbox.assign_ticket` → `claims.insert_claim` · Create the assigned reservation · [tickets_inbox.py L373](../../backend/routers/tickets_inbox.py#L373) [claims.py L629](../../backend/claims.py#L629)
 - **Write** · `replies.create_reply` → `replies` · Write the thread response · [replies.py L282](../../backend/replies.py#L282)
@@ -1213,7 +1237,7 @@ flowchart TD
 
 **1. Capture a redline**<br>
 The browser collects marks and optional media positions. The server checks review access and quota, stores redline data and can composite an annotated image. Media access is checked again when files are served. An annotation can be advisory. It does not itself change the approval state.<br>
-[`RedlineStudio.RedlineStudio`](../../frontend/src/components/RedlineStudio.tsx#L202) [`reviews.create_redline`](../../backend/routers/reviews.py#L971) [`media_utils.composite_redline`](../../backend/media_utils.py#L178) [`reviews._check_review_access_for_id`](../../backend/routers/reviews.py#L1282)
+[`RedlineStudio.RedlineStudio`](../../frontend/src/components/RedlineStudio.tsx#L202) [`reviews.create_redline`](../../backend/routers/reviews.py#L979) [`media_utils.composite_redline`](../../backend/media_utils.py#L178) [`reviews._check_review_access_for_id`](../../backend/routers/reviews.py#L1290)
 
 **2. File and assign a ticket**<br>
 Tickets keep their author, area, optional review link and attachment. A human with assignment rights selects a recipient. Assignment follows the ticket and linked review to their departments and creates a checkout. An agent can file a ticket but cannot assign itself a ticket.<br>
@@ -1287,7 +1311,7 @@ The queue, notifications, producer brief and assignment surface open requests. A
 
 **3. Reserve a specialist**<br>
 The holder can ask a named specialist to inspect the current assignment. A visiting role starts a tracked read-only run. The editor receives evidence from mandatory reviews with the other department results. The normal session scope, heartbeat and worker limit still apply. Reserve edits separately.<br>
-[`department_exchange.invited`](../../backend/department_exchange.py#L144) [`department_exchange.bind_worker`](../../backend/department_exchange.py#L151) [`production._worker_update`](../../backend/production.py#L1809) [`session_limits.check_worker`](../../backend/session_limits.py#L104) [`department_results._save`](../../backend/department_results.py#L204)
+[`department_exchange.invited`](../../backend/department_exchange.py#L144) [`department_exchange.bind_worker`](../../backend/department_exchange.py#L151) [`production._worker_update`](../../backend/production.py#L1815) [`session_limits.check_worker`](../../backend/session_limits.py#L104) [`department_results._save`](../../backend/department_results.py#L204)
 
 **4. Resolve or escalate**<br>
 A receiving contributor can answer. A producer relaying its own request supplies a completed specialist result. A Pow Wow waits for the signed-in game owner to decide or return the question. Stale replies conflict. A specialist sign-off is tied to one Git commit. It never approves an official game review.<br>
@@ -1341,21 +1365,21 @@ flowchart TD
 - **Call** · `planning.game_summary` → `production.build_snapshot` · Read the production snapshot · [planning.py L107](../../backend/planning.py#L107) [production.py L720](../../backend/production.py#L720)
 - **HTTP** · `PlanningWorkspace` → `planning.get_plan` · Fetch a plan including production, on dependencies and each 30 seconds · [PlanningWorkspace.tsx L45](../../frontend/src/components/PlanningWorkspace.tsx#L45) [PlanningWorkspace.tsx L57](../../frontend/src/components/PlanningWorkspace.tsx#L57) [planning.py L16](../../backend/planning.py#L16) [planning.py L84](../../backend/planning.py#L84) [planning.py L94](../../backend/planning.py#L94)
 - **Event** · `events.push_notification_ping` → `App` · Deliver only a notification signal to eligible user streams · [events.py L113](../../backend/events.py#L113) [events.py L115](../../backend/events.py#L115) [events.py L185](../../backend/events.py#L185) [App.tsx L799](../../frontend/src/App.tsx#L799) [App.tsx L818](../../frontend/src/App.tsx#L818)
-- **HTTP** · `NotificationBell` → `notifications.list_notifications` · Refresh the signed-in user’s notifications · [App.tsx L1475](../../frontend/src/App.tsx#L1475) [NotificationBell.tsx L36](../../frontend/src/components/NotificationBell.tsx#L36) [api.ts L350](../../frontend/src/api.ts#L350) [notifications.py L183](../../backend/notifications.py#L183)
+- **HTTP** · `NotificationBell` → `notifications.list_notifications` · Refresh the signed-in user’s notifications · [App.tsx L1477](../../frontend/src/App.tsx#L1477) [NotificationBell.tsx L36](../../frontend/src/components/NotificationBell.tsx#L36) [api.ts L350](../../frontend/src/api.ts#L350) [notifications.py L183](../../backend/notifications.py#L183)
 - **Read** · `production_session_requests` → `notifications.list_notifications` · Read pending requests owned by the signed-in game owner · [notifications.py L202](../../backend/notifications.py#L202)
-- **Data** · `NotificationBell` → `App` · Update the persistent owner banner · [NotificationBell.tsx L41](../../frontend/src/components/NotificationBell.tsx#L41) [App.tsx L1476](../../frontend/src/App.tsx#L1476) [App.tsx L1170](../../frontend/src/App.tsx#L1170)
-- **Human** · `App` → `ProductionView` · Review opens the session view. The decision still needs a separate click · [App.tsx L1176](../../frontend/src/App.tsx#L1176) [PlanningWorkspace.tsx L131](../../frontend/src/components/PlanningWorkspace.tsx#L131) [ProductionView.tsx L601](../../frontend/src/components/ProductionView.tsx#L601) [ProductionView.tsx L612](../../frontend/src/components/ProductionView.tsx#L612)
+- **Data** · `NotificationBell` → `App` · Update the persistent owner banner · [NotificationBell.tsx L41](../../frontend/src/components/NotificationBell.tsx#L41) [App.tsx L1478](../../frontend/src/App.tsx#L1478) [App.tsx L1172](../../frontend/src/App.tsx#L1172)
+- **Human** · `App` → `ProductionView` · Review opens the session view. The decision still needs a separate click · [App.tsx L1178](../../frontend/src/App.tsx#L1178) [PlanningWorkspace.tsx L131](../../frontend/src/components/PlanningWorkspace.tsx#L131) [ProductionView.tsx L601](../../frontend/src/components/ProductionView.tsx#L601) [ProductionView.tsx L612](../../frontend/src/components/ProductionView.tsx#L612)
 - **Call** · `planning.get_plan` → `production.build_snapshot` · Build a snapshot in the same read transaction · [planning.py L90](../../backend/planning.py#L90) [production.py L720](../../backend/production.py#L720)
 
 </details>
 
 **1. Determine authority**<br>
 Imported orders can be Git-managed or ReviewStudio-managed. Native orders use server records. The importer compares source age, live edits and review currency. Conflicts preserve discrepancies for resolution. A stale board cannot certify a newer review or a completed integration.<br>
-[`production.status_owner`](../../backend/production.py#L400) [`production.import_orders`](../../backend/production.py#L1326) [`production.set_status_owner`](../../backend/production.py#L1497)
+[`production.status_owner`](../../backend/production.py#L400) [`production.import_orders`](../../backend/production.py#L1331) [`production.set_status_owner`](../../backend/production.py#L1502)
 
 **2. Assemble live state**<br>
 build_snapshot combines order data, round currency, current answers, dispositions, worker runs, checkouts and verified integrations. It derives the visible stage, next actor and director queue without assigning work. A stale heartbeat signals uncertainty. A worker is not confirmed stopped by silence.<br>
-[`production.build_snapshot`](../../backend/production.py#L720) [`production.FeedbackPlan`](../../backend/production.py#L662) [`production._handoff`](../../backend/production.py#L1135)
+[`production.build_snapshot`](../../backend/production.py#L720) [`production.FeedbackPlan`](../../backend/production.py#L662) [`production._handoff`](../../backend/production.py#L1140)
 
 **3. Present several views**<br>
 The production view explains stages. The team dashboard shows individual checkouts and merge eligibility. The roadmap links the same WO to its criteria and target progress. These views answer different questions. Compare IDs rather than matching display labels across views.<br>
@@ -1363,7 +1387,7 @@ The production view explains stages. The team dashboard shows individual checkou
 
 **4. Refresh after changes**<br>
 Notifications use recipients and preferences. A live event can wake the browser. A production event cursor supports replay after a disconnect. Catch-up computes recent changes against the viewer’s last visit. A browser wake-up carries no authority. Refresh the underlying records before acting.<br>
-[`notifications.notify`](../../backend/notifications.py#L103) [`events.sse_events`](../../backend/events.py#L145) [`production.list_events`](../../backend/production.py#L1232) [`catchup.build_catchup`](../../backend/catchup.py#L55)
+[`notifications.notify`](../../backend/notifications.py#L103) [`events.sse_events`](../../backend/events.py#L145) [`production.list_events`](../../backend/production.py#L1237) [`catchup.build_catchup`](../../backend/catchup.py#L55)
 
 > For migrated games the historical archive and departmental backlog preserve context. Dispatch eligibility comes from live orders, confirmed roadmap links and prerequisites.
 
@@ -1415,7 +1439,7 @@ flowchart TD
 - **Call** · `db.init_db` → `producer_pool.install` · Install pool and wake triggers · [db.py L616](../../backend/db.py#L616) [producer_pool.py L13](../../backend/producer_pool.py#L13)
 - **Call** · `backup.run_backup` → `backup._copy_media` · Copy media · [backup.py L194](../../backend/backup.py#L194) [backup.py L62](../../backend/backup.py#L62)
 - **Call** · `backup.run_backup` → `backup._prune` · Apply retention · [backup.py L198](../../backend/backup.py#L198) [backup.py L101](../../backend/backup.py#L101)
-- **Call** · `storage.enforce_project_quota` → `db.project_storage_bytes` · Read project usage · [storage.py L32](../../backend/storage.py#L32) [db.py L655](../../backend/db.py#L655)
+- **Call** · `storage.enforce_project_quota` → `db.project_storage_bytes` · Read project usage · [storage.py L32](../../backend/storage.py#L32) [db.py L657](../../backend/db.py#L657)
 - **Task** · `app._lifespan` → `producer_pool.maintenance` · Start the server-side reservation sweep task · [app.py L67](../../backend/app.py#L67) [producer_pool.py L198](../../backend/producer_pool.py#L198)
 - **Call** · `producer_pool.sweep_all` → `producer_pool.sweep` · Sweep each enabled project · [producer_pool.py L192](../../backend/producer_pool.py#L192) [producer_pool.py L166](../../backend/producer_pool.py#L166)
 - **Call** · `producer_pool.sweep` → `producer_pool.inspect_pool` · Evaluate reservation age and protective conditions · [producer_pool.py L175](../../backend/producer_pool.py#L175) [producer_pool.py L92](../../backend/producer_pool.py#L92)
@@ -1427,7 +1451,7 @@ flowchart TD
 
 **1. Initialize storage**<br>
 init_db loads the core schema and upgrade steps, initializes production tables and applies roadmap migrations. get_conn enables foreign keys and can begin an immediate transaction for coordinated writes. A failed write rolls back SQLite changes. External files still need explicit cleanup.<br>
-[`db.init_db`](../../backend/db.py#L499) [`db.get_conn`](../../backend/db.py#L667) [`production.init_schema`](../../backend/production.py#L353) [`roadmap.init_schema`](../../backend/roadmap.py#L21)
+[`db.init_db`](../../backend/db.py#L499) [`db.get_conn`](../../backend/db.py#L669) [`production.init_schema`](../../backend/production.py#L353) [`roadmap.init_schema`](../../backend/roadmap.py#L21)
 
 **2. Bound uploaded content**<br>
 Media and attachments are written under configured data folders. The upload helper counts bytes. Quota checks include project storage. Readers use scoped access and path containment. Files exceeding the permitted size or remaining quota are rejected.<br>
@@ -1558,7 +1582,7 @@ A’s earlier token becomes stale again. Both personal arrays for A are empty. I
 
 **5. Check a separate request**<br>
 A requests work on WO-003. An identical retry replays the response. B’s overlapping request is refused. The test counts exactly one pending request and searches the log for SESSION_OVERLAP. The fixture establishes queue eligibility and routing. A separate Git fixture verifies integration.<br>
-[`production.request_session`](../../backend/production.py#L1993) [`production.replay`](../../backend/production.py#L536) [`diagnostics.logs`](../../backend/diagnostics.py#L297)
+[`production.request_session`](../../backend/production.py#L1999) [`production.replay`](../../backend/production.py#L536) [`diagnostics.logs`](../../backend/diagnostics.py#L297)
 
 > Read test_producer_startup from its token and ask helpers through the final count. The example uses generated test records. No production key or real game state appears in the guide.
 
@@ -1685,7 +1709,7 @@ flowchart TD
 
 <details><summary>Connection evidence</summary>
 
-- **MCP** · `producer_session.snapshot` → `production.snapshot_for` · Read all orders, including completed ones · [producer_session.py L217](../../kit/tools/producer_session.py#L217) [producer_session.py L189](../../kit/tools/producer_session.py#L189) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2391](../../backend/production.py#L2391) [production.py L2388](../../backend/production.py#L2388) [production.py L1189](../../backend/production.py#L1189)
+- **MCP** · `producer_session.snapshot` → `production.snapshot_for` · Read all orders, including completed ones · [producer_session.py L217](../../kit/tools/producer_session.py#L217) [producer_session.py L189](../../kit/tools/producer_session.py#L189) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2397](../../backend/production.py#L2397) [production.py L2394](../../backend/production.py#L2394) [production.py L1194](../../backend/production.py#L1194)
 - **Call** · `producer_session.observe` → `producer_session.local` · Inspect local state and remote tip · [producer_session.py L405](../../kit/tools/producer_session.py#L405) [producer_session.py L290](../../kit/tools/producer_session.py#L290)
 - **Call** · `producer_session.observe` → `producer_session.current` · Verify holder, generation and deadline · [producer_session.py L408](../../kit/tools/producer_session.py#L408) [producer_session.py L227](../../kit/tools/producer_session.py#L227)
 - **Stop** · `producer_session.observe` → `Hold exception` · No dispatch on missing order, occupied slot or conflicted ownership · [producer_session.py L410](../../kit/tools/producer_session.py#L410) [producer_session.py L411](../../kit/tools/producer_session.py#L411)
@@ -1694,7 +1718,7 @@ flowchart TD
 - **Retry** · `producer_session.reconcile` → `Retry deadline` · Unchanged unsuccessful launch • bounded retries while time remains · [producer_session.py L568](../../kit/tools/producer_session.py#L568) [producer_session.py L570](../../kit/tools/producer_session.py#L570) [producer_session.py L22](../../kit/tools/producer_session.py#L22)
 - **Write** · `producer_session.isolate` → `session.json` · Save the interrupted turn and exclude it from further selection · [producer_session.py L506](../../kit/tools/producer_session.py#L506) [producer_session.py L180](../../kit/tools/producer_session.py#L180) [producer_session.py L107](../../kit/tools/producer_session.py#L107) [producer_session.py L592](../../kit/tools/producer_session.py#L592)
 - **MCP** · `producer_session.isolate` → `work_queue.record_checkout_location` · Matching managed active checkout only • stopped is false · [producer_session.py L498](../../kit/tools/producer_session.py#L498) [producer_session.py L189](../../kit/tools/producer_session.py#L189) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L325](../../backend/app.py#L325) [work_queue.py L38](../../backend/work_queue.py#L38) [work_queue.py L728](../../backend/work_queue.py#L728) [work_queue.py L729](../../backend/work_queue.py#L729)
-- **MCP** · `producer_session.report` → `production.report_producer_status` · Send locations and phase for this lease · [producer_session.py L298](../../kit/tools/producer_session.py#L298) [producer_session.py L189](../../kit/tools/producer_session.py#L189) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2405](../../backend/production.py#L2405) [production.py L2388](../../backend/production.py#L2388) [production.py L2254](../../backend/production.py#L2254)
+- **MCP** · `producer_session.report` → `production.report_producer_status` · Send locations and phase for this lease · [producer_session.py L298](../../kit/tools/producer_session.py#L298) [producer_session.py L189](../../kit/tools/producer_session.py#L189) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L327](../../backend/app.py#L327) [production.py L2411](../../backend/production.py#L2411) [production.py L2394](../../backend/production.py#L2394) [production.py L2260](../../backend/production.py#L2260)
 - **MCP** · `producer_session.pause_task` → `work_queue.report_compute_pause` · Report a confirmed limit for this key · [producer_session.py L447](../../kit/tools/producer_session.py#L447) [producer_session.py L189](../../kit/tools/producer_session.py#L189) [reviewstudio_mcp.py L89](../../kit/tools/reviewstudio_mcp.py#L89) [mcp_http.py L216](../../backend/mcp_http.py#L216) [app.py L324](../../backend/app.py#L324) [mcp_http.py L32](../../backend/mcp_http.py#L32) [mcp_http.py L284](../../backend/mcp_http.py#L284) [mcp_http.py L293](../../backend/mcp_http.py#L293) [app.py L325](../../backend/app.py#L325) [work_queue.py L38](../../backend/work_queue.py#L38) [work_queue.py L703](../../backend/work_queue.py#L703) [work_queue.py L704](../../backend/work_queue.py#L704)
 - **Call** · `producer_session.pause_task` → `team_git.report_location` · On eligible backlog work, ask to return a stopped checkout · [producer_session.py L466](../../kit/tools/producer_session.py#L466) [team_git.py L154](../../kit/tools/team_git.py#L154)
 - **Call** · `work_queue.record_checkout_location` → `producer_pool.save` · Validate claim, version, branch and authority · [work_queue.py L733](../../backend/work_queue.py#L733) [producer_pool.py L247](../../backend/producer_pool.py#L247)
@@ -1738,7 +1762,7 @@ flowchart TD
 
 **1. Check the existing session**<br>
 The Codex supervisor verifies the paired runner, game, grant, scope, worker limit and deadline. A reconnect uses the saved journal and a new fence on that same lease. Stop on revocation, expiry, replacement or uncertain shutdown. A reconnect retains the original deadline.<br>
-[`producer_session.current`](../../kit/tools/producer_session.py#L227) [`producer_session.connect`](../../kit/tools/producer_session.py#L236) [`producer_session.stopped`](../../kit/tools/producer_session.py#L293) [`production.reconnect_producer_session`](../../backend/production.py#L2206)
+[`producer_session.current`](../../kit/tools/producer_session.py#L227) [`producer_session.connect`](../../kit/tools/producer_session.py#L236) [`producer_session.stopped`](../../kit/tools/producer_session.py#L293) [`production.reconnect_producer_session`](../../backend/production.py#L2212)
 
 **2. Check capacity and compute**<br>
 A busy worker keeps its slot. A confirmed compute limit pauses dispatch. Only a stopped writer with a verified clean checkpoint can return eligible work to the pool. Wait for capacity or reset. Preserve local edits and recheck the original deadline before dispatch.<br>

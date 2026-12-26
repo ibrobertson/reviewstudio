@@ -14,6 +14,10 @@ snapshot's `status_owner` before editing live work order fields. Keep using
 the existing source for documents and fields awaiting migration. Never infer
 ownership or acceptance from prose, a branch name or a previous session.
 
+## Review ownership
+
+Every review belongs to one work order in the same game. Send the exact `work_order` on every round. A new question about the same task keeps its WO number. Read the saved `review.work_order` from the upload response. When a legacy client omits the number, Studio can reuse an automatically created parent for that discussion or create a new one. This alone grants no checkout or approval. A review verdict applies to its round.
+
 ## Interactive work
 
 When a person directly asks you to work on the game, use this path if the owner has enabled it. A notification, timer or reconnect cannot start a run.

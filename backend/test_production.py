@@ -235,21 +235,23 @@ def run() -> None:
         rows = {o["wo"]: o for o in owner.get(f"/api/projects/{GAME}/production").json()["orders"]}
         assert rows["WO-007"]["stage"] == "ready" and not rows["WO-007"]["pending_replies"]
 
+        version6 = rows["WO-006"]["version"]
+        assert version6 > 0
         # An answer on a superseded round cannot be routed as if it were the live one.
-        assert tool(codex, "advance_work_order", expect_error=True, project=GAME, wo="WO-006", expected_version=0,
+        assert tool(codex, "advance_work_order", expect_error=True, project=GAME, wo="WO-006", expected_version=version6,
                     to_stage="ready_to_integrate", next_step="merge", review_id=first, evidence=["tests"],
                     idempotency_key="adv-006-a")
         # Approval is never inferred: ready to integrate needs the approved live round and evidence.
         assert owner.post(f"/api/reviews/{second}/feedback", json=dict(decision="approved")).status_code == 200
         assert "evidence" in tool(codex, "advance_work_order", expect_error=True, project=GAME, wo="WO-006",
-                                  expected_version=0, to_stage="ready_to_integrate", next_step="merge",
+                                  expected_version=version6, to_stage="ready_to_integrate", next_step="merge",
                                   review_id=second, idempotency_key="adv-006-b")
-        ok = tool(codex, "advance_work_order", project=GAME, wo="WO-006", expected_version=0,
+        ok = tool(codex, "advance_work_order", project=GAME, wo="WO-006", expected_version=version6,
                   to_stage="ready_to_integrate", next_step="merge after tests", review_id=second,
                   evidence=["godot_check PASS"], idempotency_key="adv-006-c")
-        assert ok["version"] == 1
+        assert ok["version"] == version6 + 1
         assert "integration" in tool(codex, "advance_work_order", expect_error=True, project=GAME, wo="WO-006",
-                                     expected_version=1, to_stage="done", next_step="closed",
+                                     expected_version=ok["version"], to_stage="done", next_step="closed",
                                      evidence=["tests"], idempotency_key="adv-006-d")
         # A contributor without a checkout cannot advance another producer's order.
         robin_id = owner.post("/api/admin/users", json=dict(username="robin", display_name="Robin", password=PW)).json()["user"]["id"]

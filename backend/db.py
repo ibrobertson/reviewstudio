@@ -618,6 +618,8 @@ def init_db() -> None:
         roadmap.init_schema(conn)
         import state_tracking
         state_tracking.install(conn)
+        import review_parents
+        review_parents.install(conn)
         # Recover only recorded official authors. Never substitute the current game owner.
         conn.execute("""UPDATE reviews AS r SET
             (answered_by_user_id,answered_by_key_id,answered_by_name,answered_at) =

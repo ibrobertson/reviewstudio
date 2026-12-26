@@ -1036,7 +1036,9 @@ export default function App() {
   }, [reviews, statusFilter, savedReviews, hideSuperseded, deptFilter, agentFilter, holderFilter, auth?.user?.id, search])
 
   // Games and shared libraries with no numbered orders should open on their reviews.
-  const mode = reviewMode === 'orders' && !reviews.some(orderId) ? 'individual' : reviewMode
+  const hasUnlinked = reviews.some(r => !orderId(r))
+  const mode = reviewMode === 'unlinked' && !hasUnlinked ? 'orders'
+    : reviewMode === 'orders' && !reviews.some(orderId) ? 'individual' : reviewMode
   const displayCards = useMemo(() => {
     const cards = [...reviewGroups[mode]]
     const attnRank = (s: string) =>
@@ -2127,7 +2129,7 @@ export default function App() {
                 </div>
 
                 <div className="checkout-filters review-modes" role="group" aria-label="Group reviews">
-                  {([['orders', 'Work orders'], ['individual', 'Individual reviews'], ['unlinked', 'Without a WO']] as const).map(([id, name]) => (
+                  {([['orders', 'Work orders'], ['individual', 'Individual reviews'], ['unlinked', 'Without a WO']] as const).filter(([id]) => id !== 'unlinked' || hasUnlinked).map(([id, name]) => (
                     <button key={id} aria-pressed={mode === id} disabled={id === 'orders' && !reviews.some(orderId)}
                       onClick={() => change({ reviewMode: id })}>
                       {name} <b>{reviewGroups[id].length}</b>

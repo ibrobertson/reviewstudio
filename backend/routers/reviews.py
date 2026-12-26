@@ -429,6 +429,11 @@ async def publish_review(
                                 "UPDATE reviews SET thread_key=? WHERE project_slug=? AND id=? AND thread_key=''",
                                 (commit_thread, proj_slug, held["target_id"]),
                             )
+                import review_parents
+                parent = review_parents.resolve(conn, proj_slug, commit_wo, commit_thread, title, dept)
+                if parent != commit_wo:
+                    check_submission(conn, actor, proj_slug, parent, commit_thread, dept)
+                commit_wo = parent
                 native = conn.execute("""SELECT h.*,p.title,p.dept,p.stage FROM native_order_heads h
                     JOIN production_orders p USING(project_slug,wo) WHERE h.project_slug=? AND h.wo=?""",
                     (proj_slug, claims.normalize_wo(commit_wo))).fetchone()
@@ -738,6 +743,9 @@ def update_review(review_id: str, body: ReviewUpdate, request: Request) -> dict[
             if actor.kind == "agent" and any(k in updates and updates[k] != row[k]
                                               for k in ("dept", "work_order", "thread_key")):
                 raise HTTPException(403, "A producer cannot change a submitted review’s department or assignment.")
+            if "work_order" in updates:
+                import review_parents
+                updates["work_order"] = review_parents.require(conn, row["project_slug"], updates["work_order"])
             check_submission(conn, actor, row["project_slug"], updates.get("work_order", row["work_order"]),
                              updates.get("thread_key", row["thread_key"]), updates.get("dept", row["dept"]))
         if updates:

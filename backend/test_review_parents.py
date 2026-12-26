@@ -1,0 +1,76 @@
+"""Run against a disposable application. No production data or model is used."""
+import json
+import sqlite3
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from test_multi_creator import make_client
+from test_team_collaboration import PW
+
+
+def run():
+    with TemporaryDirectory() as folder:
+        owner = make_client(Path(folder))
+        import db
+        import production
+        import review_parents
+        owner.post("/api/auth/setup", json=dict(username="river", password=PW)).raise_for_status()
+        for game in ("bend", "lake"):
+            owner.post("/api/projects", json=dict(slug=game, name=game)).raise_for_status()
+
+        def post(title, project="bend", **fields):
+            meta = dict(title=title, project_slug=project, dept="art", **fields)
+            resp = owner.post("/api/reviews", data=dict(metadata=json.dumps(meta)))
+            assert resp.is_success, resp.text
+            return resp.json()["review"]
+
+        with ThreadPoolExecutor(2) as pool:
+            a, b = pool.map(lambda i: post(f"Pine canopy round {i}", thread_key="pines"), [1, 2])
+        assert a["work_order"] == b["work_order"] == "WO-001"
+        c = post("Canopy pass", thread_key="pines", supersede_previous=True)
+        assert c["work_order"] == "WO-001"
+        assert owner.get("/api/reviews/"+a["id"]).json()["review"]["status"] == "superseded"
+        other = post("Board color", work_order="wo_20")
+        assert other["work_order"] == "WO-020"
+        assert post("New topic")["work_order"] == "WO-021"
+        assert post("Deep water", project="lake", work_order="WO-031")["work_order"] == "WO-031"
+        legacy = post("Shape of a cottonwood", work_order="ART-021")
+        assert legacy["work_order"] == "WO-022"
+        path = "/api/reviews/" + c["id"]
+        for raw in ("WO-031", "WO-999", "", "ART-021"):
+            assert owner.patch(path, json=dict(work_order=raw)).status_code == 422
+        with db.get_conn(immediate=True) as conn:
+            assert not review_parents.missing(conn)
+            parents = production.order_states(conn, "bend")
+            assert parents["WO-001"]["title"] == "Pine canopy"
+            assert not any(p["stage"] == "ready" for p in parents.values())
+            for sql in (
+                    "UPDATE reviews SET work_order='' WHERE project_slug='bend'",
+                    "UPDATE reviews SET project_slug='lake' WHERE project_slug='bend'",
+                    "DELETE FROM production_orders WHERE project_slug='bend'",
+                    "UPDATE production_orders SET wo='WO-099' WHERE project_slug='bend'",
+                    "INSERT INTO reviews(id,project_slug,title,created_at,updated_at) VALUES ('x','bend','X','','')"):
+                try:
+                    conn.execute(sql)
+                except sqlite3.IntegrityError as exc:
+                    assert str(exc) in ("STATE_REVIEW_PARENT_REQUIRED", "STATE_ORDER_HAS_REVIEWS"), exc
+                else:
+                    raise AssertionError(sql)
+            conn.execute("DELETE FROM projects WHERE slug='lake'")
+            assert not review_parents.missing(conn)
+            count = len(parents)
+            conn.execute("DROP TRIGGER review_parent_insert")
+            conn.execute("""INSERT INTO reviews(id,project_slug,title,created_at,updated_at)
+                VALUES ('legacy','bend','River color','','')""")
+        db.init_db()
+        db.init_db()
+        with db.get_conn() as conn:
+            assert not review_parents.missing(conn)
+            assert len(production.order_states(conn, "bend")) == count + 1
+            assert not conn.execute("PRAGMA foreign_key_check").fetchall()
+        print("PASS atomic same-thread uploads, orphan rejection, cross-game isolation, legacy migration and cascades")
+
+
+if __name__ == "__main__":
+    run()

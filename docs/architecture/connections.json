@@ -809,7 +809,7 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 2057,
+        "line": 2063,
         "excerpt": "_require_director(conn, actor, game, \"approve production\")"
       },
       {
@@ -1234,7 +1234,7 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 2004,
+        "line": 2010,
         "excerpt": "producer_startup.verify(conn, actor, body, scope)"
       },
       {
@@ -2024,17 +2024,17 @@
       },
       {
         "file": "backend/production.py",
-        "line": 2397,
+        "line": 2403,
         "excerpt": "_tool(\"request_production_session\", SessionRequest, request_production_session,"
       },
       {
         "file": "backend/production.py",
-        "line": 2388,
+        "line": 2394,
         "excerpt": "HANDLERS[name] = lambda args, req: fn(model(**args), req)"
       },
       {
         "file": "backend/production.py",
-        "line": 2019,
+        "line": 2025,
         "excerpt": "def request_production_session(body: SessionRequest, request: Request) -> dict:"
       }
     ]
@@ -2049,12 +2049,12 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 2026,
+        "line": 2032,
         "excerpt": "request_session(conn, actor, body))"
       },
       {
         "file": "backend/production.py",
-        "line": 1993,
+        "line": 1999,
         "excerpt": "def request_session(conn: sqlite3.Connection, actor: Actor, body: SessionRequest) -> dict:"
       }
     ]
@@ -2069,7 +2069,7 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 2030,
+        "line": 2036,
         "excerpt": "events.push_notification_ping({owner})"
       },
       {
@@ -2089,7 +2089,7 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 2005,
+        "line": 2011,
         "excerpt": "cur = conn.execute(\"\"\"INSERT INTO production_session_requests(project_slug,client,holder_user_id,holder_key_id,"
       }
     ]
@@ -2109,12 +2109,12 @@
       },
       {
         "file": "backend/production.py",
-        "line": 2051,
+        "line": 2057,
         "excerpt": "@router.post(\"/requests/{request_id}/decide\")"
       },
       {
         "file": "backend/production.py",
-        "line": 2057,
+        "line": 2063,
         "excerpt": "_require_director(conn, actor, game, \"approve production\")"
       }
     ]
@@ -2129,12 +2129,12 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 2066,
+        "line": 2072,
         "excerpt": "conn.execute(\"\"\"UPDATE production_session_requests SET state='declined',decided_at=?,decided_by_user_id=?,"
       },
       {
         "file": "backend/production.py",
-        "line": 2084,
+        "line": 2090,
         "excerpt": "conn.execute(\"\"\"UPDATE production_session_requests SET state='approved',decided_at=?,decided_by_user_id=?,"
       }
     ]
@@ -2149,7 +2149,7 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 2086,
+        "line": 2092,
         "excerpt": "cur = conn.execute(\"\"\"INSERT INTO production_grants(project_slug,request_id,approved_by_user_id,holder_user_id,"
       }
     ]
@@ -2209,17 +2209,17 @@
       },
       {
         "file": "backend/production.py",
-        "line": 2400,
+        "line": 2406,
         "excerpt": "_tool(\"acquire_producer_session\", Acquire, acquire_producer_session,"
       },
       {
         "file": "backend/production.py",
-        "line": 2388,
+        "line": 2394,
         "excerpt": "HANDLERS[name] = lambda args, req: fn(model(**args), req)"
       },
       {
         "file": "backend/production.py",
-        "line": 2177,
+        "line": 2183,
         "excerpt": "def acquire_producer_session(body: Acquire, request: Request) -> dict:"
       }
     ]
@@ -2279,17 +2279,17 @@
       },
       {
         "file": "backend/production.py",
-        "line": 2403,
+        "line": 2409,
         "excerpt": "_tool(\"reconnect_producer_session\", Reconnect, reconnect_producer_session,"
       },
       {
         "file": "backend/production.py",
-        "line": 2388,
+        "line": 2394,
         "excerpt": "HANDLERS[name] = lambda args, req: fn(model(**args), req)"
       },
       {
         "file": "backend/production.py",
-        "line": 2206,
+        "line": 2212,
         "excerpt": "def reconnect_producer_session(body: Reconnect, request: Request) -> dict:"
       }
     ]
@@ -2304,7 +2304,7 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 2212,
+        "line": 2218,
         "excerpt": "lease, row = producer_recovery.verify(conn, request, actor, body.project, body.lease_id,"
       },
       {
@@ -2324,7 +2324,7 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 2219,
+        "line": 2225,
         "excerpt": "if session_limits.occupied(conn, lease) or session_limits.compute_paused(conn, body.project, actor.api_key_id):"
       },
       {
@@ -2344,7 +2344,7 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 2223,
+        "line": 2229,
         "excerpt": "seq = conn.execute(\"\"\"UPDATE production_leases SET fence=fence+1,heartbeat_at=?"
       }
     ]
@@ -2404,17 +2404,17 @@
       },
       {
         "file": "backend/production.py",
-        "line": 2407,
+        "line": 2413,
         "excerpt": "_tool(\"heartbeat_producer_session\", Heartbeat, heartbeat_producer_session,"
       },
       {
         "file": "backend/production.py",
-        "line": 2388,
+        "line": 2394,
         "excerpt": "HANDLERS[name] = lambda args, req: fn(model(**args), req)"
       },
       {
         "file": "backend/production.py",
-        "line": 2282,
+        "line": 2288,
         "excerpt": "def heartbeat_producer_session(body: Heartbeat, request: Request) -> dict:"
       }
     ]
@@ -2474,17 +2474,17 @@
       },
       {
         "file": "backend/production.py",
-        "line": 2417,
+        "line": 2423,
         "excerpt": "_tool(\"end_production_session\", EndSession, end_production_session,"
       },
       {
         "file": "backend/production.py",
-        "line": 2388,
+        "line": 2394,
         "excerpt": "HANDLERS[name] = lambda args, req: fn(model(**args), req)"
       },
       {
         "file": "backend/production.py",
-        "line": 2352,
+        "line": 2358,
         "excerpt": "def end_production_session(body: EndSession, request: Request) -> dict:"
       }
     ]
@@ -2499,7 +2499,7 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 2096,
+        "line": 2102,
         "excerpt": "events.push_notification_ping({actor.user_id})"
       },
       {
@@ -2519,12 +2519,12 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 2187,
+        "line": 2193,
         "excerpt": "result = acquire(conn, actor, body)"
       },
       {
         "file": "backend/production.py",
-        "line": 2137,
+        "line": 2143,
         "excerpt": "def acquire(conn: sqlite3.Connection, actor: Actor, body: Acquire) -> dict:"
       }
     ]
@@ -2539,7 +2539,7 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 2162,
+        "line": 2168,
         "excerpt": "cur = conn.execute(\"\"\"INSERT INTO production_leases(project_slug,grant_id,fence,holder_user_id,holder_key_id,client,"
       }
     ]
@@ -2554,7 +2554,7 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 2119,
+        "line": 2125,
         "excerpt": "conn.execute(\"\"\"UPDATE production_grants SET state='revoked',revoked_at=?,revoked_by_user_id=?"
       }
     ]
@@ -3069,7 +3069,7 @@
     "evidence": [
       {
         "file": "backend/db.py",
-        "line": 673,
+        "line": 675,
         "excerpt": "state_tracking.attach_origin(conn)"
       },
       {
@@ -3129,7 +3129,7 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 1060,
+        "line": 1065,
         "excerpt": "order[\"card\"] = workflow.order_card(order, names, error)"
       },
       {
@@ -3209,7 +3209,7 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 1865,
+        "line": 1871,
         "excerpt": "lease, claim = _order_writer(conn, game, wo, actor, body.lease_id, body.fence)"
       },
       {
@@ -3229,17 +3229,17 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 1891,
+        "line": 1897,
         "excerpt": "body = _worker_update(conn, body, claim, wo, paths, None)"
       },
       {
         "file": "backend/production.py",
-        "line": 1924,
+        "line": 1930,
         "excerpt": "body = _worker_update(conn, body, claim, wo, paths, run)"
       },
       {
         "file": "backend/production.py",
-        "line": 1809,
+        "line": 1815,
         "excerpt": "def _worker_update(conn, body, claim, wo, paths, run):"
       }
     ]
@@ -3339,7 +3339,7 @@
       },
       {
         "file": "backend/production.py",
-        "line": 1861,
+        "line": 1867,
         "excerpt": "def progress(conn: sqlite3.Connection, actor: Actor, body: Progress) -> dict:"
       }
     ]
@@ -3454,6 +3454,11 @@
       },
       {
         "file": "backend/routers/reviews.py",
+        "line": 435,
+        "excerpt": "check_submission(conn, actor, proj_slug, parent, commit_thread, dept)"
+      },
+      {
+        "file": "backend/routers/reviews.py",
         "line": 187,
         "excerpt": "def check_submission(conn, actor, project, work_order, thread, department):"
       }
@@ -3469,7 +3474,7 @@
     "evidence": [
       {
         "file": "backend/routers/reviews.py",
-        "line": 453,
+        "line": 458,
         "excerpt": "binding = workflow.before_publish(conn, actor, proj_slug, commit_wo, commit_thread,"
       },
       {
@@ -3489,7 +3494,7 @@
     "evidence": [
       {
         "file": "backend/routers/reviews.py",
-        "line": 499,
+        "line": 504,
         "excerpt": "u_claim = claims.on_review_uploaded(conn, row, actor, branch_name, pr_url)"
       },
       {
@@ -3509,7 +3514,7 @@
     "evidence": [
       {
         "file": "backend/routers/reviews.py",
-        "line": 508,
+        "line": 513,
         "excerpt": "workflow.pin(conn, proj_slug, review_id, binding, u_claim)"
       },
       {
@@ -3529,7 +3534,7 @@
     "evidence": [
       {
         "file": "backend/routers/reviews.py",
-        "line": 509,
+        "line": 514,
         "excerpt": "producer_recovery.record_publication(conn, request, proj_slug, commit_wo, review_id)"
       },
       {
@@ -3549,7 +3554,7 @@
     "evidence": [
       {
         "file": "backend/routers/reviews.py",
-        "line": 517,
+        "line": 522,
         "excerpt": "notifs = _notify_new_review(conn, actor, row, project_label)"
       },
       {
@@ -3589,7 +3594,7 @@
     "evidence": [
       {
         "file": "backend/routers/reviews.py",
-        "line": 450,
+        "line": 455,
         "excerpt": "department_results.cleared_study(conn, actor, study)"
       },
       {
@@ -3622,6 +3627,126 @@
   {
     "id": "delivery-edge-14",
     "chapter": "delivery",
+    "kind": "Call",
+    "source": "db.init_db",
+    "target": "review_parents.install",
+    "action": "Check legacy reviews and install same-game parent constraints",
+    "evidence": [
+      {
+        "file": "backend/db.py",
+        "line": 622,
+        "excerpt": "review_parents.install(conn)"
+      },
+      {
+        "file": "backend/review_parents.py",
+        "line": 72,
+        "excerpt": "def install(conn):"
+      }
+    ]
+  },
+  {
+    "id": "delivery-edge-15",
+    "chapter": "delivery",
+    "kind": "Call",
+    "source": "reviews.publish_review",
+    "target": "review_parents.resolve",
+    "action": "Resolve the order inside the upload transaction",
+    "evidence": [
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 433,
+        "excerpt": "parent = review_parents.resolve(conn, proj_slug, commit_wo, commit_thread, title, dept)"
+      },
+      {
+        "file": "backend/review_parents.py",
+        "line": 36,
+        "excerpt": "def resolve(conn, project, value, thread, title, dept):"
+      }
+    ]
+  },
+  {
+    "id": "delivery-edge-16",
+    "chapter": "delivery",
+    "kind": "Call",
+    "source": "review_parents.resolve",
+    "target": "review_parents.create",
+    "action": "Create a parent only when missing",
+    "evidence": [
+      {
+        "file": "backend/review_parents.py",
+        "line": 47,
+        "excerpt": "return create(conn, project, row.get(\"title\") or intent(title), row.get(\"dept\") or dept, wo)"
+      },
+      {
+        "file": "backend/review_parents.py",
+        "line": 56,
+        "excerpt": "return create(conn, project, intent(title), dept)"
+      },
+      {
+        "file": "backend/review_parents.py",
+        "line": 16,
+        "excerpt": "def create(conn, project, title, dept, wo=None, *, source=\"review\"):"
+      }
+    ]
+  },
+  {
+    "id": "delivery-edge-17",
+    "chapter": "delivery",
+    "kind": "Call",
+    "source": "review_parents.create",
+    "target": "claims.mint_next_wo",
+    "action": "Allocate a project number for an unnamed order",
+    "evidence": [
+      {
+        "file": "backend/review_parents.py",
+        "line": 20,
+        "excerpt": "wo, _ = claims.mint_next_wo(conn, project)"
+      },
+      {
+        "file": "backend/claims.py",
+        "line": 399,
+        "excerpt": "def mint_next_wo(conn: sqlite3.Connection, project_slug: str) -> tuple[str, int]:"
+      }
+    ]
+  },
+  {
+    "id": "delivery-edge-18",
+    "chapter": "delivery",
+    "kind": "Call",
+    "source": "reviews.update_review",
+    "target": "review_parents.require",
+    "action": "Validate an explicit reassignment",
+    "evidence": [
+      {
+        "file": "backend/routers/reviews.py",
+        "line": 748,
+        "excerpt": "updates[\"work_order\"] = review_parents.require(conn, row[\"project_slug\"], updates[\"work_order\"])"
+      },
+      {
+        "file": "backend/review_parents.py",
+        "line": 28,
+        "excerpt": "def require(conn, project, value):"
+      }
+    ]
+  },
+  {
+    "id": "delivery-edge-19",
+    "chapter": "delivery",
+    "kind": "Write",
+    "source": "review_parents.create",
+    "target": "production_orders",
+    "action": "Store the parent before inserting its review",
+    "evidence": [
+      {
+        "file": "backend/review_parents.py",
+        "line": 21,
+        "excerpt": "conn.execute(\"\"\"INSERT INTO production_orders"
+      }
+    ]
+  },
+  {
+    "id": "delivery-edge-20",
+    "chapter": "delivery",
     "kind": "Write",
     "source": "reviews.publish_review",
     "target": "reviews",
@@ -3629,7 +3754,7 @@
     "evidence": [
       {
         "file": "backend/routers/reviews.py",
-        "line": 458,
+        "line": 463,
         "excerpt": "\"\"\"INSERT INTO reviews"
       }
     ]
@@ -3644,12 +3769,12 @@
     "evidence": [
       {
         "file": "backend/routers/reviews.py",
-        "line": 813,
+        "line": 821,
         "excerpt": "\"\"\"INSERT INTO feedback_entries"
       },
       {
         "file": "backend/routers/reviews.py",
-        "line": 862,
+        "line": 870,
         "excerpt": "\"\"\"INSERT INTO feedback_entries"
       }
     ]
@@ -3664,7 +3789,7 @@
     "evidence": [
       {
         "file": "backend/routers/reviews.py",
-        "line": 876,
+        "line": 884,
         "excerpt": "\"\"\"UPDATE reviews SET status=?, updated_at=?, answered_by_name=?, answered_by_user_id=?,"
       }
     ]
@@ -3679,12 +3804,12 @@
     "evidence": [
       {
         "file": "backend/routers/reviews.py",
-        "line": 890,
+        "line": 898,
         "excerpt": "conn.execute(\"UPDATE claims SET state='in_review' WHERE id=?\", (act_claim[\"id\"],))"
       },
       {
         "file": "backend/routers/reviews.py",
-        "line": 892,
+        "line": 900,
         "excerpt": "conn.execute(\"UPDATE claims SET state='active',expires_at=?, heartbeat_at=CASE WHEN pool_managed THEN strftime('%Y-%m-%dT%H:%M:%SZ','now') ELSE heartbeat_at END WHERE id=?\","
       }
     ]
@@ -3824,22 +3949,22 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 1635,
+        "line": 1641,
         "excerpt": "route_only = body.to_stage is None"
       },
       {
         "file": "backend/production.py",
-        "line": 1637,
+        "line": 1643,
         "excerpt": "if not row or not body.feedback_ids:"
       },
       {
         "file": "backend/production.py",
-        "line": 1695,
+        "line": 1701,
         "excerpt": "if route_only and (not exact_live or claims.normalize_wo(review[\"work_order\"]) != wo):"
       },
       {
         "file": "backend/production.py",
-        "line": 1737,
+        "line": 1743,
         "excerpt": "conn.execute(\"UPDATE production_orders SET version=? WHERE project_slug=? AND wo=?\","
       }
     ]
@@ -3854,12 +3979,12 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 1768,
+        "line": 1774,
         "excerpt": "return remember(conn, body.project, actor, \"advance_work_order\", body, advance(conn, actor, body))"
       },
       {
         "file": "backend/production.py",
-        "line": 1604,
+        "line": 1609,
         "excerpt": "def advance(conn: sqlite3.Connection, actor: Actor, body: Advance) -> dict:"
       }
     ]
@@ -3874,7 +3999,7 @@
     "evidence": [
       {
         "file": "backend/production.py",
-        "line": 1726,
+        "line": 1732,
         "excerpt": "conn.execute(\"UPDATE feedback_entries SET collected_at=?,collected_by=? WHERE id=? AND collected_at IS NULL\","
       }
     ]
@@ -3899,7 +4024,7 @@
       },
       {
         "file": "backend/routers/reviews.py",
-        "line": 784,
+        "line": 792,
         "excerpt": "@router.post(\"/api/reviews/{review_id}/feedback\")"
       }
     ]
@@ -4094,22 +4219,22 @@
     "evidence": [
       {
         "file": "backend/routers/reviews.py",
-        "line": 852,
+        "line": 860,
         "excerpt": "decision = \"pow_wow\" if any(a[\"pow_wow\"] for a in answers_dicts) else body.decision"
       },
       {
         "file": "backend/routers/reviews.py",
-        "line": 853,
+        "line": 861,
         "excerpt": "submitted = body.decision if body.decision != decision else None"
       },
       {
         "file": "backend/routers/reviews.py",
-        "line": 865,
+        "line": 873,
         "excerpt": "(review_id, json.dumps(answers_dicts), body.general_comment.strip(), decision, submitted, answer_author(actor), actor.user_id,"
       },
       {
         "file": "backend/routers/reviews.py",
-        "line": 870,
+        "line": 878,
         "excerpt": "new_status = decision"
       }
     ]
@@ -4124,12 +4249,12 @@
     "evidence": [
       {
         "file": "backend/routers/reviews.py",
-        "line": 799,
+        "line": 807,
         "excerpt": "is_advisory = not can_decide(perm)"
       },
       {
         "file": "backend/routers/reviews.py",
-        "line": 811,
+        "line": 819,
         "excerpt": "decision = \"advisory\""
       }
     ]
@@ -4389,7 +4514,7 @@
     "evidence": [
       {
         "file": "backend/routers/reviews.py",
-        "line": 1009,
+        "line": 1017,
         "excerpt": "\"\"\"INSERT INTO redlines"
       }
     ]
@@ -4809,7 +4934,7 @@
     "evidence": [
       {
         "file": "frontend/src/App.tsx",
-        "line": 1475,
+        "line": 1477,
         "excerpt": "refreshKey={notifRefreshKey}"
       },
       {
@@ -4859,12 +4984,12 @@
       },
       {
         "file": "frontend/src/App.tsx",
-        "line": 1476,
+        "line": 1478,
         "excerpt": "onRequests={setProducerRequests}"
       },
       {
         "file": "frontend/src/App.tsx",
-        "line": 1170,
+        "line": 1172,
         "excerpt": "const approvals = producerRequests.filter(r =>"
       }
     ]
@@ -4879,7 +5004,7 @@
     "evidence": [
       {
         "file": "frontend/src/App.tsx",
-        "line": 1176,
+        "line": 1178,
         "excerpt": "navigateView('production', false, 'session')"
       },
       {
@@ -5014,7 +5139,7 @@
       },
       {
         "file": "backend/db.py",
-        "line": 655,
+        "line": 657,
         "excerpt": "def project_storage_bytes(slug: str) -> int:"
       }
     ]
@@ -5384,17 +5509,17 @@
       },
       {
         "file": "backend/production.py",
-        "line": 2391,
+        "line": 2397,
         "excerpt": "_tool(\"get_production_snapshot\", SnapshotArgs, lambda a, req: snapshot_for(req, a.project, a.include_done),"
       },
       {
         "file": "backend/production.py",
-        "line": 2388,
+        "line": 2394,
         "excerpt": "HANDLERS[name] = lambda args, req: fn(model(**args), req)"
       },
       {
         "file": "backend/production.py",
-        "line": 1189,
+        "line": 1194,
         "excerpt": "def snapshot_for(request: Request, game: str, include_done: bool = False) -> dict:"
       }
     ]
@@ -5669,17 +5794,17 @@
       },
       {
         "file": "backend/production.py",
-        "line": 2405,
+        "line": 2411,
         "excerpt": "_tool(\"report_producer_status\", ProducerStatus, report_producer_status,"
       },
       {
         "file": "backend/production.py",
-        "line": 2388,
+        "line": 2394,
         "excerpt": "HANDLERS[name] = lambda args, req: fn(model(**args), req)"
       },
       {
         "file": "backend/production.py",
-        "line": 2254,
+        "line": 2260,
         "excerpt": "def report_producer_status(body: ProducerStatus, request: Request) -> dict:"
       }
     ]

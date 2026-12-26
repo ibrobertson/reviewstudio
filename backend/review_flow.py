@@ -95,6 +95,8 @@ def replacement_options(conn, review, *, current=None):
         UNION ALL SELECT 1 FROM review_replacements WHERE target_id=?""", (game, wo, game, rid, rid)).fetchone():
         return result
     for r in conn.execute("""SELECT id,work_order FROM reviews WHERE project_slug=? AND thread_key=?
+            AND NOT EXISTS (SELECT 1 FROM production_orders p WHERE p.project_slug=reviews.project_slug
+                AND p.wo=reviews.work_order AND p.review_origin='auto')
             AND (created_at,rowid)>(SELECT created_at,rowid FROM reviews WHERE id=?)""",
             (game, review["thread_key"], rid)):
         other = claims.normalize_wo(r["work_order"])

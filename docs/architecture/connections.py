@@ -279,6 +279,12 @@ calls("delivery","workflow.review",("workflow.creative_question","Check the sele
 calls("delivery","reviews.publish_review",("department_results.cleared_study","Recheck the editor, media result and evidence IDs before committing a study"))
 trace("delivery","Branch","claims.on_review_uploaded","Preserve checkout","A cleared study leaves the assignment active and preserves the delivery field",
       ("claims.on_review_uploaded",'if review_row["study_json"]'), ("claims.on_review_uploaded",'return serialize_claim(cand)'))
+calls("delivery","db.init_db",("review_parents.install","Check legacy reviews and install same-game parent constraints"))
+calls("delivery","reviews.publish_review",("review_parents.resolve","Resolve the order inside the upload transaction"))
+calls("delivery","review_parents.resolve",("review_parents.create","Create a parent only when missing"))
+calls("delivery","review_parents.create",("claims.mint_next_wo","Allocate a project number for an unnamed order"))
+calls("delivery","reviews.update_review",("review_parents.require","Validate an explicit reassignment"))
+sql("delivery","review_parents.create","INSERT INTO","production_orders","Store the parent before inserting its review")
 sql("delivery","reviews.publish_review","INSERT INTO","reviews","Create the review record")
 sql("answer","reviews.submit_feedback","INSERT INTO","feedback_entries","Record the answer")
 sql("answer","reviews.submit_feedback","UPDATE","reviews","Update review state when applicable")

@@ -39,7 +39,9 @@ def run():
         assert keyless in inbox(owner)
 
         def route():
-            pending = owner.get("/api/projects/lake/production").json()["unlinked_pending_replies"]
+            snapshot = owner.get("/api/projects/lake/production").json()
+            assert not snapshot["unlinked_pending_replies"]
+            pending = [f for order in snapshot["orders"] for f in order["pending_replies"]]
             return next(f["assigned_key_id"] for f in pending if f["review_id"] == keyless)
 
         assert route() is None

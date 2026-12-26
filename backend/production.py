@@ -847,6 +847,11 @@ def _build_snapshot(conn, game, actor, include_done, now):
     rows = []
     for wo in wos:
         op = imported.get(wo)
+        parent = op
+        # A review-only WO supplies identity and a title. Until scheduled, derive its
+        # progress from the board and actual rounds, just like legacy review history.
+        if op and op["review_origin"] and not op["ops_version"] and not op["import_version"] and wo not in native:
+            op = None
         rs_owned = owner == "reviewstudio" or wo in native
         git = _loads(op["git_json"], {}) if op else {}
         if not git and wo in published:
@@ -1031,15 +1036,15 @@ def _build_snapshot(conn, game, actor, include_done, now):
             display, error = "stuck", "STATE_APPROVED_CHECKOUT_CLOSED"
             step = "Approval arrived after checkout closed. Verify the reviewed commit and reconcile its submission."
         order = {
-            "wo": wo, "title": (op["title"] if op else "") or git.get("title") or wo,
-            "dept": (op["dept"] if op else "") or git.get("dept") or published.get(wo, {}).get("dept", ""),
+            "wo": wo, "title": (op["title"] if op else "") or git.get("title") or (parent["title"] if parent else "") or wo,
+            "dept": (op["dept"] if op else "") or git.get("dept") or published.get(wo, {}).get("dept", "") or (parent["dept"] if parent else ""),
             "owner": (op["owner"] if op else "") or git.get("owner", ""),
             "milestone": (op["milestone"] if op else "") or git.get("milestone") or published.get(wo, {}).get("milestone", ""),
             "git_status": git.get("status", ""), "stage": stage, "category": category,
             "display_status": display,
             "next_actor": actor_next, "next_step": step, "since": since,
             "worker_state": worker_state, "worker_note": worker_note,
-            "version": op["version"] if op else 0,
+            "version": parent["version"] if parent else 0,
             "source": "reviewstudio" if wo in native else "import" if op else ("board" if wo in published else "reviews"),
             "brief_revision": native.get(wo),
             "source_commit": op["source_commit"] if op else "", "source_at": source_at,
@@ -1618,9 +1623,10 @@ def advance(conn: sqlite3.Connection, actor: Actor, body: Advance) -> dict:
     if body.claim_id is not None and (not claim or body.claim_id != claim["id"]):
         raise HTTPException(409, "Checkout is no longer active for this work order")
     row = conn.execute("SELECT * FROM production_orders WHERE project_slug=? AND wo=?", (game, wo)).fetchone()
-    if not row and not can_decide(permission_for_project(actor, game)):
+    creating = not row or bool(row["review_origin"] and not row["ops_version"] and not row["import_version"])
+    if creating and not can_decide(permission_for_project(actor, game)):
         raise HTTPException(403, "Only a project lead or owner can create a Production record")
-    if not row and _requires_planned_order(conn, game):
+    if creating and _requires_planned_order(conn, game):
         raise HTTPException(409, "Create the order first with a milestone and feature")
     version = row["version"] if row else 0
     if body.expected_version != version:
