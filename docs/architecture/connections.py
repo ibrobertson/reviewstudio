@@ -280,8 +280,9 @@ calls("delivery","reviews.publish_review",("department_results.cleared_study","R
 trace("delivery","Branch","claims.on_review_uploaded","Preserve checkout","A cleared study leaves the assignment active and preserves the delivery field",
       ("claims.on_review_uploaded",'if review_row["study_json"]'), ("claims.on_review_uploaded",'return serialize_claim(cand)'))
 calls("delivery","db.init_db",("review_parents.install","Check legacy reviews and install same-game parent constraints"))
-calls("delivery","reviews.publish_review",("review_parents.resolve","Resolve the order inside the upload transaction"))
-calls("delivery","review_parents.resolve",("review_parents.create","Create a parent only when missing"))
+calls("delivery","reviews.publish_review",("review_parents.discussion_parent","Check for an unambiguous discussion parent"),
+      ("review_parents.ensure_order","Resolve the order inside the upload transaction"))
+calls("delivery","review_parents.ensure_order",("review_parents.create","Create a parent only when missing"))
 calls("delivery","review_parents.create",("claims.mint_next_wo","Allocate a project number for an unnamed order"))
 calls("delivery","reviews.update_review",("review_parents.require","Validate an explicit reassignment"))
 sql("delivery","review_parents.create","INSERT INTO","production_orders","Store the parent before inserting its review")
@@ -523,7 +524,7 @@ trace("continuity","Tool","team_git.report_location","work_queue.record_checkout
 trace("continuity","Branch","producer_pool.save","Return or keep checkout","Require a stopped writer, enabled pool, verified clean revision and passing protection checks",
       ("producer_pool.save","if body.stopped:"),("producer_pool.save",'latest and latest[0]'),
       ("producer_pool.save",'elif not policy'),("producer_pool.save","elif body.dirty or not body.remote_verified"),
-      ("producer_pool.save","Verify all workers stopped"),("producer_pool.save","returned = body.stopped and not reason"))
+      ("producer_pool.save","Verify worker shutdown and resolve the current review"),("producer_pool.save","returned = body.stopped and not reason"))
 trace("continuity","Branch","producer_session.pause_task","Quota disposition","A verified return completes this order locally. Retry an unchanged turn after reset or hold uncertain work",
       ("producer_session.pause_task","if returned:"),("producer_session.pause_task",'self.observe(wo) == task["before"]'),
       ("producer_session.pause_task",'self.save(failure="quota"'),("producer_session.pause_task","held={**"))

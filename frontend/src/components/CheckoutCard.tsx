@@ -129,7 +129,7 @@ export function CheckoutCard({c, department, expanded, toggle, locked, busy, peo
     c.review_status === 'changes_requested' ? 'Changes requested by' :
     c.review_status === 'pow_wow' ? 'Pow Wow requested by' : 'Answered by'
   const detail = c.responder ? decision+' '+c.responder : !review ? 'No submission yet' : ''
-  const minutes = c.state === 'active' ? Math.ceil(c.remaining_seconds/60) : null
+  const minutes = c.state === 'active' && !c.pool_managed && c.remaining_seconds > 0 ? Math.ceil(c.remaining_seconds/60) : null
   const expiring = minutes !== null && minutes <= 60
   const failure = c.latest_failure
   const close = () => { setDialog(null); setRecipient(''); setConfirmed('') }
@@ -147,6 +147,8 @@ export function CheckoutCard({c, department, expanded, toggle, locked, busy, peo
   const warnings = <>
     {c.error_code && <span className="co-warning">{c.error_code}</span>}
     {failure && <span className="co-warning"><AlertTriangle size={14}/>Listener failed</span>}
+    {c.pool_managed && c.state === 'active' && <span className="muted">Idle return · See Production</span>}
+    {c.state === 'active' && !c.pool_managed && c.remaining_seconds <= 0 && <span className="muted">Held · Check activity</span>}
     {expiring && <span className="co-warning">{minutes} min left</span>}
   </>
   const notes = <>

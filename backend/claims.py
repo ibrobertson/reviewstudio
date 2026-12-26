@@ -93,6 +93,13 @@ def paths_overlap(a: str, b: str) -> bool:
     return al == bl or al.startswith(bl + "/") or bl.startswith(al + "/")
 
 
+def manual_completion(conn, row):
+    import workflow
+    return not (workflow.managed(conn, row["project_slug"], row["work_order"])
+                or conn.execute("SELECT 1 FROM reviews WHERE id=? AND project_slug=? AND commit_sha!=''",
+                                (row["submitted_review"], row["project_slug"])).fetchone())
+
+
 def lease_expiry(hours: int = DEFAULT_LEASE_HOURS) -> str:
     h = max(1, min(168, int(hours or DEFAULT_LEASE_HOURS)))
     return (datetime.now(timezone.utc) + timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -106,13 +113,15 @@ def expire_stale_claims(conn: sqlite3.Connection, project_slug: str = "") -> int
         producer_pool.sweep(conn, project_slug, now)
         cur = conn.execute(
             """UPDATE claims SET state = 'expired', closed_at = expires_at
-               WHERE project_slug = ? AND state = 'active' AND pool_managed=0 AND expires_at <= ?""",
+               WHERE project_slug = ? AND state = 'active' AND pool_managed=0 AND expires_at <= ?
+                 AND id NOT IN (SELECT claim_id FROM checkout_expiry_holds WHERE claim_id IS NOT NULL)""",
             (project_slug, now),
         )
     else:
         cur = conn.execute(
             """UPDATE claims SET state = 'expired', closed_at = expires_at
-               WHERE state = 'active' AND pool_managed=0 AND expires_at <= ?""",
+               WHERE state = 'active' AND pool_managed=0 AND expires_at <= ?
+                 AND id NOT IN (SELECT claim_id FROM checkout_expiry_holds WHERE claim_id IS NOT NULL)""",
             (now,),
         )
     return cur.rowcount or 0
@@ -226,7 +235,7 @@ def active_claim_for_review(conn: sqlite3.Connection, review_row: sqlite3.Row | 
            SELECT claims.*, users.username AS claimed_by_username
            FROM claims JOIN users ON users.id = claims.claimed_by_user_id
            WHERE project_slug = :project AND state IN ('active', 'in_review')
-           AND (state='in_review' OR pool_managed=1 OR expires_at > :now)
+           AND (state='in_review' OR pool_managed=1 OR expires_at > :now OR claims.id IN (SELECT claim_id FROM checkout_expiry_holds))
            AND ((:wo != '' AND work_order = :wo)
                 OR (target_type = 'review' AND target_id IN (SELECT id FROM rounds))
                 OR (target_type = 'ticket' AND target_id IN (
@@ -259,7 +268,7 @@ def active_claim_for_ticket(conn: sqlite3.Connection, project_slug: str, ticket_
     return conn.execute(
         """SELECT * FROM claims
            WHERE project_slug = ? AND target_type = 'ticket' AND target_id = ?
-             AND (state='in_review' OR (state='active' AND (pool_managed=1 OR expires_at>?)))
+             AND (state='in_review' OR (state='active' AND (pool_managed=1 OR expires_at>? OR id IN (SELECT claim_id FROM checkout_expiry_holds))))
            ORDER BY id DESC LIMIT 1""",
         (project_slug, ticket_id, utc_now()),
     ).fetchone()
@@ -431,6 +440,10 @@ class ClaimHeartbeatIn(BaseModel):
 
 class ConfirmStopped(BaseModel):
     stopped_workers: dict[str, int] = Field(default_factory=dict)
+
+
+class ReleaseIn(ConfirmStopped):
+    unstarted: bool = False
 
 
 class ClaimReassignIn(ConfirmStopped):
@@ -637,8 +650,6 @@ def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn, *,
     proj = body.project_slug.strip()
     if not proj:
         raise HTTPException(400, "project_slug is required")
-    if actor.kind == "agent" and session_limits.compute_paused(conn, proj, actor.api_key_id):
-        raise HTTPException(409, "Compute paused. Wait for reset before starting new work")
     pr_url = validate_http_url(body.pr_url, max_len=400, field="PR URL")
 
     if actor.kind == "share" or actor.user_id is None:
@@ -745,6 +756,8 @@ def insert_claim(conn: sqlite3.Connection, actor: Actor, body: ClaimCreateIn, *,
                          else default_agents(conn, actor.user_id).get(proj))
         if holder_key_id is not None:
             agent_name = active_agent_key(conn, actor.user_id, proj, holder_key_id)["name"]
+    if holder_key_id and session_limits.compute_paused(conn, proj, holder_key_id):
+        raise HTTPException(409, "Compute paused. Choose an available producer or wait for reset before checkout.")
     lease = session_limits.authorize(conn, proj, holder_key_id, wo)
     profile = producer_profile(conn, proj, holder_key_id)
     if profile:
@@ -876,7 +889,7 @@ def heartbeat_claim(claim_id: int, body: ClaimHeartbeatIn, request: Request) -> 
 
 
 @router.post("/api/claims/{claim_id}/release")
-def release_claim(claim_id: int, request: Request, body: ConfirmStopped | None = None) -> dict[str, Any]:
+def release_claim(claim_id: int, request: Request, body: ReleaseIn | None = None) -> dict[str, Any]:
     with get_conn(immediate=True) as conn:
         actor = resolve_actor(request, conn)
         require_authenticated(actor)
@@ -892,7 +905,9 @@ def release_claim(claim_id: int, request: Request, body: ConfirmStopped | None =
         if not (is_holder or is_lead):
             raise HTTPException(403, "Only the checkout holder or a lead/owner can release this checkout")
         if row["pool_managed"] and actor.kind == "agent" and (row["branch"] or row["paths_json"] != "[]"):
-            raise HTTPException(409, "Use pause_worktree to verify saved work or request a director handoff")
+            import producer_pool
+            if not (is_holder and body and body.unstarted and producer_pool.unstarted(conn, row)):
+                raise HTTPException(409, "Use pause_worktree to verify saved work or confirm an unstarted reservation")
         import workflow
         workflow.confirm_handoff(conn, actor, row, body.stopped_workers if body else {})
         now = utc_now()
@@ -941,10 +956,7 @@ def complete_claim(claim_id: int, request: Request) -> dict[str, Any]:
         is_holder, is_lead = can_act_on_claim(conn, actor, row)
         if not (is_holder or is_lead):
             raise HTTPException(403, "Only the checkout holder or a lead/owner can complete this checkout")
-        import workflow
-        if (workflow.managed(conn, row["project_slug"], row["work_order"])
-                or conn.execute("SELECT 1 FROM reviews WHERE id=? AND project_slug=? AND commit_sha!=''",
-                                (row["submitted_review"], row["project_slug"])).fetchone()):
+        if not manual_completion(conn, row):
             raise HTTPException(409, "Complete this work order through the approved merge queue")
         now = utc_now()
         conn.execute(
@@ -1000,6 +1012,8 @@ def reassign_claim(claim_id: int, body: ClaimReassignIn, request: Request) -> di
         agent_name = ""
         if body.key_id is not None:
             agent_name = active_agent_key(conn, body.user_id, proj, body.key_id)["name"]
+            if session_limits.compute_paused(conn, proj, body.key_id):
+                raise HTTPException(409, "Compute paused. Choose an available producer or wait for reset before transfer.")
             profile = producer_profile(conn, proj, body.key_id)
             if profile:
                 agent_name = profile["label"]

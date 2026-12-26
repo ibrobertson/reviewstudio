@@ -1,5 +1,7 @@
 # Interactive work pilot
 
+See [Producer autonomy](producer-autonomy.md) for question routing, idle timeouts, compute pauses and upgrade checks.
+
 A person tells a producer to work on a game. The producer chooses a ready order from the roadmap, reserves its branch and paths through MCP and directs its own workers. ReviewStudio records who has the checkout and what needs attention. A listener can signal a change. It does not need to run another model to deliver the signal.
 
 ## Choose the right control

@@ -101,7 +101,8 @@ WHEN NEW.version NOT IN (OLD.version,OLD.version+1) OR NEW.ops_version>NEW.versi
  OR NEW.import_version>NEW.version OR NEW.ops_version<OLD.ops_version OR NEW.import_version<OLD.import_version
  OR (NEW.stage<>OLD.stage AND (NEW.version<>OLD.version+1 OR max(NEW.ops_version,NEW.import_version)<>NEW.version))
 BEGIN SELECT RAISE(ABORT,'STATE_ORDER_VERSION'); END;
-CREATE TRIGGER IF NOT EXISTS state_order_stage BEFORE UPDATE OF stage ON production_orders
+DROP TRIGGER IF EXISTS state_order_stage;
+CREATE TRIGGER state_order_stage BEFORE UPDATE OF stage ON production_orders
 WHEN NEW.stage<>OLD.stage AND NEW.ops_version>NEW.import_version
 BEGIN
     SELECT RAISE(ABORT,'STATE_ORDER_CLOSED')
@@ -109,7 +110,7 @@ BEGIN
     SELECT RAISE(ABORT,'STATE_ORDER_RESERVED')
         WHERE NEW.stage='done' AND EXISTS (
           SELECT 1 FROM claims c WHERE c.project_slug=NEW.project_slug AND c.work_order=NEW.wo
-          AND (c.state='in_review' OR (c.state='active' AND (c.pool_managed=1 OR c.expires_at>strftime('%Y-%m-%dT%H:%M:%SZ','now')))));
+          AND (c.state='in_review' OR (c.state='active' AND (c.pool_managed=1 OR c.id IN (SELECT claim_id FROM checkout_expiry_holds) OR c.expires_at>strftime('%Y-%m-%dT%H:%M:%SZ','now')))));
     SELECT RAISE(ABORT,'STATE_MERGE_UNVERIFIED')
         WHERE NEW.stage='done' AND OLD.ops_version>OLD.import_version AND
           (EXISTS (SELECT 1 FROM native_work_orders WHERE project_slug=NEW.project_slug AND wo=NEW.wo)

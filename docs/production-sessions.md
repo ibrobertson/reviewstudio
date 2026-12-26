@@ -1,6 +1,8 @@
 # Production sessions across AI clients
 
-Design proposal · ReviewStudio · Mend River pilot
+## Current behavior in 1.49
+
+Separately approved sessions can run at the same time on disjoint, named orders with separate producers and runner keys. An unrestricted session needs the whole supervised slot. Each grant retains its own deadline, capacity, heartbeat and Stop control. See [Producer autonomy](producer-autonomy.md) for the operating procedure. The earlier design notes below document the pilot.
 
 ## Proposed shared pool recovery
 
@@ -85,11 +87,11 @@ Use atomic version checks and idempotency keys for mutations. Commit a routed an
 
 ### 3. Enforce session authorization and stopping
 
-One active producer lease per game. Bind each grant to the user, game, selected client and runner, permitted work, expiration and maximum concurrent workers. Support a spend cap only where the adapter can enforce one. Show unsupported controls before Start. A heartbeat renews liveness, never the authorization window. Recheck authorization at dispatch, claim, heartbeat, submission and integration. Keep human approval of pinned merges separate.
+One active lease per producer in a game. Require disjoint named scopes for simultaneous sessions. Bind each grant to the user, game, selected client and runner, permitted work, expiration and maximum concurrent workers. Support a spend cap only where the adapter can enforce one. Show unsupported controls before Start. A heartbeat renews liveness, never the authorization window. Recheck authorization at dispatch, claim, heartbeat, submission and integration. Keep human approval of pinned merges separate.
 
 For managed games, the production gate must also cover legacy automatic deliveries, retries and custom adapters. Notify-only mode cannot launch work. A stop or expiry rejects new work immediately, signals cancellation, allows bounded checkpointing and records outcomes. If a runner disconnects, stop issuing work and suspend affected paths until the old process is confirmed stopped. Local supervisors enforce expiry even offline. An MCP server cannot terminate an unrelated, independently launched CLI. Only offer managed execution where a runner can supervise it.
 
-**Exit test** — Two producers race and only one acquires the lease. Pause during a render, expire a session offline, revoke a key and restart a listener. No unauthorized start or duplicate worker occurs. A missing heartbeat never counts as proof of shutdown.
+**Exit test** — Two producers race for the same scope and only one acquires it. Both can acquire independently approved, disjoint named scopes. Pause during a render, expire a session offline, revoke a key and restart a listener. No unauthorized start or duplicate worker occurs. A missing heartbeat never counts as proof of shutdown.
 
 ### 4. Dispatch and route reviews within a session
 

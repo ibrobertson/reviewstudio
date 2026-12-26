@@ -47,12 +47,23 @@ def run():
 
         policy = base + "/production/idle-pool"
         assert a.put(policy, json={"enabled": True}).status_code == 403
-        assert not claim(a, 1)["pool_managed"]
+        normal = claim(a, 1, paths=["one"], branch="one")
+        assert not normal["pool_managed"]
+        call(a, "record_worker_progress", wo="WO-001", client="codex", claim_id=normal["id"],
+             next_step="Check", idempotency_key="started-01")
+        with db.get_conn(immediate=True) as c:
+            c.execute("UPDATE claims SET expires_at=? WHERE id=?", (db.utc_offset(minutes=-1),normal["id"]))
+        assert not call(b, "claim_next_work", target_type="wo", wo="WO-001", paths=["one"], branch="one")["claim"]
+        assert b.post("/api/claims", json=dict(project_slug=game, target_type="wo", target_id="WO-001")).status_code == 409
+        print("PASS ordinary expiry preserves a running writer")
         owner.put(policy, json={"enabled": True}).raise_for_status()
         def pool():
             return owner.get(base + "/production").raise_for_status().json()["idle_pool"]["items"]
 
-        first = claim(a, 2)
+        reservation = claim(a, 2, paths=["unused"], branch="unused")
+        call(a, "release_claim", "pause_worktree", claim_id=reservation["id"])
+        call(a, "release_claim", claim_id=reservation["id"], unstarted=True)
+        first = claim(a, 2, note="Preparing")
         assert first["pool_managed"]
         with db.get_conn(immediate=True) as c:
             c.execute("UPDATE claims SET heartbeat_at=? WHERE id=?", (db.utc_offset(minutes=-16),first["id"]))
@@ -76,6 +87,7 @@ def run():
                       (db.utc_offset(hours=-26),run["worker_run_id"]))
         producer_pool.sweep_all()
         assert a.post(f"/api/claims/{c3['id']}/heartbeat",json={}).status_code == 409
+        call(a, "release_claim", "pause_worktree", claim_id=c3["id"], unstarted=True)
         assert pool()[0]["state"] == "held" and pool()[0]["revision"] == "a"*40
         assert b.post("/api/claims",json=dict(project_slug=game,target_type="wo",target_id="WO-003")).status_code == 409
         print("PASS live or silent worker protected beyond legacy expiry")
@@ -110,6 +122,13 @@ def run():
         git(root,"init","--bare",str(remote))
         git(root,"remote","add","origin",str(remote))
         git(root,"push","origin","main")
+        # Past decisions are history, even when the next checkout has a worktree.
+        previous = dict(meta, work_order="WO-005", title="Shape 5")
+        old = a.post("/api/reviews", data=dict(metadata=json.dumps(previous))).json()["review"]["id"]
+        owner.post(f"/api/reviews/{old}/feedback", json=dict(decision="approved")).raise_for_status()
+        feedback = next(x for x in call(a,"get_producer_brief")["pending_feedback"] if x["review_id"] == old)
+        call(a, "advance_work_order", wo="WO-005", expected_version=feedback["version"], review_id=old,
+             feedback_ids=[feedback["feedback_id"]], disposition="noted", next_step="Use the cue", idempotency_key="route-five")
         c5 = claim(a,5,paths=["edit.txt"])
         cid = c5["id"]
         info = team_git.prepare(cli(a),root,game,cid,remote="origin")

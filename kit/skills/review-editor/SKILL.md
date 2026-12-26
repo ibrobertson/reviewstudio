@@ -1,6 +1,6 @@
 ---
 name: review-editor
-description: Investigate, edit and independently clear every proposed ReviewStudio review or revision before the producer publishes it. Also triage stale work for real director decisions. Use for review preparation, not code review or artistic approval.
+description: Investigate, edit and independently clear prepared evidence and delivery packages, including revisions, before the producer publishes it. Also triage stale work for real director decisions. Use for review preparation, not code review or artistic approval.
 ---
 
 # Review editor

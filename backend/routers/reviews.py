@@ -270,6 +270,9 @@ async def publish_review(
     questions = meta.get("questions") or []
     if not isinstance(questions, list):
         raise HTTPException(400, "metadata.questions must be a list")
+    purpose = meta.get("purpose") or ("direction" if questions and not commit_sha else "delivery")
+    if purpose not in ("direction", "delivery") or (purpose == "direction" and commit_sha):
+        raise HTTPException(422, "Use direction for questions without a commit, delivery for submissions.")
     captions = meta.get("captions") or {}
     if not isinstance(captions, dict):
         raise HTTPException(400, "metadata.captions must be an object")
@@ -462,6 +465,14 @@ async def publish_review(
                     department_results.cleared_study(conn, actor, study)
                 elif commit_thread.startswith("studio-study/"):
                     raise HTTPException(409, "Use ask_creative_question for the study discussion")
+                elif purpose == "direction":
+                    # Keep each choice independent unless the author explicitly
+                    # identifies the discussion being revised.
+                    prefix = "direction/" + commit_wo + "/"
+                    commit_thread = prefix + (declared_thread.removeprefix(prefix) or review_id)
+                    study_json = json.dumps({"purpose": "direction"})
+                elif commit_thread.startswith("direction/"):
+                    raise HTTPException(409, "A direction thread cannot be used for a delivery")
                 binding = workflow.before_publish(conn, actor, proj_slug, commit_wo, commit_thread,
                                                   title, dept, branch_name, commit_sha)
                 if supersede_previous and commit_thread:
@@ -644,6 +655,8 @@ def get_review(review_id: str, request: Request) -> dict[str, Any]:
         act_claim_row = claims.active_claim_for_review(conn, row)
         act_claim = claims.serialize_claim(act_claim_row) if act_claim_row else None
         if act_claim:
+            act_claim["can_complete"] = (not row["study_json"] and row["status"] == "approved"
+                and claims.manual_completion(conn, act_claim_row))
             claims.annotate_status(conn, [act_claim])
         path_warnings = (
             claims.find_path_warnings(conn, row["project_slug"], act_claim["paths"], exclude_claim_id=act_claim["id"])
@@ -673,6 +686,7 @@ def get_review(review_id: str, request: Request) -> dict[str, Any]:
             "path_warnings": path_warnings,
             "review": {
                 **answer_fields(row),
+                "is_study": bool(row["study_json"]),
                 "bookmarked": actor.kind in ("owner", "friend") and bool(conn.execute(
                     "SELECT 1 FROM review_bookmarks WHERE user_id=? AND review_id=?", (actor.user_id, review_id)
                 ).fetchone()),
@@ -744,7 +758,7 @@ def update_review(review_id: str, body: ReviewUpdate, request: Request) -> dict[
             raise HTTPException(403, "Lead or owner permission required to update this review")
         if row["study_json"] and any(k in updates and updates[k] != row[k] for k in ("dept", "work_order", "thread_key")):
             raise HTTPException(409, "Keep a study with its original assignment and discussion")
-        if not row["study_json"] and updates.get("thread_key", "").startswith("studio-study/"):
+        if not row["study_json"] and updates.get("thread_key", "").startswith(("studio-study/", "direction/")):
             raise HTTPException(409, "Use ask_creative_question for the study discussion")
         if updates and (actor.kind == "agent" or {"dept", "work_order", "thread_key"}.intersection(updates)):
             if actor.kind == "agent" and any(k in updates and updates[k] != row[k]
@@ -882,6 +896,13 @@ def submit_feedback(review_id: str, body: FeedbackIn, request: Request) -> dict[
             fb_id = cur.lastrowid
 
             new_status = decision
+            if row["study_json"] and review_flow.current_rounds(conn, row["project_slug"]).get(review_id) == review_id:
+                # Resume the idle clock before expiring claims. Human response
+                # time must not consume a producer's reservation.
+                conn.execute("""UPDATE claims SET heartbeat_at=?,expires_at=?
+                    WHERE project_slug=? AND work_order=? AND state='active'
+                    AND (pool_managed=1 OR expires_at>? OR id IN (SELECT claim_id FROM checkout_expiry_holds))""",
+                    (now, claims.lease_expiry(), row["project_slug"], row["work_order"], now))
             conn.execute("DELETE FROM review_requests WHERE review_id=?", (review_id,))
             activity_log.record(conn, actor, row["project_slug"], "reviews",
                                 activity_log.review_action(decision), review_id)

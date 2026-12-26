@@ -64,7 +64,7 @@ export function ReviewPreview({ review: r, open, deptName, showOrder, allGames, 
         <span className={'pill ' + statusPillClass(r.status)}>{formatStatusLabel(r.status)}</span>
         {allGames && <b>{r.project_slug}</b>}
         {showOrder && r.work_order && <OrderLink wo={r.work_order} project={r.project_slug} />}
-        {r.is_study && <span>Study</span>}
+        {r.is_study && <span>Direction</span>}
         {r.round_label && r.round_label !== title && <b>{r.round_label}</b>}
         {r.waiting_on && <span className="pill amber">Waiting on @{r.waiting_on}</span>}
         {r.bookmarked && <Bookmark size={14} aria-label="Saved" fill="currentColor" />}
@@ -115,7 +115,7 @@ export function ReviewOrderCard({ group, layout, checkout, team, ...props }: Lib
   const rest = rounds.filter(r => !matching.has(r.id))
   return <WorkOrderCard card={card} project={lead.project_slug} id={id} title={title}
     expanded={expanded} onClick={() => toggle(!expanded)} stamp={stamp}
-    meta={<>{!card && fields}{stamp}</>} summary={[total]}>
+    meta={<>{!card && fields}{stamp}</>} summary={[total, lead.note]}>
     {expanded && <>
       {fields}
       {checkout}

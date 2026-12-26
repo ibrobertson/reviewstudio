@@ -199,8 +199,9 @@ CREATE TABLE IF NOT EXISTS production_leases (
     end_reason TEXT NOT NULL DEFAULT '',
     handoff_json TEXT NOT NULL DEFAULT '{}'
 );
-CREATE UNIQUE INDEX IF NOT EXISTS idx_production_one_lease
-    ON production_leases(project_slug) WHERE state = 'active';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_production_holder_lease
+    ON production_leases(project_slug,holder_key_id) WHERE state = 'active';
+DROP INDEX IF EXISTS idx_production_one_lease;
 
 -- Bind delivery evidence to one reviewed round. Older rounds retain their existing approval.
 CREATE TABLE IF NOT EXISTS delivery_reviews (
@@ -569,7 +570,7 @@ def _order_writer(conn, game, wo, actor, lease_id, fence, *, integration=False):
     producer_pool.sweep(conn, game, now)
     lead = can_decide(permission_for_project(actor, game))
     claim = conn.execute("""SELECT * FROM claims WHERE project_slug=? AND work_order=?
-                            AND (state='in_review' OR (state='active' AND (pool_managed=1 OR expires_at>?)))""",
+                            AND (state='in_review' OR (state='active' AND (pool_managed=1 OR expires_at>? OR id IN (SELECT claim_id FROM checkout_expiry_holds))))""",
                          (game, wo, now)).fetchone()
     held = claim is not None and claims.can_act_on_claim(conn, actor, claim)[0]
     if integration and not lead:
@@ -743,16 +744,17 @@ def _build_snapshot(conn, game, actor, include_done, now):
     owner = status_owner(conn, game)
     native = {r["wo"]: r["brief_revision"] for r in conn.execute(
         "SELECT wo,brief_revision FROM native_order_heads WHERE project_slug=?", (game,))}
-    session = _session_view(conn, game, now_iso)
-    active_session = session["active"]
+    session = _session_view(conn, game, now_iso, actor.api_key_id if actor else None)
+    active_sessions = session["sessions"]
     if actor and can_decide(permission_for_project(actor, game)):
         last = session["last_handoff"]
         if last:
             saved = producer_recovery.view(conn, {"id": last["lease_id"], "contact_lost": False})
             if saved:
                 last["recovery"] = saved
-    elif active_session:
-        active_session.pop("recovery", None)
+    else:
+        for active_session in active_sessions:
+            active_session.pop("recovery", None)
     guidance = FeedbackPlan(conn, game, now_iso)
     integrated, live_round = guidance.integrated, guidance.current
     integration, queued_reviews = guidance.integration, guidance.queued
@@ -792,8 +794,9 @@ def _build_snapshot(conn, game, actor, include_done, now):
         """SELECT c.*,k.name AS agent_key_name FROM claims c LEFT JOIN api_keys k
            ON k.id=c.claimed_by_key_id AND k.created_by=c.claimed_by_user_id
            WHERE c.project_slug=? AND c.state IN ('active','in_review')""", (game,))]
+    held_ids = {r[0] for r in conn.execute("SELECT claim_id FROM checkout_expiry_holds")}
     for c in claim_rows:   # an expired lease is shown as expired without writing it
-        if c["state"] == "active" and not c["pool_managed"] and c["expires_at"] <= now_iso:
+        if c["state"] == "active" and not c["pool_managed"] and c["expires_at"] <= now_iso and c["id"] not in held_ids:
             c["state"] = "expired"
     claim_rows = [c for c in claim_rows if c["state"] in claims.ACTIVE_STATES]
     listeners = [dict(r) for r in conn.execute(
@@ -805,7 +808,7 @@ def _build_snapshot(conn, game, actor, include_done, now):
     automatic_keys = {x["key_id"] for x in listeners if x["online"] and x["effective_mode"] == "automatic"
                       and x["client"] not in ("", "notify") and x["quota_until"] <= now}
     deliveries = [dict(r) for r in conn.execute(
-        """SELECT id,key_id,claim_id,review_id,feedback_id,state,updated,attempts,error_summary,production_lease_id FROM deliveries
+        """SELECT id,key_id,claim_id,review_id,feedback_id,state,updated,attempts,error_summary,production_lease_id,execution FROM deliveries
            WHERE game=? AND state IN ('queued','received','working','stopping','failed')""", (game,))]
     runs = {}
     for r in conn.execute("SELECT * FROM production_worker_runs WHERE project_slug=? ORDER BY id", (game,)):
@@ -898,16 +901,16 @@ def _build_snapshot(conn, game, actor, include_done, now):
 
         # Worker state: live only on a recent signal. Silence is "unknown" or "stale", never "stopped".
         worker_state, worker_note = "none", ""
-        working = [d for d in wo_deliveries if d["state"] in ("received", "working")]
+        working = [d for d in wo_deliveries if d["execution"] and d["state"] in ("received", "working")]
         if working:
             fresh = any(d["state"] == "working" and d["key_id"] in automatic_keys
                         and now - d["updated"] < LISTENER_LEASE
-                        and session_limits.worker_current(d["production_lease_id"], active_session) for d in working)
+                        and session_limits.worker_current(d["production_lease_id"], active_sessions) for d in working)
             worker_state = "live" if fresh else "unknown"
             worker_note = "listener confirmed work" if fresh else "delivery recorded without a current worker heartbeat"
         elif active_run:
             age = _age_seconds(run["last_progress_at"], now)
-            current = session_limits.worker_current(run["lease_id"], active_session)
+            current = session_limits.worker_current(run["lease_id"], active_sessions)
             worker_state = "live" if current and age is not None and age < WORKER_STALE else "stale"
             worker_note = f"{run['client'] or 'worker'} run #{run['id']} last progress {run['last_progress_at']}"
         elif wo_claims:
@@ -1089,8 +1092,8 @@ def _build_snapshot(conn, game, actor, include_done, now):
     for item in unlinked_pending:
         item.update(guidance.describe(review_rows[item["review_id"]], item["decision"]))
 
-    busy = {d["key_id"] for d in deliveries if d["state"] in ("received", "working")}
-    runners = [{"key_id": x["key_id"], "name": x["key_name"] or "", "client": x["client"], "mode": x["mode"],
+    busy = {d["key_id"] for d in deliveries if d["execution"] and d["state"] in ("received", "working")}
+    runners = [{"key_id": x["key_id"], "name": x["key_name"] or "", "client": x["client"], "mode": x["mode"], "effective_mode": x["effective_mode"],
                 "online": x["online"], "busy": x["key_id"] in busy,
                 "quota_until": x["quota_until"] if x["quota_until"] > now else 0,
                 "last_seen": _stamp(x["seen"]) if x["seen"] else ""} for x in listeners]
@@ -1107,7 +1110,7 @@ def _build_snapshot(conn, game, actor, include_done, now):
                       if actor is None or can_decide(permission_for_project(actor, game)) else None),
         "authorization": {
             "mode": "paused" if not session["active"] else "authorized_session",
-            "session": session["active"], "pending_requests": session["pending"], "grants": session["grants"],
+            "session": session["active"], "sessions": active_sessions, "pending_requests": session["pending"], "grants": session["grants"],
             "last_handoff": session["last_handoff"],
             # An answer is permission to act on it, so these run on answers whether or not a session is active.
             "answer_runners": automatic,
@@ -1161,10 +1164,9 @@ def _handoff(op, run, checkpoint, live, feedback) -> dict:
     }
 
 
-def _session_view(conn: sqlite3.Connection, game: str, now_iso: str) -> dict:
-    lease = session_limits.active(conn, game, now_iso)
-    active = None
-    if _lease_live(lease, now_iso):
+def _session_view(conn: sqlite3.Connection, game: str, now_iso: str, key=None) -> dict:
+    sessions = []
+    for lease in session_limits.leases(conn, game, now_iso):
         active = {k: lease[k] for k in ("id", "fence", "client", "holder_user_id", "holder_key_id", "acquired_at",
                                         "heartbeat_at", "expires_at", "grant_id")}
         active["expired"] = lease["expires_at"] <= now_iso
@@ -1173,6 +1175,8 @@ def _session_view(conn: sqlite3.Connection, game: str, now_iso: str) -> dict:
         active["occupied_workers"] = session_limits.occupied(conn, lease)
         active["contact_lost"] = session_limits.contact_lost(lease, now_iso)
         active["recovery"] = producer_recovery.view(conn, active)
+        sessions.append(active)
+    active = next((s for s in sessions if s["holder_key_id"] == key), sessions[0] if sessions else None)
     pending = [{**{k: r[k] for k in ("id", "client", "holder_key_id", "runner_key_id", "max_workers",
                                      "duration_minutes", "reason", "requested_by_name", "created_at")},
                 "scope": _loads(r["scope_json"], [])}
@@ -1188,7 +1192,7 @@ def _session_view(conn: sqlite3.Connection, game: str, now_iso: str) -> dict:
                            WHERE project_slug=? AND (state!='active' OR expires_at<=?) ORDER BY id DESC LIMIT 1""", (game, now_iso)).fetchone()
     last_handoff = ({"lease_id": last["id"], "client": last["client"], "ended_at": last["ended_at"],
                      "reason": last["end_reason"], **_loads(last["handoff_json"], {})} if last else None)
-    return {"active": active, "pending": pending, "grants": grants, "last_handoff": last_handoff}
+    return {"active": active, "sessions": sessions, "pending": pending, "grants": grants, "last_handoff": last_handoff}
 
 
 def snapshot_for(request: Request, game: str, include_done: bool = False) -> dict:
@@ -1617,7 +1621,10 @@ def advance(conn: sqlite3.Connection, actor: Actor, body: Advance) -> dict:
     if actor.kind == "agent" and claim and claim["pool_managed"]:
         if integration and not claims.can_act_on_claim(conn, actor, claim)[0] and claim["state"] != "in_review":
             raise HTTPException(409, "Verify the current checkout before advancing")
-        producer_pool.require_current(conn, game, claim["id"])
+        # Recording a current answer does not start a writer or lift a hold.
+        # All ownership, version, recipient and round checks still apply.
+        if body.to_stage is not None:
+            producer_pool.require_current(conn, game, claim["id"])
         if not integration and body.claim_id is None:
             raise HTTPException(409, "Include the managed checkout id")
     if body.claim_id is not None and (not claim or body.claim_id != claim["id"]):
@@ -1954,6 +1961,10 @@ def progress(conn: sqlite3.Connection, actor: Actor, body: Progress) -> dict:
         dispatch = {"claim_id": claim_id, "editions": producer_brief.editions(conn, game, wo, dept)}
         if body.department_request_id:
             dispatch["department_request_id"] = body.department_request_id
+    if claim and not claim["pool_managed"] and claim["state"] == "active":
+        # Returning from a long run must not expose its files at the old deadline.
+        conn.execute("UPDATE claims SET heartbeat_at=?,expires_at=MAX(expires_at,?) WHERE id=?",
+                     (utc_now(), claims.lease_expiry(), claim_id))
     seq = record_event(conn, game, "worker_progress", wo,
                        {"worker_run_id": run_id, "version": version, "state": body.state, "checkpoint": cur.lastrowid,
                         "client": body.client, "branch": run["branch"], "revision": run["revision"], **dispatch},
@@ -2154,12 +2165,15 @@ def acquire(conn: sqlite3.Connection, actor: Actor, body: Acquire) -> dict:
     if grant["expires_at"] <= now:
         conn.execute("UPDATE production_grants SET state='expired' WHERE id=?", (grant["id"],))
         raise HTTPException(409, "Grant expired before it was used")
-    active = conn.execute("SELECT * FROM production_leases WHERE project_slug=? AND state='active'", (game,)).fetchone()
-    if active:
-        if active["expires_at"] > now:
-            raise HTTPException(409, "Another producer session is active. The director must stop it first.")
-        conn.execute("UPDATE production_leases SET state='ended',ended_at=?,end_reason='authorization expired' WHERE id=?",
-                     (now, active["id"]))
+    conn.execute("""UPDATE production_leases SET state='ended',ended_at=?,end_reason='authorization expired'
+                    WHERE project_slug=? AND state='active' AND expires_at<=?""", (now, game, now))
+    scope = set(_loads(grant["scope_json"], []))
+    keys = {grant["holder_key_id"], grant["runner_key_id"]} - {None}
+    for active in session_limits.leases(conn, game, now):
+        reserved = set(_loads(active["scope_json"], []))
+        if (not scope or not reserved or scope & reserved
+                or keys.intersection((active["holder_key_id"], active["runner_key_id"]))):
+            raise HTTPException(409, "Another producer session is active for this scope or producer")
     import producer_startup
     producer_startup.recheck_scope(conn, game, grant["scope_json"], actor.user_id, actor.api_key_id)
     fence = conn.execute("SELECT COALESCE(MAX(fence),0)+1 FROM production_leases WHERE project_slug=?",
@@ -2304,7 +2318,7 @@ def heartbeat_producer_session(body: Heartbeat, request: Request) -> dict:
                     or session_limits.contact_lost(lease, now)
                     or session_limits.compute_paused(conn, body.project, actor.api_key_id) != body.paused_standby):
                 raise HTTPException(409, "Standby requires the same available client and fresh producer contact")
-            active = session_limits.active(conn, body.project, now)
+            active = session_limits.active(conn, body.project, now, key=actor.api_key_id)
             renew = not (session_limits.occupied(conn, active) or conn.execute(
                 "SELECT 1 FROM claims WHERE production_lease_id=? AND state='active' LIMIT 1",
                 (lease["id"],)).fetchone())

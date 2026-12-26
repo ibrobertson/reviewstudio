@@ -6,6 +6,8 @@ Any AI agent (Claude Code, Antigravity, OpenCode, or custom scripts) can upload 
 
 ## Studio architecture
 
+- [Producer autonomy in 1.49](docs/producer-autonomy.md) explains when to ask a question, how an answer resumes work, when a checkout can return, and how to upgrade.
+
 - [Inside ReviewStudio](docs/architecture/README.md) traces the code, database records and verification steps. Open the [offline guide](docs/architecture/index.html) from a local checkout for interactive diagrams and a searchable source index.
 - [Interactive work](docs/interactive-work.md) covers owner setup, a two-producer trial and rollback.
 - [Producer startup](kit/TEAM.md#mandatory-producer-startup) explains how producers reconcile the shared queue before requesting a session.

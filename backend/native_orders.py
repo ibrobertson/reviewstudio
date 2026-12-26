@@ -78,7 +78,7 @@ def _locked(conn, project, wo, stage, actor):
     if stage == "done":
         return "This work order is complete."
     claim = conn.execute("""SELECT * FROM claims WHERE project_slug=? AND work_order=?
-                            AND (state='in_review' OR (state='active' AND (pool_managed=1 OR expires_at>?)))""",
+                            AND (state='in_review' OR (state='active' AND (pool_managed=1 OR expires_at>? OR id IN (SELECT claim_id FROM checkout_expiry_holds))))""",
                          (project, wo, db.utc_now())).fetchone()
     if claim and not claims.can_act_on_claim(conn, actor, claim)[0]:
         return "Another producer holds this checkout."

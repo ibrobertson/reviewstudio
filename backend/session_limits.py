@@ -42,15 +42,31 @@ def delivery_mode(conn, game, key, configured):
     return configured
 
 
-def worker_current(lease_id, session):
-    return lease_id is None or bool(session and session["id"] == lease_id and not session["contact_lost"])
+def worker_current(lease_id, sessions):
+    if not isinstance(sessions, list):
+        sessions = [sessions] if sessions else []
+    return lease_id is None or any(s["id"] == lease_id and not s["contact_lost"] for s in sessions)
 
 
-def active(conn, game, now=None):
+def leases(conn, game, now=None):
     return conn.execute("""SELECT l.*,g.scope_json,g.max_workers,g.runner_key_id
         FROM production_leases l JOIN production_grants g ON g.id=l.grant_id
-        WHERE l.project_slug=? AND l.state='active' AND l.expires_at>?""",
-        (game, now or utc_now())).fetchone()
+        WHERE l.project_slug=? AND l.state='active' AND l.expires_at>? ORDER BY l.id""",
+        (game, now or utc_now())).fetchall()
+
+
+def active(conn, game, now=None, *, key=None):
+    return next((s for s in leases(conn, game, now) if key is None or s["holder_key_id"] == key), None)
+
+
+def for_key(auth, key):
+    return next((s for s in auth.get("sessions", []) if s["holder_key_id"] == key), auth["session"])
+
+
+def relevant(rows, key, wo):
+    # Enforce the caller's scope first. A different key's named work is reserved.
+    return next((r for r in rows if r["holder_key_id"] == key), None) or next(
+        (r for r in rows if wo in json.loads(r["scope_json"])), None)
 
 
 def restriction(lease, key, wo):
@@ -69,7 +85,7 @@ def restriction(lease, key, wo):
 def authorize(conn, game, key, wo, *, bound=None):
     if not key:
         return None
-    lease = active(conn, game)
+    lease = relevant(leases(conn, game), key, wo)
     reason = restriction(lease, key, wo)
     if reason:
         raise HTTPException(403 if key == lease["holder_key_id"] else 409, reason)

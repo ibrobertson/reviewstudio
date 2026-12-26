@@ -9,7 +9,7 @@ from test_multi_creator import make_client
 from test_team_collaboration import login, mcp_call, PW
 
 
-def run(study=False, clips=None, interactive=False):
+def run(study=False, clips=None, interactive=False, questions=False):
     with TemporaryDirectory() as td:
         owner = make_client(Path(td), quota_mb=300, max_file_mb=90)
         owner.post("/api/auth/setup", json=dict(username="director", password=PW)).raise_for_status()
@@ -104,6 +104,7 @@ def run(study=False, clips=None, interactive=False):
                 owner.put(url, json=profile).raise_for_status()
                 owner.put(url+"/interactive", json=dict(profile, enabled=True)).raise_for_status()
                 assert call("get_game_setup", caller=client)["interactive"]
+            owner.put(base+"/idle-pool", json=dict(enabled=True)).raise_for_status()
             enable(agent, "One")
             peer_key = owner.post("/api/admin/api-keys", json=dict(name="Second", project_slug=game)).json()["key"]
             peer = TestClient(owner.app, headers={"X-API-Key": peer_key})
@@ -112,6 +113,10 @@ def run(study=False, clips=None, interactive=False):
             compact = call("get_producer_brief", compact=True)
             assert compact["interactive"] and compact["needs"] == full["needs"]
             assert len(json.dumps(compact)) < len(json.dumps(full)) and "revision" not in compact["startup"]
+            first_page = call("get_producer_brief", compact=True, limit=1)
+            second_page = call("get_producer_brief", compact=True, limit=1, offset=1)
+            assert first_page["needs"] + second_page["needs"] == full["needs"]
+            assert first_page["ready_revision"] == second_page["ready_revision"] == full["ready_revision"]
             print("PASS interactive brief bytes", len(json.dumps(full)), "to", len(json.dumps(compact)))
         else:
             call("get_game_setup")
@@ -155,6 +160,40 @@ def run(study=False, clips=None, interactive=False):
             ids = dict(worker_run_id=worker["worker_run_id"], worker_run_version=worker["version"]) if worker else {}
             return call("submit_department_result", code, result=result, claim_id=cid,
                         idempotency_key=uuid4().hex, **ids)
+
+        if questions:
+            # The normal --ask payload can collect independent choices on the same native WO.
+            ids = []
+            for prompt in ("Which route?", "Which sound?"):
+                meta = dict(project_slug=game, work_order=wo, dept="engineering", title="Walk to the riverbank",
+                            questions=[dict(q=prompt, options=["A","B"], proposal=1)])
+                saved = agent.post("/api/reviews", data=dict(metadata=json.dumps(meta))).raise_for_status().json()
+                ids.append(saved["review"]["id"])
+            # Revise one discussion without explicitly superseding the older round.
+            meta["thread_key"] = saved["review"]["thread_key"]
+            revised = agent.post("/api/reviews", data=dict(metadata=json.dumps(meta))).raise_for_status().json()
+            assert revised["review"]["thread_key"] == meta["thread_key"]
+            assert not owner.get("/api/reviews/"+ids[-1]).json()["round_live"]
+            ids[-1] = revised["review"]["id"]
+            for rid in ids:
+                path = f"/api/reviews/{rid}"
+                view = owner.get(path).json()
+                assert view["round_live"] and view["review"]["is_study"] and not view["active_claim"]["can_complete"]
+                owner.post(path+"/feedback", json=dict(decision="answered", general_comment="Choose A")).raise_for_status()
+                reply = next(f for f in package()["pending_feedback"] if f["review_id"] == rid)
+                call("advance_work_order", wo=wo, claim_id=cid, expected_version=package()["order"]["version"],
+                     review_id=rid, feedback_ids=[reply["id"]], disposition="noted",
+                     next_step="Use A", idempotency_key=uuid4().hex)
+            after = package()
+            assert {r["review_id"] for r in after["direction"]} == set(ids)
+            assert after["checkout"]["state"] == "active" and not after["edit_holds"]
+            assert not call("list_merge_queue")["queue"]
+            assert any(n["kind"] == "resume" and n["wo"] == wo for n in call("get_producer_brief")["needs"])
+            import db
+            with db.get_conn() as conn:
+                assert not conn.execute("SELECT 1 FROM open_direction_reviews WHERE work_order=?", (wo,)).fetchone()
+            print("PASS two independent questions on one native order, no delivery")
+            return
 
         start("art-director", 422)
         first = package()
@@ -252,6 +291,21 @@ def run(study=False, clips=None, interactive=False):
             import db
             with db.get_conn() as conn:
                 assert not conn.execute("SELECT submitted_review FROM claims WHERE id=?", (cid,)).fetchone()[0]
+            if interactive:
+                from datetime import timedelta
+                import producer_pool
+                inspect = producer_pool.inspect_pool
+                def delayed(minutes):
+                    return patch.object(producer_pool, "inspect_pool", lambda c, g, t: inspect(c, g, t + timedelta(minutes=minutes)))
+                with delayed(24 * 60):
+                    assert not any(i["claim_id"] == cid for i in call("get_producer_brief")["idle_pool"]["items"])
+                # Age the reservation while the director decides.
+                with db.get_conn(immediate=True) as conn:
+                    conn.execute("UPDATE claims SET heartbeat_at=? WHERE id=?", (db.utc_offset(hours=-26), cid))
+                kid = call("get_game_setup")["agent"]["key_id"]
+                endpoint = f"/api/projects/{game}/dispatch/{kid}"
+                mode = owner.put(endpoint, json=dict(action="automatic")).raise_for_status().json()
+                assert mode["effective_mode"] == "notify"
             view = owner.get(f"/api/reviews/{review_id}").raise_for_status().json()
             assert owner.patch(f"/api/reviews/{review_id}", json={"thread_key":wo}).status_code == 409
             assert not saved["review"].get("commit_sha") and len(view["media"]) == 2, view.keys()
@@ -260,6 +314,14 @@ def run(study=False, clips=None, interactive=False):
             assert not call("list_merge_queue")["queue"]
             assert any(i["kind"] == "feedback" and i["wo"] == wo for i in call("get_producer_brief")["needs"])
             fid = call("get_inbox", mine=True)["feedback"][0]["id"]
+            if interactive:
+                def poll():
+                    return agent.post(endpoint+"/poll", json=dict(client="claude", key_id=kid)).raise_for_status().json()["job"]
+                job = poll()
+                assert job["feedback_id"] == fid and job["claim_id"] == cid and not job["execute"]
+                agent.post(endpoint+f"/receipt/{job['id']}", json=dict(token=job["token"], state="notified")).raise_for_status()
+                assert not poll()
+                agent.post(f"/api/claims/{cid}/heartbeat", json={}).raise_for_status()
             version = package()["order"]["version"]
             route = dict(wo=wo, claim_id=cid, expected_version=version, review_id=review_id,
                          feedback_ids=[fid], disposition="noted", next_step="Use the smaller cue in the playthrough",
@@ -271,6 +333,11 @@ def run(study=False, clips=None, interactive=False):
                 call("advance_work_order", error, **dict(route, **changes))
             assert call("get_inbox", mine=True)["feedback"][0]["id"] == fid
             assert package()["pending_feedback"][0]["comment"] == "Keep the smaller cue"
+            if interactive:
+                with delayed(31):
+                    assert any(i["state"] == "held" and i["claim_id"] == cid
+                               for i in call("get_producer_brief")["idle_pool"]["items"])
+                    assert call("advance_work_order", **route)["acked"] == [fid]
             routed = call("advance_work_order", **route)
             assert routed["acked"] == routed["dispositions"] == [fid]
             assert routed["version"] == version+1, routed
@@ -278,12 +345,16 @@ def run(study=False, clips=None, interactive=False):
             call("advance_work_order", 409, **dict(route, expected_version=version+1, idempotency_key=uuid4().hex))
             after = package()
             assert not after["pending_feedback"] and not call("get_producer_brief")["pending_feedback"]
+            direction = after["direction"][0]
+            assert direction["next_step"] == route["next_step"] and direction["comment"] == "Keep the smaller cue"
+            assert call("get_producer_brief", compact=True)["checkouts"][0]["direction"] == [direction]
             assert not call("get_inbox", mine=True)["feedback"]
             assert after["checkout"]["state"] == "active" and "in_review" not in after["edit_holds"]
             if interactive:
                 import db
                 assert after["order"]["stage"] == "claimed" and not after["edit_holds"]
-                choices = call("get_producer_brief", compact=True)["needs"]
+                with delayed(16):
+                    choices = call("get_producer_brief", compact=True)["needs"]
                 assert any(n["kind"] == "resume" and n["claim_id"] == cid for n in choices), choices
                 with db.get_conn() as conn:
                     for table in ("production_session_requests", "production_grants", "production_leases"):
@@ -388,3 +459,4 @@ if __name__ == "__main__":
     run()
     run(study=True)
     run(study=True, interactive=True)
+    run(interactive=True, questions=True)

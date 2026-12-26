@@ -23,6 +23,17 @@ class TestWatch(unittest.TestCase):
         b["needs"] = [dict(kind="creative_question", wo="WO-401", editor_result_id=36)]
         self.assertIn(("question", "WO-401", 36), watch.changes(b, {}))
 
+    def test_resume_and_interactive_ready_use_stable_inputs(self):
+        b = brief(occupied=0)
+        b["needs"] = [dict(kind="resume", wo="WO-001", claim_id=7, assignment_version=1, version=2, results=3)]
+        signal = ("resume", 7, 1, 2, 3)
+        self.assertEqual(watch.changes(b, {}), {signal})
+        b.update(interactive=True, session={"state": "paused"})
+        b["needs"].append(dict(kind="ready", wo="WO-002", version=1))
+        self.assertEqual(watch.changes(b, {}), {signal, ("ready", None, 1, (("WO-002", 1),))})
+        b["compute_paused"] = True
+        self.assertFalse(watch.changes(b, {}))
+
     def test_quiet_wait_feedback_and_refill(self):
         seen = []
         state = [0]

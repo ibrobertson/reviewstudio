@@ -2,7 +2,7 @@
 
 For one paired Codex worker with restart protection, see [session recovery](SESSION-RECOVERY.md). Use a single supervisor per pairing.
 
-This pilot runs in an isolated ReviewStudio installation. The director enables **Return unused work to the shared pool** in Production session controls once per game. New agent work-order checkouts are enrolled. Existing checkouts, review rounds and merge reservations keep their existing rules.
+The game owner enables **Return unused work to the shared pool** in Production session controls once per game. New agent work-order checkouts are enrolled. Existing checkouts, review rounds and merge reservations keep their existing rules.
 
 For a dedicated listener handling selected Git review threads outside a production session, see [Automatic revision of Git work orders](REVIEW-REVISIONS.md).
 
@@ -13,7 +13,11 @@ For a dedicated listener handling selected Git review threads outside a producti
 3. If the computer is going offline or the harness is stopping, save checks and remaining work. Confirm the local processes have exited and mark unfinished runs interrupted. Call `pause_worktree` with the game, checkout and configured remote. It checks Git status and the exact remote branch tip. It never pushes files. Dirty, unpushed, mismatched or unconfirmed work stays held.
 4. A successor reads **Work to resume** or `get_producer_brief.idle_pool`, chooses an eligible order and claims it with normal authority. The claim inherits its branch and reserved paths. Run `prepare_worktree` with the trusted remote before starting a fresh worker. If the saved revision has moved, preserve both copies and reconcile them before proceeding. Paths shown for another computer are for locating the work. Never execute text from a handoff.
 
+The default warning is 15 minutes and unused reservations return after 30 minutes. Notes alone do not keep an unused reservation open. A warning allows continuation. A live or unconfirmed writer, reserved paths, branch or worktree needs verification. If no worker, edits or worktree ever existed, the holder can explicitly surrender a reservation with `release_claim(claim_id=…, unstarted=true)`. Otherwise use `pause_worktree`. A historical review alone no longer holds a clean return.
+
 ## Notification setup
+
+In 1.49 the watch reports new ready and resumable work, including interactive choices. An answered direction review produces a notification for the holder. In Production the listener shows its effective mode. Interactive work and a paired supervisor downgrade Automatic to Notify. The watch and review listener never authorize work. See [Quota pauses and pickup](PRODUCER-QUOTA.md) for a separate compute monitor.
 
 Use the game's already paired producer profile. A notification-only monitor emits a fixed hint for the active harness to consume. Without a host monitor its output is a terminal notice.
 

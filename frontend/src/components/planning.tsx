@@ -129,6 +129,7 @@ export type Snapshot = {
   authorization: {
     mode: string
     session: Session | null
+    sessions?: Session[]
     pending_requests: Request[]
     grants: {
       id: number
@@ -147,6 +148,7 @@ export type Snapshot = {
       name: string
       client: string
       mode: string
+      effective_mode?: string
       online: boolean
       busy: boolean
       quota_until?: number

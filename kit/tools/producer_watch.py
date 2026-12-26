@@ -39,12 +39,15 @@ def changes(brief, inbox):
     for entry in start["merge_queue"] or []:
         keys.add(("merge", entry["claim_id"], entry["commit_sha"]))
     session = brief["session"]
-    if session["state"] == "mine" and not session["contact_lost"]:
-        free = session["max_workers"] - session["occupied_workers"]
+    if (brief.get("interactive") or (session["state"] == "mine" and not session["contact_lost"])) and not brief.get("compute_paused"):
+        free = 1 if brief.get("interactive") else session["max_workers"] - session["occupied_workers"]
         if free > 0 and "needs" in brief:
-            ready = tuple((item["wo"], item["version"]) for item in brief["needs"] if item["kind"] in ("ready", "restore"))
+            ready = tuple((item["wo"], item["version"]) for item in brief["needs"]
+                          if item["kind"] in ("ready", "restore"))
             if ready:
-                keys.add(("ready", session["lease_id"], free, ready))
+                keys.add(("ready", session.get("lease_id"), free, brief.get("ready_revision", ready)))
+            keys.update(("resume", i["claim_id"], i["assignment_version"], i["version"], i["results"])
+                        for i in brief["needs"] if i["kind"] == "resume")
             keys.update(("question", item["wo"], item["editor_result_id"]) for item in brief["needs"]
                         if item["kind"] == "creative_question")
         elif free > 0 and brief["available"]["total"]:
@@ -90,7 +93,7 @@ def watch(call, emit, once=False, check=lambda brief: None):
             if result["changed"]:
                 break
             # Reconcile time-derived holds and session expiry, even without a database write.
-            if brief["session"]["state"] == "mine" or (brief.get("idle_pool") or {}).get("enabled"):
+            if brief.get("interactive") or brief["session"]["state"] == "mine" or (brief.get("idle_pool") or {}).get("enabled"):
                 break
 
 

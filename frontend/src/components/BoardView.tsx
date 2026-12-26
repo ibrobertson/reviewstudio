@@ -157,7 +157,7 @@ export function BoardView({ projectSlug, refreshKey = 0, onOpenDept, onOpenRevie
       expanded={expanded.has(key)} onClick={()=>toggle(key)}
       status={workStatus(c.checkout_status).label}
       meta={<>{!c.card && <WorkOrderFields holder={c.claimed_by_name} agent={c.agent_name} department={c.dept}/>}
-        {c.state === 'active' && <span className="co-time">{formatLeaseRemaining(c.remaining_seconds)}</span>}</>}>
+        {c.state === 'active' && <span className="co-time">{c.pool_managed ? 'Idle return · See Production' : formatLeaseRemaining(c.remaining_seconds)}</span>}</>}>
       {expanded.has(key) && <div className="board-tools">
         <WorkOrderFields holder={c.claimed_by_name} agent={c.agent_name} department={c.card?.department || c.dept}/>
         {c.error_code && <strong className="co-warning">{c.error_code}</strong>}

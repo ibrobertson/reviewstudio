@@ -77,10 +77,10 @@ An assignment and its latest feedback are grouped per active checkout. Pending a
 
 ## Pick up and deliver work
 
-1. Complete [mandatory producer startup](#mandatory-producer-startup). Use the game slug in `project`. After an interrupted request, check your assignments before requesting another task.
+1. Use [interactive work](#interactive-work) for a direct request or [mandatory producer startup](#mandatory-producer-startup) for supervised production. Use the game slug in `project`. After an interrupted request, check your assignments before requesting another task.
 2. Browse `list_available_work` and inspect details with `get_review` or `list_tickets`. Use `claim_next_work` to take the next eligible task, or `claim_work` with `project_slug`, `target_type` and `target_id` to take a specific one. The automatic queue selects requested changes and then ready work orders. Only humans can assign tickets. Use `get_work_order` for ReviewStudio briefs. Project leads, owners and their producers issue new implementation orders with `create_work_order`, which assigns the number. Supply a confirmed `milestone_id` and `feature_id` pair from `get_roadmap`. Link the same WO to other targets with `update_roadmap`. Reserve `next_work_order` for legacy Git orders.
 3. Call `prepare_worktree` with `project` and `claim_id`. Work in the returned directory. Reserve all files or directories with `paths` on checkout or `heartbeat_claim` before editing. A new path list replaces the old one. An empty list reserves nothing. Stop on a conflict or lost lease. `check_conflicts` only previews overlaps.
-4. Renew while working. Active checkouts expire after 24 hours by default. Commit your edits on the assigned branch, run the game's checks, then use `submit_worktree` with `project`, `claim_id`, `title`, `round_label` and `note`. The tool verifies a clean tree and checks the changes against the reservation. For media, use `create_review` with the matching work order or thread, branch, and full reviewed `commit_sha`. A text review without a commit remains outside the merge queue.
+4. Renew while working. Ordinary reservations default to 24 hours. Active writers and open questions stay protected. See [idle return and recovery](docs/PRODUCER-WATCH.md) for pool checkouts. Commit your edits on the assigned branch, run the game's checks, then use `submit_worktree` with `project`, `claim_id`, `title`, `round_label` and `note`. The tool verifies a clean tree and checks the changes against the reservation. For media, use `create_review` with the matching work order or thread, branch, and full reviewed `commit_sha`. A text review without a commit remains outside the merge queue.
 5. In-review checkouts retain their reservations while waiting. Requested changes restart the active lease. Review history records each responder. The ticket submitter remains the original person or agent across transfers.
 
 For `submit_worktree`, `submit_for_review` and `create_review`, [reuse the work order title](REVIEW-SITE.md#work-order-titles-and-review-rounds) across rounds and transfers. Put the iteration in `round_label` and explain what changed and what to evaluate in `note`.
@@ -95,6 +95,10 @@ python3 "$HOME/reviewstudio/kit/tools/team_git.py" --project mend-river submit 4
 ## Review ownership
 
 Every review belongs to one work order in the same game. Send the exact `work_order` on every round. A new question about the same task keeps its WO number. Read the saved `review.work_order` from the upload response. When a legacy client omits the number, Studio can reuse an automatically created parent for that discussion or create a new one. This alone grants no checkout or approval. A review verdict applies to its round.
+
+**Progress belongs on the order.** Save checkpoints with `record_worker_progress` and evidence with `submit_department_result`. Routine updates and elapsed time require no review. Use the brief to choose the next independent task.
+
+**Ask about a specific choice.** Use `--ask` without a commit, or `create_review` with `purpose="direction"`. Give independent questions separate threads. Use the same thread only to revise a question. For a cleared visual study use `ask_creative_question`. On the answer, route the exact feedback IDs using `advance_work_order` without `to_stage`. Read `get_assignment.direction` for the answer and next step. Check the checkout and holds before editing. Only the separately checked delivery can enter the merge queue.
 
 ## Interactive work
 
@@ -154,6 +158,8 @@ Use `get_producer_brief` with `project` and optional numeric `expected_key_id` a
 - For authorized work call `claim_next_work` with `target_type="wo"`, the exact `wo`, project and reserved paths. Losing a race returns a null claim. Refresh the briefing and verify ownership, paths, scope and blockers before dispatch. Use `get_my_work` for full reservations. Availability alone never approves a production session.
 
 ## Production sessions
+
+The owner can approve simultaneous runs on separate named orders with different producer and runner keys. Unrestricted sessions run alone. Check `startup.active_sessions` for other scopes. The compact brief pages new orders and their ready or restore hints together. Personal feedback and resume hints stay visible across pages.
 
 During an authorized session, call `heartbeat_producer_session` every 30 seconds with the lease ID and fence. A heartbeat never extends the grant. After two minutes without contact, inspect the original runner, reconnect and check the heartbeat response before resuming. Stop on cancellation. Never infer that a silent worker has exited.
 

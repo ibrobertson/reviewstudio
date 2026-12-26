@@ -125,7 +125,7 @@ def game_summary(game: str, request: Request):
 
         # Include ticket and review checkouts too. Never expire a lease as a side effect of reading.
         active = {c["id"] for c in conn.execute("""SELECT * FROM claims WHERE project_slug=?
-                  AND (state='in_review' OR (state='active' AND (pool_managed=1 OR expires_at>?)))""",
+                  AND (state='in_review' OR (state='active' AND (pool_managed=1 OR expires_at>? OR id IN (SELECT claim_id FROM checkout_expiry_holds))))""",
                   (game, snapshot["generated_at"])) if work_queue.visible(actor, c)}
 
         def title(wo, fallback):

@@ -46,7 +46,7 @@ def register(conn, request, actor, body, result):
     if not body.recovery_computer:
         return
     identity(conn, actor, body.project, body.client, body.recovery_computer)
-    lease = session_limits.active(conn, body.project)
+    lease = session_limits.active(conn, body.project, key=actor.api_key_id)
     if not lease or lease["runner_key_id"] not in (None, actor.api_key_id):
         raise HTTPException(409, "Recovery needs a single paired producer and runner")
     conn.execute("""INSERT INTO producer_recovery(lease_id,computer,supervisor_hash,updated_at)
@@ -55,7 +55,7 @@ def register(conn, request, actor, body, result):
 
 
 def verify(conn, request, actor, project, lease_id, fence):
-    lease = session_limits.active(conn, project)
+    lease = session_limits.active(conn, project, key=actor.api_key_id)
     if (not lease or lease["id"] != lease_id or lease["fence"] != fence
             or lease["holder_key_id"] != actor.api_key_id or lease["holder_user_id"] != actor.user_id):
         raise HTTPException(409, "Session ended, expired or superseded")
@@ -109,8 +109,9 @@ def record_publication(conn, request, game, wo, rid):
     """Pin the receipt in the transaction that commits the uploaded media and review."""
     if not wo or not request.headers.get(SESSION):
         return
-    lease = session_limits.active(conn, game)
-    if not lease or request.headers[SESSION] != f"{lease['id']}:{lease['fence']}":
+    lease = next((s for s in session_limits.leases(conn, game)
+                  if request.headers[SESSION] == f"{s['id']}:{s['fence']}"), None)
+    if not lease:
         raise HTTPException(409, "Session changed while publishing")
     conn.execute("""UPDATE producer_recovery SET publications_json=json_set(publications_json,?,?),
         last_result=?,last_result_at=? WHERE lease_id=?""",

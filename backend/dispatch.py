@@ -116,8 +116,32 @@ def latest_feedback(conn, rid):
         WHERE review_id=? AND (COALESCE(advisory,0)=0 OR forwarded_at IS NOT NULL)""", (rid,)).fetchone()[0]
 
 
+def discover_questions(conn, actor, game, key, now, current):
+    """Notify a WO holder of each current, unrouted answer without starting a writer."""
+    pending = set()
+    for rev in conn.execute("""SELECT r.*, c.id AS checkout FROM reviews r JOIN claims c
+            ON r.project_slug=c.project_slug AND r.work_order=c.work_order
+            WHERE r.project_slug=? AND r.study_json IS NOT NULL AND c.claimed_by_user_id=?
+            AND c.claimed_by_key_id=? AND c.state IN ('active','in_review')""", (game, actor.user_id, key)):
+        rid = rev["id"]
+        if current.get(rid) != rid or not can_contribute(permission_for_review(actor, rev)):
+            continue
+        fid = latest_feedback(conn, rid)
+        if not fid or conn.execute("SELECT 1 FROM production_dispositions WHERE feedback_id=?", (fid,)).fetchone():
+            continue
+        pending.add((rev["checkout"], rid, fid))
+    for old in conn.execute("""SELECT d.* FROM deliveries d JOIN reviews r ON r.id=d.review_id
+            WHERE d.game=? AND d.key_id=? AND r.study_json IS NOT NULL AND d.state IN ('queued','failed')""",
+            (game, key)).fetchall():
+        if (old["claim_id"], old["review_id"], old["feedback_id"]) not in pending:
+            conn.execute("UPDATE deliveries SET state='cancelled' WHERE id=?", (old["id"],))
+    conn.executemany("""INSERT OR IGNORE INTO deliveries(game,key_id,claim_id,review_id,feedback_id,updated)
+                        VALUES (?,?,?,?,?,?)""", [(game, key, *item, now) for item in sorted(pending)])
+
+
 def discover(conn, actor, game, key, now):
     current = review_flow.current_rounds(conn, game)
+    discover_questions(conn, actor, game, key, now, current)
     # Coalesce pending answers into one job for the current round. Never run a superseded round.
     rows = conn.execute("""SELECT * FROM claims WHERE project_slug=? AND claimed_by_user_id=?
         AND claimed_by_key_id=? AND state IN ('active','in_review')""", (game, actor.user_id, key))
@@ -127,10 +151,11 @@ def discover(conn, actor, game, key, now):
             continue
         if current.get(rid) != rid:
             conn.execute("""UPDATE deliveries SET state='cancelled',token=NULL WHERE claim_id=?
+                            AND review_id NOT IN (SELECT id FROM reviews WHERE study_json IS NOT NULL)
                             AND state IN ('queued','received','failed')""", (c["id"],))
             continue
         rev = conn.execute("SELECT * FROM reviews WHERE id=? AND project_slug=?", (rid, game)).fetchone()
-        if not rev or not can_contribute(permission_for_review(actor, rev)):
+        if not rev or rev["study_json"] or not can_contribute(permission_for_review(actor, rev)):
             continue
         # A disconnected listener may still have a child editing this worktree.
         # After lease expiry, require inspection and explicit retry by the new holder.
@@ -138,6 +163,7 @@ def discover(conn, actor, game, key, now):
             WHERE claim_id=? AND state='stopping' AND updated<=?""", (c["id"], now-LEASE)).rowcount
         fid = latest_feedback(conn, rid)
         conn.execute("""UPDATE deliveries SET state='cancelled',token=NULL WHERE claim_id=?
+            AND review_id NOT IN (SELECT id FROM reviews WHERE study_json IS NOT NULL)
             AND state IN ('queued','received','failed') AND (review_id!=? OR feedback_id!=?)""",
                      (c["id"], rid, fid))
         if c["state"] == "in_review" and not fid:
@@ -281,6 +307,8 @@ def executable(conn, actor, job, mode):
     rev = conn.execute("SELECT * FROM reviews WHERE id=? AND project_slug=?", (job["review_id"],job["game"])).fetchone()
     if not rev or not can_contribute(permission_for_review(actor, rev)):
         raise HTTPException(403, "Review unavailable")
+    if rev["study_json"]:
+        return False
     c = claims.active_claim_for_review(conn, rev)
     return bool(review_flow.current_rounds(conn, job["game"]).get(rev["id"]) == rev["id"]
                 and c and c["id"] == job["claim_id"] and c["claimed_by_key_id"] == job["key_id"]
@@ -350,10 +378,11 @@ def poll(game: str, key: int, body: Poll, request: Request):
         # Keep automatic work queued. Connection tests and notifications still work.
         delivery_mode = "manual" if mode == "automatic" and until > now else mode
         jobs = conn.execute("""SELECT * FROM deliveries WHERE game=? AND key_id=? AND state='queued'
-            AND (claim_id IS NULL OR ?!='manual')
+            AND (claim_id IS NULL OR ?!='manual' OR (?!='manual' AND
+                 review_id IN (SELECT id FROM reviews WHERE study_json IS NOT NULL)))
             AND NOT EXISTS (SELECT 1 FROM deliveries WHERE game=? AND key_id=? AND state IN ('received','working'))
             AND NOT EXISTS (SELECT 1 FROM deliveries old WHERE old.claim_id=deliveries.claim_id AND old.state='stopping')
-            ORDER BY claim_id IS NOT NULL,id""", (game,key,delivery_mode,game,key))
+            ORDER BY claim_id IS NOT NULL,id""", (game,key,delivery_mode,mode,game,key))
         hub_commit = server_kit_commit()
         result = {
             "mode": mode,

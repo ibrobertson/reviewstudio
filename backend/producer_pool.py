@@ -31,6 +31,24 @@ def install(conn):
       project_slug TEXT PRIMARY KEY REFERENCES projects(slug) ON DELETE CASCADE,
       revision INTEGER NOT NULL DEFAULT 0
     );
+    -- Only the current round in a direction thread can keep a checkout waiting.
+    CREATE VIEW IF NOT EXISTS open_direction_reviews AS
+      SELECT r.id,r.project_slug,r.work_order FROM reviews r
+      WHERE r.study_json IS NOT NULL AND r.status IN ('needs_review','pow_wow')
+        AND NOT EXISTS (SELECT 1 FROM review_replacements WHERE source_id=r.id)
+        AND r.id=(SELECT newer.id FROM reviews newer
+          WHERE newer.project_slug=r.project_slug AND newer.work_order=r.work_order
+            AND newer.thread_key=r.thread_key AND newer.status!='superseded'
+          ORDER BY newer.created_at DESC,newer.rowid DESC LIMIT 1);
+    -- Ordinary expiry and read-only eligibility must respect the same writers.
+    CREATE VIEW IF NOT EXISTS checkout_expiry_holds AS
+      SELECT claim_id FROM production_worker_runs WHERE state IN ('running','checkpointed') AND claim_id IS NOT NULL
+      UNION SELECT claim_id FROM deliveries WHERE claim_id IS NOT NULL AND execution=1 AND state IN ('received','working','stopping','failed')
+      UNION SELECT claim_id FROM merge_locks
+      UNION SELECT c.id FROM claims c JOIN open_direction_reviews r
+        ON c.project_slug=r.project_slug AND c.work_order=r.work_order WHERE c.state='active';
+    CREATE INDEX IF NOT EXISTS runs_by_claim ON production_worker_runs(claim_id,last_progress_at);
+    CREATE INDEX IF NOT EXISTS reviews_by_order ON reviews(project_slug,work_order);
     CREATE TRIGGER IF NOT EXISTS pool_enroll AFTER INSERT ON claims
     WHEN NEW.target_type='wo' AND NEW.claimed_by_key_id IS NOT NULL
       AND EXISTS(SELECT 1 FROM producer_pool WHERE project_slug=NEW.project_slug)
@@ -98,8 +116,10 @@ def inspect_pool(conn, game, now):
         (SELECT MAX(last_progress_at) FROM production_worker_runs w WHERE w.claim_id=c.id) AS progress,
         EXISTS(SELECT 1 FROM production_worker_runs w WHERE w.project_slug=c.project_slug
           AND w.wo=c.work_order AND w.state IN ('running','checkpointed')) AS live,
-        EXISTS(SELECT 1 FROM deliveries d WHERE d.claim_id=c.id) AS delivery,
-        EXISTS(SELECT 1 FROM reviews r WHERE r.project_slug=c.project_slug AND r.work_order=c.work_order) AS reviewed,
+        EXISTS(SELECT 1 FROM deliveries d WHERE d.claim_id=c.id AND d.execution=1
+               AND d.state IN ('received','working','stopping','failed')) AS delivery,
+        EXISTS(SELECT 1 FROM open_direction_reviews r
+               WHERE r.project_slug=c.project_slug AND r.work_order=c.work_order) AS waiting,
         EXISTS(SELECT 1 FROM merge_locks m WHERE m.claim_id=c.id) AS merging
         FROM claims c LEFT JOIN production_orders p ON p.project_slug=c.project_slug AND p.wo=c.work_order
         LEFT JOIN production_leases l ON l.id=c.production_lease_id
@@ -127,14 +147,17 @@ def inspect_pool(conn, game, now):
                                   recorded_at=saved["recorded_at"], alert=alert or "Restore required",
                                   reason="Run prepare_worktree and verify the exact saved revision", deadline=None))
                 continue
+        # The director's response time is not worker inactivity.
+        if not alert and c["waiting"] and not c["live"] and not c["delivery"]:
+            continue
         if not alert and now < last + timedelta(minutes=settings["warning_minutes"]):
             continue
         if c["live"] or c["delivery"]:
             reason = "Verify worker shutdown"
-        elif c["submitted_review"] or c["reviewed"] or c["merging"]:
+        elif c["submitted_review"] or c["waiting"] or c["merging"]:
             reason = "Preserve review and integration"
         elif (c["stage"] != "ready" or c["branch"] or c["paths_json"] != "[]" or c["pr_url"]
-              or c["progress"] or c["worktree"] or c["assignment_version"] or c["note"] or not c["claimed_by_key_id"]):
+              or c["progress"] or c["worktree"] or c["assignment_version"] or not c["claimed_by_key_id"]):
             reason = "Verify workspace and checkpoint"
         else:
             reason = ""
@@ -276,13 +299,14 @@ def save(conn, actor, body):
             reason = "Automatic return disabled"
         elif body.dirty or not body.remote_verified:
             reason = "Local changes or unverified remote"
-        elif c["submitted_review"] or conn.execute("""SELECT 1 FROM reviews WHERE project_slug=? AND work_order=?
+        elif c["submitted_review"] or conn.execute("""SELECT 1 FROM open_direction_reviews WHERE project_slug=? AND work_order=?
                 UNION ALL SELECT 1 FROM merge_locks WHERE claim_id=?
-                UNION ALL SELECT 1 FROM deliveries WHERE claim_id=?
+                UNION ALL SELECT 1 FROM deliveries WHERE claim_id=? AND execution=1
+                    AND state IN ('received','working','stopping')
                 UNION ALL SELECT 1 FROM production_worker_runs WHERE project_slug=? AND wo=?
                 AND state IN ('running','checkpointed')""",
                 (game, c["work_order"], c["id"], c["id"], game, c["work_order"])).fetchone():
-            reason = "Verify all workers stopped and preserve any existing reviews"
+            reason = "Verify worker shutdown and resolve the current review or integration"
     if recovering and reason:
         # Roll back the interruption and enrollment as well as the failed return.
         raise HTTPException(409, reason)
@@ -304,6 +328,18 @@ def save(conn, actor, body):
 def restored(conn, claim):
     return bool(conn.execute("""SELECT 1 FROM checkout_locations WHERE claim_id=? AND assignment_version=?
         AND branch=? AND returned_at IS NULL""", (claim["id"], claim["assignment_version"], claim["branch"])).fetchone())
+
+
+def unstarted(conn, claim):
+    """The holder must separately confirm no local edits or worktree exist."""
+    return (claim["state"] == "active" and not claim["assignment_version"]
+            and not claim["submitted_review"] and not claim["pr_url"]
+            and not recovery(conn, claim["project_slug"], claim["work_order"])
+            and not conn.execute("""SELECT 1 FROM checkout_expiry_holds WHERE claim_id=:id
+                UNION ALL SELECT 1 FROM checkout_locations WHERE claim_id=:id
+                UNION ALL SELECT 1 FROM production_worker_runs WHERE claim_id=:id
+                UNION ALL SELECT 1 FROM deliveries WHERE claim_id=:id AND execution=1
+                UNION ALL SELECT 1 FROM department_results WHERE claim_id=:id""", {"id": claim["id"]}).fetchone())
 
 
 def require_current(conn, game, claim_id, *, preparing=False):

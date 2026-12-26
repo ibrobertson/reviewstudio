@@ -590,7 +590,7 @@ export function formatRoleLabel(perm?: string | null): string {
 }
 
 export function formatLeaseRemaining(seconds: number): string {
-  if (seconds <= 0) return 'expired'
+  if (seconds <= 0) return 'Held · Check activity'
   const hrs = Math.floor(seconds / 3600)
   const mins = Math.floor((seconds % 3600) / 60)
   if (hrs >= 1) return `${hrs}h ${mins}m left`

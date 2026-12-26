@@ -207,6 +207,8 @@ LOCAL_CREATE_REVIEW_TOOL: dict[str, Any] = {
             },
             "captions": {"type": "object", "additionalProperties": {"type": "string"}},
             "subjects": {"type": "object", "additionalProperties": {"type": "string"}},
+            "purpose": {"type": "string", "enum": ["direction", "delivery"],
+                        "description": "Questions without a commit default to direction. Use delivery for a submitted revision."},
             "questions": {
                 "type": "array",
                 "items": {
@@ -253,6 +255,7 @@ def _handle_local_create_review(hub: str, api_key: str, args: dict[str, Any]) ->
         "captions": args.get("captions") or {},
         "subjects": args.get("subjects") or {},
         "questions": args.get("questions") or [],
+        "purpose": args.get("purpose"),
     }
     body, ctype_hdr = _encode_multipart({"metadata": json.dumps(meta)}, upload_files)
     req = urllib.request.Request(

@@ -74,7 +74,7 @@ def review(conn, package):
     if any(f["round_live"] for f in package["pending_feedback"]):
         reasons.append("Route current feedback before delivery.")
     waiting_study = next((r["id"] for r in package["reviews"]
-                          if r.get("is_study") and r["status"] in ("needs_review", "pow_wow")), None)
+                          if r.get("is_study") and r.get("round_live", True) and r["status"] in ("needs_review", "pow_wow")), None)
     if waiting_study:
         reasons.append("Resolve the open study before delivery.")
     if handoff(conn, claim["id"])["workers"]:
@@ -148,7 +148,7 @@ def creative_question(conn, package, latest, needs_editor):
     if claim["state"] != "active" or order["stage"] == "done" or package["edit_holds"]:
         reasons.append("Recheck assignment holds before publishing a question.")
     if any(f["round_live"] for f in package["pending_feedback"]) or any(
-            r["status"] == "needs_review" for r in package["reviews"]):
+            r.get("round_live", True) and r["status"] == "needs_review" for r in package["reviews"]):
         reasons.append("Handle the existing round first.")
     if handoff(conn, claim["id"])["state"] != "ready":
         reasons.append("Finish the worker or integration first.")
@@ -269,9 +269,9 @@ def queue(conn, game):
     return [entry["item"] for entry in integration_checks(conn, game).values() if not entry["reasons"]]
 
 
-def status(conn, package):
+def status(conn, package, *, checks=None):
     claim_id = package["checkout"]["id"]
-    checks = integration_checks(conn, package["project"])
+    checks = integration_checks(conn, package["project"]) if checks is None else checks
     ids = [cid for cid, entry in checks.items() if not entry["reasons"]]
     entry = checks.get(claim_id)
     reasons = entry["reasons"] if entry else ["Submit a revision for human review."]

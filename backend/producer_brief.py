@@ -126,7 +126,7 @@ def personal(conn, actor, snapshot, live, plan, registry):
     mine = []
     for row in conn.execute("""SELECT id,target_type,target_id,work_order,dept,state,paths_json,branch
             FROM claims WHERE project_slug=? AND claimed_by_user_id=? AND claimed_by_key_id=?
-            AND (state='in_review' OR (state='active' AND (pool_managed=1 OR expires_at>?))) ORDER BY id""",
+            AND (state='in_review' OR (state='active' AND (pool_managed=1 OR expires_at>? OR id IN (SELECT claim_id FROM checkout_expiry_holds)))) ORDER BY id""",
             (snapshot["project"], actor.user_id, actor.api_key_id, snapshot["generated_at"])):
         wo = claims.normalize_wo(row["work_order"])
         order = live.get(wo)

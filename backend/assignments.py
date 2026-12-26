@@ -130,13 +130,15 @@ def _return_template(package, assigned_at):
             "evidence": [], "remaining_risks": [], "next_step": ""}
 
 
-def build(conn, actor, project, claim_id, include_text, *, snapshot=None, plan=None):
+def build(conn, actor, project, claim_id, include_text, *, snapshot=None, plan=None, checks=None):
     row = conn.execute("""SELECT * FROM claims WHERE project_slug=? AND id=?
         AND claimed_by_user_id=? AND claimed_by_key_id=?""",
         (project, claim_id, actor.user_id, actor.api_key_id)).fetchone()
     if not row:
         raise HTTPException(403, "Use the current checkout holder's producer key")
-    if row["state"] != "in_review" and (row["state"] != "active" or (not row["pool_managed"] and row["expires_at"] <= db.utc_now())):
+    if row["state"] != "in_review" and (row["state"] != "active" or (
+            not row["pool_managed"] and row["expires_at"] <= db.utc_now()
+            and not conn.execute("SELECT 1 FROM checkout_expiry_holds WHERE claim_id=?", (claim_id,)).fetchone())):
         raise HTTPException(409, "Checkout is closed or expired")
     claim = claims.serialize_claim(row)
     ticket = None
@@ -179,7 +181,7 @@ def build(conn, actor, project, claim_id, include_text, *, snapshot=None, plan=N
     docs = _documents(conn, project, plan.documents_for(wo, dept), include_text)
     changes = _edition_changes(conn, project, wo, claim_id, docs)
     holds = []
-    session = snapshot["authorization"]["session"]
+    session = session_limits.for_key(snapshot["authorization"], actor.api_key_id)
     if row["production_lease_id"] and not session_limits.worker_current(row["production_lease_id"], session):
         holds.append("recheck_session")
     elif session and session["holder_key_id"] == actor.api_key_id and session["scope"] and wo not in session["scope"]:
@@ -202,7 +204,26 @@ def build(conn, actor, project, claim_id, include_text, *, snapshot=None, plan=N
         holds.append("confirm_scope")
     if order and order["worker_state"] == "live":
         holds.append("worker_active")
+    # Keep the accepted instruction visible after it leaves the inbox. Use
+    # only current, visible reviews controlled by this checkout. A correction
+    # retires the previous instruction even before the new answer is routed.
+    direction = []
+    if reviews and order:
+        current = {r["id"] for r in order["review"]["live"]}
+        for review in reviews:
+            review["round_live"] = review["id"] in current
+        visible_live = {r["id"] for r in reviews if r["round_live"]}
+        for entry in conn.execute(f"""SELECT d.feedback_id,d.review_id,d.disposition,d.next_step,d.answer_json
+                FROM production_dispositions d JOIN feedback_entries f ON f.id=d.feedback_id
+                WHERE d.project_slug=? AND d.wo=? AND {production._CURRENT_ANSWER}
+                ORDER BY d.feedback_id DESC""", (project, wo)):
+            if entry["review_id"] in visible_live:
+                answer = json.loads(entry["answer_json"])
+                direction.append(dict(review_id=entry["review_id"], feedback_id=entry["feedback_id"],
+                                      disposition=entry["disposition"], next_step=entry["next_step"],
+                                      comment=answer.get("comment", ""), answers=answer.get("answers", [])))
     package = {
+        "direction": direction,
         "format": "reviewstudio.assignment", "version": 1, "project": project,
         "generated_at": snapshot["generated_at"], "cursor": snapshot["cursor"],
         "agent": {"key_id": actor.api_key_id, "name": actor.api_key_name},
@@ -243,7 +264,7 @@ def build(conn, actor, project, claim_id, include_text, *, snapshot=None, plan=N
         if latest and can_contribute(permission_for_dept(actor, project, latest["dept"])):
             package["latest_result"] = dict(latest)
         package["instructions"] += " Fill result_template and use submit_department_result. See get_department_results for history."
-    package["workflow"] = workflow.status(conn, package)
+    package["workflow"] = workflow.status(conn, package, checks=checks)
     if order:
         package["instructions"] += " Check workflow.review before commit delivery. Use editor_template for independent clearance."
     gate = package["workflow"]["review"]

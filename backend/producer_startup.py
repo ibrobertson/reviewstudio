@@ -137,7 +137,7 @@ def reconcile(conn, game, actor, snapshot, plan, *, scan=None):
     checkouts = []
     for c in conn.execute("""SELECT c.*,u.username AS holder_username FROM claims c
             LEFT JOIN users u ON u.id=c.claimed_by_user_id WHERE c.project_slug=?
-            AND (c.state='in_review' OR (c.state='active' AND (c.pool_managed=1 OR c.expires_at>?))) ORDER BY c.id""",
+            AND (c.state='in_review' OR (c.state='active' AND (c.pool_managed=1 OR c.expires_at>? OR c.id IN (SELECT claim_id FROM checkout_expiry_holds)))) ORDER BY c.id""",
             (game, snapshot["generated_at"])):
         wo = claims.normalize_wo(c["work_order"])
         if not can_contribute(permission_for_dept(actor, game, c["dept"])) or (wo and wo not in orders):
@@ -195,14 +195,15 @@ def reconcile(conn, game, actor, snapshot, plan, *, scan=None):
     result = dict(
         checkouts=checkouts, pending_feedback=feedback, feedback_history=history,
         handoff_flags=handoff_flags(conn, game, orders, checkouts, feedback, plan,
-                                    db.parse_utc(snapshot["generated_at"]).timestamp(), auth["session"]),
+                                    db.parse_utc(snapshot["generated_at"]).timestamp(), auth["sessions"]),
         interrupted=interrupted, internal_checks=checks,
         director_queue=[select(r, "review_id", "wo", "kind") for r in snapshot["director_queue"]
                         if r["review_id"] in reviews],
         pow_wows=[rid for rid, r in reviews.items() if r["status"] == "pow_wow" and current.get(rid) == rid],
         merge_queue=queue if lead else None, merge_lock_claim_id=lock[0] if lock else None,
         pending_requests=[session(r) for r in auth["pending_requests"]],
-        grants=[session(r) for r in auth["grants"]], active_session=session(auth["session"]))
+        grants=[session(r) for r in auth["grants"]], active_session=session(session_limits.for_key(auth, actor.api_key_id)),
+        active_sessions=[session(s) for s in auth["sessions"]])
     if scan is not None:
         scan.flags = result["handoff_flags"]
         if not can_contribute(project_role):
@@ -219,7 +220,10 @@ def reconcile(conn, game, actor, snapshot, plan, *, scan=None):
         if (overlap := sorted(set(earlier["scope"]).intersection(later["scope"])))
     ]
     nonce = setup(conn, game, actor)
-    result["revision"] = digest(nonce, game, actor.api_key_id, snapshot["cursor"], plan.priority, result) if nonce else None
+    # A peer taking unrelated work need not invalidate setup. Requested orders
+    # are checked again under the writer lock, including late changes of holder.
+    relevant = dict(result, checkouts=[c for c in checkouts if c["mine"] or c["error_code"]])
+    result["revision"] = digest(nonce, game, actor.api_key_id, snapshot["cursor"], plan.priority, relevant) if nonce else None
     result["next_action"] = (
         "get_game_setup" if not nonce else
         "route_feedback" if any(f["assigned_key_id"] == actor.api_key_id for f in feedback) else

@@ -38,6 +38,8 @@ export interface ClaimItem {
   heartbeat_at: string
   expires_at: string
   remaining_seconds: number
+  pool_managed?: boolean
+  can_complete?: boolean
   closed_at: string | null
 }
 
@@ -304,6 +306,7 @@ export interface ReviewDetailPayload {
   active_claim?: ClaimItem | null
   path_warnings?: PathWarning[]
   review: OrderLabel & {
+    is_study?: boolean
     bookmarked?: boolean
     answered_by_name?: string
     answered_at?: string | null

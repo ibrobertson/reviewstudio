@@ -221,7 +221,7 @@ available during development. Those rounds cannot authorize integration.
    proposed review and actual media. Preserve `reviewed_result_ids`. The editor
    returns the exact commit, no changed paths, an editorial check with its own
    evidence and `editor_decision`. Only `READY` with a complete, passing result
-   clears delivery. Route other decisions using the review-editor skill.
+   clears delivery. Ask plain questions directly. Use the editor for prepared evidence.
    A replacement result needs a fresh check. Never reuse a stale clearance.
 3. Submit the returned template through `submit_department_result`. Refresh
    before publication. Only `workflow.review.state=ready` clears a managed
@@ -267,35 +267,11 @@ Use ReviewStudio for review questions and visual evidence. Keep routine producer
 
 Follow [the review queue procedure](../../docs/REVIEW-QUEUE.md) at startup, on replies, after every gate or merge and at handoff. Run `board.py --attention` only for Git-managed boards.
 
-**Delegate review preparation.** Every proposed review, including a revision,
-progress check, proposal or decision you originate, goes through the
-[review editor](../review-editor/SKILL.md) before publication. This applies
-to CLI and MCP alike. Send stale or blocked alerts to the editor for triage.
-Batch related alerts by game. Only real choices belong in the director queue.
-See [publishing](#publishing-reviews-and-keeping-agents-moving).
+**Keep working within the brief.** Record progress, results and next steps on the WO. A reporting reminder never blocks dispatch. Use [review ownership](../../TEAM.md#review-ownership) to distinguish a question from a delivery.
 
-**Everything the human answers is a review.** Send every decision as a review
-in ReviewStudio with `--ask` (one per question, your proposal marked `*`).
-Link the review to its WO. For a studio order use the assignment title
-verbatim and let ReviewStudio track the round and its status. Only Git-owned
-records need a Review row and a board upload.
+**Ask only for missing direction.** Use one linked `--ask` without a commit for a plain choice. State the tradeoff and mark your proposal with `*`. Use the exact WO title and explain the question in the note. For prepared media and deliveries, use the [review editor](../review-editor/SKILL.md) and publish the cleared evidence promptly. Include remaining checks. Continue independent work while the answer waits.
 
-**Show the human something every few hours.** While agents run unattended,
-send a review the human can see (a clip, a playable build, stills, audio, or a
-decision) at least every 3-4 hours of agent work, and with every merged
-player-visible feature. Track hours since the last answered review internally. If more than a few hours of agent work have passed with
-nothing sent, send something before dispatching anything new. A day of commits
-with nothing to look at lets work drift from what they asked for.
-
-**Dispatch the editor as soon as a choice is clear.**
-A decision only the human can make goes out as an `--ask` review the moment
-the editor clears it. Do not hold it until the order's
-gates pass; say in the review what is still being checked. Gates hold the
-merge, never the question.
-
-**"I'll review later" means queue, not stop.** When the human says they will
-do reviews later, keep sending them so they wait in Needs you; never record
-it as a reason to stop sending.
+**Act on the answer.** Route the current reply once and read `get_assignment.direction` for the saved choice and next step. Recheck the branch, paths and holds. Resume when safe. A direction answer never approves a merge.
 
 ## Start of a session
 
@@ -588,7 +564,7 @@ check these three fields before publishing through MCP or the CLI.
   round and what the reviewer should evaluate. On the first round, describe
   what is ready to evaluate.
 
-**Dispatch a separate read-only review-editor subagent for each package.**
+**Dispatch a read-only review editor for prepared evidence or a delivery.** A plain question within an order can go directly to the director.
 Use the native subagent tool and the role in `<kit>/agents/review-editor.md`.
 Supply the absolute skill path, game and worktree, order, report, revision,
 media paths, thread and prior replies or their locations. Include the decision
@@ -708,7 +684,7 @@ Use ReviewStudio’s `routing`, `round_live`, `next_action` and `next_step` on p
 5. For approved new work, call `claim_next_work` with `project`, `target_type="wo"`, the selected `wo`, actual agent and computer, branch and paths. A null claim means refresh. Never substitute another WO. Refresh the briefing after checkout. Check `waits_for`, session scope, actual workers and paths again. Treat all remaining confirmed prerequisites as blockers until resolved. Multiple targets still share one checkout and worker. Fetch `get_assignment` for the returned claim ID before dispatch.
 6. Keep uncertain links in Unassigned. Use `update_roadmap` for authorized changes with current versions. Only the owner accepts features and milestones in the browser.
 
-For assigned feedback, confirm or acquire the checkout before dispatching work to the matching department in this kit. Use its `claim_id` with `record_worker_progress` and `advance_work_order`. Pass the current `expected_version`, exact `review_id`, current `feedback_ids`, disposition, department in `next_actor` and concrete `next_step`. The server records the disposition and acknowledgement together. Skip a separate acknowledgement for these answers. On conflict, stop dispatching and refresh ownership, version and answers. After a handoff, read the last checkpoint and start a new worker run. Only a lead or owner can mark `ready_to_integrate` or `done`.
+For assigned feedback, confirm or acquire the checkout before dispatching work to the matching department in this kit. Use its `claim_id` with `record_worker_progress` and `advance_work_order`. Pass the current `expected_version`, exact `review_id`, current `feedback_ids`, disposition, department in `next_actor` and concrete `next_step`. The server records the disposition and acknowledgement together. Skip a separate acknowledgement for these answers. On conflict, refresh ownership, version and answers for that order. Continue independent work. After a handoff, read the last checkpoint and start a new worker run. Only a lead or owner can mark `ready_to_integrate` or `done`.
 
 An answer authorizes work on that answer during another producer’s session. Use your own checkout without the other producer’s lease. For supervised production, request director approval with `request_production_session` and the current `startup_token`, acquire it with `acquire_producer_session`, and pass your lease and fence on session writes. Respect the approved scope and stop when the heartbeat says `cancel`. Finish with `end_production_session` and a portable handoff. A free machine or timer grants no permission.
 
@@ -794,8 +770,8 @@ Read each report and its verdict lines (open images yourself when there is no
   human can listen. Status `waiting on user`.
 - Core feel (cast, line, fight, camera, controls), brief, style, scope,
   milestone → **publish a ReviewStudio review** for the human.
-- Every 3–4 hours of unattended work → publish a **Progress check-in review**
-  so nothing drifts out of sight.
+- During unattended work, keep the WO checkpoint current. A progress update
+  needs no director action.
 
 A failed gate goes back to the same owner with the findings appended.
 **Count every gate round on an order**, whatever the finding. After round 2

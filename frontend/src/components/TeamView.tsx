@@ -80,7 +80,7 @@ export function TeamView({project, refresh, open, deptName, queue, clearShortcut
       return next
     })
   }
-  const expiring = active.filter(c=>c.state==='active' && c.remaining_seconds<3600)
+  const expiring = active.filter(c=>c.state==='active' && !c.pool_managed && c.remaining_seconds>0 && c.remaining_seconds<3600)
   const lock = data?.lock
   return <section className="team-view">
     <div className="page-title">

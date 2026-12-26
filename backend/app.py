@@ -53,7 +53,7 @@ from routers import auth_admin, projects, reviews, tickets_inbox
 from schemas import InboxAckIn, TicketCreate
 from security import safe_resolve_under
 
-VERSION = env_str("REVIEW_STUDIO_VERSION", "1.48.3")
+VERSION = env_str("REVIEW_STUDIO_VERSION", "1.49.0")
 STATIC_DIR = Path(env_str("REVIEW_STUDIO_STATIC", str(Path(__file__).resolve().parent.parent / "frontend" / "dist")))
 # The public starter kit (kit/ in the repo), served as /kit.tar.gz.
 KIT_DIR = Path(env_str("REVIEW_STUDIO_KIT", str(Path(__file__).resolve().parent.parent / "kit")))
@@ -335,7 +335,8 @@ mcp_http.register_handlers({
         claims.ClaimHeartbeatIn(**{k: v for k, v in a.items() if k != "claim_id"}),
         req,
     ),
-    "release_claim": lambda a, req: claims.release_claim(int(a["claim_id"]), req),
+    "release_claim": lambda a, req: claims.release_claim(
+        int(a["claim_id"]), req, claims.ReleaseIn(unstarted=a.get("unstarted", False))),
     "complete_claim": lambda a, req: claims.complete_claim(int(a["claim_id"]), req),
     "next_work_order": lambda a, req: claims.api_next_wo(str(a["project_slug"]), req),
     "get_inbox": lambda a, req: tickets_inbox.get_inbox(

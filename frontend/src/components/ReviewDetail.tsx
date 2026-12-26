@@ -597,7 +597,7 @@ export function ReviewDetail({
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         if (canComm && (editing || !canDec)) {
           e.preventDefault()
-          submit(data.review.questions.length ? 'answered' : 'approved', triage)
+          submit(data.review.is_study || data.review.questions.length ? 'answered' : 'approved', triage)
         }
         return
       }
@@ -1101,7 +1101,7 @@ export function ReviewDetail({
                   )}
                   {activeClaim.state === 'active' && (
                     <span className="muted mono" style={{ fontSize: 11 }}>
-                      {formatLeaseRemaining(activeClaim.remaining_seconds)}
+                      {activeClaim.pool_managed ? 'Idle return · See Production' : formatLeaseRemaining(activeClaim.remaining_seconds)}
                     </span>
                   )}
                   {activeClaim.paths.length > 0 && (
@@ -1111,7 +1111,7 @@ export function ReviewDetail({
                   )}
                   {(isClaimHolder || isOwner) && (
                     <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
-                      {(review.status === 'approved' || activeClaim.state === 'in_review') && (
+                      {activeClaim.can_complete && !review.is_study && (
                         <button
                           className="btn green sm"
                           disabled={claimBusy}
@@ -2504,6 +2504,10 @@ export function ReviewDetail({
                     {submitting ? 'Saving…' : triage ? 'Request Pow Wow & Next' : 'Request Pow Wow'}
                   </button>
                 </>
+              ) : review.is_study ? (
+                <button className="btn primary" disabled={submitting || loading} onClick={() => submit('answered', triage)}>
+                  {submitting ? 'Saving…' : triage ? 'Save direction & Next' : 'Save direction'}
+                </button>
               ) : review.questions.length > 0 ? (
                 <>
                   <button className="btn success" disabled={submitting || loading} onClick={() => submit('approved', triage)} title="Submit answers and mark review Approved">

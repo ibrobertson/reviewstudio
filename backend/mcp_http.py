@@ -95,11 +95,11 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "release_claim",
-        "description": "Release a checkout back to the team pool.",
+        "description": "Release a checkout. Confirm unstarted only when no worktree, edits or workers exist.",
         "inputSchema": {
             "type": "object",
             "required": ["claim_id"],
-            "properties": {"claim_id": {"type": "integer"}},
+            "properties": {"claim_id": {"type": "integer"}, "unstarted": {"type": "boolean"}},
         },
     },
     {
@@ -268,7 +268,7 @@ async def mcp_endpoint(request: Request) -> Response:
             {
                 "protocolVersion": MCP_PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "review-studio", "version": env_str("REVIEW_STUDIO_VERSION", "1.48.3")},
+                "serverInfo": {"name": "review-studio", "version": env_str("REVIEW_STUDIO_VERSION", "1.49.0")},
             },
         )
     if method == "ping":

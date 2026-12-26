@@ -83,11 +83,35 @@ def run():
             conn.execute("DROP TRIGGER review_parent_insert")
             conn.execute("""INSERT INTO reviews(id,project_slug,title,created_at,updated_at)
                 VALUES ('legacy','bend','River color','','')""")
+            conn.execute("""INSERT INTO claims(project_slug,target_type,target_id,claimed_by_user_id,
+                claimed_at,heartbeat_at,expires_at)
+                SELECT 'bend','review','legacy',id,'','',? FROM users LIMIT 1""", (db.utc_offset(hours=1),))
+            # Legacy submissions with a known order inherit its identity, including
+            # previously integrated work. Simulate the pre-guard import of merge evidence.
+            conn.execute("DROP TRIGGER state_claim_insert")
+            for rid, status, wo, tip in (("submitted", "in_review", "WO-020", ""),
+                                         ("verified", "completed", "WO-021", "b"*40)):
+                conn.execute("""INSERT INTO reviews(id,project_slug,title,created_at,updated_at)
+                              VALUES (?,'bend','Legacy delivery','','')""", (rid,))
+                conn.execute("""INSERT INTO claims(project_slug,target_type,target_id,claimed_by_user_id,
+                    work_order,state,submitted_review,verified_main,claimed_at,heartbeat_at,expires_at)
+                    SELECT 'bend','wo',?,id,?,?,?,?,'','','' FROM users LIMIT 1""", (wo,wo,status,rid,tip))
         db.init_db()
         db.init_db()
         with db.get_conn() as conn:
             assert not review_parents.missing(conn)
             assert len(production.order_states(conn, "bend")) == count + 1
+            parent = conn.execute("SELECT work_order FROM reviews WHERE id='legacy'").fetchone()[0]
+            assert parent and conn.execute("SELECT work_order FROM claims WHERE target_id='legacy'").fetchone()[0] == parent
+            try:
+                conn.execute("UPDATE reviews SET work_order='WO-001' WHERE id='legacy'")
+            except sqlite3.IntegrityError as exc:
+                assert "STATE_REVIEW_REFERENCED" in str(exc)
+            else:
+                raise AssertionError("Move guard missing after upgrade")
+            linked = conn.execute("""SELECT r.work_order,c.work_order,c.verified_main FROM reviews r
+                JOIN claims c ON c.submitted_review=r.id WHERE r.id IN ('submitted','verified') ORDER BY r.id""")
+            assert [tuple(row) for row in linked] == [("WO-020", "WO-020", ""), ("WO-021", "WO-021", "b"*40)]
             assert not conn.execute("PRAGMA foreign_key_check").fetchall()
         print("PASS atomic same-thread uploads, orphan rejection, cross-game isolation, legacy migration and cascades")
 

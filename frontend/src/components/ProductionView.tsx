@@ -276,7 +276,7 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
   const session = auth?.session?.expired ? null : auth?.session
   const automatic =
     auth?.answer_runners.filter(
-      (r) => !r.quota_until && r.online && r.mode === 'automatic' && r.client && r.client !== 'notify',
+      (r) => !r.quota_until && r.online && (r.effective_mode ?? r.mode) === 'automatic' && r.client && r.client !== 'notify',
     ) ?? []
 
   const tracked = orders.filter((o) => o.stage !== 'untracked')
@@ -688,7 +688,7 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
             if (shortcut === 'session') clearShortcut()
             setControls(!controls)
           }}>
-            {session ? <Play size={15} /> : <CirclePause size={15} />} Supervised run ·{' '}
+            {session ? <Play size={15} /> : <CirclePause size={15} />} Supervised run {session && `· Key ${session.holder_key_id} · ${session.scope.join(', ') || 'Whole game'}`} ·{' '}
             {session?.recovery ? phases[session.recovery.phase] : session ? (session.contact_lost ? 'Heartbeat overdue' : 'Active') : 'Off'}
             <ChevronDown size={15} />
           </button>
@@ -718,6 +718,18 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
         </div>}
       </div>
       {!single && session?.recovery && <RecoveryPanel session={session} />}
+      {!single && auth.sessions?.filter(s => s.id !== session?.id && !s.expired).map(s => (
+        <div className="planning" key={s.id}>
+          <div className="session-bar">
+            <strong>{s.client} · Key {s.holder_key_id} · {s.scope.join(', ')}</strong>
+            <span>{s.contact_lost ? 'Heartbeat overdue' : `${s.occupied_workers} of ${s.max_workers} workers · until ${when(s.expires_at)}`}</span>
+            {isDirector && <button disabled={busy} className="btn sm" onClick={() => {
+              if (confirm(`Stop the supervised run for ${s.scope.join(', ')} at its next heartbeat?`)) revoke(s.grant_id)
+            }}><Square size={12} /> Stop</button>}
+          </div>
+          {s.recovery && <RecoveryPanel session={s} />}
+        </div>
+      ))}
       {!single && !session && auth.last_handoff?.recovery && (
         <section className="producer-recovery" aria-label="Last producer handoff">
           <strong>{auth.last_handoff.client} · {auth.last_handoff.recovery.computer} · Session ended</strong>
@@ -903,7 +915,7 @@ export function ProductionView({ reviews: library, shortcut, clearShortcut, proj
               <span className={'pill ' + (r.online ? 'green' : '')}>
                 {r.online ? (r.busy ? 'busy' : 'online') : 'offline'}
               </span>
-              <span>{r.mode}</span>
+              <span>{r.effective_mode ?? r.mode}</span>
               <span className="muted">last seen {when(r.last_seen)}</span>
             </div>
           ))}

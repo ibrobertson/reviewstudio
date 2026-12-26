@@ -160,7 +160,7 @@ The file workflow below applies only to Git-owned records.
    review media, captions, and plain-English question drafts), and returns a
    short summary.
 6. **Gates & ReviewStudio publishing** (below). Failed gate → the order goes
-   back to its owner with the findings. Before every review or revision, dispatch
+   back to its owner with the findings. Ask plain questions directly. For prepared evidence or delivery, dispatch
    an independent `review-editor` using the review-editor skill. Follow the
    [producer routing rules](skills/producer/SKILL.md#publishing-reviews-and-keeping-agents-moving).
    Once the editor returns READY, the producer publishes it to ReviewStudio (`send_review.py`), links the review ID in the

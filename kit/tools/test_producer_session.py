@@ -123,6 +123,19 @@ class Recovery(unittest.TestCase):
         brief["startup"] = dict(handoff_flags=[dict(wo="WO-401", code="WORKER_UNCONFIRMED")])
         self.assertEqual(saved.answers(brief), (None, []))
 
+    def test_feedback_continues_once_after_restart(self):
+        r = self.runner
+        after = dict(version=2, results=1, pending=[], claims=[[9, 0, "study", ["src"]]])
+        brief = dict(needs=[dict(kind="resume", wo="WO-401", claim_id=9,
+                                 assignment_version=0, branch="study", version=2, results=1)])
+        r.save(task=dict(wo="WO-401", feedback=[42]), done=["WO-401"])
+        r.save(task=None, **r.turn_record(after))
+        saved = Supervisor(self.plan, self.state, self.profile)
+        self.assertEqual(saved.answers(brief), ("WO-401", []))
+        saved.save(task=dict(wo="WO-401", feedback=[]))
+        saved.save(task=None, **saved.turn_record(after))
+        self.assertEqual(Supervisor(self.plan, self.state, self.profile).answers(brief), (None, []))
+
     def test_turn_receipt_only_suppresses_unchanged_work(self):
         r = self.runner
         order = r.snapshot.return_value["orders"][0]

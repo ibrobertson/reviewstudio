@@ -39,8 +39,9 @@ def discussion_parent(conn, project, thread, *, historical=False):
         return ""
     parents = conn.execute("""SELECT DISTINCT p.wo FROM reviews r JOIN production_orders p
         ON p.project_slug=r.project_slug AND p.wo=r.work_order
-        WHERE r.project_slug=? AND r.thread_key=? AND (?=0 OR p.review_origin='auto')
-        LIMIT 2""", (project, thread, historical)).fetchall()
+        WHERE r.project_slug=? AND (r.thread_key=? OR
+            (r.study_json IS NOT NULL AND r.thread_key='direction/' || r.work_order || '/' || ?))
+        AND (?=0 OR p.review_origin='auto') LIMIT 2""", (project, thread, thread, historical)).fetchall()
     if len(parents) > 1:
         raise HTTPException(409, "Several orders use this discussion. Supply the work order number.")
     return parents[0][0] if parents else ""
@@ -76,12 +77,35 @@ def link(conn, row, wo):
 def install(conn):
     db._ensure_column(conn, "production_orders", "review_origin", "TEXT NOT NULL DEFAULT ''")
     # Use execute, not executescript, to keep the backfill and constraints atomic.
-    for row in missing(conn):
-        value = row["work_order"]
+    rows = missing(conn)
+    # Only the migration may give a referenced orphan its first parent. The
+    # normal move guard is restored before commit, or by SQLite on rollback.
+    if rows:
+        if not conn.in_transaction:
+            raise RuntimeError("Parent migration requires a write transaction")
+        guard = conn.execute("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='state_review_move'").fetchone()
+        if guard:
+            conn.execute("DROP TRIGGER state_review_move")
+    for row in rows:
+        refs = conn.execute("""SELECT id,work_order FROM claims WHERE project_slug=?
+            AND (state IN ('active','in_review') OR verified_main!='') AND
+            (submitted_review=? OR (target_type='review' AND target_id=?) OR
+            (target_type='ticket' AND target_id IN (SELECT id FROM tickets WHERE project_slug=? AND review_id=?)))""",
+            (row["project_slug"], row["id"], row["id"], row["project_slug"], row["id"])).fetchall()
+        ids = {claims.normalize_wo(r["work_order"]) for r in [row, *refs]
+               if claims.WO_NUM_RE.fullmatch(r["work_order"].strip())}
+        if len(ids) > 1:
+            raise RuntimeError(f"Conflicting work orders for review {row['id']}: {sorted(ids)}")
+        value = next(iter(ids), row["work_order"])
         if not claims.WO_NUM_RE.fullmatch(value.strip()):
             value = discussion_parent(conn, row["project_slug"], row["thread_key"], historical=True)
         parent = ensure_order(conn, row["project_slug"], value, row["title"], row["dept"])
         link(conn, row, parent)
+        for ref in refs:
+            if ref["work_order"] != parent:
+                conn.execute("UPDATE claims SET work_order=? WHERE id=?", (parent, ref["id"]))
+    if rows and guard:
+        conn.execute(guard[0])
     for event, name in (("INSERT", "insert"), ("UPDATE OF project_slug,work_order", "move")):
         conn.execute(f"""CREATE TRIGGER IF NOT EXISTS review_parent_{name} AFTER {event} ON reviews
             WHEN trim(NEW.work_order)='' OR NOT EXISTS (SELECT 1 FROM production_orders

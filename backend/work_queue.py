@@ -143,7 +143,7 @@ def candidates(conn, actor, game, args, *, live=None, plan=None, as_of=None):
     plan = plan or producer_brief.DispatchPlan(conn, project)
     history = conn.execute("""SELECT target_type, target_id, work_order, state FROM claims
                               WHERE project_slug = ? AND state IN ('active','in_review','completed')
-                              AND (state!='active' OR ? IS NULL OR pool_managed=1 OR expires_at>?)""", (project, as_of, as_of))
+                              AND (state!='active' OR ? IS NULL OR pool_managed=1 OR expires_at>? OR id IN (SELECT claim_id FROM checkout_expiry_holds))""", (project, as_of, as_of))
     taken, busy_orders = set(), set()
     for c in history:
         taken.add((c["target_type"], c["target_id"]))
@@ -151,7 +151,14 @@ def candidates(conn, actor, game, args, *, live=None, plan=None, as_of=None):
                                 (not managed and live.get(c["work_order"], {}).get("source") != "reviewstudio")):
             busy_orders.add(c["work_order"])
 
-    lease = session_limits.active(conn, project, as_of)
+    sessions = session_limits.leases(conn, project, as_of)
+    own = next((s for s in sessions if s["holder_key_id"] == actor.api_key_id), None)
+    reserved = {wo for s in sessions for wo in json.loads(s["scope_json"])}
+    scope = set(json.loads(own["scope_json"])) if own else set()
+
+    def excluded(wo):
+        return (bool(scope) and wo not in scope) if own else (actor.api_key_id and wo in reserved)
+
     # A newer round on a different order never hides an outstanding change request.
     reviewed_orders = set()
     current = {} if args.target_type == "wo" else review_flow.current_rounds(conn, project)
@@ -160,7 +167,7 @@ def candidates(conn, actor, game, args, *, live=None, plan=None, as_of=None):
     changes = []
     for r in rows:
         wo = claims.normalize_wo(r["work_order"])
-        if wo:
+        if wo and not r["study_json"]:
             reviewed_orders.add(wo)
         if current.get(r["id"]) != r["id"]:
             continue
@@ -177,7 +184,7 @@ def candidates(conn, actor, game, args, *, live=None, plan=None, as_of=None):
         if plan.waits_for.get(wo):
             continue
         ms = plan.selection(wo, (order or {}).get("milestone", ""), args.milestone)
-        if (session_limits.restriction(lease, actor.api_key_id, wo) or ("review", r["id"]) in taken or not matches(args, r["dept"], ms)
+        if (excluded(wo) or ("review", r["id"]) in taken or not matches(args, r["dept"], ms)
                 or not can_contribute(permission_for_review(actor, r))
                 or not claims.can_checkout(actor, project, claims.checkout_departments(
                     r["dept"], (order or {}).get("dept")))
@@ -191,7 +198,7 @@ def candidates(conn, actor, game, args, *, live=None, plan=None, as_of=None):
     if args.target_type in ("all", "wo"):
         priority = [claims.normalize_wo(o["id"]) for _, o, _ in orders(game)]
         for wo in sorted(dict.fromkeys([*priority, *live]), key=plan.rank):
-            if wo not in live or session_limits.restriction(lease, actor.api_key_id, wo):
+            if wo not in live or excluded(wo):
                 continue
             order = live[wo]
             dept = order["dept"]
@@ -199,7 +206,9 @@ def candidates(conn, actor, game, args, *, live=None, plan=None, as_of=None):
                 continue
             ms = plan.selection(wo, order["milestone"], args.milestone)
             if (not claims.WO_NUM_RE.fullmatch(wo) or order["stage"] != "ready" or wo in busy_orders or order["claims"]
-                    or (not managed and order["source"] != "reviewstudio" and wo in reviewed_orders) or not matches(args, dept, ms)
+                    or (not managed and order["source"] != "reviewstudio" and wo in reviewed_orders
+                        and not producer_pool.recovery(conn, project, wo))
+                    or not matches(args, dept, ms)
                     or not claims.can_checkout(actor, project, claims.checkout_departments(dept))):
                 continue
             yield dict(target_type="wo", target_id=wo, work_order=wo, dept=dept, milestone=ms,
@@ -279,7 +288,7 @@ def producer_needs(startup, mine, feedback, available, session, own, departments
               if f["kind"] == "stuck" or f["code"] in ("DEPENDENCY_RECHECK", "WORKER_UNCONFIRMED")}
     protected = unsafe | {r["wo"] for r in departments if r["required"] or r["state"] == "escalated"}
     returned = {i["wo"]: i for i in (pool or {}).get("items", []) if i["state"] == "returned"}
-    protected.update(item["wo"] for item in (pool or {}).get("items", []) if item["state"] != "returned")
+    protected.update(item["wo"] for item in (pool or {}).get("items", []) if item["state"] in ("return_due", "held") and (pool or {}).get("enabled"))
     # A verified return resolves its own worker interruption only. Keep the
     # checkpoint visible and retain all unrelated dependency and safety holds.
     for flag in startup["handoff_flags"]:
@@ -344,6 +353,7 @@ def get_producer_brief(args, req):
         _scan_issues(req, actor, snapshot, startup, scan, profile)
         import department_exchange
         mine, feedback = producer_brief.personal(conn, actor, snapshot, live, plan, registry)
+        checks = workflow.integration_checks(conn, args.project) if mine else None
         personal_states = {c["claim_id"]: c for c in startup["checkouts"] if c["mine"]}
         for item in mine:
             if item["claim_id"] in personal_states:
@@ -353,8 +363,9 @@ def get_producer_brief(args, req):
                 continue
             try:
                 current = assignments.build(conn, actor, args.project, item["claim_id"], False,
-                                            snapshot=snapshot, plan=plan)
+                                            snapshot=snapshot, plan=plan, checks=checks)
                 item["workflow"] = current["workflow"]
+                item["direction"] = current["direction"]
                 question = current["workflow"].get("creative_question") or {}
                 if question.get("state") == "waiting":
                     item["waiting_study"] = question["review_id"]
@@ -369,14 +380,18 @@ def get_producer_brief(args, req):
                 if exc.status_code not in (403, 409):
                     raise
                 item["workflow"] = None  # Changed or inaccessible. A refresh is required.
-        session = snapshot["authorization"]["session"]
+        session = session_limits.for_key(snapshot["authorization"], actor.api_key_id)
         own = bool(session and session["holder_user_id"] == actor.user_id
                    and session["holder_key_id"] == actor.api_key_id)
         available = []
         for item in candidates(conn, actor, game, Filter(project=args.project, target_type="wo"),
                                live=live, plan=plan, as_of=snapshot["generated_at"]):
             wo = item["work_order"]
-            available.append(producer_brief.describe(plan, registry, live[wo]))
+            # Off-page orders only need a WO and version for the watch signal.
+            if args.compact and not args.offset <= len(available) < args.offset + args.limit:
+                available.append(live[wo])
+            else:
+                available.append(producer_brief.describe(plan, registry, live[wo]))
         departments = department_exchange.queue(conn, args.project, actor)
         interactive = not own and session_limits.interactive(conn, args.project, actor.api_key_id)
         needs = producer_needs(startup, mine, feedback, available, session, own, departments, snapshot["idle_pool"],
@@ -386,6 +401,7 @@ def get_producer_brief(args, req):
             "interactive": interactive,
             "supervised": own and session_limits.supervised(conn, args.project, actor.api_key_id),
             "needs": [] if paused else needs,
+            "ready_revision": producer_startup.digest([n for n in needs if n["kind"] in ("ready", "restore")]),
             "compute_paused": paused,
             "project": args.project, "agent": {"key_id": actor.api_key_id, "name": actor.api_key_name,
                 "profile": profile},
@@ -408,6 +424,10 @@ def get_producer_brief(args, req):
                             "is not an issue. Only a human can assign a ticket.",
         }
         if args.compact:
+            # Keep every personal action. Page ready work with its matching order.
+            visible = {o["wo"] for o in result["available"]["orders"]}
+            result["needs"] = [n for n in result["needs"]
+                               if n["kind"] not in ("ready", "restore") or n["wo"] in visible]
             return compact_brief(result)
         result["handoff"] = producer_brief.handoff(conn, snapshot, mine, feedback, available)
         return result
@@ -420,7 +440,7 @@ def compact_brief(result):
 
     result["startup"] = pick(result["startup"], "handoff_flags merge_queue pow_wows active_session")
     result["checkouts"] = [
-        dict(pick(c, "wo title state claim_id branch version assignment_version checkout_status error_code waiting_study"),
+        dict(pick(c, "wo title state claim_id branch version assignment_version checkout_status error_code waiting_study direction"),
              edit_holds=c.get("resume", {}).get("edit_holds", ["refresh_assignment"]),
              next_step=c.get("resume", {}).get("next_step"),
              latest_result=c.get("resume", {}).get("latest_result"))

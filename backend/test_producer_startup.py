@@ -12,11 +12,15 @@ def run():
     with TemporaryDirectory() as td:
         owner = make_client(Path(td))
         import db
-        setup = owner.post("/api/auth/setup", json=dict(username="studio", password=PW)).json()
+        owner.post("/api/auth/setup", json=dict(username="studio", password=PW)).raise_for_status()
         game = "bend"
         owner.post("/api/projects", json=dict(slug=game, name="Bend")).raise_for_status()
         key = owner.post("/api/admin/api-keys", json=dict(name="Claude", project_slug=game)).json()
-        a, b = [TestClient(owner.app, headers={"X-API-Key": k}) for k in (setup["api_key"], key["key"])]
+        primary = owner.post("/api/admin/api-keys", json=dict(name="Codex", project_slug=game)).json()
+        kid = primary["api_key"]["id"]
+        owner.put(f"/api/projects/{game}/game-setup/producers/{kid}",
+                  json=dict(harness="Codex", computer="Local")).raise_for_status()
+        a, b = [TestClient(owner.app, headers={"X-API-Key": k}) for k in (primary["key"], key["key"])]
 
         def call(agent, name, error=None, **args):
             result = mcp_call(agent, "tools/call", dict(name=name, arguments=dict(project=game, **args))).json()["result"]
@@ -48,7 +52,7 @@ def run():
         original = token(a)
         checkout = b.post("/api/claims", json=dict(project_slug=game, target_type="wo", target_id="WO-1",
                           dept="art", note="private note", branch="study")).raise_for_status().json()["claim"]
-        ask(a, original, "stale-claim", "stale")
+        assert token(a) == original
         ask(a, token(a), "overlap", "holds this work", "WO-1")
         meta = dict(project_slug=game, title="Fish", work_order="WO-001", dept="art", branch="study",
                     commit_sha="1"*40)
@@ -124,6 +128,24 @@ def run():
         lease = call(a, "acquire_producer_session", **acquire)
         assert lease["scope"] == ["WO-004", "WO-005"] and lease["fence"] == 1
         assert call(a, "acquire_producer_session", **acquire)["replayed"]
+        # A confirmed compute pause blocks assignments to A without consuming B's scope.
+        import time
+        call(a, "report_compute_pause", client="codex", reset_at=int(time.time())+900)
+        assignment = dict(project_slug=game, target_type="wo", target_id="WO-004")
+        assert a.post("/api/claims", json=assignment).status_code == 409
+        assert owner.post("/api/claims", json=dict(assignment, assign_key_id=kid)).status_code == 409
+        second = ask(b, token(b), "independent", scope="WO-007")
+        grant = owner.post(base + str(second["request_id"]) + "/decide", json=dict(approve=True)).json()
+        other = call(b, "acquire_producer_session", client="codex", grant_id=grant["grant_id"],
+                     idempotency_key="start-independent")
+        assert call(b, "get_producer_brief")["session"]["lease_id"] == other["lease_id"]
+        assert call(a, "get_producer_brief")["session"]["compute_paused"]
+        assert len(call(a, "get_producer_brief")["startup"]["active_sessions"]) == 2
+        assert b.post("/api/claims", json=dict(project_slug=game, target_type="wo", target_id="WO-004")).status_code in (403, 409)
+        reserve(b, "WO-007")
+        owner.post(f"/api/projects/bend/production/grants/{gid}/revoke").raise_for_status()
+        assert call(b, "get_producer_brief")["session"]["state"] == "mine"
+        print("PASS disjoint scopes, independent compute and scoped stop")
         print("PASS mandatory setup, project reconciliation, inbox, stale/cross-key protection, overlap and replay")
 
 

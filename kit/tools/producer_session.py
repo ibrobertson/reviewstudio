@@ -233,6 +233,12 @@ class Supervisor:
                 and epoch(session["expires_at"]) > time.time(), "Session stopped or replaced")
         return session
 
+    def check_scopes(self, sessions):
+        for s in sessions:
+            require(self.scope and s["scope"] and not s.get("scope_filtered")
+                    and self.key != s["holder_key_id"] and set(self.scope).isdisjoint(s["scope"]),
+                    "An existing producer session is active for this scope or producer")
+
     def connect(self):
         state = self.state
         require(not state.get("closed"), "Session already finished")
@@ -249,7 +255,8 @@ class Supervisor:
                 self.startup()
             self.preflight()
             brief, inbox = self.startup()
-            require(not brief["startup"]["active_session"], "An existing producer session is active")
+            startup = brief["startup"]
+            self.check_scopes(startup.get("active_sessions", [startup["active_session"]] if startup["active_session"] else []))
             req = self.call("request_production_session", client="codex", scope=self.scope, max_workers=1,
                             duration_minutes=self.plan["minutes"], reason=self.plan["reason"],
                             startup_token=inbox["startup_token"], idempotency_key=state["uid"]+"-request")
@@ -259,7 +266,7 @@ class Supervisor:
             while True:
                 cursor = self.call("get_producer_brief")["wake_revision"]
                 auth = self.snapshot()["authorization"]
-                require(not auth["session"], "Another session started")
+                self.check_scopes(auth.get("sessions", [auth["session"]] if auth["session"] else []))
                 if not any(r["id"] == state["request"] for r in auth["pending_requests"]):
                     break
                 self.call("wait_for_producer_change", after=cursor, timeout_seconds=20)
@@ -422,6 +429,10 @@ class Supervisor:
         task = self.state["task"]
         wo = task["wo"]
         record = {k: after[k] for k in ("version", "results", "claims")}
+        # A feedback-only turn consumed the answer, not the implementation step.
+        # Persist one continuation until a non-feedback turn records its outcome.
+        if task["feedback"] and not any(fid in after["pending"] for fid in task["feedback"]):
+            record["follow_up"] = True
         attempts = dict(self.state.get("feedback_attempts", {}))
         for fid in task["feedback"]:
             if fid in after["pending"]:
@@ -619,7 +630,7 @@ class Supervisor:
                 claims = last["claims"]
                 if len(claims) != 1 or claims[0][:3] != [item["claim_id"], item["assignment_version"], item["branch"]]:
                     continue
-                if (wo in self.state.get("resolved", []) or item["version"] > last["version"]
+                if (last.get("follow_up") or wo in self.state.get("resolved", []) or item["version"] > last["version"]
                         or item["results"] > last["results"]):
                     return wo, []
             if (self.backlog and item["kind"] == "ready" and not last["claims"]
@@ -683,12 +694,11 @@ class Supervisor:
             context["guidance"] = ("Check the existing clearance and evidence before starting any new worker. "
                                    "Ask the cleared creative question once if within the assignment.")
         if ids:
-            context["assignment"] = "Handle only these current feedback IDs. Do not repeat completed work."
-            if wo in self.state["held"]:
-                context["assignment"] += " Preserve the hold. Do not edit files, start a worker or move the stage."
+            context["assignment"] = ("Route only these current feedback IDs. Preserve holds. "
+                                     "Do not edit files, start a worker or move the stage.")
         elif observed["claims"] and wo in self.state.get("last_turn", {}):
             context["assignment"] = (f"Continue {wo} on checkout {observed['claims'][0][0]}. "
-                                     "Read get_assignment and verify the branch, paths, holds and current result. "
+                                     "Read get_assignment.direction and verify the branch, paths, holds and current result. "
                                      "Take the next eligible step only. Do not claim again.")
         outcome = self.launch(wo, TASK+"\n"+json.dumps(context))
         self.save(failure=outcome)
@@ -748,6 +758,14 @@ class Supervisor:
             else:
                 self.check_departments()
                 wo, ids = self.answers(brief)
+                page = brief.get("available", {})
+                if (not wo and self.backlog and self.brief_options.get("compact")
+                        and page.get("total", 0) > len(page.get("orders", []))):
+                    # A local hold on every visible candidate must not starve later orders.
+                    brief = self.call("get_producer_brief")
+                    if brief["session"] != session:
+                        continue
+                    wo, ids = self.answers(brief)
                 if wo:
                     waiting = None
                     self.dispatch(brief, wo, ids)
