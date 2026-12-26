@@ -33,8 +33,20 @@ def require(conn, project, value):
     return wo
 
 
-def resolve(conn, project, value, thread, title, dept):
-    """Under the upload write lock. Never guess among orders sharing a discussion."""
+def discussion_parent(conn, project, thread, *, historical=False):
+    """Resolve under the upload lock. Only legacy imports isolate old unnumbered rounds."""
+    if not thread:
+        return ""
+    parents = conn.execute("""SELECT DISTINCT p.wo FROM reviews r JOIN production_orders p
+        ON p.project_slug=r.project_slug AND p.wo=r.work_order
+        WHERE r.project_slug=? AND r.thread_key=? AND (?=0 OR p.review_origin='auto')
+        LIMIT 2""", (project, thread, historical)).fetchall()
+    if len(parents) > 1:
+        raise HTTPException(409, "Several orders use this discussion. Supply the work order number.")
+    return parents[0][0] if parents else ""
+
+
+def ensure_order(conn, project, value, title, dept):
     if claims.WO_NUM_RE.fullmatch(value.strip()):
         wo = claims.normalize_wo(value)
         if conn.execute("SELECT 1 FROM production_orders WHERE project_slug=? AND wo=?", (project, wo)).fetchone():
@@ -45,14 +57,6 @@ def resolve(conn, project, value, thread, title, dept):
         board = conn.execute("SELECT board_json FROM projects WHERE slug=?", (project,)).fetchone()
         row = production._board_orders(json.loads(board[0] or "{}")).get(wo, {})
         return create(conn, project, row.get("title") or intent(title), row.get("dept") or dept, wo)
-    if thread:
-        parents = conn.execute("""SELECT DISTINCT p.wo FROM reviews r JOIN production_orders p
-            ON p.project_slug=r.project_slug AND p.wo=r.work_order
-            WHERE r.project_slug=? AND r.thread_key=? AND p.review_origin='auto' LIMIT 2""", (project, thread)).fetchall()
-        if len(parents) == 1:
-            return parents[0][0]
-        if len(parents) > 1:
-            raise HTTPException(409, "Several orders use this discussion. Supply the work order number.")
     return create(conn, project, intent(title), dept)
 
 
@@ -73,7 +77,10 @@ def install(conn):
     db._ensure_column(conn, "production_orders", "review_origin", "TEXT NOT NULL DEFAULT ''")
     # Use execute, not executescript, to keep the backfill and constraints atomic.
     for row in missing(conn):
-        parent = resolve(conn, row["project_slug"], row["work_order"], row["thread_key"], row["title"], row["dept"])
+        value = row["work_order"]
+        if not claims.WO_NUM_RE.fullmatch(value.strip()):
+            value = discussion_parent(conn, row["project_slug"], row["thread_key"], historical=True)
+        parent = ensure_order(conn, row["project_slug"], value, row["title"], row["dept"])
         link(conn, row, parent)
     for event, name in (("INSERT", "insert"), ("UPDATE OF project_slug,work_order", "move")):
         conn.execute(f"""CREATE TRIGGER IF NOT EXISTS review_parent_{name} AFTER {event} ON reviews

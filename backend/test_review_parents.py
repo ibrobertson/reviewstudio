@@ -37,6 +37,26 @@ def run():
         assert post("Deep water", project="lake", work_order="WO-031")["work_order"] == "WO-031"
         legacy = post("Shape of a cottonwood", work_order="ART-021")
         assert legacy["work_order"] == "WO-022"
+        # A discussion can start on an explicit WO, even when later rounds omit it.
+        post("Cascade", thread_key="cascade", work_order="WO-198")
+        prior = post("Waterfall", thread_key="cascade", work_order="WO-198")
+        post("Other game", project="lake", thread_key="cascade", work_order="WO-077")
+        followup = post("Lower falls", thread_key="cascade", supersede_previous=True)
+        assert followup["work_order"] == "WO-198", followup
+        assert owner.get("/api/reviews/"+prior["id"]).json()["review"]["status"] == "superseded"
+        assert post("Other pass", project="lake", thread_key="cascade")["work_order"] == "WO-077"
+        assert post("Compare", note="See WO-900", thread_key="cascade")["work_order"] == "WO-198"
+        assert post("A different concept")["work_order"] == "WO-199"
+        # A thread with two WOs must never silently pick one, including an automatic WO.
+        for thread in ("cascade", "pines"):
+            selected = post("Parallel pass", work_order="WO-200", thread_key=thread)
+            ambiguous = dict(project_slug="bend", dept="art", title="Try again", thread_key=thread,
+                             note="Compare with WO-198", supersede_previous=True)
+            response = owner.post("/api/reviews", data=dict(metadata=json.dumps(ambiguous)))
+            assert response.status_code == 409 and "Several orders" in response.text, response.text
+            assert owner.get("/api/reviews/"+selected["id"]).json()["review"]["status"] == "needs_review"
+            assert post("Follow up", thread_key=thread, work_order="WO-200")["work_order"] == "WO-200"
+        assert post("New subject")["work_order"] == "WO-201"
         path = "/api/reviews/" + c["id"]
         for raw in ("WO-031", "WO-999", "", "ART-021"):
             assert owner.patch(path, json=dict(work_order=raw)).status_code == 422

@@ -37,6 +37,7 @@ from auth import (
 import claims
 import session_limits
 import review_flow
+import review_parents
 import workflow
 from auth import answer_author
 import db
@@ -249,12 +250,14 @@ async def publish_review(
     dept = str(meta.get("dept") or "general").strip().lower()
     agent = str(meta.get("agent") or "").strip()
     note = str(meta.get("note") or "").strip()
-    work_order = str(meta.get("work_order") or "").strip()
+    declared_wo = str(meta.get("work_order") or "").strip()
+    declared_thread = str(meta.get("thread_key") or "").strip()
+    work_order = declared_wo
     if not work_order and expected_claim is None:
         work_order = infer_work_order(title, note)
     request.state.wo = work_order
     thread_key, round_label = infer_thread_and_round(
-        title, work_order, str(meta.get("thread_key") or ""), str(meta.get("round_label") or "")
+        title, work_order, declared_thread, str(meta.get("round_label") or "")
     )
     commit_sha = str(meta.get("commit_sha") or "").strip().lower()
     if commit_sha and not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", commit_sha):
@@ -400,7 +403,12 @@ async def publish_review(
                 require_authenticated(actor)
                 if actor.kind == "share" or not can_contribute(permission_for_dept(actor, proj_slug, dept)):
                     raise HTTPException(403, "You no longer have contributor access to this department.")
-                check_submission(conn, actor, proj_slug, work_order, thread_key, dept)
+                # A WO mentioned in a note is weaker evidence than the discussion itself.
+                inherited = ""
+                if not claims.WO_NUM_RE.fullmatch(declared_wo) and declared_thread:
+                    inherited = review_parents.discussion_parent(conn, proj_slug, declared_thread)
+                commit_wo = inherited or work_order
+                check_submission(conn, actor, proj_slug, commit_wo, thread_key, dept)
                 bound_claim = expected_claim
                 if "X-ReviewStudio-Delivery" in request.headers:
                     import dispatch
@@ -408,7 +416,6 @@ async def publish_review(
                                                              request.headers["X-ReviewStudio-Delivery"])
                     if expected_claim is not None and expected_claim != bound_claim:
                         raise HTTPException(409, "Listener checkout changed")
-                commit_wo = work_order
                 commit_thread = thread_key
                 if bound_claim is not None:
                     claims.expire_stale_claims(conn, proj_slug)
@@ -417,10 +424,10 @@ async def publish_review(
                         (bound_claim, proj_slug),
                     ).fetchone()
                     if (not held or not claims.can_act_on_claim(conn, actor, held)[0]
-                            or held["work_order"] != work_order):
+                            or held["work_order"] != commit_wo):
                         raise HTTPException(409, "Checkout changed before submission. Refresh your assignments.")
                     # Standalone tickets and unthreaded reviews need a durable link to their new round.
-                    if not work_order and not thread_key:
+                    if not commit_wo and not thread_key:
                         commit_wo, _ = claims.mint_next_wo(conn, proj_slug)
                         commit_thread = commit_wo
                         conn.execute("UPDATE claims SET work_order=? WHERE id=?", (commit_wo, bound_claim))
@@ -429,18 +436,18 @@ async def publish_review(
                                 "UPDATE reviews SET thread_key=? WHERE project_slug=? AND id=? AND thread_key=''",
                                 (commit_thread, proj_slug, held["target_id"]),
                             )
-                import review_parents
-                parent = review_parents.resolve(conn, proj_slug, commit_wo, commit_thread, title, dept)
+                parent = review_parents.ensure_order(conn, proj_slug, commit_wo, title, dept)
                 if parent != commit_wo:
                     check_submission(conn, actor, proj_slug, parent, commit_thread, dept)
                 commit_wo = parent
+                request.state.wo = parent
                 native = conn.execute("""SELECT h.*,p.title,p.dept,p.stage FROM native_order_heads h
                     JOIN production_orders p USING(project_slug,wo) WHERE h.project_slug=? AND h.wo=?""",
                     (proj_slug, claims.normalize_wo(commit_wo))).fetchone()
                 if native:
                     if native["stage"] == "done":
                         raise HTTPException(409, "This work order is already integrated")
-                    if not meta.get("work_order") and bound_claim is None:
+                    if not declared_wo and not inherited and bound_claim is None:
                         raise HTTPException(422, "Specify the native work order explicitly")
                     if title != native["title"] or dept != native["dept"]:
                         raise HTTPException(409, "Use the work order title and department. Describe changes in the review note.")
@@ -744,7 +751,6 @@ def update_review(review_id: str, body: ReviewUpdate, request: Request) -> dict[
                                               for k in ("dept", "work_order", "thread_key")):
                 raise HTTPException(403, "A producer cannot change a submitted review’s department or assignment.")
             if "work_order" in updates:
-                import review_parents
                 updates["work_order"] = review_parents.require(conn, row["project_slug"], updates["work_order"])
             check_submission(conn, actor, row["project_slug"], updates.get("work_order", row["work_order"]),
                              updates.get("thread_key", row["thread_key"]), updates.get("dept", row["dept"]))

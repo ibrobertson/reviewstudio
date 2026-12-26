@@ -269,6 +269,14 @@ def run():
             detail = owner.get("/api/reviews/" + review["id"]).json()["review"]
             assert detail["brief_revision"] == number and detail["title"] == new["title"]
         print("PASS two rounds retain the same title and their respective briefs after changes requested")
+        followup = dict(project_slug=GAME, title=new["title"], dept=new["dept"],
+                        thread_key=other, round_label="Round 3")
+        payload = {"metadata": json.dumps(followup)}
+        assert dev_key.post("/api/reviews", data=payload).status_code == 409
+        third = lead_key.post("/api/reviews", data=payload).raise_for_status().json()["review"]
+        assert third["work_order"] == other and third["brief_revision"] == 2
+        assert third["active_claim"]["id"] == cid2
+        print("PASS inherited native order respects checkout and current brief")
         owner.delete(BASE).raise_for_status()
 
 

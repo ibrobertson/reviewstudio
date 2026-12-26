@@ -69,7 +69,9 @@ def run():
         # Two WOs, and an unnumbered discussion in the same thread.
         a = submit("WO-396", commit="a"*40)
         other = submit("WO-356", c)
-        unnumbered = submit("")
+        # Model an older independent round that already shares this discussion.
+        unnumbered = submit("", thread="independent")
+        owner.patch("/api/reviews/" + unnumbered, json=dict(thread_key="shared")).raise_for_status()
         assert current() == {a, other, unnumbered}
         decide(a)
         decide(other, "changes_requested")

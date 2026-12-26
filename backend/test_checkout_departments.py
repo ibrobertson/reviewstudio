@@ -65,6 +65,9 @@ def run():
         assert owner_agent.patch(f"/api/reviews/{old}", json={"dept": "art"}).status_code == 403
         legacy = {**payload, "work_order": "wo_404", "supersede_previous": True}
         assert producer.post("/api/reviews", data={"metadata": json.dumps(legacy)}).status_code == 403
+        inherited = {**legacy, "work_order": "", "thread_key": "WO-404"}
+        assert producer.post("/api/reviews", data={"metadata": json.dumps(inherited)}).status_code == 403
+        assert owner.get("/api/reviews/"+old).json()["review"]["status"] == "needs_review"
         initial = {**payload, "work_order": "", "thread_key": "old-river", "dept": "engineering"}
         owner.post("/api/reviews", data={"metadata": json.dumps(initial)}).raise_for_status()
         retry = {**initial, "dept": "art", "supersede_previous": True}
