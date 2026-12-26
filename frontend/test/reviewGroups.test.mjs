@@ -33,6 +33,7 @@ test('filters pick the matching round and preserve the full visible WO history',
   assert.equal(orders.length, 1)
   assert.equal(orders[0].lead.id, 6)
   assert.deepEqual(ids(orders[0].rounds), [7, 6, 1])
+  assert.deepEqual(ids(orders[0].matches), [6])
   assert.deepEqual(ids(individual[0].rounds), [6])
 })
 
@@ -44,4 +45,12 @@ test('work order links preserve project scope and reject ambiguous references', 
   for (const id of ['ART-011', 'Review', 'see WO-009', '', 'WO-100?project=other']) {
     assert.equal(orderRoute('first', id), null)
   }
+})
+
+test('the library and next-review navigation share the filtered children of each parent', () => {
+  const { orders, individual, unlinked } = groupReviews(rows, r => r.id !== 6)
+  assert.deepEqual(orders.map(g => ids(g.matches)), [[7, 1], [5], [4]])
+  assert.deepEqual(orders.flatMap(g => ids(g.matches)), [7, 1, 5, 4])
+  assert.deepEqual(unlinked.flatMap(g => ids(g.matches)), [3, 2])
+  assert.deepEqual(individual.flatMap(g => ids(g.matches)), [7, 5, 4, 3, 2, 1])
 })

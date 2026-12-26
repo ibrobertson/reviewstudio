@@ -27,6 +27,7 @@ export function historyByOrder(reviews: ReviewSummary[], project: string) {
 
 export type ReviewGroup = {
   lead: ReviewSummary
+  matches: ReviewSummary[]
   rounds: ReviewSummary[]
   related: ReviewSummary[]
 }
@@ -46,11 +47,16 @@ export function groupReviews(reviews: ReviewSummary[], matches: (r: ReviewSummar
       threads.get(thread)!.push(review)
     }
     if (!matches(review)) continue
-    const card = { lead: review, rounds: [review], related: [] }
+    const card = { lead: review, matches: [review], rounds: [review], related: [] }
     individual.push(card)
     const wo = orderId(review)
     if (!wo) unlinked.push(card)
-    else if (!groups.has(key(review, wo))) groups.set(key(review, wo), { lead: review, rounds: [], related: [] })
+    else {
+      const id = key(review, wo)
+      const group = groups.get(id)
+      if (group) group.matches.push(review)
+      else groups.set(id, { lead: review, matches: [review], rounds: [], related: [] })
+    }
   }
   for (const r of reviews) {
     const group = groups.get(key(r, orderId(r)))

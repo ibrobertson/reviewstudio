@@ -147,6 +147,7 @@ export interface OrderLabel {
 }
 
 export interface ReviewSummary extends OrderLabel {
+  is_study?: boolean
   waiting_on?: string | null
   bookmarked?: boolean
   can_contribute?: boolean

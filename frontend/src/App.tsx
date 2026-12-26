@@ -13,7 +13,6 @@ import {
   AlertTriangle,
   ArrowRight,
   Bookmark,
-  Box,
   Check,
   ChevronDown,
   ChevronRight,
@@ -23,7 +22,6 @@ import {
   Clock3,
   Columns2,
   FileText,
-  Film,
   Grid2X2,
   Image as ImageIcon,
   Inbox,
@@ -36,7 +34,6 @@ import {
   MonitorSmartphone,
   Menu,
   MessageCircle,
-  Music,
   Plus,
   RefreshCw,
   Search,
@@ -72,7 +69,7 @@ import {
   statusPillClass,
 } from './api'
 import { copyTextToClipboard, errorMessage } from './utils'
-import { ReviewOrderCard } from './components/ReviewOrderCard'
+import { MediaPlaceholderIcon, ReviewOrderCard, ReviewPreview } from './components/ReviewOrderCard'
 import { RecentlyViewed, useReviewLibrary } from './components/ReviewLibrary'
 import type { LibraryPreferences } from './components/reviewPreferences'
 import { groupReviews, orderId } from './components/reviewGroups'
@@ -412,25 +409,20 @@ function QuickDecisionCard({
   )
 }
 
-function MediaPlaceholderIcon({ r }: { r: ReviewSummary }) {
-  if (r.thumb_kind === 'video' || r.media_kinds.includes('video')) return <Film size={20} />
-  if (r.media_kinds.includes('audio')) return <Music size={20} />
-  if (r.media_kinds.includes('model3d')) return <Box size={20} />
-  if (r.media_count === 0 && r.attachment_count > 0) return <FileText size={20} />
-  return <ImageIcon size={20} />
-}
-
-function ReviewCheckout({ review, userId, refresh, showTag = true }: {
-  showTag?: boolean
+function ReviewCheckout({ review, userId, refresh, grouped = false }: {
+  grouped?: boolean
   review: ReviewSummary
   userId?: number | null
   refresh: (message: string) => Promise<void>
 }) {
   const [busy, setBusy] = useState(false)
   const claim = review.active_claim
+  // A filtered round must never choose the checkout target for its parent.
+  const wo = grouped && review.card ? orderId(review) : ''
   if (!claim && (!review.can_contribute || ['blocked', 'done'].includes(review.work_order_stage || ''))) return null
   const mine = claim && claim.claimed_by_user_id === userId
-  const canRelease = mine && !claim.claimed_by_key_id && claim.target_type === 'review' && claim.state === 'active'
+  const canRelease = mine && !claim.claimed_by_key_id && claim.state === 'active' &&
+    (claim.target_type === 'review' || (wo && claim.target_type === 'wo' && claim.target_id === wo))
 
   async function change() {
     if (busy) return
@@ -439,7 +431,9 @@ function ReviewCheckout({ review, userId, refresh, showTag = true }: {
       if (claim) {
         await api.releaseClaim(claim.id)
       } else {
-        const result = await api.createClaim({ project_slug: review.project_slug, target_type: 'review', target_id: review.id })
+        const result = await api.createClaim(wo
+          ? { project_slug: review.project_slug, target_type: 'wo', target_id: wo, work_order: wo, dept: review.work_order_dept }
+          : { project_slug: review.project_slug, target_type: 'review', target_id: review.id })
         await refresh(result.claim.claimed_by_key_id
           ? `Checked out for 24 hours and assigned to ${result.claim.agent_name}.`
           : 'Checked out for you. Choose a default agent in Agent setup.')
@@ -455,14 +449,14 @@ function ReviewCheckout({ review, userId, refresh, showTag = true }: {
 
   return (
     <div className="review-checkout">
-      {claim && showTag && <CheckoutTag claim={claim} />}
-      {claim?.agent_name && showTag && <span className="muted">{claim.agent_name}</span>}
+      {claim && !grouped && <CheckoutTag claim={claim} />}
+      {claim?.agent_name && !grouped && <span className="muted">{claim.agent_name}</span>}
       {(!claim || canRelease) && (
         <button
           type="button"
           className={claim ? 'btn sm ghost' : 'btn sm'}
           disabled={busy}
-          title={claim ? 'Release your checkout' : 'Check out this review for 24 hours'}
+          title={claim ? 'Release your checkout' : wo ? 'Check out ' + wo : 'Check out this review for 24 hours'}
           onClick={(event) => { event.stopPropagation(); void change() }}
         >
           {!claim && <Lock size={12} />}
@@ -1075,12 +1069,10 @@ export default function App() {
 
   const libraryNav = useMemo(() => {
     if (!selectedReviewId || triage || view !== 'reviews') return
-    // Grouped cards also contain history that failed the active filters.
-    const matches = new Set(reviewGroups.individual.map(group => group.lead.id))
-    const ids = displayCards.flatMap(group => group.rounds.filter(r => matches.has(r.id)).map(r => r.id))
+    const ids = displayCards.flatMap(group => group.matches.map(r => r.id))
     const i = ids.indexOf(selectedReviewId)
     return i < 0 || ids.length < 2 ? undefined : { previous: ids[i - 1], next: ids[i + 1] }
-  }, [displayCards, reviewGroups, selectedReviewId, triage, view])
+  }, [displayCards, selectedReviewId, triage, view])
 
   const filteredTickets = useMemo(() => {
     const q = ticketSearch.trim().toLowerCase()
@@ -2013,7 +2005,7 @@ export default function App() {
                     <h1>{deptFilter ? `${deptName(deptFilter)} Reviews` : 'All Reviews'}</h1>
                     <p className="subtitle">
                       {mode === 'orders'
-                        ? 'Expand a work order for its reviews. The badge shows the latest matching review.'
+                        ? 'Reviews grouped by work order, newest round first.'
                         : mode === 'individual' ? 'One entry per submission, including earlier rounds.'
                         : 'Reviews with no WO number or an older department reference.'}
                     </p>
@@ -2112,7 +2104,7 @@ export default function App() {
                     <button
                       className={`btn sm ${libraryLayout === 'cards' ? 'selected' : ''}`}
                       onClick={() => change({ libraryLayout: 'cards' })}
-                      title="Expandable cards"
+                      title="Review cards"
                     >
                       <Layers size={13} />
                     </button>
@@ -2143,117 +2135,23 @@ export default function App() {
                   ))}
                 </div>
 
-                {libraryLayout === 'cards' ? (
-                  <div className="review-orders">
-                    {displayCards.map(group => (
-                      <ReviewOrderCard key={mode + ':' + group.lead.id} group={group} open={openReview}
-                        grouped={mode === 'orders'} deptName={deptName} team={isActiveProjectTeam}
-                        allGames={projectSlug === 'all'}
-                        checkout={<ReviewCheckout review={group.lead} userId={auth.user?.id} refresh={refreshAll} showTag={false} />} />
-                    ))}
-                  </div>
-                ) : libraryLayout === 'list' ? (
-                  <div className="panel" style={{ overflowX: 'auto' }}>
-                    <table className="table">
-                      <thead>
-                        <tr>
-                          <th>WO</th>
-                          <th>Title</th>
-                          <th>Status</th>
-                          <th>Dept</th>
-                          <th>Agent</th>
-                          {isActiveProjectTeam && <th>Checkout</th>}
-                          <th className="num">Media / Qs / RL</th>
-                          <th className="num">Created</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {displayCards.map(({ lead, rounds }) => (
-                          <tr key={lead.id} className="clickable" onClick={() => openReview(lead.id)}>
-                            <td className="mono">{lead.work_order ? <OrderLink wo={lead.work_order} project={lead.project_slug} /> : '—'}</td>
-                            <td>
-                              <strong>{lead.work_order_title || lead.title}</strong>
-                              {lead.round_label && <div className="muted">{lead.round_label}</div>}
-                          {lead.waiting_on && <span className="pill amber">Waiting on @{lead.waiting_on}</span>}
-                          {lead.answered_by_name && <div className="muted">Answered by {lead.answered_by_name}</div>}
-                              {rounds.length > 1 && (
-                                <span className="pill blue" style={{ marginLeft: 7 }}>{rounds.length} rounds</span>
-                              )}
-                            </td>
-                            <td>
-                              <span className={`pill ${statusPillClass(lead.status)}`}>{formatStatusLabel(lead.status)}</span>
-                            </td>
-                            <td className="muted">{deptName(lead.dept)}</td>
-                            <td className="muted">{lead.agent || '—'}</td>
-                            {isActiveProjectTeam && (
-                              <td><ReviewCheckout review={lead} userId={auth.user?.id} refresh={refreshAll} /></td>
-                            )}
-                            <td className="num mono muted">
-                              {lead.media_count}f · {lead.question_count}q · {lead.redline_count}rl
-                            </td>
-                            <td className="num muted"><Timestamp iso={lead.created_at} /></td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <div className="gallery">
-                    {displayCards.map(({ lead, rounds }) => (
-                      <div className="gallery-card" key={lead.id} onClick={() => openReview(lead.id)}>
-                        <div className="gallery-thumb">
-                          {lead.thumb_url ? (
-                            lead.thumb_kind === 'video' && !lead.thumb_url.includes('/thumb') ? (
-                              <video src={lead.thumb_url} muted preload="metadata" />
-                            ) : (
-                              <img src={lead.thumb_url} alt="" loading="lazy" />
-                            )
-                          ) : (
-                            <div className="empty-thumb">
-                              <MediaPlaceholderIcon r={lead} />
-                            </div>
-                          )}
-                        </div>
-                        <div className="gallery-copy">
-                          <div className="row-meta">
-                            {lead.work_order && <span className="pill mono"><OrderLink wo={lead.work_order} project={lead.project_slug} /></span>}
-                            <span className={`pill ${statusPillClass(lead.status)}`}>{formatStatusLabel(lead.status)}</span>
-                            <span className="pill">{deptName(lead.dept)}</span>
-                            {rounds.length > 1 && <span className="pill blue">{rounds.length} rounds</span>}
-                          </div>
-                          <h3>{lead.work_order_title || lead.title}</h3>
-                          {lead.round_label && <div className="muted">{lead.round_label}</div>}
-                          {lead.waiting_on && <span className="pill amber">Waiting on @{lead.waiting_on}</span>}
-                          {lead.answered_by_name && <div className="muted">Answered by {lead.answered_by_name}</div>}
-                          {lead.note && <div className="gallery-note">{lead.note}</div>}
-                          <div className="row-meta">
-                            {lead.agent && <span>{lead.agent} ·</span>}
-                            <span>{lead.media_count} file{lead.media_count === 1 ? '' : 's'}</span>
-                            {lead.question_count > 0 && <span>· {lead.question_count} Qs</span>}
-                            {lead.redline_count > 0 && <span>· {lead.redline_count} redlines</span>}
-                            <span style={{ marginLeft: 'auto' }}><Timestamp iso={lead.created_at} /></span>
-                          </div>
+                <div className="review-orders">
+                  {mode === 'orders' ? displayCards.map(group => (
+                    <ReviewOrderCard key={group.lead.project_slug + '/' + orderId(group.lead)} group={group}
+                      layout={libraryLayout} open={openReview} deptName={deptName} team={isActiveProjectTeam}
+                      allGames={projectSlug === 'all'}
+                      checkout={<ReviewCheckout review={group.lead} userId={auth.user?.id} refresh={refreshAll} grouped />} />
+                  )) : (
+                    <div className={'review-collection ' + libraryLayout}>
+                      {displayCards.map(({ lead }) => (
+                        <ReviewPreview key={lead.id} review={lead} open={openReview} deptName={deptName}
+                          showOrder allGames={projectSlug === 'all'}>
                           <ReviewCheckout review={lead} userId={auth.user?.id} refresh={refreshAll} />
-                          {rounds.length > 1 && (
-                            <div className="thread-rounds-strip" onClick={(e) => e.stopPropagation()}>
-                              {rounds.slice(0, 5).map((rd, idx) => (
-                                <button
-                                  key={rd.id}
-                                  className={`btn ghost sm mono ${idx === 0 ? 'primary' : ''}`}
-                                  onClick={() => openReview(rd.id)}
-                                  title={rd.title}
-                                >
-                                  {rd.round_label || `v${rounds.length - idx}`}
-                                </button>
-                              ))}
-                              {rounds.length > 5 && <span className="muted" style={{ fontSize: 11 }}>+{rounds.length - 5}</span>}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                        </ReviewPreview>
+                      ))}
+                    </div>
+                  )}
+                </div>
 
                 {displayCards.length === 0 && (
                   <div className="panel" style={{ padding: 36, textAlign: 'center', marginTop: 14 }}>

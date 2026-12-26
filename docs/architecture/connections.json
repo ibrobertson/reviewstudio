@@ -4789,12 +4789,12 @@
       },
       {
         "file": "frontend/src/App.tsx",
-        "line": 805,
+        "line": 799,
         "excerpt": "const es = new EventSource('/api/events')"
       },
       {
         "file": "frontend/src/App.tsx",
-        "line": 824,
+        "line": 818,
         "excerpt": "if (msg.type === 'notification') {"
       }
     ]
@@ -4809,7 +4809,7 @@
     "evidence": [
       {
         "file": "frontend/src/App.tsx",
-        "line": 1483,
+        "line": 1475,
         "excerpt": "refreshKey={notifRefreshKey}"
       },
       {
@@ -4859,12 +4859,12 @@
       },
       {
         "file": "frontend/src/App.tsx",
-        "line": 1484,
+        "line": 1476,
         "excerpt": "onRequests={setProducerRequests}"
       },
       {
         "file": "frontend/src/App.tsx",
-        "line": 1178,
+        "line": 1170,
         "excerpt": "const approvals = producerRequests.filter(r =>"
       }
     ]
@@ -4879,7 +4879,7 @@
     "evidence": [
       {
         "file": "frontend/src/App.tsx",
-        "line": 1184,
+        "line": 1176,
         "excerpt": "navigateView('production', false, 'session')"
       },
       {

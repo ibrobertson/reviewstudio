@@ -537,60 +537,6 @@ h1 { font-size: 24px; font-weight: 650; letter-spacing: -.035em; margin: 4px 0 6
 .filters input { height: 32px; padding: 0 10px; min-width: 220px; font-size: 12px; }
 .filters button.selected { background: #3b2d26; color: #f6976c; border-color: #70432d; }
 
-.gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-.gallery-card {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  overflow: hidden;
-  cursor: pointer;
-  text-align: left;
-  color: var(--text);
-  display: flex;
-  flex-direction: column;
-  transition: border-color .14s, transform .14s;
-}
-.gallery-card:hover { border-color: #50565d; transform: translateY(-1px); }
-.gallery-thumb {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  background: #141517;
-  overflow: hidden;
-  border-bottom: 1px solid var(--line);
-}
-.gallery-thumb img, .gallery-thumb video {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.gallery-thumb .empty-thumb {
-  width: 100%;
-  height: 100%;
-  display: grid;
-  place-items: center;
-  color: var(--dim);
-}
-.gallery-copy { padding: 12px 13px; display: flex; flex-direction: column; gap: 7px; flex: 1; }
-.gallery-copy h3 { font-size: 13px; font-weight: 600; line-height: 1.4; }
-.gallery-note {
-  font-size: 11.5px;
-  color: var(--muted);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.thread-rounds-strip {
-  margin-top: auto;
-  padding-top: 8px;
-  border-top: 1px solid var(--line-soft);
-  display: flex;
-  gap: 5px;
-  flex-wrap: wrap;
-}
-
 /* Review Detail Workspace */
 .detail-top { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
 .detail-title { flex: 1; min-width: 260px; }
@@ -1463,7 +1409,6 @@ h1 { font-size: 24px; font-weight: 650; letter-spacing: -.035em; margin: 4px 0 6
   /* Long diff lines scroll inside the card, including in the single-column layout. */
   .workspace-grid { grid-template-columns: minmax(0, 1fr); }
   .feedback { position: static; max-height: none; }
-  .gallery { grid-template-columns: repeat(2, 1fr); }
   .media-grid.cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kpis { grid-template-columns: repeat(3, 1fr); }
   .studio-side { width: 240px; }
@@ -1759,7 +1704,7 @@ h1 { font-size: 24px; font-weight: 650; letter-spacing: -.035em; margin: 4px 0 6
   .top-actions .search-trigger { min-height: 36px; }
 
   .content, .detail-content { padding: 16px 12px 48px; }
-  .gallery, .media-grid, .media-grid.cols-3 { grid-template-columns: 1fr; }
+  .media-grid, .media-grid.cols-3 { grid-template-columns: 1fr; }
   .kpis { grid-template-columns: repeat(2, 1fr); }
   .modal-grid-2 { grid-template-columns: 1fr; }
   .community-audio { flex-wrap: wrap; }
@@ -1855,7 +1800,6 @@ h1 { font-size: 24px; font-weight: 650; letter-spacing: -.035em; margin: 4px 0 6
 
 .review-checkout { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .review-checkout .pill { white-space: normal; overflow-wrap: anywhere; }
-.gallery-copy .review-checkout { margin-top: auto; padding-top: 6px; }
 .pill.checkout-tag { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
 .review-checkout:empty { display: none; }
 
