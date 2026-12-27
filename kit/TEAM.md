@@ -39,6 +39,10 @@ For a remote client use the hub's `/mcp` endpoint with its `X-API-Key` header. F
 
 Run `python3 "$HOME/reviewstudio/kit/tools/reviewstudio_mcp.py"` as the stdio command. If the repo setting is omitted the server uses its working directory. Use one server configuration per clone. The Git workflow assumes a current local `main` and Git 2.38 or newer. The CLI supports another base branch with `--base`.
 
+## Temporary development storage
+
+Keep final evidence in the game or ReviewStudio. Use the [per-game scratch directory](docs/DEVELOPMENT-STORAGE.md) for disposable cache files and numbered captures. Interactive producers can select a work order by setting `REVIEW_STUDIO_PROJECT` and `REVIEW_STUDIO_WORK_ORDER`. The listener checks usage while idle and only retires verified data for completed orders.
+
 ## Background review delivery
 
 For event-driven revisions on selected Git work orders, see [Automatic revision of Git work orders](docs/REVIEW-REVISIONS.md). This opt-in mode can check out routed change requests and post code, image and video rounds after local checks.

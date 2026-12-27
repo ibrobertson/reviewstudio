@@ -16,6 +16,7 @@ from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
+import development_storage
 import producer_quota
 import team_git as git
 import review_orders as orders
@@ -116,9 +117,13 @@ def _read_tail(fileobj, max_bytes: int = 16384, max_lines: int = 35) -> str:
         return ""
 
 
-def run_agent(command, cwd, prompt, renew, *, session_deadline=None, monitor=None):
+def run_agent(command, cwd, prompt, renew, *, session_deadline=None, monitor=None, scratch=None):
     # Agent input is data on stdin. Never interpret server strings as commands.
     env = {k: v for k, v in os.environ.items() if k not in ("REVIEW_STUDIO_API_KEY", "REVIEW_HUB_API_KEY")}
+    if scratch:
+        env.update(scratch)
+        if command[0] == "codex":
+            command = [*command[:-1], "--add-dir", scratch["REVIEW_STUDIO_SCRATCH"], command[-1]]
     sdk = monitor and monitor.client == "claude"
     if sdk:
         command = [*command, "--output-format", "stream-json", "--verbose"]
@@ -243,7 +248,9 @@ def execute(args, job, receipt, *, deadline=None, connection=None):
         prompt = json.dumps({"event": "user", "message": {"role": "user", "content": prompt}}) + "\n"
     renew()
     try:
-        run_agent(commands[args.client], cwd, prompt, renew, session_deadline=deadline, monitor=args.monitor)
+        scratch = development_storage.environment(args.project, row.get("work_order") or "", cwd)
+        run_agent(commands[args.client], cwd, prompt, renew, session_deadline=deadline,
+                  monitor=args.monitor, scratch=scratch)
     except QuotaBlocked as exc:
         # Never replay a delivery that edited the checkout or left a writer running.
         exc.unchanged = (git.git(cwd, "rev-parse", "HEAD") == before
@@ -397,6 +404,7 @@ def tick(args):
               flush=True)
     job = result["job"]
     if not job:
+        development_storage.idle(args, git.client(connection))
         return
     deadline = started + int(job["session_seconds"]) if "session_seconds" in job else None
     def receipt(state, error_summary="", error_detail="", **extra):

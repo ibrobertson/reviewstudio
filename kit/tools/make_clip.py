@@ -21,6 +21,8 @@ kit; skill: skills/video-capture.
 import argparse, json, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
+import development_storage as storage
+
 MAX_SECONDS = 20     # review clips are short: one mechanic, one moment
 MAX_MB = 25
 
@@ -82,6 +84,12 @@ def main() -> int:
         return 1
     src, out = Path(a.src), Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
+    order = storage.current()
+    managed = order and src.absolute().parent == order / "frames"
+    try:
+        hashes = storage.frames(src.absolute()) if managed else None
+    except (OSError, ValueError):
+        managed = False
     tmp = Path(tempfile.mkdtemp())
     try:
         inp = frame_input(src, a.fps, tmp) if src.is_dir() else ["-i", str(src)]
@@ -128,6 +136,11 @@ def main() -> int:
             warn.append(f"over {MAX_MB}MB: shorten it or lower --width")
         if info["dur"] < 0.5:
             warn.append("shorter than half a second: check the frames")
+        if managed and a.fps == 30 and len(hashes) <= MAX_SECONDS * 30 and not (warn or trimmed or a.start or a.seconds or a.speed != 1 or a.label):
+            try:
+                storage.seal(order, src.absolute(), out.resolve(), hashes)
+            except (OSError, ValueError, subprocess.SubprocessError):
+                print("Keeping frames. Could not verify a full matching clip.", file=sys.stderr)
         if trimmed:
             warn_note = f" (dropped a {trimmed:.2f}s wrong opening; check the sheet's first frame)"
         else:

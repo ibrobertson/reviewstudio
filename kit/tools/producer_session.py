@@ -14,6 +14,7 @@ import tempfile
 import time
 from urllib.error import HTTPError, URLError
 
+import development_storage
 import producer_connection
 import producer_quota
 import team_git
@@ -335,6 +336,13 @@ class Supervisor:
         if self.generation:
             env["REVIEW_STUDIO_SESSION"] = self.generation
             cmd += ["-c", f'mcp_servers.reviewstudio.env.REVIEW_STUDIO_SESSION="{self.generation}"']
+        if not check and self.paths[wo].is_dir():
+            scratch = development_storage.environment(self.project, wo, self.paths[wo])
+            if scratch:
+                env.update(scratch)
+                cmd += ["--add-dir", scratch["REVIEW_STUDIO_SCRATCH"]]
+                prompt += ("\nUse REVIEW_STUDIO_SCRATCH for temporary development output. "
+                           "Put numbered frames under frames/<take>/ and keep final evidence separately.")
         limit = min(time.monotonic() + (150 if check else TURN_TIMEOUT_SECONDS), self.deadline-20)
         timed_out = False
         require(time.monotonic() < limit, "No time for a new turn")

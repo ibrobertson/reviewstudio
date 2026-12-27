@@ -41,6 +41,8 @@ import tempfile
 import time
 from pathlib import Path
 
+import development_storage as storage
+
 ERROR_RE = re.compile(
     r"SCRIPT ERROR|Parse Error|SHADER ERROR|ERROR:|Failed to load|Failed loading|"
     r"Node not found|Invalid call|Invalid access|Cannot call method|Nonexistent function|"
@@ -333,10 +335,21 @@ def cmd_shot(a) -> int:
 def cmd_movie(a) -> int:
     """Movie Maker: --write-movie <out>/f.png --fixed-fps N --quit-after <frames> (needs a window)."""
     project = Path(a.project)
-    out_dir = Path(a.out).resolve()
-    if out_dir.exists():
+    order = storage.current()
+    if not a.out and not order:
+        sys.exit("Choose --out or set REVIEW_STUDIO_PROJECT and REVIEW_STUDIO_WORK_ORDER")
+    out_dir = Path(a.out).resolve() if a.out else order / "frames" / f"movie-{time.time_ns()}"
+    if a.frames < 1 or a.fps < 1:
+        sys.exit("Frame count and rate must be positive")
+    if order:
+        # Estimate uncompressed 1080p RGB. A budget pause applies only to new captures.
+        if not storage.capture_room(order, a.frames * 1920 * 1080 * 3):
+            sys.exit("Temporary capture budget exceeded. Shorten the take or adjust this game's budget.")
+        if out_dir.exists() and any(out_dir.iterdir()):
+            sys.exit("Choose an empty folder for a new take. Existing frames have been retained.")
+    elif out_dir.exists():
         shutil.rmtree(out_dir)
-    out_dir.mkdir(parents=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
     ignore = re.compile(a.ignore) if a.ignore else None
     args = [*_offscreen(), "--write-movie", (out_dir / "f.png").as_posix(),
             "--fixed-fps", str(a.fps), "--quit-after", str(a.frames)]
@@ -511,7 +524,7 @@ def main() -> int:
     s.add_argument("--after", type=float, default=3.0)
     s.add_argument("--scene")
     m = sub.add_parser("movie")
-    m.add_argument("--out", required=True, help="folder for the numbered PNG frames (emptied first)")
+    m.add_argument("--out", help="numbered PNG folder (defaults to a new managed take for an order)")
     m.add_argument("--frames", type=int, default=150)
     m.add_argument("--fps", type=int, default=30)
     m.add_argument("--scene")
@@ -520,6 +533,10 @@ def main() -> int:
     a = p.parse_args()
     if not (Path(a.project) / "project.godot").exists():
         sys.exit(f"{MARK} no project.godot in {Path(a.project).resolve()}")
+    order = storage.current()
+    if order:
+        storage.environment(os.environ["REVIEW_STUDIO_PROJECT"], order.name, Path(a.project))
+        os.environ["XDG_CACHE_HOME"] = str(storage.private(order / "cache"))
     return {"run": cmd_run, "shaders": cmd_shaders, "shot": cmd_shot, "movie": cmd_movie,
             "test": cmd_test}[a.cmd](a)
 

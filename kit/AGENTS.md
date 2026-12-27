@@ -12,6 +12,10 @@ report, backlog and handoff steps below apply only to Git-managed records.
 3. **`REVIEW-SITE.md`** — how the Producer publishes ReviewStudio reviews and collects feedback.
 4. **`SETUP.md`** — machine roles (`ENGINE_HOST`, `REVIEW_STUDIO_URL`) and remote Godot/Blender runners.
 
+## Temporary files for a work order
+
+Use [temporary development storage](docs/DEVELOPMENT-STORAGE.md) for generated caches and frame sequences. For interactive work, set `REVIEW_STUDIO_PROJECT` and `REVIEW_STUDIO_WORK_ORDER` to the current game and order before capture. Place numbered frames in `$REVIEW_STUDIO_SCRATCH/frames/<take>/` and final evidence outside scratch. For custom RGB sequences, keep a verified lossless video and use the storage tool to seal the take.
+
 ## Producer queue
 
 Start with [where studio knowledge lives](STUDIO.md#where-studio-knowledge-lives).
