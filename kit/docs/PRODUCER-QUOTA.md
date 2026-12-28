@@ -13,7 +13,7 @@ Only a reset timestamp and harness name are sent as quota data. Failed probes ar
 
 ## Setup
 
-Use the usual `review_listener.py`, dedicated `producer_watch.py --resume` or Codex `producer_session.py` command for the paired game. Do not start a second supervisor. For an interactive Agy or Codex without a supervisor an independent observer can report quota to the paired game. For example, run the following from the kit on the producer computer.
+Use the usual `review_listener.py`, dedicated `producer_watch.py --resume` or Codex `producer_session.py` command for the paired game. Do not start a second supervisor. [One watcher per computer](WATCHER.md) includes this check. For a single interactive Agy or Codex without a supervisor an independent observer can report quota to the paired game. For example, run the following from the kit on the producer computer.
 
 ```sh
 REVIEW_STUDIO_AGY_GROUP="Gemini Models" python3 tools/producer_watch.py --project mend-river --harness Agy --quota-only

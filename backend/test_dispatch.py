@@ -63,7 +63,10 @@ def run():
             conn.execute("UPDATE deliveries SET updated=0 WHERE id=?", (job["id"],))
         retry = poll()
         assert retry["token"] != job["token"] and finish(job,"notified").status_code == 409
-        assert finish(retry,"notified").status_code == 200
+        assert agent.post(route+f"/receipt/{retry['id']}", json=dict(
+            state="notified", token=retry["token"], channel="log")).status_code == 200
+        seen = next(d for d in owner.get(route).json()["deliveries"] if d["id"] == retry["id"])
+        assert seen["state"] == "notified" and "No desktop notification" in seen["error_summary"]
         assert not poll()
         setting("automatic")
         assert owner.put(route, json=dict(action="retry", delivery_id=job["id"])).status_code == 200

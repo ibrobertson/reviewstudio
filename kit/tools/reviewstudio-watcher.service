@@ -1,0 +1,16 @@
+[Unit]
+Description=ReviewStudio watcher for every paired CLI (no model turns)
+
+[Service]
+Type=simple
+UMask=0077
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+# Optional settings, such as REVIEW_STUDIO_AGY_GROUP=Gemini Models
+EnvironmentFile=-%h/.config/reviewstudio/watcher.env
+ExecStart=/usr/bin/python3 -Bu %h/reviewstudio/kit/tools/reviewstudio_watcher.py
+Restart=on-failure
+RestartSec=60
+TimeoutStopSec=15
+
+[Install]
+WantedBy=default.target

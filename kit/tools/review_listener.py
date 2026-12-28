@@ -23,6 +23,7 @@ import review_orders as orders
 
 _SECRET_RE = re.compile(r"(rhk_[A-Za-z0-9_-]{8,}|Bearer\s+[A-Za-z0-9._-]{12,})")
 _WARNED_UPDATE = False
+_UPDATE_LOCK = threading.Lock()
 
 
 class QuotaBlocked(RuntimeError):
@@ -367,6 +368,15 @@ def listener_config(args):
     return url, key
 
 
+def hold_pairing(project):
+    import producer_connection as pc
+    try:
+        saved = pc.profile(project)
+        return pc.hold(pc.profile_path(project, saved["harness"]).with_suffix(".listen")) if saved else None
+    except (OSError, ValueError):
+        return None
+
+
 def tick(args):
     global _WARNED_UPDATE
     studio_url, listener_key = getattr(args, "connection", None) or listener_config(args)
@@ -394,8 +404,9 @@ def tick(args):
         started = time.monotonic()
         result = post("/poll", **params)
     if result.get("kit_update") and not result.get("job"):
-        if update_kit_now(post, studio_url, result["kit_update"].get("commit", "")) and not args.once:
-            restart_listener()
+        with _UPDATE_LOCK:  # One watcher can poll for several pairings.
+            if update_kit_now(post, studio_url, result["kit_update"].get("commit", "")) and not args.once:
+                restart_listener()
         return
     if result.get("update_available") and not _WARNED_UPDATE:
         _WARNED_UPDATE = True
@@ -424,7 +435,8 @@ def tick(args):
             raise ValueError("Delivery cancelled")
     print("ReviewStudio delivery", job["id"], job["review_id"] or "connection test", flush=True)
     if args.client == "notify" or result.get("mode") != "automatic" or not job["execute"]:
-        receipt("notified")
+        notice = getattr(args, "notice", None)
+        receipt("notified", channel=notice(job) if notice else "log")
         return True
     try:
         answer = execute(args, job, receipt, deadline=deadline, connection=connection)
@@ -486,6 +498,7 @@ def main():
     except (OSError, ValueError, KeyError, AttributeError, TypeError) as exc:
         parser.error(str(exc))
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    lock = hold_pairing(args.project)  # Keeps the shared watcher off this pairing's deliveries.
     print("Listening for", args.project, "key", args.key_id, args.client, flush=True)
     events = None
     if args.orders and not args.once:

@@ -50,6 +50,32 @@ def profile_path(project, harness):
     return directory() / f"{project}.{computer()}.{harness}.json"
 
 
+def hold(path):
+    """Lock a file until the process exits. Returns None if another process has it."""
+    handle = path.open("a")
+    try:
+        import fcntl
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except ImportError:
+        pass  # Windows has no flock. Callers still get a handle.
+    except BlockingIOError:
+        handle.close()
+        return None
+    return handle
+
+
+def held(project, harness, suffix):
+    """Is a supervisor (.watch) or listener (.listen) running for this pairing?
+    Read the kernel's list. Trying the lock could make a starting supervisor fail."""
+    try:
+        inode = str(profile_path(project, harness).with_suffix(suffix).stat().st_ino)
+        rows = [line.split() for line in Path("/proc/locks").read_text().splitlines()]
+    except OSError:
+        return False
+    return any("FLOCK" in row and any(field.count(":") == 2 and field.rsplit(":", 1)[1] == inode for field in row)
+               for row in rows)
+
+
 def profile(project="", harness="", discovery=False):
     harness = harness or harness_name()
     project = project or os.getenv("REVIEW_STUDIO_PROJECT", "")
