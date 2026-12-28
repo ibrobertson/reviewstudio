@@ -85,6 +85,7 @@ class Receipt(BaseModel):
     retry_unchanged: bool = False
     token: str = Field(min_length=16, max_length=100)
     state: Literal["working", "submitted", "notified", "failed"]
+    channel: Literal["", "desktop", "log"] = ""
     error_summary: str = Field(default="", max_length=300)
     error_detail: str = Field(default="", max_length=8000)
 
@@ -461,8 +462,10 @@ def receipt(game: str, key: int, delivery: int, body: Receipt, request: Request)
             conn.execute("UPDATE deliveries SET state=?,updated=?,error_summary=?,error_detail=? WHERE id=?",
                          (body.state, now, summary, detail, delivery))
         else:
-            conn.execute("UPDATE deliveries SET state=?,updated=?,error_summary='',error_detail='' WHERE id=?",
-                         (body.state, now, delivery))
+            unseen = ("Written to the listener's log. No desktop notification was shown."
+                      if body.state == "notified" and body.channel == "log" else "")
+            conn.execute("UPDATE deliveries SET state=?,updated=?,error_summary=?,error_detail='' WHERE id=?",
+                         (body.state, now, unseen, delivery))
         return {"state":body.state}
 
 

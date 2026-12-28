@@ -74,8 +74,9 @@ def bind(profile):
     return call
 
 
-def watch(call, emit, once=False, check=lambda brief: None):
-    previous = set()
+def watch(call, emit, once=False, check=lambda brief: None, previous=(), save=lambda keys: None):
+    """Pass previous and save to keep announced items across restarts."""
+    previous = set(previous)
     options = {}
     known_revision, has_ready = None, False
     while True:
@@ -97,7 +98,10 @@ def watch(call, emit, once=False, check=lambda brief: None):
         if check(brief) is not False:
             inbox = call("get_inbox", mine=True)
             current = changes(brief, inbox, ready_elsewhere=has_ready)
-            if not current - previous or emit(brief) is not False:
+            fresh = current - previous
+            if not fresh or emit(dict(brief, changes=fresh)) is not False:
+                if current != previous:
+                    save(current)
                 previous = current
         if once:
             return

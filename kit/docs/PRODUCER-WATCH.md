@@ -17,6 +17,8 @@ The default warning is 15 minutes and unused reservations return after 30 minute
 
 ## Notification setup
 
+For notifications without a supervisor, use [one watcher per computer](WATCHER.md). It covers every paired CLI and game. The commands below watch a single pairing.
+
 The watch reports new ready and resumable work for direct requests and supervised runs. An answered direction review produces a notification for the holder. In Production the listener shows its effective mode. Automatic delivery keeps execution by default. An explicit owner preference for direct requests or a paired supervisor reduces Automatic to Notify. The watch and review listener never authorize work. See [Quota pauses and pickup](PRODUCER-QUOTA.md) for a separate compute monitor.
 
 Use the game's already paired producer profile. A notification-only monitor emits a fixed hint for the active harness to consume. Without a host monitor its output is a terminal notice.
