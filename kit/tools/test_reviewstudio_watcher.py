@@ -175,6 +175,15 @@ class Watching(unittest.TestCase):
         self.assertEqual(len(self.server.calls["a"]), count)
         self.assertEqual(list(w.pairings), [other.name])
 
+    def test_skip_a_game_with_its_own_listener(self):
+        self.pair("river", "Codex", "a")
+        self.pair("river-two", "Codex", "b")
+        with patch.dict(os.environ, REVIEW_STUDIO_WATCHER_SKIP="river, other"):
+            w = self.watcher()
+        self.assertTrue(until(lambda: "poll" in self.server.calls["b"]))
+        self.assertFalse(self.server.calls["a"])
+        self.assertEqual(self.state(w, "river · Codex", "pairing"), "skipped")
+
     def test_receipt_says_where_it_was_shown_and_is_not_repeated(self):
         self.pair("river", "Claude", "k")
         self.server.jobs["k"] = [dict(id=9, claim_id=1, review_id=44, feedback_id=0, token="t" * 20, execute=False)]

@@ -243,15 +243,20 @@ class Pairing:
 
 class Watcher:
     def __init__(self):
-        self.pairings, self.broken = {}, {}
+        self.pairings, self.broken, self.skipped = {}, {}, set()
+        # Games with their own listener. Polling the same queue would take its deliveries.
+        self.skip = set(os.getenv("REVIEW_STUDIO_WATCHER_SKIP", "").replace(",", " ").split())
         self.quotas = Quotas()
 
     def scan(self):
         """Follow added, repaired and removed pairings without a restart."""
-        found, broken = {}, {}
+        found, broken, skipped = {}, {}, set()
         folder, computer = producer_connection.directory(), producer_connection.computer()
         for path in sorted(folder.glob(f"*.{computer}.*.json")):
             project, _, harness = path.name.removesuffix(".json").partition(f".{computer}.")
+            if project in self.skip:
+                skipped.add(f"{project} · {harness}")
+                continue
             try:
                 mark = hashlib.sha256(path.read_bytes()).hexdigest()
                 saved = producer_connection.profile(project, harness)
@@ -265,7 +270,7 @@ class Watcher:
         for name, reason in broken.items():
             if name not in self.broken:
                 print(f"{name}: {reason}", file=sys.stderr, flush=True)
-        self.broken = broken
+        self.broken, self.skipped = broken, skipped
         for name, (mark, pairing) in list(self.pairings.items()):
             if name not in found or found[name][0] != mark:
                 pairing.stop.set()
@@ -282,6 +287,8 @@ class Watcher:
         rows = {p.title: p.status() for _, p in self.pairings.values()}
         rows.update({name: {"pairing": dict(state="error", detail=reason, last_ok=0)}
                      for name, reason in self.broken.items()})
+        rows.update({title: {"pairing": dict(state="skipped", detail="left out in the watcher's settings", last_ok=0)}
+                     for title in self.skipped})
         return dict(updated=time.time(), pairings=rows)
 
 

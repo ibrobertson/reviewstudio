@@ -39,6 +39,14 @@ If you use Agy, name the model group to check in `~/.config/reviewstudio/watcher
 REVIEW_STUDIO_AGY_GROUP=Gemini Models
 ```
 
+If a game has its own listener that doesn't use `review_listener.py`, leave that game out before starting the watcher. Otherwise the watcher can take its deliveries. Separate several games with commas:
+
+```sh
+REVIEW_STUDIO_WATCHER_SKIP=my-game
+```
+
+Restart the watcher after changing this file.
+
 ## Check it
 
 ```sh
@@ -51,7 +59,7 @@ This lists each pairing, its last contact and any error. It exits with 1 if the 
 | --- | --- |
 | ok | The last check worked |
 | retrying | The check failed. It waits longer after each failure, up to five minutes. Other pairings continue |
-| skipped | A supervisor or another listener already handles this check |
+| skipped | A supervisor or another listener already handles this check, or the game is left out in `watcher.env` |
 | unavailable | This CLI has no standalone quota check. Its usage is unknown |
 | error | The pairing file can't be read. Repair it in Game Setup |
 
